@@ -1,0 +1,62 @@
+# Publishes a new Altitude Casino release whenever version.json changes on main.
+# Installed launchers then see the new version and show their Update button.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [version.json]
+  workflow_dispatch: # also lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write # needed to create releases
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/launcher/go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Read the version
+        id: v
+        run: |
+          echo "version=$(python3 -c "import json;print(json.load(open('version.json'))['version'])")" >> "$GITHUB_OUTPUT"
+          python3 -c "import json;print(json.load(open('version.json')).get('notes',''))" > notes.txt
+
+      - name: Skip if this version is already released
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
+            echo "v${{ steps.v.outputs.version }} already exists, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the game, the launcher and the manifest
+        if: steps.exists.outputs.skip != 'true'
+        run: python3 release.py --dry-run
+
+      - name: Publish
+        if: steps.exists.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          printf '\n\nInstalled copies update from the Altitude Launcher. New players: download **AltitudeCasino-Windows.zip** below, unzip it and run AltitudeCasino.exe.\n' >> notes.txt
+          # Upload everything as a draft first, then publish in one step,
+          # so a launcher never sees a manifest whose files aren't there yet.
+          gh release create "v$V" --draft --target "$GITHUB_SHA" \
+            --title "Altitude Casino $V" --notes-file notes.txt \
+            release/casino.html release/AltitudeCasino.exe release/AltitudeCasino-Windows.zip release/manifest.json
+          gh release edit "v$V" --draft=false --latest

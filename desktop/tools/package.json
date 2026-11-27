@@ -1,0 +1,7 @@
+{
+  "name": "altitude-casino-tools",
+  "private": true,
+  "description": "Stamps the icon and version info into AltitudeCasino.exe",
+  "type": "module",
+  "dependencies": { "pe-library": "^2.0.3", "resedit": "^2.0.3" }
+}

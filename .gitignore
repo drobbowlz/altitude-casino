@@ -1,0 +1,7 @@
+dist/
+release/
+desktop/fontpkgs/
+desktop/tools/node_modules/
+desktop/launcher/casino.html
+*.zip
+__pycache__/

@@ -1,0 +1,37 @@
+ALTITUDE CASINO (Windows)
+=========================
+
+START
+  Double-click AltitudeCasino.exe. The casino opens in its own window
+  (it borrows Microsoft Edge's engine, which is built into Windows 10 and 11).
+  Tip: drag the .exe to your Desktop or right-click > Pin to taskbar.
+
+FIRST RUN WARNING
+  Windows may say "Windows protected your PC" because the app isn't
+  code-signed (signing costs money and is only needed for public releases).
+  Click "More info" > "Run anyway". You only have to do this once.
+
+YOUR SAVE
+  Chips, stats and table settings save automatically after every hand to:
+      %APPDATA%\AltitudeCasino\save.json   (with a backup, save.json.bak)
+  Paste %APPDATA%\AltitudeCasino into File Explorer's address bar to find it.
+
+CONTROLS
+  F11 full screen, Esc closes panels.
+  Blackjack: H hit, S stand, D double, P split, R surrender, Space deal.
+  Hold'em:   C check, 4/3/2/1 bet, F fold, Space deal.
+  Right-click a betting circle to take your last chip back.
+
+UPDATES
+  The casino checks for updates each time it opens (and every few hours).
+  When one is ready, a green banner appears in the lobby: click Update now.
+  Keep AltitudeCasino.exe somewhere you own, like Desktop or Documents,
+  so it can update itself. You never need to reinstall.
+
+QUIT
+  Close the window, or press Quit in the lobby.
+
+UNINSTALL
+  Delete AltitudeCasino.exe and the %APPDATA%\AltitudeCasino folder.
+
+Play money only. Nothing can be bought, won or cashed out.

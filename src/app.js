@@ -72,15 +72,30 @@ function tableMix(amount, min) {
   return out;
 }
 // Take an amount out of a set of chips, breaking a bigger chip for change when needed. Mutates c.
-function takeChips(c, amount) {
-  let a = m2(amount); if (chipsTotal(c) + 1e-9 < a) return null;
-  for (const d of DEN) while (a >= d - 1e-9 && (c[d] || 0) > 0) { c[d]--; a = m2(a - d); }
+function takeChips(c, amount) { // returns { taken: the chips that went out, broke: a chip the dealer changed }
+  let a = m2(amount); if (chipsTotal(c) + 1e-9 < a) return null; const taken = {};
+  for (const d of DEN) while (a >= d - 1e-9 && (c[d] || 0) > 0) { c[d]--; taken[d] = (taken[d] || 0) + 1; a = m2(a - d); }
   if (a > 1e-9) {
     const big = DEN.slice().reverse().find(d => d > a && (c[d] || 0) > 0); if (!big) return null;
-    c[big]--; addChips(c, colorUp(m2(big - a))); return { broke: big };
+    c[big]--; addChips(c, colorUp(m2(big - a))); addChips(taken, colorUp(a)); return { broke: big, taken };
   }
-  return {};
+  return { taken };
 }
+// A set of chips as a list, biggest first (coins as 'c0.5'), for drawing a stack exactly as it was bet.
+function compList(c) { const out = []; for (const d of DEN) for (let i = 0; i < (c[d] || 0); i++) out.push(d === 0.5 ? 'c0.5' : d); return out; }
+// Pay an amount "color for color": in the same kind of chips as the bet. $10 in $1 chips wins $1 chips;
+// a 3 to 2 blackjack on two $5s is paid with three $5s. Odd amounts the bet's chips can't make come in smaller chips.
+function inKind(comp, amount) {
+  let left = m2(amount); const out = {}, tot = comp ? chipsTotal(comp) : 0;
+  if (!(left > 0)) return out; if (!tot) return colorUp(left);
+  const r = left / tot;
+  for (const d of DEN) { const n = comp[d] || 0; if (!n) continue; const k = Math.min(Math.floor(n * r + 1e-9), Math.floor((left + 1e-9) / d)); if (k) { out[d] = (out[d] || 0) + k; left = m2(left - k * d); } }
+  for (const d of DEN) { if (!comp[d]) continue; const k = Math.floor((left + 1e-9) / d); if (k) { out[d] = (out[d] || 0) + k; left = m2(left - k * d); } }
+  if (left > 0.004) addChips(out, colorUp(left));
+  return out;
+}
+const mergeChips = (...cs) => { const o = {}; for (const c of cs) if (c) addChips(o, c); return o; };
+const sameTotal = (c, a) => c && Math.abs(chipsTotal(c) - a) < 0.01;
 // Break one bigger chip so a denomination is available: five of them plus the rest colored up.
 function breakFor(c, d) {
   const big = DEN.slice().reverse().find(x => x > d && (c[x] || 0) > 0); if (!big) return null;
@@ -242,9 +257,9 @@ function breakdown(a) {
   if (a > 0) out.push('c' + a);
   return out;
 }
-function renderStack(st, amount) {
+function renderStack(st, amount, comp) {
   st.innerHTML = ''; st._amt = amount || 0; if (!amount) return;
-  breakdown(amount).slice(0, 16).forEach((v, i) => {
+  (sameTotal(comp, amount) ? compList(comp) : breakdown(amount)).slice(0, 16).forEach((v, i) => {
     let c; if (typeof v === 'string') { c = h('div', 'chip coin', `<span>${Math.round(parseFloat(v.slice(1)) * 100)}¢</span>`); c.style.left = '14px'; }
     else c = chipEl(v);
     c.style.transform = `translateY(${-i * 5}px)`; st.appendChild(c);
@@ -266,10 +281,10 @@ const S = {
   },
   pt(el) { const r = el.getBoundingClientRect(), s = this.el.getBoundingClientRect(); return { x: (r.left + r.width / 2 - s.left) / this.scale, y: (r.top + r.height / 2 - s.top) / this.scale }; },
 };
-function flyStack(amount, from, to, dur = 430) {
+function flyStack(amount, from, to, dur = 430, comp) {
   return new Promise(res => {
     if (!amount || !from || !to) { res(); return; }
-    const st = pos(h('div', 'stack'), from.x, from.y); renderStack(st, amount); S.fx.appendChild(st); Snd.chip(2);
+    const st = pos(h('div', 'stack'), from.x, from.y); renderStack(st, amount, comp); S.fx.appendChild(st); Snd.chip(2);
     const a = st.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${to.x - from.x}px,${to.y - from.y}px)` }], { duration: dur * settings.speed, easing: 'cubic-bezier(.3,.6,.2,1)' });
     a.onfinish = () => { st.remove(); res(); }; a.oncancel = a.onfinish;
   });
@@ -532,6 +547,7 @@ class TableView {
   constructor(conn, snap) {
     this.conn = conn; this.solo = conn.kind === 'solo'; this.sel = store.get('chip', 25);
     this.q = []; this.pumping = false; this.disc = 0; this.unread = 0; this.rack = {}; this.ingest(snap);
+    this.comp = {}; this.owed = []; this.frozen = null; // chips on each of your bets; winnings owed in kind; balances shown until the round settles
     this.tier = tierOf(snap.table.game, snap.table.rules);
   }
   get r() { return this.t.rules; }
@@ -563,27 +579,45 @@ class TableView {
   // Keep the rack's total equal to what the table host says you have. Winnings and returned bets arrive as chips
   // the way a dealer pays them; anything owed back the other way is taken with change if needed.
   reconcile() {
-    const target = m2(this.myChips() - (this.inRound() ? 0 : this.myPending())), have = chipsTotal(this.rack), d = m2(target - have);
+    const target = m2(this.myChips() - (this.inRound() ? 0 : this.myPending())), have = chipsTotal(this.rack); let d = m2(target - have);
+    for (let i = 0; i < this.owed.length && d > 0.004;) { // winnings and returned bets come back in the chips they were bet with
+      const t = chipsTotal(this.owed[i]); if (t <= d + 0.004) { addChips(this.rack, this.owed[i]); d = m2(d - t); this.owed.splice(i, 1); } else i++;
+    }
     if (d > 0.004) addChips(this.rack, colorUp(d)); else if (d < -0.004) takeChips(this.rack, -d);
     this.updBank();
   }
+  record_(id, c) { if (id && c) { this.comp[id] = mergeChips(this.comp[id], c); } }
+  // A bet of yours settled: queue its chips (and the winnings, in the same colors) to come back to your rack.
+  payBack(comp, stake, ret) {
+    if (!(ret > 0)) return null;
+    const back = !sameTotal(comp, stake) ? colorUp(ret) : ret + 1e-9 >= stake ? mergeChips(comp, inKind(comp, m2(ret - stake))) : inKind(comp, ret);
+    this.owed.push(back); return back;
+  }
+  // Take an exact set of chips if the rack has them (a rebet), otherwise the same amount in other chips.
+  takeComp(comp, amount, id) {
+    if (comp && sameTotal(comp, amount) && Object.entries(comp).every(([d, n]) => (this.rack[d] || 0) >= n)) { for (const d in comp) this.rack[d] -= comp[d]; this.record_(id, comp); return comp; }
+    return this.takeAmount(amount, id);
+  }
+  shown(pid) { const p = this.players.get(pid); return this.frozen && pid in this.frozen ? this.frozen[pid] : p ? p.chips : 0; }
+  myShown() { return this.frozen && this.me in this.frozen ? this.frozen[this.me] : m2(this.avail() + (this.inRound() ? 0 : this.myPending())); }
   // Take one chip of a denomination for a bet: from the rack, or the dealer breaks a bigger chip, or smaller chips make it up.
-  takeDenom(d) {
+  takeDenom(d, id) {
     const r = this.rack;
-    if ((r[d] || 0) > 0) { r[d]--; return true; }
-    const br = breakFor(r, d); if (br) { toast(`The dealer changes a ${chipName(br.big)} chip for you.`, true); r[d]--; return true; }
-    if (takeChips(r, d)) return true;
+    if ((r[d] || 0) > 0) { r[d]--; this.record_(id, { [d]: 1 }); return true; }
+    const br = breakFor(r, d); if (br) { toast(`The dealer changes a ${chipName(br.big)} chip for you.`, true); r[d]--; this.record_(id, { [d]: 1 }); return true; }
+    const res = takeChips(r, d); if (res) { this.record_(id, res.taken); return true; }
     return false;
   }
-  takeAmount(a) { const res = takeChips(this.rack, a); if (res && res.broke) toast(`The dealer changes a ${chipName(res.broke)} chip for you.`, true); return !!res; }
+  takeAmount(a, id) { const res = takeChips(this.rack, a); if (res && res.broke) toast(`The dealer changes a ${chipName(res.broke)} chip for you.`, true); if (res) this.record_(id, res.taken); return res ? res.taken : null; }
   inRound() { return !['idle', 'betting'].includes(this.phase); }
-  updBank() { this.setBank(this.avail()); }
+  updBank() { this.setBank(this.myShown()); }
   buyChips(amount) {
     amount = m2(amount); if (!(amount > 0)) return;
     if (amount > wallet + 1e-9) { toast('You don’t have that much cash. Visit the cashier in the lobby.'); return; }
     wallet = m2(wallet - amount); const es = escrow(); setEscrow((es && es.where === this.where() ? es.amount : this.myChips()) + amount, this.where()); save();
     const mix = tableMix(amount, this.r.min); addChips(this.rack, mix);
     const p = this.players.get(this.me); if (p) p.chips = m2(p.chips + amount); // the host confirms with a player update
+    if (this.frozen && this.me in this.frozen) this.frozen[this.me] = m2(this.frozen[this.me] + amount);
     this.act('rebuy', { amount }); Snd.cash();
     const bill = h('div', 'bill', `$${amount.toLocaleString()}`); const from = this.homePt(), to = this.trayPt(); pos(bill, from.x, from.y); S.fx.appendChild(bill);
     bill.animate([{ transform: 'translate(-50%,-50%) rotate(-8deg)' }, { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) rotate(4deg)`, opacity: 0.2 }], { duration: 520 * settings.speed, easing: 'ease-in-out', fill: 'forwards' }).finished.then(async () => {
@@ -606,13 +640,14 @@ class TableView {
     if (!this.dead) this.controls();
   }
   async on(e) {
+    if (e.t === 'round') { this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(p.chips); } // balances hold until the round settles
     switch (e.t) {
       case 'player': this.players.set(e.p.pid, Object.assign(this.players.get(e.p.pid) || {}, e.p)); this.renderSeats(); if (e.p.pid === this.me) { this.reconcile(); this.trackEscrow(); } else this.updBank(); return;
       case 'seat': this.seats[e.seat] = e.pid; this.renderSeats(); this.renderBets(); this.updBank(); return;
       case 'gone': this.players.delete(e.pid); this.renderSeats(); return;
       case 'bets': return this.onBets(e);
       case 'phase': this.phase = e.phase; this.deadline = e.deadline; this.off = e.now - Date.now(); this.turn = e.turn || null; this.phaseExtra = e; if (e.note) toast(e.note); this.markTurn(); if (!this.inRound()) { this.trackEscrow(); this.renderBets(); this.reconcile(); } return;
-      case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.renderSeats(); this.reconcile(); return;
+      case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.frozen = null; this.renderSeats(); this.reconcile(); this.owed = []; return;
       case 'insDecided': return;
       case 'auto': { const p = this.players.get(this.seats[e.seat]); this.say(`${p ? p.name : 'Player'} ran out of time and ${e.act === 'stand' ? 'stands' : e.act === 'fold' ? 'folds' : 'checks'}`, 1500); return; }
       default: return this.onGame(e);
@@ -743,7 +778,7 @@ class TableView {
     for (let i = 0; i < this.plates.length; i++) {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
       el.className = 'plate' + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '');
-      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `${avatarHTML(p && p.avatar)}<span class="pn">${esc(p ? p.name : '…')}</span><span class="pc">${p ? money(p.chips) : ''}</span><i class="tbar"></i>`;
+      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `${avatarHTML(p && p.avatar)}<span class="pn">${esc(p ? p.name : '…')}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
       el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : '';
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
       // Only seats with someone in them are drawn; open seats appear only while you're standing, so you can sit.
@@ -939,14 +974,14 @@ class BJView extends TableView {
   renderBets() {
     for (let i = 0; i < Host.SEATS; i++) {
       const b = this.inRound() ? 0 : (this.bets[i] || 0);
-      renderStack(this.spotSt[i], b);
+      renderStack(this.spotSt[i], b, this.seats[i] === this.me ? this.comp['bj:' + i] : null);
     }
   }
   betTarget(seat) { const st = this.spotSt[seat]; return { x: parseFloat(st.style.left), y: parseFloat(st.style.top) }; }
   addChip(i) {
     const v = this.sel;
     if ((this.bets[i] || 0) + v > this.r.max) { toast(`Table maximum is ${money(this.r.max)} per spot.`); return; }
-    const from = this.rackPt(); if (!this.takeDenom(v)) { toast('Not enough chips at the table. Buy chips with cash, or pick a smaller chip.'); return; }
+    const from = this.rackPt(); if (!this.takeDenom(v, 'bj:' + i)) { toast('Not enough chips at the table. Buy chips with cash, or pick a smaller chip.'); return; }
     this.bets[i] = m2((this.bets[i] || 0) + v); this.updBank();
     const st = this.spotSt[i]; flyStack(v, from, { x: parseFloat(st.style.left), y: parseFloat(st.style.top) - (breakdown(this.bets[i]).length - 1) * 5 }, 280).then(() => this.renderBets());
     this.act('bet', { seat: i, amount: v }); this.controls();
@@ -1002,10 +1037,10 @@ class BJView extends TableView {
   }
   inThisHand() { return this.hands.some((hs, s) => hs.length && this.seats[s] === this.me); }
   async press(k) {
-    if (k === 'clear') { this.act('clear'); this.bets = this.bets.map((b, i) => this.seats[i] === this.me ? null : b); this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
+    if (k === 'clear') { this.act('clear'); this.bets = this.bets.map((b, i) => this.seats[i] === this.me ? null : b); this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
     if (k === 'rebet' || (k === 'deal' && !this.myPending() && this.last)) {
-      const need = this.last.reduce((a, b, i) => a + (b && this.seats[i] === this.me ? b : 0), 0); if (need > this.avail() + 1e-9 || !this.takeAmount(need)) { toast('Not enough chips to repeat that bet.'); return; }
-      this.last.forEach((v, i) => { if (v && this.seats[i] === this.me) { this.bets[i] = v; this.act('bet', { seat: i, amount: v }); } });
+      const need = this.last.reduce((a, b, i) => a + (b && this.seats[i] === this.me ? b : 0), 0); if (need > this.avail() + 1e-9) { toast('Not enough chips to repeat that bet.'); return; }
+      this.last.forEach((v, i) => { if (v && this.seats[i] === this.me && this.takeComp(this.lastComp && this.lastComp[i], v, 'bj:' + i)) { this.bets[i] = v; this.act('bet', { seat: i, amount: v }); } });
       this.renderBets(); this.updBank(); Snd.chip(3); this.controls(); if (k === 'rebet') return;
     }
     if (k === 'deal') { if (!this.myPending()) { toast('Place a bet first.'); return; } this.act('deal'); this.setActs([]); this.infoEl.innerHTML = this.solo ? '<b>Dealing…</b>' : '<b>Ready</b>Waiting for the other players'; return; }
@@ -1051,9 +1086,14 @@ class BJView extends TableView {
         for (let s = 0; s < Host.SEATS; s++) {
           this.hands[s].forEach(hd => this.removeHandUI(hd)); this.hands[s] = [];
           const b = e.bets[s]; renderStack(this.spotSt[s], 0);
-          if (b && b >= this.r.min && e.seats[s]) { const hd = this.newHand(s, b); hd.pid = e.seats[s]; this.hands[s].push(hd); renderStack(hd.betSt, b); }
+          if (b && b >= this.r.min && e.seats[s]) {
+            const hd = this.newHand(s, b); hd.pid = e.seats[s]; this.hands[s].push(hd);
+            if (hd.pid === this.me) { hd.comp = this.comp['bj:' + s]; (this.lastComp = this.lastComp || [])[s] = hd.comp ? Object.assign({}, hd.comp) : null; }
+            renderStack(hd.betSt, b, hd.comp);
+          }
           this.layoutSpot(s);
         }
+        this.comp = {};
         this.roundMine = e.bets.reduce((a, b, i) => a + (b && e.seats[i] === this.me ? b : 0), 0);
         this.renderSeats(); this.updBank(); this.controls(); return;
       }
@@ -1078,7 +1118,7 @@ class BJView extends TableView {
         this.updShoe(); await sleep(60); return;
       }
       case 'insurance': this.say('Dealer shows an Ace — insurance?'); return;
-      case 'insBet': { const pid = this.seats[e.spot]; if (pid === this.me) { this.takeAmount(e.amount); this.renderRack(); } await flyStack(e.amount, this.ownerPt(pid), this.insPt(e.spot)); renderStack(this.insSt[e.spot], e.amount); if (pid === this.me) stats.bj.ins++; return; }
+      case 'insBet': { const pid = this.seats[e.spot]; let c = null; if (pid === this.me) { c = this.takeAmount(e.amount); (this.insComp = this.insComp || {})[e.spot] = c; this.renderRack(); } await flyStack(e.amount, this.ownerPt(pid), this.insPt(e.spot), 430, c); renderStack(this.insSt[e.spot], e.amount, c); if (pid === this.me) stats.bj.ins++; return; }
       case 'peek': {
         this.say(E.bjVal(this.dealerCards[0]._c) === 11 ? 'Dealer checks for blackjack…' : 'Ten showing — dealer checks for blackjack…');
         const hole = this.dealerCards[1]; await hole.animate([{ transform: 'none' }, { transform: 'translateY(-10px) rotateX(28deg)' }, { transform: 'none' }], { duration: 750 * settings.speed, easing: 'ease-in-out' }).finished.catch(() => {});
@@ -1086,7 +1126,8 @@ class BJView extends TableView {
       }
       case 'insResult': {
         const p = this.insPt(e.spot), pid = this.seats[e.spot];
-        if (e.win) { await flyStack(e.amount * 2, this.trayPt(), { x: p.x + 40, y: p.y }); await sleep(350); await flyStack(e.ret, p, this.ownerPt(pid)); }
+        const ic = pid === this.me && this.insComp ? this.insComp[e.spot] : null;
+        if (e.win) { if (pid === this.me) this.payBack(ic, e.amount, e.ret); await flyStack(e.amount * 2, this.trayPt(), { x: p.x + 40, y: p.y }, 430, ic && inKind(ic, e.amount * 2)); await sleep(350); await flyStack(e.ret, p, this.ownerPt(pid)); }
         else await flyStack(e.amount, p, this.trayPt());
         renderStack(this.insSt[e.spot], 0); return;
       }
@@ -1103,13 +1144,13 @@ class BJView extends TableView {
         const hd = this.hands[e.spot][e.hand]; const nh = this.newHand(e.spot, e.amount); nh.split = hd.split = true;
         const moved = hd.cards.pop(); hd.vals.pop(); const from = S.pt(moved);
         this.hands[e.spot].splice(e.hand + 1, 0, nh); nh.cards.push(moved); nh.vals.push(moved._c); nh.el.appendChild(moved);
-        if (this.seats[e.spot] === this.me) { this.takeAmount(e.amount); this.renderRack(); }
-        this.layoutSpot(e.spot); renderStack(nh.betSt, e.amount); await flyStack(e.amount, this.ownerPt(this.seats[e.spot]), S.pt(nh.betSt));
+        if (this.seats[e.spot] === this.me) { nh.comp = this.takeAmount(e.amount); this.renderRack(); }
+        this.layoutSpot(e.spot); renderStack(nh.betSt, e.amount, nh.comp); await flyStack(e.amount, this.ownerPt(this.seats[e.spot]), S.pt(nh.betSt), 430, nh.comp);
         this.updTot(hd); this.updTot(nh); if (this.seats[e.spot] === this.me) stats.bj.split++;
         const to = S.pt(moved); moved.animate([{ transform: `translate(${(from.x - to.x) / nh.sc}px,${(from.y - to.y) / nh.sc}px)` }, { transform: 'none' }], { duration: 300 }); await sleep(320); return;
       }
       case 'double': {
-        const hd = this.hands[e.spot][e.hand]; hd.dbl = e.amount; hd.bet += e.amount; if (this.seats[e.spot] === this.me) { this.takeAmount(e.amount); this.renderRack(); } await flyStack(e.amount, this.ownerPt(this.seats[e.spot]), S.pt(hd.dblSt)); renderStack(hd.dblSt, e.amount);
+        const hd = this.hands[e.spot][e.hand]; hd.dbl = e.amount; hd.bet += e.amount; if (this.seats[e.spot] === this.me) { hd.dblComp = this.takeAmount(e.amount); this.renderRack(); } await flyStack(e.amount, this.ownerPt(this.seats[e.spot]), S.pt(hd.dblSt), 430, hd.dblComp); renderStack(hd.dblSt, e.amount, hd.dblComp);
         if (this.seats[e.spot] === this.me) stats.bj.dbl++; return;
       }
       case 'dealerDone': this.say(e.bust ? 'Dealer busts!' : `Dealer has ${e.total}`); if (e.bust) stats.bj.dealerBust++; await sleep(450); return;
@@ -1125,16 +1166,17 @@ class BJView extends TableView {
   }
   async settle(e) {
     const hd = this.hands[e.spot][e.hand]; if (!hd) return; const mine = this.seats[e.spot] === this.me, st = stats.bj;
-    const res = e.result, profit = e.ret - e.bet;
-    if (mine) st.hands++;
+    const res = e.result, profit = e.ret - e.bet, comp = mine ? mergeChips(hd.comp, hd.dblComp) : null;
+    if (mine) { st.hands++; this.payBack(comp, e.bet, e.ret); } // your chips come back in the colors you bet
     if (res === 'win' || res === 'bj' || res === 'even') {
       if (mine) { st.win++; if (res === 'bj') st.bj++; }
       this.badge(hd, res === 'bj' ? `Blackjack +${money(profit)}` : res === 'even' ? `Even money +${money(profit)}` : `Win +${money(profit)}`, res === 'win' ? 'win' : 'bj');
-      if (mine) Snd.win(); await flyStack(profit, this.trayPt(), S.pt(hd.paySt)); renderStack(hd.paySt, profit); hd.paid = e.ret;
+      const pc = comp && sameTotal(comp, e.bet) ? inKind(comp, profit) : null;
+      if (mine) Snd.win(); await flyStack(profit, this.trayPt(), S.pt(hd.paySt), 430, pc); renderStack(hd.paySt, profit, pc); hd.paid = e.ret;
     } else if (res === 'push') { if (mine) st.push++; this.badge(hd, 'Push', 'push'); hd.paid = e.ret; }
     else if (res === 'surrender') {
       if (mine) { st.sur++; st.lose++; } this.badge(hd, `Surrender −${money(e.bet / 2)}`, 'push');
-      await flyStack(e.bet / 2, S.pt(hd.betSt), this.trayPt()); renderStack(hd.betSt, e.bet / 2); hd.paid = e.ret;
+      await flyStack(e.bet / 2, S.pt(hd.betSt), this.trayPt()); renderStack(hd.betSt, e.bet / 2, comp && sameTotal(comp, e.bet) ? inKind(comp, e.bet / 2) : null); hd.paid = e.ret;
     } else {
       if (mine) { st.lose++; if (res === 'bust') st.bust++; Snd.lose(); }
       this.badge(hd, res === 'bust' ? 'Bust' : 'Lose', 'lose');
@@ -1264,7 +1306,8 @@ class UTHView extends TableView {
     for (let i = 0; i < Host.SEATS; i++) {
       const c = this.cl[i], u = this.us[i];
       const v = u ? { trips: u.trips, ante: u.ante, blind: u.blind, play: u.play } : (() => { const b = this.bets[i]; return { trips: b ? b.trips : 0, ante: b ? b.ante : 0, blind: b ? b.ante : 0, play: 0 }; })();
-      for (const k in v) renderStack(c.st[k], v[k] || 0);
+      const cm = this.seats[i] !== this.me ? {} : u ? (u.comp || {}) : this.comp;
+      for (const k in v) renderStack(c.st[k], v[k] || 0, cm[k]);
     }
   }
   betTarget(seat, kind) { return S.pt(this.cl[seat].el[kind === 'trips' ? 'trips' : 'ante']); }
@@ -1275,7 +1318,7 @@ class UTHView extends TableView {
     if (cost > this.avail() + 1e-9) { toast(isAnte ? `Ante and Blind need ${money(cost)} together. Buy chips with cash, or pick a smaller chip.` : 'Not enough chips at the table.'); return; }
     const b = Object.assign({ pid: this.me, ante: 0, trips: 0 }, this.bets[i]); const key = isAnte ? 'ante' : 'trips'; // a copy: the host's numbers arrive separately
     if (b[key] + v > this.r.max) { toast(`Table maximum is ${money(this.r.max)}.`); return; }
-    if (!this.takeDenom(v)) return; if (isAnte && !this.takeDenom(v)) { addChips(this.rack, { [v]: 1 }); toast('Not enough chips for the Blind as well.'); return; }
+    if (!this.takeDenom(v, key)) return; if (isAnte && !this.takeDenom(v, 'blind')) { addChips(this.rack, { [v]: 1 }); takeChips(this.comp.ante, v); toast('Not enough chips for the Blind as well.'); return; }
     b[key] = m2(b[key] + v); this.bets[i] = b; this.updBank();
     const from = this.rackPt(); const tg = isAnte ? ['ante', 'blind'] : ['trips'];
     Promise.all(tg.map(t => flyStack(v, from, S.pt(this.cl[i].el[t]), 280))).then(() => this.renderBets());
@@ -1318,9 +1361,10 @@ class UTHView extends TableView {
   }
   async press(k) {
     const seat = this.mySeat();
-    if (k === 'clear') { this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
+    if (k === 'clear') { this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
     if (k === 'rebet' || (k === 'deal' && !this.myPending() && this.last)) {
-      const L = this.last, need = L.ante * 2 + L.trips; if (need > this.avail() + 1e-9 || !this.takeAmount(need)) { toast('Not enough chips to repeat that bet.'); return; }
+      const L = this.last, need = L.ante * 2 + L.trips, lc = this.lastComp || {}; if (need > this.avail() + 1e-9) { toast('Not enough chips to repeat that bet.'); return; }
+      this.takeComp(lc.ante, L.ante, 'ante'); this.takeComp(lc.blind, L.ante, 'blind'); if (L.trips) this.takeComp(lc.trips, L.trips, 'trips');
       if (seat < 0) return; this.bets[seat] = { pid: this.me, ante: L.ante, trips: L.trips };
       this.act('bet', { seat, amount: L.ante, kind: 'ante' }); if (L.trips) this.act('bet', { seat, amount: L.trips, kind: 'trips' });
       this.renderBets(); this.updBank(); Snd.chip(3); this.controls(); if (k === 'rebet') return;
@@ -1360,8 +1404,9 @@ class UTHView extends TableView {
         this.phase = 'dealing'; this.cleanup(true);
         e.bets.forEach((b, i) => {
           if (b && e.seats[i] && b.ante >= this.r.min) this.us[i] = this.newSeat(i, { pid: e.seats[i], ante: b.ante, trips: b.trips || 0 });
-          if (b && e.seats[i] === this.me) this.last = { ante: b.ante, trips: b.trips || 0 };
+          if (b && e.seats[i] === this.me) { this.last = { ante: b.ante, trips: b.trips || 0 }; if (this.us[i]) this.us[i].comp = Object.assign({}, this.comp); this.lastComp = Object.assign({}, this.comp); }
         });
+        this.comp = {};
         this.roundMine = this.us.some(u => u && u.pid === this.me) ? this.last : null;
         this.bets = Array(Host.SEATS).fill(null); this.srvBets = this.bets.slice();
         this.renderBets(); this.renderSeats(); this.updBank(); this.controls(); return;
@@ -1379,8 +1424,8 @@ class UTHView extends TableView {
       case 'turn': return;
       case 'check': { const p = this.players.get(this.seats[e.seat]); if (p && this.seats[e.seat] !== this.me) this.say(`${p.name} checks`, 900); await sleep(150); return; }
       case 'play': {
-        const u = this.us[e.seat]; if (!u) return; u.play = e.amount; if (u.pid === this.me) { this.takeAmount(e.amount); this.renderRack(); }
-        await flyStack(e.amount, this.ownerPt(u.pid), S.pt(this.cl[e.seat].el.play)); renderStack(this.cl[e.seat].st.play, e.amount);
+        const u = this.us[e.seat]; if (!u) return; u.play = e.amount; if (u.pid === this.me) { (u.comp = u.comp || {}).play = this.takeAmount(e.amount); this.renderRack(); }
+        const pc = u.comp && u.comp.play; await flyStack(e.amount, this.ownerPt(u.pid), S.pt(this.cl[e.seat].el.play), 430, pc); renderStack(this.cl[e.seat].st.play, e.amount, pc);
         const p = this.players.get(u.pid); this.say(`${u.pid === this.me ? 'You' : p ? p.name : 'Player'}: Play ${e.mult}×`, 1000); await sleep(200); return;
       }
       case 'fold': { const u = this.us[e.seat]; if (!u) return; u.folded = true; u.hole.forEach(c => c && c.classList.add('dim')); if (u.pid === this.me) stats.uth.fold++; this.say(`${u.pid === this.me ? 'You fold' : this.name(u.pid) + ' folds'}`, 900); await sleep(300); return; }
@@ -1409,8 +1454,9 @@ class UTHView extends TableView {
       }
       case 'settle': {
         const u = this.us[e.seat]; if (!u) return; const c = this.cl[e.seat], fast = u.pid !== this.me, profit = e.ret - e.stake;
-        u.ret[e.bet] = e.ret;
-        if (e.result === 'win') { await flyStack(profit, this.trayPt(), S.pt(c.pay[e.bet]), fast ? 260 : 380); renderStack(c.pay[e.bet], profit); if (u.pid === this.me) { Snd.win(); if (e.bet === 'trips') stats.uth.tripsWon++; } }
+        u.ret[e.bet] = e.ret; const bc = u.pid === this.me && u.comp ? u.comp[e.bet] : null, pc = bc && sameTotal(bc, e.stake) ? inKind(bc, profit) : null;
+        if (u.pid === this.me) this.payBack(bc, e.stake, e.ret);
+        if (e.result === 'win') { await flyStack(profit, this.trayPt(), S.pt(c.pay[e.bet]), fast ? 260 : 380, pc); renderStack(c.pay[e.bet], profit, pc); if (u.pid === this.me) { Snd.win(); if (e.bet === 'trips') stats.uth.tripsWon++; } }
         else if (e.result === 'lose') { await flyStack(e.stake, S.pt(c.el[e.bet]), this.trayPt(), fast ? 260 : 380); renderStack(c.st[e.bet], 0); }
         u.net = (u.net || 0) + profit;
         if (!fast) await sleep(120);
@@ -1500,8 +1546,8 @@ function wheelSVG(id = 'tw') { // id keeps each wheel's colors separate (a hidde
     <circle r="99" fill="url(#${id}Gloss)" pointer-events="none"/>
     <circle class="ball" r="3.3" fill="url(#${id}Ball)" style="display:none"/></svg>`;
 }
-function layChip(x, y, amt, ring, k = 1) {
-  const bd = breakdown(amt), top = typeof bd[0] === 'number' ? bd[0] : 1, D = DENOMS.find(d => d.v === top) || DENOMS[6], n = Math.min(3, bd.length - 1), r = 14 * k;
+function layChip(x, y, amt, ring, k = 1, comp) {
+  const bd = sameTotal(comp, amt) ? compList(comp).map(v => typeof v === 'string' ? 0.5 : v) : breakdown(amt), top = typeof bd[0] === 'number' ? bd[0] : 1, D = DENOMS.find(d => d.v === top) || DENOMS[6], n = Math.min(3, bd.length - 1), r = 14 * k;
   const txt = amt >= 1000 ? (amt / 1000).toFixed(amt % 1000 ? 1 : 0) + 'K' : String(+amt.toFixed(2)).replace(/^0\./, '.');
   let s = ''; for (let i = n; i >= 0; i--) { const d = DENOMS.find(x => x.v === bd[i]) || D; s += `<circle cy="${(-i * 3 + 2) * k}" r="${r}" fill="${d.c}" stroke="#000" stroke-opacity=".45" stroke-width=".8"/>`; }
   s += `<circle r="${r - 2.2 * k}" fill="none" stroke="${D.e}" stroke-width="${3 * k}" stroke-dasharray="${3.4 * k} ${3.6 * k}"/><circle r="${r * 0.62}" fill="${lighten(D.c, 0.18)}" stroke="${D.e}" stroke-width=".6"/>`;
@@ -1588,7 +1634,7 @@ class RouView extends TableView {
     const v = this.sel, cur = ((this.bets[seat] || {})[key]) || 0;
     if (v > this.avail() + 1e-9) { toast('Not enough chips. Buy chips with cash, or pick a smaller chip.'); return; }
     if (cur + v > this.capFor(key) + 1e-9) { toast(`${R_.name(key)}: the limit is ${money(this.capFor(key))}.`); return; }
-    if (!this.takeDenom(v)) return;
+    if (!this.takeDenom(v, 'r:' + key)) return;
     if (settings.coach && key === 'top' && !this.warnedTop) { this.warnedTop = true; toast('Coach: the top line (0-00-1-2-3) has a 7.89% house edge. Every other bet here costs 5.26%.'); }
     this.clearResult();
     const b = Object.assign({}, this.bets[seat]); b[key] = m2(cur + v); this.bets[seat] = b; this.hist.push([key, v]); this.updBank();
@@ -1600,16 +1646,17 @@ class RouView extends TableView {
     const b = Object.assign({}, this.bets[seat]); if (!b[key]) return;
     const amt = amount ? Math.min(amount, b[key]) : b[key]; b[key] = m2(b[key] - amt); if (!(b[key] > 0)) delete b[key];
     this.bets[seat] = Object.keys(b).length ? b : null; this.act('unbet', { seat, key, amount: amt });
+    const rc = this.comp['r:' + key]; if (rc) { const res = takeChips(rc, amt); if (res) this.owed.push(res.taken); if (!chipsTotal(rc)) delete this.comp['r:' + key]; } // your own chips come back
     const [x, y] = this.geo.anchors[key]; flyStack(amt, { x, y }, this.rackPt(), 240);
     this.renderBets(); this.reconcile(); Snd.chip(1); this.controls();
   }
-  addBets(spots) { // rebet / double: put a whole set of bets down at once
+  addBets(spots, comps = {}) { // rebet / double: put a whole set of bets down at once, with the same chips when the rack has them
     const seat = this.mySeat(); if (seat < 0) return false;
     const tot = Object.values(spots).reduce((s, v) => s + v, 0), cur = Object.assign({}, this.bets[seat]);
     for (const k in spots) if ((cur[k] || 0) + spots[k] > this.capFor(k) + 1e-9) { toast(`${R_.name(k)}: the limit is ${money(this.capFor(k))}.`); return false; }
-    if (tot > this.avail() + 1e-9 || !this.takeAmount(tot)) { toast('Not enough chips for that.'); return false; }
+    if (tot > this.avail() + 1e-9) { toast('Not enough chips for that.'); return false; }
     this.clearResult();
-    for (const k in spots) { cur[k] = m2((cur[k] || 0) + spots[k]); this.hist.push([k, spots[k]]); this.act('bet', { seat, key: k, amount: spots[k] }); }
+    for (const k in spots) { if (!this.takeComp(comps[k], spots[k], 'r:' + k)) continue; cur[k] = m2((cur[k] || 0) + spots[k]); this.hist.push([k, spots[k]]); this.act('bet', { seat, key: k, amount: spots[k] }); }
     this.bets[seat] = cur; this.updBank(); this.renderBets(); Snd.chip(3); this.controls(); return true;
   }
   myBets() { return this.bets[this.mySeat()] || null; }
@@ -1621,13 +1668,14 @@ class RouView extends TableView {
   }
   async press(k) {
     const seat = this.mySeat();
-    if (k === 'clear') { if (!this.canBet()) return; this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.hist = []; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
+    if (k === 'clear') { if (!this.canBet()) return; this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.hist = []; this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
     if (k === 'undo') { if (!this.canBet()) return; let h; while ((h = this.hist.pop())) { const b = this.myBets(); if (b && b[h[0]]) { this.takeBack(h[0], h[1]); return; } } return; }
-    if (k === 'double') { const b = this.myBets(); if (b && this.canBet()) this.addBets(Object.assign({}, b)); return; }
-    if (k === 'rebet') { if (this.last && this.canBet() && !this.myPending()) this.addBets(Object.assign({}, this.last)); return; }
+    const myComps = () => { const o = {}; for (const id in this.comp) o[id.slice(2)] = Object.assign({}, this.comp[id]); return o; };
+    if (k === 'double') { const b = this.myBets(); if (b && this.canBet()) this.addBets(Object.assign({}, b), myComps()); return; }
+    if (k === 'rebet') { if (this.last && this.canBet() && !this.myPending()) this.addBets(Object.assign({}, this.last), this.lastComp || {}); return; }
     if (k === 'spin') {
       if (!this.canBet()) return;
-      if (!this.myPending() && this.last && !this.addBets(Object.assign({}, this.last))) return;
+      if (!this.myPending() && this.last && !this.addBets(Object.assign({}, this.last), this.lastComp || {})) return;
       if (!this.myPending()) { toast('Place a bet first.'); return; }
       const pr = this.problems(this.myBets()); if (pr.length) { toast('Table minimum: ' + pr[0] + '.'); return; }
       this.act('deal'); this.setActs([]); this.infoEl.innerHTML = this.solo ? '<b>No more bets</b>' : '<b>Ready</b>Waiting for the other players'; return;
@@ -1655,7 +1703,8 @@ class RouView extends TableView {
     if (!this.chipsG) return; let s = '';
     const src = this.roundBets || this.bets, mine = this.mySeat();
     src.forEach((b, i) => { if (!b) return; const p = this.players.get(this.seats[i]), ring = i === mine ? null : AV_COLORS[(p && p.avatar && p.avatar.c) | 0], off = i === mine ? 0 : 5;
-      for (const k in b) { const a = this.geo.anchors[k]; if (a && b[k]) s += `<g data-bet="${i}:${k}">${layChip(a[0] + off, a[1] - off, b[k], ring, this.geo.P ? 0.9 : 1)}</g>`; } });
+      const cm = i !== mine ? {} : this.roundBets ? (this.roundComp || {}) : Object.fromEntries(Object.entries(this.comp).map(([id, c]) => [id.slice(2), c]));
+      for (const k in b) { const a = this.geo.anchors[k]; if (a && b[k]) s += `<g data-bet="${i}:${k}">${layChip(a[0] + off, a[1] - off, b[k], ring, this.geo.P ? 0.9 : 1, cm[k])}</g>`; } });
     this.chipsG.innerHTML = s;
   }
   renderBoard() {
@@ -1717,6 +1766,7 @@ class RouView extends TableView {
         for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; }
         this.phase = 'dealing'; this.roundBets = e.bets.slice(); this.results = [];
         const mine = e.bets[e.seats.indexOf(this.me)]; this.roundMine = mine ? Object.assign({}, mine) : null; if (mine) this.last = Object.assign({}, mine);
+        this.roundComp = {}; for (const id in this.comp) this.roundComp[id.slice(2)] = this.comp[id]; if (mine) this.lastComp = JSON.parse(JSON.stringify(this.roundComp)); this.comp = {};
         this.bets = Array(Host.SEATS).fill(null); this.srvBets = this.bets.slice(); this.hist = []; this.hover(null);
         this.renderBets(); this.renderSeats(); this.updBank(); this.say('No more bets', 1200); this.controls(); return;
       }
@@ -1739,8 +1789,9 @@ class RouView extends TableView {
     await Promise.all(losers.map(r => { const g = G.querySelector(`[data-bet="${r.seat}:${r.key}"] .mv`); if (!g) return null; const a = this.geo.anchors[r.key];
       return g.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${tray.x - a[0]}px,${tray.y - a[1]}px) scale(.6)`, opacity: 0 }], { duration: 520 * settings.speed, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); }));
     if (losers.length) Snd.chip(2);
-    for (const r of winners) { const [x, y] = this.geo.anchors[r.key], profit = m2(r.ret - r.stake);
-      if (profit > 0) { await flyStack(profit, tray, { x: x + 20, y: y - 6 }, r.pid === this.me ? 360 : 240); this.chipsG.insertAdjacentHTML('beforeend', `<g data-pay="${r.seat}:${r.key}">${layChip(x + 20, y - 6, profit, null, this.geo.P ? 0.9 : 1)}</g>`); if (r.pid === this.me) Snd.win(); } }
+    for (const r of winners) { const [x, y] = this.geo.anchors[r.key], profit = m2(r.ret - r.stake), bc = r.pid === this.me ? (this.roundComp || {})[r.key] : null, pc = bc && sameTotal(bc, r.stake) ? inKind(bc, profit) : null;
+      if (r.pid === this.me) this.payBack(bc, r.stake, r.ret);
+      if (profit > 0) { await flyStack(profit, tray, { x: x + 20, y: y - 6 }, r.pid === this.me ? 360 : 240, pc); this.chipsG.insertAdjacentHTML('beforeend', `<g data-pay="${r.seat}:${r.key}">${layChip(x + 20, y - 6, profit, null, this.geo.P ? 0.9 : 1, pc)}</g>`); if (r.pid === this.me) Snd.win(); } }
     const mineNet = e.nets[this.me];
     if (mineNet !== undefined && this.roundMine) {
       const st = stats.rou, wag = e.wageredBy[this.me] || 0; Promos.feed(wag); st.wagered += wag; st.net += mineNet; st.best = Math.max(st.best, mineNet); st.worst = Math.min(st.worst, mineNet);

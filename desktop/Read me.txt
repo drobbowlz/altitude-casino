@@ -2,8 +2,10 @@ ALTITUDE CASINO (Windows)
 =========================
 
 START
-  Double-click AltitudeCasino.exe. The casino opens in its own window
+  Double-click AltitudeCasino.exe. The Altitude Launcher opens in its own window
   (it borrows Microsoft Edge's engine, which is built into Windows 10 and 11).
+  Press LAUNCH, or pick a table under Quick launch. The grid button in the
+  casino lobby takes you back to the launcher.
   Tip: drag the .exe to your Desktop or right-click > Pin to taskbar.
 
 FIRST RUN WARNING
@@ -23,8 +25,11 @@ CONTROLS
   Right-click a betting circle to take your last chip back.
 
 UPDATES
-  The casino checks for updates each time it opens (and every few hours).
-  When one is ready, a green banner appears in the lobby: click Update now.
+  The launcher checks for updates each time it opens (and every two hours).
+  When a new version is out, the big button turns gold and says UPDATE:
+  click it and watch the progress bar. If the launcher itself was updated,
+  the button then says RESTART TO FINISH. Downloads shows what changed.
+  Prefer hands-off? Settings > Install updates automatically.
   Keep AltitudeCasino.exe somewhere you own, like Desktop or Documents,
   so it can update itself. You never need to reinstall.
 

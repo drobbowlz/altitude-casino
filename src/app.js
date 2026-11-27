@@ -308,25 +308,56 @@ const IC = {
 };
 
 /* ---------- felt cloth ---------- */
-function clothSVG(kind, L, print) {
+// Every stakes level has its own table and room: the higher the limit, the richer the felt, rail and trim.
+const TIER_OF = { bj: ['low', 'main', 'high', 'salon'], uth: ['low', 'main', 'high', 'salon'], rou: ['main', 'high', 'salon'] };
+function tierOf(game, r) { const L = (typeof LIMITS !== 'undefined' && LIMITS[game]) || [], i = L.findIndex(([a, b]) => a === r.min && b === r.max); return (TIER_OF[game] || TIER_OF.bj)[i < 0 ? 0 : i]; }
+const TIERS = {
+  low: { label: 'Low stakes', rail: ['#6b3320', '#3a160c', '#1c0905'], trim: 'rgba(255,214,170,.22)', felt: { bj: ['#16904f', '#0b6234', '#053a1d'], uth: ['#2366b8', '#13458a', '#08214a'], rou: ['#16904f', '#0b6234', '#053a1d'] } },
+  main: { label: 'Main floor', rail: ['#5b2c16', '#2e1208', '#120602'], trim: '#b98a3a', leather: true, felt: { bj: ['#0f8f6a', '#07604a', '#02362a'], uth: ['#1b7590', '#0f4d68', '#05263a'], rou: ['#13814a', '#0a5a32', '#03321b'] } },
+  high: { label: 'High limit', rail: ['#34343a', '#16161a', '#060607'], trim: '#d4af37', leather: true, double: true, plaque: 'HIGH LIMIT', felt: { bj: ['#a3243a', '#681327', '#33060f'], uth: ['#22356f', '#121f48', '#070d24'], rou: ['#1b4a85', '#0e2a52', '#06152d'] } },
+  salon: { label: 'High roller salon', rail: ['#221c14', '#0d0b08', '#030302'], trim: '#f3d27a', leather: true, double: true, gilt: true, damask: true, plaque: 'SALON PRIVÉ', felt: { bj: ['#34343a', '#1a1a1e', '#08080a'], uth: ['#40205f', '#24113d', '#0e061a'], rou: ['#2c2c31', '#151518', '#070708'] } },
+};
+// The rail and felt for any table outline (path builder P(offset)).
+function tierCloth(kind, tier, P, W, H, x0, y0, x1) {
+  const T = TIERS[tier] || TIERS.low, f = T.felt[kind] || T.felt.bj, id = kind + tier;
+  return `<defs><radialGradient id="felt${id}" cx="50%" cy="30%" r="80%"><stop offset="0" stop-color="${f[0]}"/><stop offset=".55" stop-color="${f[1]}"/><stop offset="1" stop-color="${f[2]}"/></radialGradient>
+  <linearGradient id="rail${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.rail[0]}"/><stop offset=".55" stop-color="${T.rail[1]}"/><stop offset="1" stop-color="${T.rail[2]}"/></linearGradient>
+  <linearGradient id="sheen${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="${T.leather ? 0.16 : 0.05}"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <linearGradient id="gilt${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".45" stop-color="#d4a53a"/><stop offset=".7" stop-color="#8a6416"/><stop offset="1" stop-color="#f3d27a"/></linearGradient>
+  <linearGradient id="wood${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.gilt ? '#2a2216' : '#5b3a1e'}"/><stop offset=".5" stop-color="${T.gilt ? '#3a2e1c' : '#8a5a2d'}"/><stop offset="1" stop-color="${T.gilt ? '#140f08' : '#3a220f'}"/></linearGradient>
+  <filter id="grain${id}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 .09"/></feComponentTransfer><feComposite in2="SourceGraphic" operator="in"/></filter>
+  <filter id="soft${id}"><feGaussianBlur stdDeviation="12"/></filter>
+  ${T.damask ? `<pattern id="dam${id}" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M32 6c6 8 6 14 0 20-6-6-6-12 0-20zM32 58c-6-8-6-14 0-20 6 6 6 12 0 20zM6 32c8-6 14-6 20 0-6 6-12 6-20 0zM58 32c-8 6-14 6-20 0 6-6 12-6 20 0z" fill="#f3d27a" opacity=".07"/><circle cx="32" cy="32" r="2.4" fill="#f3d27a" opacity=".1"/></pattern>` : ''}</defs>
+  <path d="${P(30)}" fill="#000" opacity=".6" filter="url(#soft${id})" transform="translate(0 18)"/>
+  <path d="${P(30)}" fill="url(#rail${id})"/><path d="${P(30)}" fill="url(#sheen${id})"/>
+  ${T.gilt ? `<path d="${P(30)}" fill="none" stroke="url(#gilt${id})" stroke-width="4"/>` : ''}
+  <path d="${P(16)}" fill="none" stroke="${T.leather ? 'rgba(0,0,0,.45)' : T.trim}" stroke-width="1.6" stroke-dasharray="7 6"/>
+  ${T.leather ? `<path d="${P(15)}" fill="none" stroke="rgba(255,235,200,.14)" stroke-width="1" stroke-dasharray="7 6"/>` : ''}
+  <path d="${P(0)}" fill="url(#felt${id})"/>${T.damask ? `<path d="${P(0)}" fill="url(#dam${id})"/>` : ''}
+  <path d="${P(0)}" fill="#fff" filter="url(#grain${id})"/>
+  <path d="${P(0)}" fill="none" stroke="#0b0604" stroke-width="5"/>
+  ${T.leather ? `<path d="${P(3)}" fill="none" stroke="${T.gilt ? `url(#gilt${id})` : T.trim}" stroke-width="${T.gilt ? 3 : 2}"/>` : ''}${T.double ? `<path d="${P(-9)}" fill="none" stroke="${T.trim}" stroke-opacity=".55" stroke-width="1.2"/>` : ''}`;
+}
+function plaqueSVG(tier, cx, y) {
+  const T = TIERS[tier]; if (!T.plaque) return '';
+  const w = T.plaque.length * 11 + 40;
+  return `<g transform="translate(${cx} ${y})"><rect x="${-w / 2}" y="-14" width="${w}" height="28" rx="5" fill="url(#gilt${'p' + tier})" stroke="#5a4210" stroke-width="1"/><rect x="${-w / 2 + 4}" y="-10" width="${w - 8}" height="20" rx="3" fill="none" stroke="#6a4c12" stroke-opacity=".6"/>
+    <text y="5" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="14" letter-spacing="3" fill="#3a2706">${T.plaque}</text>
+    <defs><linearGradient id="gilt${'p' + tier}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".45" stop-color="#d4a53a"/><stop offset=".7" stop-color="#a77d22"/><stop offset="1" stop-color="#f3d27a"/></linearGradient></defs></g>`;
+}
+function clothSVG(kind, L, print, tier = 'low') {
   const [x0, y0, x1, ya, ry] = L.felt, rx = (x1 - x0) / 2;
   const P = (o = 0) => `M${x0 - o} ${y0 - o} H${x1 + o} V${ya} A${rx + o} ${ry + o} 0 0 1 ${x0 - o} ${ya} Z`;
-  const f = kind === 'bj' ? ['#16904f', '#0b6234', '#053a1d'] : ['#2366b8', '#13458a', '#08214a'];
-  return `<svg class="cloth" viewBox="0 0 ${L.W} ${L.H}" preserveAspectRatio="none" aria-hidden="true">
-  <defs><radialGradient id="felt${kind}" cx="50%" cy="30%" r="80%"><stop offset="0" stop-color="${f[0]}"/><stop offset=".55" stop-color="${f[1]}"/><stop offset="1" stop-color="${f[2]}"/></radialGradient>
-  <linearGradient id="rail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b3320"/><stop offset=".55" stop-color="#3a160c"/><stop offset="1" stop-color="#1c0905"/></linearGradient>
-  <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b3a1e"/><stop offset=".5" stop-color="#8a5a2d"/><stop offset="1" stop-color="#3a220f"/></linearGradient>
-  <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 .09"/></feComponentTransfer><feComposite in2="SourceGraphic" operator="in"/></filter>
-  <filter id="soft"><feGaussianBlur stdDeviation="12"/></filter></defs>
-  <path d="${P(30)}" fill="#000" opacity=".6" filter="url(#soft)" transform="translate(0 18)"/>
-  <path d="${P(30)}" fill="url(#rail)"/>
-  <path d="${P(16)}" fill="none" stroke="rgba(255,214,170,.22)" stroke-width="1.6" stroke-dasharray="7 6"/>
-  <path d="${P(0)}" fill="url(#felt${kind})"/>
-  <path d="${P(0)}" fill="#fff" filter="url(#grain)"/>
-  <path d="${P(0)}" fill="none" stroke="#0b0604" stroke-width="5"/>
-  <rect x="${x0 - 30}" y="${y0 - 30}" width="${x1 - x0 + 60}" height="30" fill="url(#wood)"/>
-  <text x="${(x0 + x1) / 2}" y="${y0 - 9}" text-anchor="middle" font-family="Cinzel,serif" font-size="13" fill="rgba(255,228,170,.55)" letter-spacing="6">ALTITUDE CASINO</text>
+  const T = TIERS[tier] || TIERS.low, id = kind + tier;
+  return `<svg class="cloth" viewBox="0 0 ${L.W} ${L.H}" preserveAspectRatio="none" aria-hidden="true">${tierCloth(kind, tier, P)}
+  <rect x="${x0 - 30}" y="${y0 - 30}" width="${x1 - x0 + 60}" height="30" fill="url(#wood${id})"/>${T.gilt ? `<rect x="${x0 - 30}" y="${y0 - 3}" width="${x1 - x0 + 60}" height="3" fill="url(#gilt${id})"/>` : ''}
+  ${T.plaque ? '' : `<text x="${(x0 + x1) / 2}" y="${y0 - 9}" text-anchor="middle" font-family="Cinzel,serif" font-size="13" fill="rgba(255,228,170,.55)" letter-spacing="6">ALTITUDE CASINO</text>`}
   ${print}</svg>`;
+}
+// A small picture of a stakes level's table, for menus.
+function tierSwatch(game, tier) {
+  const W = 120, H = 70, P = (o = 0) => `M${12 - o} ${14 - o} H${108 + o} V${30} A${48 + o} ${30 + o} 0 0 1 ${12 - o} ${30} Z`;
+  return `<svg class="tsw" viewBox="0 0 ${W} ${H}" aria-hidden="true">${tierCloth(game, tier, o => P(o * 0.25))}</svg>`;
 }
 const GOLD = '#e7c66b';
 function arcPath(cx, cy, r, id) { return `<path id="${id}" d="M${cx - r} ${cy} A${r} ${r} 0 0 0 ${cx + r} ${cy}" fill="none"/>`; }
@@ -501,6 +532,7 @@ class TableView {
   constructor(conn, snap) {
     this.conn = conn; this.solo = conn.kind === 'solo'; this.sel = store.get('chip', 25);
     this.q = []; this.pumping = false; this.disc = 0; this.unread = 0; this.rack = {}; this.ingest(snap);
+    this.tier = tierOf(snap.table.game, snap.table.rules);
   }
   get r() { return this.t.rules; }
   L(o) { return this.LAY[o || S.orient]; }
@@ -512,8 +544,8 @@ class TableView {
     this.shoe = snap.shoe; this.snap = snap;
   }
   mount() {
-    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden');
-    S.el = h('div', ''); S.el.id = 'stage'; wrap.appendChild(S.el); S.el.dataset.o = '';
+    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'room-' + this.tier;
+    S.el = h('div', 'tier-' + this.tier); S.el.id = 'stage'; wrap.appendChild(S.el); S.el.dataset.o = '';
     this.build(); if (!this.solo) this.buildChat();
     S.fit(); this.renderAll(); this.reconcile(); this.controls();
     this.loop = setInterval(() => this.tick(), 250);
@@ -601,7 +633,7 @@ class TableView {
     const code = this.solo ? '' : `<button class="hb code" data-k="code" title="Copy the join code">${this.t.isPublic ? 'Public' : 'Private'} · <b>${esc(this.t.code)}</b></button>`;
     const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ...menuExtra, ['settings', IC.set, 'Options']].concat(DESKTOP ? [['full', IC.full, 'Full screen (F11)']] : []);
     hud.innerHTML = `<button class="hb" data-k="lobby" aria-label="Leave the table">${IC.back}<span class="t">Leave</span></button>
-      <div class="ttl">${esc(title)}<small>${money(this.r.min)}–${money(this.r.max)}</small></div><button class="hb jp" data-k="promos" title="Altitude Jackpot and promotions"><span>Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b></button>${code}
+      <div class="ttl">${esc(title)}<small>${money(this.r.min)}–${money(this.r.max)}</small>${TIERS[this.tier].plaque ? `<span class="tierbadge t-${this.tier}">${TIERS[this.tier].plaque}</span>` : ''}</div><button class="hb jp" data-k="promos" title="Altitude Jackpot and promotions"><span>Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b></button>${code}
       ${this.solo ? '' : `<button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>`}
       <button class="hb${settings.coach ? ' on' : ''}" data-k="coach" aria-pressed="${settings.coach}" title="Coach highlights the best play">${IC.coach}<span class="t">Coach</span></button>
       <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
@@ -835,7 +867,7 @@ class BJView extends TableView {
       ${arcText('bja2', r.h17 ? 'Dealer must draw to 16 and hit soft 17' : 'Dealer must draw to 16 and stand on all 17s', 17, 'rgba(255,248,225,.82)', 'font-weight="500"')}
       <path d="${band(B1, B2)}" fill="rgba(0,0,0,.14)" stroke="${GOLD}" stroke-width="2" opacity=".9"/>
       ${arcText('bja3', 'INSURANCE PAYS 2 TO 1', 17)}`;
-    this.clothHost.innerHTML = clothSVG('bj', L, print);
+    this.clothHost.innerHTML = clothSVG('bj', L, print, this.tier);
     this.placeFurniture(L);
     pos(this.plaque, L.plaque[0], L.plaque[1]);
     this.plaque.innerHTML = `Blackjack ${money(r.min)} – ${money(r.max)}<small>${r.decks} deck${r.decks > 1 ? 's' : ''} · ${r.h17 ? 'H17' : 'S17'} · ${r.das ? 'DAS' : 'no DAS'}${r.surrender ? ' · Late surrender' : ''}</small>`;
@@ -1206,7 +1238,7 @@ class UTHView extends TableView {
     const print = `${outlines}<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">ULTIMATE TEXAS HOLD’EM</text>
       ${L.rule ? `<text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="15" fill="rgba(255,248,225,.8)">Dealer needs a pair or better to qualify · Ante pushes if the dealer does not qualify</text>` : ''}
       ${table(L.pt1, 'BLIND PAYS', blindRows)}${table(L.pt2, 'TRIPS PAYS', tripRows)}`;
-    this.clothHost.innerHTML = clothSVG('uth', L, print); this.placeFurniture(L);
+    this.clothHost.innerHTML = clothSVG('uth', L, print, this.tier); this.placeFurniture(L);
     this.cl.forEach((c, i) => {
       const g = this.geo(i);
       for (const k of ['trips', 'ante', 'blind', 'play']) {
@@ -1513,12 +1545,8 @@ class RouView extends TableView {
     const [fx0, fy0, fx1, fy1] = P ? [12, 64, 588, 1080] : [26, 74, 1254, 866];
     const print = `<text x="${P ? 300 : b.x + b.w / 2}" y="${P ? b.y - 16 : b.y - 22}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${P ? 15 : 19}" fill="${GOLD}" letter-spacing="3">AMERICAN ROULETTE · ${money(this.r.min)} MINIMUM</text>
       ${P ? '' : `<text x="${b.x + b.w / 2}" y="${b.y + b.h + 28}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="15" fill="rgba(255,248,225,.8)">Inside bets ${money(this.r.min)} total · each outside bet ${money(this.r.min)}–${money(this.r.max)} · straight up to ${money(R_.straightMax(this.r))}${this.r.surrender ? ' · even-money bets lose half on 0 and 00' : ''}</text>`}`;
-    this.clothHost.innerHTML = `<svg class="cloth" viewBox="0 0 ${L.W} ${L.H}" aria-hidden="true"><defs><radialGradient id="rfelt" cx="55%" cy="35%" r="80%"><stop offset="0" stop-color="#16904f"/><stop offset=".6" stop-color="#0b6234"/><stop offset="1" stop-color="#053a1d"/></radialGradient>
-      <linearGradient id="rrail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b3320"/><stop offset=".55" stop-color="#3a160c"/><stop offset="1" stop-color="#1c0905"/></linearGradient>
-      <filter id="rgrain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 .09"/></feComponentTransfer><feComposite in2="SourceGraphic" operator="in"/></filter></defs>
-      <rect x="${fx0 - 22}" y="${fy0 - 22}" width="${fx1 - fx0 + 44}" height="${fy1 - fy0 + 44}" rx="${P ? 50 : 80}" fill="url(#rrail)"/>
-      <rect x="${fx0}" y="${fy0}" width="${fx1 - fx0}" height="${fy1 - fy0}" rx="${P ? 34 : 62}" fill="url(#rfelt)"/><rect x="${fx0}" y="${fy0}" width="${fx1 - fx0}" height="${fy1 - fy0}" rx="${P ? 34 : 62}" fill="#fff" filter="url(#rgrain)"/>
-      <rect x="${fx0}" y="${fy0}" width="${fx1 - fx0}" height="${fy1 - fy0}" rx="${P ? 34 : 62}" fill="none" stroke="#0b0604" stroke-width="5"/>${print}</svg>`;
+    const rr = P ? 34 : 62, RP = o => `M${fx0 - o + rr} ${fy0 - o}H${fx1 + o - rr}A${rr + o} ${rr + o} 0 0 1 ${fx1 + o} ${fy0 - o + rr}V${fy1 + o - rr}A${rr + o} ${rr + o} 0 0 1 ${fx1 + o - rr} ${fy1 + o}H${fx0 - o + rr}A${rr + o} ${rr + o} 0 0 1 ${fx0 - o} ${fy1 + o - rr}V${fy0 - o + rr}A${rr + o} ${rr + o} 0 0 1 ${fx0 - o + rr} ${fy0 - o}Z`;
+    this.clothHost.innerHTML = `<svg class="cloth" viewBox="0 0 ${L.W} ${L.H}" aria-hidden="true">${tierCloth('rou', this.tier, o => RP(o * 0.75))}${print}</svg>`;
     const [wx, wy, wr] = L.wheel; Object.assign(this.wheelEl.style, { left: wx - wr + 'px', top: wy - wr + 'px', width: wr * 2 + 'px', height: wr * 2 + 'px' });
     pos(this.trayEl, L.tray[0] - L.tray[2] / 2, L.tray[1]); this.trayEl.style.width = L.tray[2] + 'px'; pos(this.sayEl, L.say[0], L.say[1]);
     const [bx, by, bw, bh] = L.board; Object.assign(this.boardEl.style, { left: bx + 'px', top: by + 'px', width: bw + 'px', height: bh + 'px' }); this.boardEl.classList.toggle('strip', P);
@@ -2072,7 +2100,8 @@ function openSetup(o) {
   const body = () => {
     const g = st.game, w = worthNow();
     const stakes = LIMITS[g].map(([a, b], i) => { const need = needFor(g, a), can = need <= w;
-      return `<button type="button" class="stake${i === li ? ' on' : ''}" data-li="${i}" ${can ? '' : 'disabled'}><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]}</span>${can ? '' : `<small>Bring ${money(need)}+</small>`}</button>`; }).join('');
+      const tier = TIER_OF[g][i];
+      return `<button type="button" class="stake t-${tier}${i === li ? ' on' : ''}" data-li="${i}" ${can ? '' : 'disabled'}>${tierSwatch(g, tier)}<span class="sk"><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]}</span>${can ? '' : `<small>Bring ${money(need)}+</small>`}</span></button>`; }).join('');
     const bjRules = `<div class="rgrid"><div><label>Blackjack pays</label>${seg('bjPays', [[1.5, '3 to 2'], [1.2, '6 to 5']], rules.bjPays)}</div>
         <div><label>Dealer on soft 17</label>${seg('h17', [[1, 'Hits'], [0, 'Stands']], rules.h17 ? 1 : 0)}</div>
         <div><label>Decks</label>${seg('decks', [[1, '1'], [2, '2'], [6, '6'], [8, '8']], rules.decks)}</div></div>
@@ -2377,7 +2406,7 @@ function renderLobby() {
       <button class="mechip" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}<span><b>${esc(me.name)}</b><small>Saves</small></span></button>
       <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div></div>
       <button class="btn-g" id="cashier">Cashier</button>
-      <div class="ibtns"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></div>
+      <div class="ibtns"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></div>
     <div class="bulbs" aria-hidden="true"></div>
     <section class="mytray" aria-label="Your chips"><div class="mt-h"><b>Your chips</b><span>${chipCount(chips) ? `${chipCount(chips)} chips · ${money(chipsTotal(chips))}` : ''}</span></div>
       ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
@@ -2407,7 +2436,7 @@ function renderLobby() {
   const tc = L.querySelector('#tcash'); if (tc) tc.onclick = () => openCashier(0);
   if (econ.migrated) { delete econ.migrated; save(); }
   if (me.migrated) { delete me.migrated; raw.set('saves', saves); setTimeout(() => toast(`New: saves. Your progress is in the save “${me.name}”. Click your name to start a new save or switch.`, true), 700); }
-  if (DESKTOP) { L.querySelector('#lfull').onclick = toggleFull; L.querySelector('#lquit').onclick = quitApp; const c = L.querySelector('#lcheck'); if (c) c.onclick = () => Upd.check(true); Upd.render(); }
+  if (DESKTOP) { L.querySelector('#llaunch').onclick = toLauncher; L.querySelector('#lfull').onclick = toggleFull; L.querySelector('#lquit').onclick = quitApp; const c = L.querySelector('#lcheck'); if (c) c.onclick = () => Upd.check(true); Upd.render(); }
   L.querySelectorAll('[data-play]').forEach(b => b.onclick = () => openSetup({ game: b.dataset.play, mode: 'solo' }));
   wireOnline(L);
   L.querySelectorAll('[data-odds]').forEach(b => b.onclick = () => b.dataset.odds === 'bj' ? openModal('Blackjack — how to play', bjOddsTabs(settings.bj)) : b.dataset.odds === 'uth' ? openModal('Ultimate Texas Hold’em — how to play', uthOddsTabs(settings.uth)) : openModal('Roulette — how to play', rouOddsTabs(Object.assign({}, E.ROU.DEFAULT, settings.rou))));
@@ -2428,6 +2457,7 @@ const Upd = {
     if (this.manual && s && !busy) {
       this.manual = false;
       if (s.state === 'current') toast(`You're on the latest version (${s.running}).`, true);
+      else if (s.state === 'available') toast(`Version ${s.available} is available. Open the launcher to install it.`, true);
       else if (s.state === 'error') toast("Couldn't check for updates right now. The casino still works; it will try again later.");
     }
     this.render();
@@ -2437,10 +2467,11 @@ const Upd = {
   render() {
     const el = $('#upd'), s = this.st; if (!s) { if (el) el.classList.add('hidden'); return; }
     let html = '';
-    if (s.state === 'downloading') html = `<b>Downloading version ${esc(s.available)}…</b>`;
+    if (s.state === 'downloading') html = `<b>Downloading version ${esc(s.available)}…</b> <button class="btn-o" id="updlaunch">Watch in the launcher</button>`;
+    else if (s.state === 'available' || (s.pending && !s.content_ready)) html = `<b>Version ${esc(s.available)} is available.</b> ${s.notes ? esc(s.notes) + ' ' : ''}<button class="btn-g" id="updlaunch">Update in the launcher</button>`;
     else if (s.content_ready) html = `<b>Version ${esc(s.available)} is ready.</b> ${s.notes ? esc(s.notes) + ' ' : ''}<button class="btn-g" id="updnow">Update now</button>${s.launcher_ready ? '<span class="note">Part of this update finishes the next time you open the casino.</span>' : ''}`;
-    else if (s.launcher_ready) html = `<b>Version ${esc(s.available)} is installed.</b> Close and reopen the casino to finish updating.${s.notes ? ' ' + esc(s.notes) : ''}`;
-    if (el) { el.innerHTML = html; el.classList.toggle('hidden', !html); const b = el.querySelector('#updnow'); if (b) b.onclick = () => this.apply(); }
+    else if (s.launcher_ready) html = `<b>Version ${esc(s.available)} is installed.</b> Close and reopen the casino to finish updating.${s.notes ? ' ' + esc(s.notes) : ''} <button class="btn-o" id="updlaunch">Restart from the launcher</button>`;
+    if (el) { el.innerHTML = html; el.classList.toggle('hidden', !html); const b = el.querySelector('#updnow'); if (b) b.onclick = () => this.apply(); const l = el.querySelector('#updlaunch'); if (l) l.onclick = toLauncher; }
     if (html && S.game && !this.told && s.state !== 'downloading') { this.told = true; toast('An update is ready. It installs when you return to the lobby.', true); }
   },
   apply() { save(); pushSave(true); setTimeout(() => location.reload(), 250); },
@@ -2454,6 +2485,10 @@ const Upd = {
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function toggleFull() {
   try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => toast('Full screen is not available here.')); } catch (e) { /* ignore */ }
+}
+function toLauncher() {
+  if (S.game) { toast('Leave the table first: your chips go back to your chip tray.'); return; }
+  save(); pushSave(true); setTimeout(() => { location.href = '/launcher'; }, 200);
 }
 function quitApp() {
   if (S.game) { toast('Leave the table first: your chips go back to your chip tray.'); return; }

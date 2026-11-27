@@ -480,3 +480,26 @@ body>.promo{position:fixed}
 .pri.jp{border-color:var(--gold);background:rgba(231,198,107,.08)}
 @media (max-width:760px){.promos-l{grid-template-columns:1fr}.promo{min-width:300px;padding:18px 20px}.promo.big{min-width:320px}.promo.big .pr-t{font-size:38px}}
 .rsay{z-index:60;font-size:23px}
+/* 1.6: each stakes level has its own room */
+#tableWrap.room-low{background:radial-gradient(circle at 25% 25%,rgba(231,198,107,.07) 2px,transparent 3px) 0 0/30px 30px,radial-gradient(circle at 75% 75%,rgba(196,31,47,.1) 3px,transparent 4px) 0 0/30px 30px,radial-gradient(ellipse at 50% 30%,#2a1414,#0a0506 72%)}
+#tableWrap.room-main{background:radial-gradient(circle at 50% 50%,rgba(231,198,107,.08) 3px,transparent 4px) 0 0/36px 36px,repeating-linear-gradient(45deg,rgba(30,60,140,.12) 0 2px,transparent 2px 18px),repeating-linear-gradient(-45deg,rgba(30,60,140,.12) 0 2px,transparent 2px 18px),radial-gradient(ellipse at 50% 30%,#16203c,#05070f 74%)}
+#tableWrap.room-high{background:radial-gradient(ellipse at 50% 8%,rgba(255,196,120,.22),transparent 55%),radial-gradient(ellipse at 50% 50%,transparent 40%,rgba(0,0,0,.7)),repeating-linear-gradient(90deg,#2b170c 0 118px,#170b05 118px 121px,#331c0e 121px 240px),#1a0d06}
+#tableWrap.room-salon{background:radial-gradient(ellipse at 50% -5%,rgba(255,232,170,.34),transparent 45%),radial-gradient(circle at 50% 2%,rgba(255,255,255,.5) 0 3px,transparent 4px),radial-gradient(ellipse at 50% 50%,transparent 35%,rgba(0,0,0,.78)),repeating-linear-gradient(118deg,rgba(255,255,255,.035) 0 1px,transparent 1px 46px),repeating-linear-gradient(28deg,rgba(243,210,122,.03) 0 1px,transparent 1px 70px),linear-gradient(#0d0c0b,#050404)}
+#tableWrap.room-salon::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:linear-gradient(90deg,transparent,#8a6416 10%,#f3d27a 50%,#8a6416 90%,transparent);opacity:.8}
+.tier-main .panel{background:linear-gradient(#3a1d0e,#1a0b04);border-top-color:#b98a3a}
+.tier-high .panel{background:linear-gradient(#1e1e22,#0a0a0c);border-top:2px solid #d4af37;box-shadow:inset 0 2px 0 rgba(255,236,180,.1)}
+.tier-salon .panel{background:linear-gradient(#17130d,#050403);border-top:3px solid #f3d27a;box-shadow:inset 0 3px 0 rgba(255,236,180,.12),0 -6px 24px rgba(243,210,122,.08)}
+.tier-high .hud,.tier-salon .hud{background:linear-gradient(rgba(0,0,0,.82),rgba(0,0,0,.3))}
+.tier-salon .hud .ttl{color:#f6dd8e}
+.tier-salon .rtab{background:linear-gradient(#211a10,#0c0905);border-color:rgba(243,210,122,.6)}
+/* stakes picker shows each table */
+.stake{flex-direction:row;align-items:center;gap:12px;padding:10px 12px}
+.stake .sk{display:flex;flex-direction:column;gap:2px}
+.tsw{width:84px;height:49px;flex:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.5))}
+.stake.t-high{background:linear-gradient(135deg,rgba(163,36,58,.12),rgba(255,255,255,.02))}
+.stake.t-salon{background:linear-gradient(135deg,rgba(243,210,122,.12),rgba(0,0,0,.2));border-color:rgba(243,210,122,.45)}
+.stake.t-salon b{color:#f6dd8e}
+.stakes{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.tierbadge{display:inline-block;margin-left:10px;padding:3px 10px;border-radius:5px;font:700 11px/1.3 Cinzel,serif;letter-spacing:.14em;color:#3a2706;background:linear-gradient(135deg,#fff2b8,#d4a53a 45%,#a77d22 70%,#f3d27a);box-shadow:inset 0 0 0 1px rgba(90,66,16,.6),0 2px 6px rgba(0,0,0,.4);vertical-align:middle}
+.tierbadge.t-salon{box-shadow:inset 0 0 0 1px rgba(90,66,16,.6),0 0 14px rgba(243,210,122,.45)}
+.port .tierbadge{display:none}

@@ -58,7 +58,7 @@ type installed struct {
 }
 
 type updateState struct {
-	State         string `json:"state"` // idle | checking | downloading | ready | current | error
+	State         string `json:"state"` // idle | checking | available | downloading | ready | current | error
 	Running       string `json:"running"`
 	Launcher      string `json:"launcher"`
 	Available     string `json:"available,omitempty"`
@@ -67,6 +67,66 @@ type updateState struct {
 	LauncherReady bool   `json:"launcher_ready"`
 	Error         string `json:"error,omitempty"`
 	Checked       string `json:"checked,omitempty"`
+	Pending       bool   `json:"pending"`                 // a newer release exists and hasn't been downloaded
+	NeedLauncher  bool   `json:"need_launcher,omitempty"` // that release includes a new launcher
+	Size          int64  `json:"size,omitempty"`          // bytes it will download
+	Phase         string `json:"phase,omitempty"`         // what is downloading: "launcher" or "game"
+	Done          int64  `json:"done"`
+	Total         int64  `json:"total"`
+	Auto          bool   `json:"auto"`
+	Installed     string `json:"installed"` // the game version the next launch will open
+}
+
+// Launcher settings, kept in launcher.json next to the save.
+type launcherSettings struct {
+	AutoUpdate bool `json:"auto_update"`
+}
+
+var (
+	setMu sync.Mutex
+	lset  launcherSettings
+)
+
+func settingsPath() string { return filepath.Join(dataDir, "launcher.json") }
+func loadSettings() {
+	setMu.Lock()
+	defer setMu.Unlock()
+	if b, err := os.ReadFile(settingsPath()); err == nil {
+		_ = json.Unmarshal(b, &lset)
+	}
+}
+func getSettings() launcherSettings { setMu.Lock(); defer setMu.Unlock(); return lset }
+func putSettings(n launcherSettings) {
+	setMu.Lock()
+	lset = n
+	b, _ := json.MarshalIndent(lset, "", "  ")
+	setMu.Unlock()
+	_ = writeAtomic(settingsPath(), b)
+}
+
+// Installed updates, newest first, for the launcher's Downloads page.
+type historyEntry struct {
+	Version string `json:"version"`
+	Notes   string `json:"notes"`
+	At      string `json:"at"`
+	Kind    string `json:"kind"` // "game" or "launcher"
+}
+
+func historyPath() string { return filepath.Join(dataDir, "history.json") }
+func readHistory() []historyEntry {
+	var h []historyEntry
+	if b, err := os.ReadFile(historyPath()); err == nil {
+		_ = json.Unmarshal(b, &h)
+	}
+	return h
+}
+func addHistory(e historyEntry) {
+	h := append([]historyEntry{e}, readHistory()...)
+	if len(h) > 40 {
+		h = h[:40]
+	}
+	b, _ := json.MarshalIndent(h, "", "  ")
+	_ = writeAtomic(historyPath(), b)
 }
 
 var (
@@ -76,6 +136,8 @@ var (
 	allowLocal  bool // tests only: allow 127.0.0.1 update servers
 	exeSwap     bool // swap the .exe (on by default on Windows)
 	servedVer   string
+	swappedTo   string // launcher version already downloaded and swapped in, waiting for a restart
+	exePath     string // where this program lives (recorded before any swap)
 )
 
 func contentDir() string { return filepath.Join(dataDir, "content") }
@@ -138,7 +200,9 @@ var client = &http.Client{
 	},
 }
 
-func fetch(raw string, max int64) ([]byte, error) {
+func fetch(raw string, max int64) ([]byte, error) { return fetchProgress(raw, max, nil) }
+
+func fetchProgress(raw string, max int64, progress func(int64)) ([]byte, error) {
 	u, err := url.Parse(raw)
 	if err != nil || !allowedHost(u) {
 		return nil, fmt.Errorf("refusing update URL %q", raw)
@@ -154,7 +218,23 @@ func fetch(raw string, max int64) ([]byte, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("%s: HTTP %d", u.Path, resp.StatusCode)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
+	var b []byte
+	if progress == nil {
+		b, err = io.ReadAll(io.LimitReader(resp.Body, max+1))
+	} else {
+		buf, r := make([]byte, 32<<10), io.LimitReader(resp.Body, max+1)
+		for {
+			n, e := r.Read(buf)
+			b = append(b, buf[:n]...)
+			progress(int64(len(b)))
+			if e == io.EOF {
+				break
+			}
+			if e != nil {
+				return nil, e
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -164,11 +244,12 @@ func fetch(raw string, max int64) ([]byte, error) {
 	return b, nil
 }
 
-func fetchAsset(a asset, max int64) ([]byte, error) {
+func fetchAsset(a asset, max int64, phase string) ([]byte, error) {
 	if a.Size <= 0 || a.Size > max || len(a.SHA256) != 64 {
 		return nil, errors.New("manifest entry is malformed")
 	}
-	b, err := fetch(a.URL, a.Size)
+	setState(func(s *updateState) { s.Phase, s.Done, s.Total = phase, 0, a.Size })
+	b, err := fetchProgress(a.URL, a.Size, func(n int64) { setState(func(s *updateState) { s.Done = n }) })
 	if err != nil {
 		return nil, err
 	}
@@ -192,29 +273,48 @@ func getState() updateState {
 	defer upMu.Unlock()
 	s := up
 	s.Running, s.Launcher = servedVer, launcherVersion
+	s.Auto = getSettings().AutoUpdate
+	s.Installed = installedVersion()
 	return s
+}
+
+// The game version the next page load will serve.
+func installedVersion() string {
+	have := version
+	if in, err := os.ReadFile(filepath.Join(contentDir(), "content.json")); err == nil {
+		var x installed
+		if json.Unmarshal(in, &x) == nil && newer(x.Version, have) && (x.MinLauncher == "" || atLeast(launcherVersion, x.MinLauncher)) {
+			have = x.Version
+		}
+	}
+	return have
 }
 
 var checking sync.Mutex
 
-// checkForUpdates downloads and installs whatever is new. Safe to call repeatedly.
-func checkForUpdates() {
+// checkForUpdates looks for a newer release. With install (or automatic updates on) it also downloads
+// and installs it; otherwise it only reports what is available so the launcher can offer an Update button.
+func checkForUpdates(install bool) {
 	if !checking.TryLock() {
 		return
 	}
 	defer checking.Unlock()
 	setState(func(s *updateState) { s.State, s.Error = "checking", "" })
-	err := doCheck()
+	err := doCheck(install || getSettings().AutoUpdate)
 	setState(func(s *updateState) {
 		s.Checked = time.Now().Format(time.RFC3339)
-		if err != nil {
+		s.Phase = ""
+		switch {
+		case err != nil:
 			s.State, s.Error = "error", err.Error()
 			if s.ContentReady || s.LauncherReady {
 				s.State = "ready"
 			}
-		} else if s.ContentReady || s.LauncherReady {
+		case s.Pending:
+			s.State = "available"
+		case s.ContentReady || s.LauncherReady:
 			s.State = "ready"
-		} else {
+		default:
 			s.State = "current"
 		}
 	})
@@ -223,7 +323,7 @@ func checkForUpdates() {
 	}
 }
 
-func doCheck() error {
+func doCheck(install bool) error {
 	b, err := fetch(manifestURL, 64<<10)
 	if err != nil {
 		return err
@@ -234,18 +334,6 @@ func doCheck() error {
 	}
 	logger.Printf("latest release %s (launcher %s); running %s (launcher %s)", m.Version, m.LauncherVersion, servedVer, launcherVersion)
 
-	// 1. A new launcher (.exe)?
-	launcherDone := false
-	if exeSwap && m.LauncherVersion != "" && newer(m.LauncherVersion, launcherVersion) {
-		setState(func(s *updateState) { s.State, s.Available, s.Notes = "downloading", m.Version, m.Notes })
-		if err := swapExe(m.Launcher); err != nil {
-			return fmt.Errorf("launcher update: %w", err)
-		}
-		launcherDone = true
-		setState(func(s *updateState) { s.LauncherReady = true })
-	}
-
-	// 2. New game content?
 	have := version
 	if in, err := os.ReadFile(filepath.Join(contentDir(), "content.json")); err == nil {
 		var x installed
@@ -253,29 +341,66 @@ func doCheck() error {
 			have = x.Version
 		}
 	}
-	if newer(m.Version, have) {
-		if m.MinLauncher != "" && !atLeast(launcherVersion, m.MinLauncher) && !launcherDone {
-			return errors.New("this update needs a newer launcher, which is not available yet")
+	needLauncher := exeSwap && m.LauncherVersion != "" && newer(m.LauncherVersion, launcherVersion) && swappedTo != m.LauncherVersion
+	needContent := newer(m.Version, have)
+
+	if !install {
+		var size int64
+		if needLauncher {
+			size += m.Launcher.Size
 		}
-		setState(func(s *updateState) { s.State, s.Available, s.Notes = "downloading", m.Version, m.Notes })
-		body, err := fetchAsset(m.Content, 32<<20)
-		if err != nil {
-			return fmt.Errorf("game update: %w", err)
+		if needContent {
+			size += m.Content.Size
 		}
-		_ = os.MkdirAll(contentDir(), 0o755)
-		if err := writeAtomic(filepath.Join(contentDir(), "casino.html"), body); err != nil {
-			return err
+		setState(func(s *updateState) {
+			s.Pending, s.NeedLauncher, s.Size = needLauncher || needContent, needLauncher, size
+			if s.Pending {
+				s.Available, s.Notes = m.Version, m.Notes
+			}
+		})
+	} else {
+		setState(func(s *updateState) { s.Pending, s.Available, s.Notes = false, m.Version, m.Notes })
+		// 1. A new launcher (.exe)?
+		if needLauncher {
+			setState(func(s *updateState) { s.State = "downloading" })
+			if err := swapExe(m.Launcher); err != nil {
+				setState(func(s *updateState) { s.Pending = true })
+				return fmt.Errorf("launcher update: %w", err)
+			}
+			swappedTo = m.LauncherVersion
+			addHistory(historyEntry{Version: m.LauncherVersion, Notes: "New launcher", At: time.Now().Format(time.RFC3339), Kind: "launcher"})
+			setState(func(s *updateState) { s.LauncherReady = true })
 		}
-		meta, _ := json.Marshal(installed{Version: m.Version, SHA256: sha(body), MinLauncher: m.MinLauncher})
-		if err := writeAtomic(filepath.Join(contentDir(), "content.json"), meta); err != nil {
-			return err
+		// 2. New game content?
+		if needContent {
+			if m.MinLauncher != "" && !atLeast(launcherVersion, m.MinLauncher) && swappedTo == "" {
+				return errors.New("this update needs a newer launcher, which is not available yet")
+			}
+			setState(func(s *updateState) { s.State = "downloading" })
+			body, err := fetchAsset(m.Content, 32<<20, "game")
+			if err != nil {
+				setState(func(s *updateState) { s.Pending = true })
+				return fmt.Errorf("game update: %w", err)
+			}
+			_ = os.MkdirAll(contentDir(), 0o755)
+			if err := writeAtomic(filepath.Join(contentDir(), "casino.html"), body); err != nil {
+				return err
+			}
+			meta, _ := json.Marshal(installed{Version: m.Version, SHA256: sha(body), MinLauncher: m.MinLauncher})
+			if err := writeAtomic(filepath.Join(contentDir(), "content.json"), meta); err != nil {
+				return err
+			}
+			addHistory(historyEntry{Version: m.Version, Notes: m.Notes, At: time.Now().Format(time.RFC3339), Kind: "game"})
+			logger.Printf("installed game content %s", m.Version)
 		}
-		logger.Printf("installed game content %s", m.Version)
 	}
-	if newer(m.Version, servedVer) {
-		// The page can switch to the new content with a reload, unless it needs the new launcher first.
+	if newer(m.Version, servedVer) && !needContent {
+		// Already downloaded: the page can switch to it with a reload, unless it needs the new launcher first.
 		canReload := m.MinLauncher == "" || atLeast(launcherVersion, m.MinLauncher)
 		setState(func(s *updateState) { s.Available, s.Notes, s.ContentReady = m.Version, m.Notes, canReload })
+	} else if install && needContent && newer(m.Version, servedVer) {
+		canReload := m.MinLauncher == "" || atLeast(launcherVersion, m.MinLauncher)
+		setState(func(s *updateState) { s.ContentReady = canReload })
 	}
 	return nil
 }
@@ -283,18 +408,15 @@ func doCheck() error {
 // swapExe replaces the running .exe: download → AltitudeCasino.new.exe, check it,
 // rename running → AltitudeCasino.old.exe, rename new → AltitudeCasino.exe.
 func swapExe(a asset) error {
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	if r, err := filepath.EvalSymlinks(self); err == nil {
-		self = r
+	self := exePath
+	if self == "" {
+		return errors.New("can't find the launcher program")
 	}
 	dir, base := filepath.Dir(self), filepath.Base(self)
 	ext := filepath.Ext(base)
 	stem := strings.TrimSuffix(base, ext)
 	newPath, oldPath := filepath.Join(dir, stem+".new"+ext), filepath.Join(dir, stem+".old"+ext)
-	body, err := fetchAsset(a, 200<<20)
+	body, err := fetchAsset(a, 200<<20, "launcher")
 	if err != nil {
 		return err
 	}
@@ -333,10 +455,10 @@ func cleanupOldExe() {
 
 func updateLoop() {
 	go cleanupOldExe()
-	time.Sleep(2 * time.Second)
+	time.Sleep(1500 * time.Millisecond)
 	for {
-		checkForUpdates()
-		time.Sleep(6 * time.Hour)
+		checkForUpdates(false)
+		time.Sleep(2 * time.Hour)
 	}
 }
 
@@ -351,7 +473,39 @@ func registerUpdateAPI(mux *http.ServeMux) {
 			http.Error(w, "POST only", http.StatusMethodNotAllowed)
 			return
 		}
-		go checkForUpdates()
+		go checkForUpdates(false)
 		w.WriteHeader(http.StatusAccepted)
+	})
+	mux.HandleFunc("/api/update/install", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", http.StatusMethodNotAllowed)
+			return
+		}
+		go checkForUpdates(true)
+		w.WriteHeader(http.StatusAccepted)
+	})
+	mux.HandleFunc("/api/history", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		h := readHistory()
+		if h == nil {
+			h = []historyEntry{}
+		}
+		json.NewEncoder(w).Encode(h)
+	})
+	mux.HandleFunc("/api/settings", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var n launcherSettings
+			if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&n); err != nil {
+				http.Error(w, "bad settings", http.StatusBadRequest)
+				return
+			}
+			putSettings(n)
+			if n.AutoUpdate {
+				go checkForUpdates(true)
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(getSettings())
 	})
 }

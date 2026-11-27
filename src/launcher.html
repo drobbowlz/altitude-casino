@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Altitude Launcher</title>
+<link rel="icon" type="image/png" href="/favicon.ico">
+<style>
+/*FONTS*/
+:root{--bg:#0f0f13;--side:#09090c;--panel:#17171c;--panel2:#1f1f26;--hover:#26262f;--line:#2a2a33;--ink:#f3f3f6;--mute:#9a9aa8;--dim:#6c6c78;--blue:#2f7dff;--blue2:#1a64e0;--gold:#e7c66b;--green:#3ccf7a;--red:#ff5a6e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:240px 1fr;height:100%}
+/* sidebar */
+aside{background:var(--side);border-right:1px solid #16161b;display:flex;flex-direction:column;padding:20px 14px 16px}
+.logo{display:flex;align-items:center;gap:11px;padding:2px 8px 24px}
+.logo svg{width:38px;height:38px;flex:none}
+.logo b{font:700 19px Cinzel,serif;letter-spacing:.14em;color:#fff}.logo small{display:block;font:600 11px Barlow,sans-serif;letter-spacing:.22em;color:var(--mute);margin-top:-2px}
+nav{display:flex;flex-direction:column;gap:3px}
+nav button{display:flex;align-items:center;gap:13px;width:100%;padding:11px 12px;border:0;border-radius:10px;background:none;color:var(--mute);font:600 15px Barlow,sans-serif;text-align:left;transition:background .15s,color .15s}
+nav button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+nav button:hover{background:#15151a;color:var(--ink)}
+nav button.on{background:#1d1d24;color:#fff}
+nav .badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--blue);color:#fff;font:700 12px/20px Barlow,sans-serif;text-align:center}
+nav .badge.hidden{display:none}
+.navsep{height:1px;background:#18181e;margin:14px 6px}
+.navh{font:700 11px Barlow,sans-serif;letter-spacing:.16em;color:var(--dim);padding:4px 12px 6px}
+.mini{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;border:0;background:none;width:100%;color:var(--mute);text-align:left}
+.mini:hover{background:#15151a;color:var(--ink)}
+.mini i{width:28px;height:28px;border-radius:7px;flex:none;background-size:cover}
+.mini span{font:600 14px Barlow,sans-serif}
+.me{margin-top:auto;display:flex;align-items:center;gap:11px;padding:10px;border-radius:12px;background:#121217;border:1px solid #1c1c23}
+.me .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:700 15px Barlow,sans-serif;color:#2a1d04;background:radial-gradient(circle at 35% 30%,#fff1b8,#d4a53a 60%,#8a6416);box-shadow:0 0 0 2px #0b0b0e,0 0 0 3px rgba(231,198,107,.5)}
+.me b{display:block;font:600 14px Barlow,sans-serif;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.me small{color:var(--dim);font-size:12px}
+.ver{font-size:11px;color:var(--dim);padding:10px 8px 0;text-align:center}
+/* main */
+main{position:relative;overflow-y:auto;overflow-x:hidden;padding:26px 34px 40px}
+main::-webkit-scrollbar{width:10px}main::-webkit-scrollbar-thumb{background:#26262e;border-radius:5px;border:2px solid var(--bg)}
+.view{display:none;max-width:1320px;margin:0 auto;animation:fade .3s ease}.view.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+h2{font:700 26px Barlow,sans-serif;margin:0 0 16px;letter-spacing:.01em}
+h3{font:700 17px Barlow,sans-serif;margin:30px 0 12px}
+/* hero */
+.hero{position:relative;height:440px;border-radius:18px;overflow:hidden;background:#0a0b14;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.hero svg.art{position:absolute;inset:0;width:100%;height:100%}
+.hero .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,6,10,.94) 0%,rgba(6,6,10,.75) 34%,rgba(6,6,10,.1) 64%,transparent),linear-gradient(0deg,rgba(6,6,10,.8),transparent 45%)}
+.hero-c{position:absolute;left:44px;bottom:40px;right:44px;max-width:560px}
+.kick{display:inline-flex;align-items:center;gap:8px;font:700 12px Barlow,sans-serif;letter-spacing:.18em;color:var(--gold);text-transform:uppercase}
+.kick i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+.hero h1{margin:10px 0 8px;font:700 52px/1 Cinzel,serif;letter-spacing:.04em;background:linear-gradient(180deg,#fff7d6,#e7c66b 55%,#a9832e);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 10px rgba(0,0,0,.6))}
+.hero p{margin:0 0 24px;color:#cfcfd8;font-size:16px;max-width:470px}
+.cta{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.big{position:relative;min-width:210px;height:56px;padding:0 30px;border:0;border-radius:12px;background:linear-gradient(180deg,#3d8bff,var(--blue2));color:#fff;font:700 18px Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 8px 24px rgba(47,125,255,.35),inset 0 1px 0 rgba(255,255,255,.25);transition:transform .12s,filter .15s,box-shadow .2s;overflow:hidden}
+.big:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-1px);box-shadow:0 12px 30px rgba(47,125,255,.45),inset 0 1px 0 rgba(255,255,255,.25)}
+.big:active:not(:disabled){transform:translateY(1px)}
+.big:disabled{cursor:default;filter:saturate(.6) brightness(.85)}
+.big.upd{background:linear-gradient(180deg,#ffd76a,#e0a92a);color:#2a1a00;box-shadow:0 8px 24px rgba(231,180,60,.35),inset 0 1px 0 rgba(255,255,255,.4)}
+.big.rst{background:linear-gradient(180deg,#46d48a,#1f9e5a);box-shadow:0 8px 24px rgba(60,207,122,.3)}
+.big .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.18);transition:width .3s}
+.big span{position:relative}
+.ghost{height:56px;padding:0 20px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font:600 15px Barlow,sans-serif;backdrop-filter:blur(6px)}
+.ghost:hover{background:rgba(255,255,255,.12)}
+.ghost.hidden,.hidden{display:none!important}
+.stat{display:flex;flex-direction:column;gap:2px;font-size:14px;color:#cfcfd8}
+.stat b{font-weight:600;color:#fff}
+.stat .ok{color:var(--green)}.stat .warn{color:#ffcf6a}.stat .bad{color:#ff8a98}
+.prog{margin-top:18px;max-width:520px}
+.bar{height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,#3d8bff,#7fb3ff);transition:width .25s;box-shadow:0 0 12px rgba(61,139,255,.6)}
+.pt{display:flex;justify-content:space-between;margin-top:7px;font-size:13px;color:#cfcfd8}
+/* grid below hero */
+.cols{display:grid;grid-template-columns:1.5fr 1fr;gap:20px;margin-top:22px}
+.card{background:var(--panel);border:1px solid #1d1d24;border-radius:16px;padding:20px 22px}
+.card h4{margin:0 0 4px;font:700 16px Barlow,sans-serif}
+.card .sub{color:var(--mute);font-size:13px;margin-bottom:12px}
+.notes{color:#dcdce4;font-size:15px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.chip{padding:4px 10px;border-radius:999px;background:#22222a;color:var(--mute);font:600 12px Barlow,sans-serif}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kv div{background:#121217;border-radius:12px;padding:12px 14px}
+.kv b{display:block;font:700 22px Barlow,sans-serif}.kv span{color:var(--mute);font-size:12px}
+.kv .pos{color:var(--green)}.kv .neg{color:#ff8a98}
+.jp{margin-top:14px;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-radius:12px;background:radial-gradient(circle at 0 0,#3a2a10,#16120a);border:1px solid rgba(231,198,107,.45)}
+.jp span{font:700 11px Cinzel,serif;letter-spacing:.16em;color:var(--gold)}.jp b{font:800 26px Barlow,sans-serif;color:#fff3c4;text-shadow:0 0 14px rgba(255,220,120,.4)}
+/* table tiles */
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.tile{position:relative;border:0;padding:0;border-radius:16px;overflow:hidden;background:var(--panel);text-align:left;transition:transform .18s,box-shadow .2s}
+.tile:hover{transform:translateY(-4px);box-shadow:0 16px 34px rgba(0,0,0,.5)}
+.tile svg{display:block;width:100%;height:auto;aspect-ratio:16/9}
+.tile .tb{padding:14px 16px 16px;display:flex;justify-content:space-between;align-items:center}
+.tile b{font:700 17px Barlow,sans-serif}.tile small{display:block;color:var(--mute);font-size:13px}
+.tile .go{padding:7px 14px;border-radius:9px;background:#26262f;font:700 13px Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;transition:background .15s}
+.tile:hover .go{background:var(--blue)}
+/* downloads */
+.dl{display:grid;grid-template-columns:84px 1fr auto;gap:18px;align-items:center}
+.dl .ic{width:84px;height:84px;border-radius:14px;overflow:hidden}
+.dl .ic svg{width:100%;height:100%}
+.dl b{font:700 18px Barlow,sans-serif}.dl .sub{margin:2px 0 0}
+.hist{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.hrow{display:grid;grid-template-columns:170px 1fr 170px;gap:16px;padding:12px 14px;border-radius:10px;align-items:start}
+.hrow:nth-child(odd){background:#141419}
+.hrow b{font:700 15px Barlow,sans-serif}.hrow span{color:#cfcfd8;font-size:14px}.hrow time{color:var(--dim);font-size:13px;text-align:right}
+.tag{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:5px;background:#22222a;color:var(--mute);font:600 11px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.08em;vertical-align:middle}
+.empty{color:var(--mute);padding:14px}
+/* settings */
+.set{display:flex;flex-direction:column;gap:2px}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 18px;border-radius:12px;background:var(--panel)}
+.srow b{display:block;font:600 15px Barlow,sans-serif}.srow span{color:var(--mute);font-size:13px}
+.sw{position:relative;width:46px;height:26px;border-radius:13px;border:0;background:#33333d;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#cfcfd8;transition:left .2s,background .2s}
+.sw.on{background:var(--blue)}.sw.on::after{left:23px;background:#fff}
+.btn{height:38px;padding:0 16px;border-radius:9px;border:1px solid #33333d;background:#22222a;font:600 14px Barlow,sans-serif}
+.btn:hover{background:#2c2c36}
+/* launch overlay + toast */
+.launching{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,#1b1630,#050508 70%);opacity:0;pointer-events:none;transition:opacity .35s}
+.launching.on{opacity:1;pointer-events:auto}
+.launching div{text-align:center}
+.launching svg{width:96px;height:96px;animation:pulse 1.2s ease-in-out infinite}
+.launching b{display:block;margin-top:18px;font:700 22px Cinzel,serif;letter-spacing:.12em;color:#fff3c4}
+.launching span{color:var(--mute)}
+@keyframes pulse{50%{transform:scale(1.08);filter:drop-shadow(0 0 22px rgba(231,198,107,.6))}}
+.toast{position:fixed;right:26px;bottom:26px;z-index:60;max-width:380px;padding:14px 18px;border-radius:12px;background:#1f1f27;border:1px solid #2e2e38;box-shadow:0 14px 34px rgba(0,0,0,.5);transform:translateY(20px);opacity:0;transition:all .3s;pointer-events:none}
+.toast.on{transform:none;opacity:1}
+.spin{animation:rot 70s linear infinite;transform-origin:1080px 250px}
+@keyframes rot{to{transform:rotate(-360deg)}}
+@media (max-width:1100px){.cols{grid-template-columns:1fr}.tiles{grid-template-columns:1fr 1fr}.hero h1{font-size:40px}}
+@media (max-width:760px){.app{grid-template-columns:72px 1fr}.logo b,.logo small,nav button span,.navh,.mini span,.me div,.ver{display:none}nav button{justify-content:center}.tiles{grid-template-columns:1fr}main{padding:18px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".5" stop-color="#d4a53a"/><stop offset="1" stop-color="#8a6416"/></linearGradient></defs><rect x="1" y="1" width="38" height="38" rx="10" fill="#141218" stroke="url(#lg)" stroke-width="1.6"/><path d="M20 7 31 32h-5.4l-2.1-5.2h-7l-2.1 5.2H9zM18 22.6h4l-2-5.2z" fill="url(#lg)"/></svg><div><b>ALTITUDE</b><small>LAUNCHER</small></div></div>
+    <nav>
+      <button class="on" data-v="lib"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Library</span></button>
+      <button data-v="dl"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg><span>Downloads</span><i class="badge hidden" id="dlbadge">1</i></button>
+      <button data-v="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
+    </nav>
+    <div class="navsep"></div>
+    <div class="navh">QUICK LAUNCH</div>
+    <button class="mini" data-go="blackjack"><i id="q1"></i><span>Blackjack</span></button>
+    <button class="mini" data-go="holdem"><i id="q2"></i><span>Hold’em</span></button>
+    <button class="mini" data-go="roulette"><i id="q3"></i><span>Roulette</span></button>
+    <div class="me"><div class="av" id="meav">?</div><div><b id="mename">No save yet</b><small id="mesub">Create one in the game</small></div></div>
+    <div class="ver" id="ver"></div>
+  </aside>
+  <main>
+    <section class="view on" id="v-lib">
+      <div class="hero">
+        <svg class="art" id="heroart" viewBox="0 0 1400 440" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+        <div class="shade"></div>
+        <div class="hero-c">
+          <div class="kick"><i></i>Installed · <span id="kver"></span></div>
+          <h1>Altitude Casino</h1>
+          <p>Blackjack, Ultimate Texas Hold’em and Roulette with real casino rules and odds. Play solo or with friends.</p>
+          <div class="cta">
+            <button class="big" id="main"><i class="fill"></i><span id="mainl">Launch</span></button>
+            <button class="ghost hidden" id="alt">Play this version</button>
+            <div class="stat" id="stat"><b>Checking for updates…</b><span></span></div>
+          </div>
+          <div class="prog hidden" id="prog"><div class="bar"><i id="pbar"></i></div><div class="pt"><span id="pphase"></span><span id="pnum"></span></div></div>
+        </div>
+      </div>
+      <div class="cols">
+        <div class="card"><h4 id="wnh">What’s new</h4><div class="sub" id="wns"></div><div class="notes" id="wnt"></div><div class="chips"><span class="chip">Blackjack</span><span class="chip">Ultimate Texas Hold’em</span><span class="chip">Roulette</span><span class="chip">Multiplayer</span><span class="chip">Real odds</span></div></div>
+        <div class="card"><h4>Your career</h4><div class="sub" id="cs">Your active save</div><div class="kv" id="career"></div><div class="jp"><span>ALTITUDE JACKPOT</span><b id="jp">$1,000</b></div></div>
+      </div>
+      <h3>Tables</h3>
+      <div class="tiles">
+        <button class="tile" data-go="blackjack"><svg id="t1" viewBox="0 0 320 180"></svg><div class="tb"><div><b>Blackjack</b><small>$5 – $25,000 · you pick the rules</small></div><span class="go">Play</span></div></button>
+        <button class="tile" data-go="holdem"><svg id="t2" viewBox="0 0 320 180"></svg><div class="tb"><div><b>Ultimate Texas Hold’em</b><small>$5 – $10,000 · 2.19% edge</small></div><span class="go">Play</span></div></button>
+        <button class="tile" data-go="roulette"><svg id="t3" viewBox="0 0 320 180"></svg><div class="tb"><div><b>Roulette</b><small>$10 – $10,000 · double zero</small></div><span class="go">Play</span></div></button>
+      </div>
+    </section>
+    <section class="view" id="v-dl">
+      <h2>Downloads</h2>
+      <div class="card" id="dlcard"></div>
+      <h3>Update history</h3>
+      <div class="card"><div class="hist" id="hist"></div></div>
+    </section>
+    <section class="view" id="v-set">
+      <h2>Settings</h2>
+      <div class="set">
+        <div class="srow"><div><b>Install updates automatically</b><span>Download new versions as soon as they’re released. When this is off, the launcher shows an Update button and waits for you.</span></div><button class="sw" id="auto" aria-label="Install updates automatically"></button></div>
+        <div class="srow"><div><b>Check for updates</b><span id="lastchk">Not checked yet</span></div><button class="btn" id="chk">Check now</button></div>
+        <div class="srow"><div><b>Save folder</b><span>Your saves, chips and settings live here on this PC.</span></div><button class="btn" id="fold">Open folder</button></div>
+        <div class="srow"><div><b>Versions</b><span id="vers"></span></div></div>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="launching" id="launching"><div><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#141218" stroke="#d4a53a" stroke-width="1.6"/><path d="M20 7 31 32h-5.4l-2.1-5.2h-7l-2.1 5.2H9zM18 22.6h4l-2-5.2z" fill="#e7c66b"/></svg><b>ALTITUDE CASINO</b><span>Taking you to the casino floor…</span></div></div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), APP = window.__APP || { version: '', launcher: '' };
+const money = n => '$' + (Math.round((+n || 0) * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const mb = b => (b / 1048576).toFixed(b > 10485760 ? 0 : 1) + ' MB';
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+let S = null, wasBusy = false, lastState = '';
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 3600); }
+
+/* ---------- art ---------- */
+const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+const WHEEL = [0, 28, 9, 26, 30, 11, 7, 20, 32, 17, 5, 22, 34, 15, 3, 24, 36, 13, 1, 37, 27, 10, 25, 29, 12, 8, 19, 31, 18, 6, 21, 33, 16, 4, 23, 35, 14, 2];
+function wheel(cx, cy, R, id, nums = true) {
+  const P = (r, d) => { const t = d * Math.PI / 180; return [(cx + r * Math.sin(t)).toFixed(1), (cy - r * Math.cos(t)).toFixed(1)]; }, st = 360 / 38;
+  let pk = '', tx = '';
+  WHEEL.forEach((n, i) => {
+    const a0 = i * st - st / 2, a1 = a0 + st, c = n === 0 || n === 37 ? '#0f7a3c' : RED.has(n) ? '#b5121f' : '#151515';
+    const [x0, y0] = P(R * .74, a0), [x1, y1] = P(R * .74, a1), [x2, y2] = P(R * .52, a1), [x3, y3] = P(R * .52, a0);
+    pk += `<path d="M${x0} ${y0}A${R * .74} ${R * .74} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${R * .52} ${R * .52} 0 0 0 ${x3} ${y3}Z" fill="${c}" stroke="#d4a53a" stroke-width="${R / 160}"/>`;
+    if (nums) { const [x, y] = P(R * .67, i * st); tx += `<text x="${x}" y="${y}" transform="rotate(${i * st} ${x} ${y})" dy="${R * .026}" font-size="${R * .07}">${n === 37 ? '00' : n}</text>`; }
+  });
+  const dia = Array.from({ length: 8 }, (_, i) => { const [x, y] = P(R * .85, i * 45 + 22.5); return `<circle cx="${x}" cy="${y}" r="${R * .025}" fill="#e7c66b"/>`; }).join('');
+  return `<defs><radialGradient id="${id}w" r=".55"><stop offset=".8" stop-color="#5a2c12"/><stop offset=".94" stop-color="#9a5a26"/><stop offset="1" stop-color="#2a1206"/></radialGradient><radialGradient id="${id}c" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#9a6a36"/><stop offset=".6" stop-color="#4a2810"/><stop offset="1" stop-color="#22110a"/></radialGradient></defs>
+    <circle cx="${cx}" cy="${cy + R * .04}" r="${R}" fill="#000" opacity=".5"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#${id}w)"/><circle cx="${cx}" cy="${cy}" r="${R * .93}" fill="#24130a"/>${dia}<circle cx="${cx}" cy="${cy}" r="${R * .76}" fill="#160b05"/>
+    <g class="${id === 'h' ? 'spin' : ''}">${pk}<g font-family="Barlow Condensed,sans-serif" font-weight="700" fill="#fff" text-anchor="middle">${tx}</g><circle cx="${cx}" cy="${cy}" r="${R * .51}" fill="url(#${id}c)"/>
+    <g fill="#e7c66b"><rect x="${cx - R * .025}" y="${cy - R * .32}" width="${R * .05}" height="${R * .64}" rx="${R * .02}"/><rect x="${cx - R * .32}" y="${cy - R * .025}" width="${R * .64}" height="${R * .05}" rx="${R * .02}"/><circle cx="${cx}" cy="${cy}" r="${R * .08}"/></g></g>
+    <circle cx="${cx + R * .2}" cy="${cy - R * .81}" r="${R * .035}" fill="#fff"/>`;
+}
+function card(x, y, rot, rank, suit, red, sc = 1) {
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${sc})"><rect x="-46" y="-64" width="92" height="128" rx="9" fill="#fbfaf6" stroke="rgba(0,0,0,.25)"/><text x="-34" y="-34" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="30" fill="${red ? '#c8102e' : '#141414'}">${rank}</text><text x="-36" y="-10" font-size="22" fill="${red ? '#c8102e' : '#141414'}">${suit}</text><text x="0" y="26" text-anchor="middle" font-size="56" fill="${red ? '#c8102e' : '#141414'}">${suit}</text></g>`;
+}
+function chips(x, y, col, n, rx = 30) { let s = ''; for (let i = 0; i < n; i++) s += `<ellipse cx="${x}" cy="${y - i * 7}" rx="${rx}" ry="${rx * .38}" fill="${col}" stroke="rgba(255,255,255,.8)" stroke-width="2.2" stroke-dasharray="6 8"/>`; return s + `<ellipse cx="${x}" cy="${y - (n - 1) * 7}" rx="${rx * .62}" ry="${rx * .23}" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.2"/>`; }
+function drawArt() {
+  $('#heroart').innerHTML = `<defs><radialGradient id="hb" cx="70%" cy="30%" r="80%"><stop offset="0" stop-color="#2b1d4a"/><stop offset=".5" stop-color="#120d24"/><stop offset="1" stop-color="#06060c"/></radialGradient>
+      <radialGradient id="hg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd27a" stop-opacity=".35"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+      <linearGradient id="hf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b6234"/><stop offset="1" stop-color="#032514"/></linearGradient></defs>
+    <rect width="1400" height="440" fill="url(#hb)"/>
+    ${Array.from({ length: 40 }, (_, i) => `<circle cx="${(i * 233) % 1400}" cy="${(i * 97) % 300}" r="${(i % 3) * .7 + .6}" fill="#fff" opacity="${.15 + (i % 5) * .08}"/>`).join('')}
+    <ellipse cx="1080" cy="230" rx="430" ry="330" fill="url(#hg)"/>
+    <path d="M520 440 Q900 300 1400 330 V440Z" fill="url(#hf)"/><path d="M520 440 Q900 300 1400 330" fill="none" stroke="#e7c66b" stroke-opacity=".4" stroke-width="3"/>
+    ${wheel(1080, 250, 215, 'h')}
+    ${card(790, 345, -14, 'A', '♠', false)}${card(865, 335, 8, 'K', '♥', true)}
+    ${chips(660, 410, '#c41f2f', 5)}${chips(735, 425, '#1e8a3d', 3)}${chips(1330, 420, '#1b1b1d', 6)}${chips(1260, 432, '#6b2d8f', 2)}`;
+  const felt = (a, b) => `<defs><radialGradient id="g${a}" cx="50%" cy="20%" r="90%"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs><rect width="320" height="180" fill="#120b0a"/><path d="M-10 -10H330V40A170 150 0 0 1 -10 40Z" fill="#3a160c"/><path d="M8 -10H312V40A152 134 0 0 1 8 40Z" fill="url(#g${a})"/>`;
+  $('#t1').innerHTML = felt('#16904f', '#063c1e') + card(130, 92, -8, 'A', '♠', false, .62) + card(170, 88, 6, 'K', '♦', true, .62) + chips(250, 140, '#1e8a3d', 3, 18) + chips(62, 145, '#c41f2f', 2, 18);
+  $('#t2').innerHTML = felt('#2366b8', '#08214a') + ['A♥', 'K♥', 'Q♥', 'J♥', '10♥'].map((c, i) => card(70 + i * 45, 80, 0, c.slice(0, -1), c.slice(-1), true, .45)).join('') + chips(270, 150, '#1b1b1d', 3, 16);
+  $('#t3').innerHTML = `<rect width="320" height="180" fill="#0b6234"/>` + wheel(110, 92, 80, 't', false) + [[17, '#151515'], [32, '#b5121f'], [0, '#0f7a3c']].map(([n, c], i) => `<rect x="${212 + i * 30}" y="62" width="26" height="40" rx="3" fill="${c}" stroke="#fff" stroke-opacity=".8"/><text x="${225 + i * 30}" y="88" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="14" fill="#fff">${n}</text>`).join('') + chips(262, 150, '#1e8a3d', 3, 16);
+  const icon = (id, svg) => { $(id).style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 180'>${svg}</svg>`)}")`; };
+  icon('#q1', $('#t1').innerHTML); icon('#q2', $('#t2').innerHTML); icon('#q3', $('#t3').innerHTML);
+}
+
+/* ---------- state ---------- */
+async function api(p, o) { const r = await fetch(p, Object.assign({ cache: 'no-store' }, o)); if (!r.ok) throw new Error(r.status); return r.status === 204 || r.status === 202 ? null : r.json(); }
+async function poll() {
+  try { S = await api('/api/update'); } catch (e) { S = null; }
+  render();
+  const busy = S && ['idle', 'checking', 'downloading'].includes(S.state);
+  if (wasBusy && S && S.state !== lastState) {
+    if (S.state === 'ready' && S.launcher_ready) toast('Update downloaded. Restart the launcher to finish.');
+    else if (S.state === 'ready') toast(`Updated to version ${S.installed}.`);
+    else if (S.state === 'available') toast(`Version ${S.available} is available.`);
+    else if (S.state === 'error') toast('Update failed: ' + (S.error || 'unknown error'));
+  }
+  wasBusy = busy; lastState = S ? S.state : '';
+  setTimeout(poll, busy ? 400 : 8000);
+}
+function render() {
+  const s = S || { state: 'error', installed: APP.version, launcher: APP.launcher };
+  const inst = s.installed || APP.version, mainB = $('#main'), lab = $('#mainl'), stat = $('#stat'), alt = $('#alt'), fill = mainB.querySelector('.fill');
+  $('#kver').textContent = 'Version ' + inst; $('#ver').textContent = `Launcher ${s.launcher || APP.launcher}`;
+  $('#vers').textContent = `Game ${inst} · Launcher ${s.launcher || APP.launcher}`;
+  $('#auto').classList.toggle('on', !!s.auto);
+  $('#lastchk').textContent = s.checked ? 'Last checked ' + new Date(s.checked).toLocaleString() : 'Not checked yet';
+  mainB.className = 'big'; mainB.disabled = false; alt.classList.add('hidden'); fill.style.width = '0';
+  $('#prog').classList.add('hidden');
+  let mode = 'launch', line = `<b>Version ${esc(inst)}</b><span class="ok">Up to date</span>`;
+  if (s.state === 'downloading') {
+    mode = 'busy'; const pct = s.total ? Math.round(100 * s.done / s.total) : 0;
+    lab.textContent = `Updating ${pct}%`; mainB.disabled = true; fill.style.width = pct + '%';
+    $('#prog').classList.remove('hidden'); $('#pbar').style.width = pct + '%';
+    $('#pphase').textContent = s.phase === 'launcher' ? 'Downloading the new launcher' : `Downloading Altitude Casino ${s.available}`;
+    $('#pnum').textContent = s.total ? `${mb(s.done)} of ${mb(s.total)}` : '';
+    line = `<b>Installing version ${esc(s.available)}</b><span>Keep this window open</span>`;
+  } else if (s.state === 'available' || s.pending) {
+    mode = 'update'; mainB.classList.add('upd'); lab.textContent = 'Update';
+    alt.classList.remove('hidden');
+    line = `<b>Version ${esc(s.available)} is available</b><span class="warn">${s.size ? mb(s.size) + ' download' : 'Ready to download'}${s.need_launcher ? ' · includes a new launcher' : ''}</span>`;
+  } else if (s.launcher_ready) {
+    mode = 'restart'; mainB.classList.add('rst'); lab.textContent = 'Restart to finish';
+    alt.classList.remove('hidden');
+    line = `<b>Version ${esc(s.available)} downloaded</b><span class="ok">Restart the launcher to finish installing</span>`;
+  } else if (s.state === 'checking' || s.state === 'idle') {
+    lab.textContent = 'Launch'; line = `<b>Version ${esc(inst)}</b><span>Checking for updates…</span>`;
+  } else if (s.state === 'error') {
+    lab.textContent = 'Launch'; line = `<b>Version ${esc(inst)}</b><span class="bad">Couldn’t check for updates · <a href="#" id="retry" style="color:inherit">try again</a></span>`;
+  } else lab.textContent = 'Launch';
+  stat.innerHTML = line; mainB.dataset.mode = mode;
+  const r = $('#retry'); if (r) r.onclick = e => { e.preventDefault(); check(); };
+  $('#dlbadge').classList.toggle('hidden', !(mode === 'update' || mode === 'busy' || mode === 'restart'));
+  $('#wnh').textContent = s.notes && s.available && (mode !== 'launch' || s.available === inst) ? `What’s new in ${s.available}` : 'What’s new';
+  $('#wns').textContent = s.available && mode === 'update' ? 'Available now' : `Installed · version ${inst}`;
+  $('#wnt').textContent = s.notes || lastNotes || 'Real casino rules and odds for blackjack, Ultimate Texas Hold’em and roulette, with saves, promotions and multiplayer.';
+  renderDownloads(s, inst, mode);
+}
+let lastNotes = '', history = [];
+function renderDownloads(s, inst, mode) {
+  const icon = `<div class="ic"><svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">${$('#t3').innerHTML}</svg></div>`;
+  let body;
+  if (mode === 'busy') { const pct = s.total ? Math.round(100 * s.done / s.total) : 0;
+    body = `${icon}<div><b>Altitude Casino ${esc(s.available)}</b><div class="sub">${s.phase === 'launcher' ? 'Launcher' : 'Game files'} · ${s.total ? mb(s.done) + ' of ' + mb(s.total) : 'starting…'}</div><div class="bar" style="margin-top:10px"><i style="width:${pct}%"></i></div></div><div class="stat"><b>${pct}%</b></div>`; }
+  else if (mode === 'update') body = `${icon}<div><b>Altitude Casino ${esc(s.available)}</b><div class="sub">${s.size ? mb(s.size) : ''}${s.need_launcher ? ' · includes a new launcher' : ''}</div><div class="notes">${esc(s.notes)}</div>${s.error ? `<div class="sub" style="color:#ff8a98;margin-top:8px">Last try failed: ${esc(s.error)}. Your game is unchanged.</div>` : ''}</div><button class="big upd" data-act="update"><span>${s.error ? 'Try again' : 'Update'}</span></button>`;
+  else if (mode === 'restart') body = `${icon}<div><b>Altitude Casino ${esc(s.available)}</b><div class="sub">Downloaded · restart the launcher to finish</div></div><button class="big rst" data-act="restart"><span>Restart</span></button>`;
+  else body = `${icon}<div><b>Altitude Casino ${esc(inst)}</b><div class="sub">${s.state === 'checking' ? 'Checking for updates…' : s.state === 'error' ? 'Couldn’t reach the update server' : 'Up to date'}</div></div><button class="btn" data-act="check">Check for updates</button>`;
+  $('#dlcard').innerHTML = `<div class="dl">${body}</div>`;
+  $('#dlcard').querySelectorAll('[data-act]').forEach(b => b.onclick = () => ({ update: install, restart, check })[b.dataset.act]());
+  $('#hist').innerHTML = history.length ? history.map(h => `<div class="hrow"><b>${esc(h.version)}<span class="tag">${h.kind === 'launcher' ? 'Launcher' : 'Game'}</span></b><span>${esc(h.notes)}</span><time>${new Date(h.at).toLocaleString()}</time></div>`).join('') : `<div class="empty">Updates you install will be listed here. You have version ${esc(inst)}.</div>`;
+}
+async function loadHistory() { try { history = await api('/api/history'); const g = history.find(h => h.kind === 'game'); if (g) lastNotes = g.notes; } catch (e) { history = []; } render(); }
+async function loadProfile() {
+  let sv = {}; try { sv = await api('/api/save'); } catch (e) { /* ignore */ }
+  const saves = sv.saves, id = saves && saves.active, meta = saves && saves.list && saves.list.find(x => x.id === id);
+  const g = k => id ? sv[`s.${id}.${k}`] : sv[k];
+  const wallet = g('wallet') ?? (meta ? 100 : 0), chips = Object.entries(g('chips') || {}).reduce((t, [d, n]) => t + d * n, 0), st = g('stats') || {}, econ = g('econ') || {};
+  const hands = ((st.bj || {}).rounds || 0) + ((st.uth || {}).hands || 0) + ((st.rou || {}).spins || 0), net = ((st.bj || {}).net || 0) + ((st.uth || {}).net || 0) + ((st.rou || {}).net || 0);
+  if (meta) { $('#mename').textContent = meta.name; $('#mesub').textContent = `${saves.list.length} save${saves.list.length > 1 ? 's' : ''}`; $('#meav').textContent = meta.name.trim().slice(0, 1).toUpperCase(); $('#cs').textContent = `Playing as ${meta.name}`; }
+  $('#career').innerHTML = `<div><b>${money(wallet)}</b><span>Cash</span></div><div><b>${money(chips)}</b><span>Chips</span></div><div><b>${hands.toLocaleString()}</b><span>Hands and spins</span></div><div><b class="${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}">${net < 0 ? '−' : net > 0 ? '+' : ''}${money(Math.abs(net))}</b><span>All-time result</span></div>`;
+  $('#jp').textContent = money(econ.jackpot == null ? 1000 : econ.jackpot);
+}
+/* ---------- actions ---------- */
+function launch(where) {
+  const m = $('#main').dataset.mode; if (m === 'busy') return;
+  $('#launching').classList.add('on');
+  setTimeout(() => { location.href = '/' + (where ? '#' + where : ''); }, 900);
+}
+async function install() { try { await api('/api/update/install', { method: 'POST' }); toast('Downloading the update…'); } catch (e) { toast('Couldn’t start the update.'); } wasBusy = true; setTimeout(poll, 300); }
+async function check() { try { await api('/api/update/check', { method: 'POST' }); } catch (e) { /* ignore */ } wasBusy = true; setTimeout(poll, 300); }
+async function restart() {
+  try { await api('/api/restart', { method: 'POST' }); } catch (e) { /* ignore */ }
+  document.body.innerHTML = '<div style="position:fixed;inset:0;display:grid;place-items:center;font:600 20px Barlow,sans-serif;color:#e7c66b;background:#0f0f13">Restarting the launcher…</div>';
+  setTimeout(() => window.close(), 700);
+}
+$('#main').onclick = () => ({ launch: () => launch(), update: install, restart, busy: () => {} })[$('#main').dataset.mode || 'launch']();
+$('#alt').onclick = () => launch();
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => launch(b.dataset.go));
+document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = () => { document.querySelectorAll('nav [data-v]').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.v)); });
+$('#auto').onclick = async () => { const on = !$('#auto').classList.contains('on'); $('#auto').classList.toggle('on', on); try { await api('/api/settings', { method: 'POST', body: JSON.stringify({ auto_update: on }) }); toast(on ? 'Updates will install automatically.' : 'The launcher will ask before installing updates.'); } catch (e) { toast('Couldn’t save that setting.'); } if (on) { wasBusy = true; setTimeout(poll, 300); } };
+$('#chk').onclick = () => { toast('Checking for updates…'); check(); };
+$('#fold').onclick = () => api('/api/openfolder', { method: 'POST' }).catch(() => toast('Couldn’t open the folder.'));
+// the launcher process stays alive while this window is open
+const ping = () => fetch('/api/ping', { cache: 'no-store' }).catch(() => {});
+ping(); setInterval(ping, 4000);
+addEventListener('pagehide', () => { navigator.sendBeacon && navigator.sendBeacon('/api/bye'); });
+drawArt(); render(); poll(); loadHistory(); loadProfile();
+</script>
+</body>
+</html>

@@ -29,3 +29,8 @@ assert 'fonts.googleapis' not in d
 pathlib.Path('desktop/launcher').mkdir(parents=True,exist_ok=True)
 pathlib.Path('desktop/launcher/casino.html').write_text(d)
 print('desktop page', len(d)//1024, 'KB')
+# ---- the launcher window (library, downloads, settings) ----
+lh=(s/'launcher.html').read_text().replace('/*FONTS*/', css)
+pathlib.Path('desktop/launcher/launcher.html').write_text(lh)
+pathlib.Path('dist/launcher.html').write_text(lh)
+print('launcher page', len(lh)//1024, 'KB')

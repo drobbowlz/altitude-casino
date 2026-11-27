@@ -6,6 +6,12 @@ Blackjack and Ultimate Texas Hold'em with real casino rules, real odds, animated
 
 **Windows:** download `AltitudeCasino-Windows.zip` from the [latest release](https://github.com/drobbowlz/altitude-casino/releases/latest), unzip it, and run `AltitudeCasino.exe`. It updates itself after that.
 
+## The Altitude Launcher
+The Windows app opens a launcher first: a library page with what's new, your career numbers and the jackpot, quick-launch tiles for each table, a Downloads page with progress and update history, and Settings. When a release is out, the big button turns into **Update**; after a launcher update it offers **Restart to finish**.
+
+## Stakes levels
+Every limit has its own look: low stakes on classic felt in a carpeted room, the main floor with padded leather rails, high limit with burgundy and navy felts in a wood-paneled room, and the high roller salon in black and gold under chandelier light.
+
 ## Saves
 Each save has its own table name, profile picture (24 casino badges), cash, chips and stats. A new save starts with $100 in cash: build it up from there. Click your name in the lobby to switch saves, start a new one, or reset a save's money or stats, or delete it.
 

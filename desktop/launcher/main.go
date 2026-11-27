@@ -28,6 +28,9 @@ var page []byte
 //go:embed favicon.png
 var favicon []byte
 
+//go:embed launcher.html
+var launcherPage []byte
+
 const (
 	appName     = "AltitudeCasino"
 	defaultPort = 47321
@@ -35,11 +38,13 @@ const (
 )
 
 var (
-	mu       sync.Mutex
-	lastPing time.Time
-	byeAt    time.Time
-	dataDir  string
-	logger   *log.Logger
+	mu         sync.Mutex
+	lastPing   time.Time
+	byeAt      time.Time
+	dataDir    string
+	logger     *log.Logger
+	server     *http.Server
+	restarting bool
 )
 
 func main() {
@@ -57,6 +62,12 @@ func main() {
 		return
 	}
 	manifestURL = *upURL
+	if self, err := os.Executable(); err == nil {
+		if r, err := filepath.EvalSymlinks(self); err == nil {
+			self = r
+		}
+		exePath = self
+	}
 
 	dataDir = *dir
 	if dataDir == "" {
@@ -67,6 +78,7 @@ func main() {
 		dataDir = filepath.Join(base, appName)
 	}
 	_ = os.MkdirAll(dataDir, 0o755)
+	loadSettings()
 	lf, _ := os.OpenFile(filepath.Join(dataDir, "launcher.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if lf != nil {
 		logger = log.New(lf, "", log.LstdFlags)
@@ -80,7 +92,7 @@ func main() {
 		if isOurs(*port) {
 			logger.Printf("already running on %d; opening window", *port)
 			if !*noWindow {
-				openWindow(fmt.Sprintf("http://127.0.0.1:%d/", *port))
+				openWindow(fmt.Sprintf("http://127.0.0.1:%d/launcher", *port))
 			}
 			return
 		}
@@ -95,6 +107,23 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", servePage)
+	mux.HandleFunc("/launcher", serveLauncher)
+	mux.HandleFunc("/api/restart", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", http.StatusMethodNotAllowed)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+		go restartSelf()
+	})
+	mux.HandleFunc("/api/openfolder", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", http.StatusMethodNotAllowed)
+			return
+		}
+		openFolder(dataDir)
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Cache-Control", "max-age=86400")
@@ -132,11 +161,14 @@ func main() {
 	if !*noWindow {
 		go func() {
 			time.Sleep(150 * time.Millisecond)
-			openWindow(url)
+			openWindow(url + "launcher")
 		}()
 	}
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	logger.Print(srv.Serve(ln))
+	server = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	logger.Print(server.Serve(ln))
+	if restarting {
+		select {} // restartSelf exits the process
+	}
 }
 
 // The page pings every 4 s. A browser throttles a minimised window's timers to
@@ -211,7 +243,59 @@ func servePage(w http.ResponseWriter, r *http.Request) {
 	w.Write(out)
 }
 
+// The launcher window: library, downloads and settings. It starts the game by opening "/".
+func serveLauncher(w http.ResponseWriter, r *http.Request) {
+	mu.Lock()
+	lastPing, byeAt = time.Now(), time.Time{}
+	mu.Unlock()
+	app, _ := json.Marshal(map[string]string{"version": installedVersion(), "launcher": launcherVersion})
+	out := bytes.Replace(launcherPage, []byte("<head>"), []byte("<head>\n<script>window.__APP="+string(app)+";</script>"), 1)
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self'")
+	w.Write(out)
+}
+
+// restartSelf starts this program again (a freshly swapped-in launcher) and exits.
+func restartSelf() {
+	time.Sleep(400 * time.Millisecond)
+	logger.Print("restarting launcher")
+	restarting = true
+	if server != nil {
+		server.Close() // free the port for the new copy
+	}
+	cmd := exec.Command(exePath, os.Args[1:]...)
+	if err := cmd.Start(); err != nil {
+		logger.Printf("restart failed: %v", err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	os.Exit(0)
+}
+
+func openFolder(dir string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("explorer", dir)
+	case "darwin":
+		cmd = exec.Command("open", dir)
+	default:
+		cmd = exec.Command("xdg-open", dir)
+	}
+	_ = cmd.Start()
+}
+
 func saveHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet { // the launcher reads it to show your profile
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		mu.Lock()
+		b := loadSave()
+		mu.Unlock()
+		w.Write(b)
+		return
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return

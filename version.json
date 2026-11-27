@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "launcher_version": "1.2.0",
-  "min_launcher": "1.2.0",
-  "notes": "Roulette arrives: an American double-zero table from $10, with a real wheel, every bet on the layout and a live results board. Lucky hands now pay cash promos, plus the Altitude Jackpot. New saves start with $100, you buy in after you sit down, and a Hold'em bug that sometimes doubled chips is fixed."
+  "version": "1.6.0",
+  "launcher_version": "1.3.0",
+  "min_launcher": "1.3.0",
+  "notes": "Meet the Altitude Launcher: a new home screen that shows what's new, tells you when an update is ready and installs it with one click. Every stakes level now has its own table and room, from the low-stakes floor to the high roller salon."
 }

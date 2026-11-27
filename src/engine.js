@@ -153,12 +153,16 @@ function dealerOutcomes(up, h17) {
   return out.map(x => x / norm); // [17,18,19,20,21,bust]
 }
 
+// Blackjack table engine. Each betting spot has an owner (player id); every owner has their own bankroll.
+// Single-player code can keep using `bank` (the owner 'me').
 class Blackjack {
   constructor(rules, bank) {
     this.r = Object.assign({}, BJ_DEFAULT, rules || {});
-    this.bank = bank; this.state = 'betting';
+    this.banks = { me: bank || 0 }; this.state = 'betting';
     this.shoe = new Shoe(this.r.decks); this.needBurn = true; this.freshShoe = true;
   }
+  get bank() { return this.banks.me; }
+  set bank(v) { this.banks.me = v; }
   setRules(rules) {
     if (this.state !== 'betting') return false;
     const nd = rules.decks && rules.decks !== this.r.decks;
@@ -166,11 +170,20 @@ class Blackjack {
     if (nd) { this.shoe = new Shoe(this.r.decks); this.needBurn = true; this.freshShoe = true; }
     return true;
   }
-  validate(bets) {
-    const tot = bets.reduce((a, b) => a + b, 0);
-    if (tot <= 0) return 'Place a bet first.';
-    for (const b of bets) if (b && (b < this.r.min || b > this.r.max)) return `Each bet must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
-    if (tot > this.bank + 1e-9) return 'Not enough chips for that bet.';
+  ownerOf(s) { return this.spots[s].pid; }
+  bankOf(s) { return this.banks[this.ownerOf(s)] || 0; }
+  pay(s, amt) { const p = this.ownerOf(s); this.banks[p] = (this.banks[p] || 0) + amt; }
+  validate(bets, owners) {
+    owners = owners || bets.map(() => 'me');
+    const per = {};
+    let any = false;
+    for (let i = 0; i < bets.length; i++) {
+      const b = bets[i]; if (!b) continue; any = true;
+      if (b < this.r.min || b > this.r.max) return `Each bet must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
+      per[owners[i]] = (per[owners[i]] || 0) + b;
+    }
+    if (!any) return 'Place a bet first.';
+    for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips for that bet.';
     return null;
   }
   newHand(b) { return { cards: [], bet: b, done: false, doubled: false, split: false, splitAces: false, result: null }; }
@@ -178,28 +191,30 @@ class Blackjack {
     const c = this.shoe.draw(); this.spots[s].hands[h].cards.push(c);
     ev.push({ t: 'card', spot: s, hand: h, card: c, side: !!side });
   }
-  start(bets) {
-    const err = this.validate(bets); if (err) throw new Error(err);
+  start(bets, owners) {
+    owners = owners || bets.map(() => 'me');
+    const err = this.validate(bets, owners); if (err) throw new Error(err);
     const ev = [];
     if (this.shoe.needsShuffle || this.freshShoe) {
       if (this.shoe.needsShuffle) this.shoe.shuffle();
       ev.push({ t: 'shuffle' }); this.needBurn = true; this.freshShoe = false;
     }
     if (this.needBurn) { this.shoe.draw(); ev.push({ t: 'burn' }); this.needBurn = false; }
-    const tot = bets.reduce((a, b) => a + b, 0);
-    this.bankStart = this.bank; this.bank -= tot; this.wagered = tot;
-    this.spots = bets.map(b => b > 0 ? { bet: b, hands: [this.newHand(b)], ins: 0 } : null);
+    this.bankStart = Object.assign({}, this.banks); this.wageredBy = {};
+    this.spots = bets.map((b, i) => b > 0 ? { bet: b, pid: owners[i], hands: [this.newHand(b)], ins: 0 } : null);
     this.order = this.spots.map((s, i) => s ? i : -1).filter(i => i >= 0);
+    for (const s of this.order) { this.pay(s, -bets[s]); this.wageredBy[owners[s]] = (this.wageredBy[owners[s]] || 0) + bets[s]; }
+    this.wagered = bets.reduce((a, b) => a + (b || 0), 0);
     this.dealer = [];
-    this.lastShoeHand = this.shoe.needsShuffle;
     for (let round = 0; round < 2; round++) {
       for (const s of this.order) this.give(s, 0, ev);
       const c = this.shoe.draw(); this.dealer.push(c);
       ev.push({ t: 'card', spot: -1, card: c, down: round === 1 });
     }
-    if (bjVal(this.dealer[0]) === 11) { this.state = 'insurance'; ev.push({ t: 'insurance' }); return ev; }
+    if (bjVal(this.dealer[0]) === 11) { this.state = 'insurance'; ev.push({ t: 'insurance', spots: this.order.slice() }); return ev; }
     return ev.concat(this.afterInsurance());
   }
+  wager(s, amt) { this.pay(s, -amt); const p = this.ownerOf(s); this.wageredBy[p] = (this.wageredBy[p] || 0) + amt; this.wagered += amt; }
   insurance(take) { // take: {spotIndex: true}
     if (this.state !== 'insurance') throw new Error('No insurance offered');
     const ev = [];
@@ -207,11 +222,11 @@ class Blackjack {
       if (!take[s]) continue;
       const sp = this.spots[s], hand = sp.hands[0];
       if (isBJ(hand.cards)) { // even money
-        const ret = hand.bet * 2; this.bank += ret; hand.done = true; hand.result = 'even';
+        const ret = hand.bet * 2; this.pay(s, ret); hand.done = true; hand.result = 'even';
         ev.push({ t: 'settle', spot: s, hand: 0, result: 'even', bet: hand.bet, ret }, { t: 'clearHand', spot: s, hand: 0 });
       } else {
         const cost = hand.bet / 2;
-        if (this.bank + 1e-9 >= cost) { this.bank -= cost; this.wagered += cost; sp.ins = cost; ev.push({ t: 'insBet', spot: s, amount: cost }); }
+        if (this.bankOf(s) + 1e-9 >= cost) { this.wager(s, cost); sp.ins = cost; ev.push({ t: 'insBet', spot: s, amount: cost }); }
       }
     }
     return ev.concat(this.afterInsurance());
@@ -221,14 +236,14 @@ class Blackjack {
     if (up >= 10) ev.push({ t: 'peek', bj: dbj });
     for (const s of this.order) {
       const sp = this.spots[s]; if (!sp.ins) continue;
-      if (dbj) { const ret = sp.ins * 3; this.bank += ret; ev.push({ t: 'insResult', spot: s, win: true, ret, amount: sp.ins }); }
+      if (dbj) { const ret = sp.ins * 3; this.pay(s, ret); ev.push({ t: 'insResult', spot: s, win: true, ret, amount: sp.ins }); }
       else ev.push({ t: 'insResult', spot: s, win: false, ret: 0, amount: sp.ins });
     }
     if (dbj) {
       ev.push({ t: 'reveal', card: this.dealer[1], total: 21, bj: true });
       for (const s of this.order) {
         const hand = this.spots[s].hands[0]; if (hand.done) continue;
-        const push = isBJ(hand.cards); const ret = push ? hand.bet : 0; this.bank += ret; hand.done = true; hand.result = push ? 'push' : 'lose';
+        const push = isBJ(hand.cards); const ret = push ? hand.bet : 0; this.pay(s, ret); hand.done = true; hand.result = push ? 'push' : 'lose';
         ev.push({ t: 'settle', spot: s, hand: 0, result: hand.result, bet: hand.bet, ret });
       }
       this.endRound(ev); return ev;
@@ -236,7 +251,7 @@ class Blackjack {
     for (const s of this.order) {
       const hand = this.spots[s].hands[0]; if (hand.done) continue;
       if (isBJ(hand.cards)) {
-        const ret = hand.bet + hand.bet * this.r.bjPays; this.bank += ret; hand.done = true; hand.result = 'bj';
+        const ret = hand.bet + hand.bet * this.r.bjPays; this.pay(s, ret); hand.done = true; hand.result = 'bj';
         ev.push({ t: 'settle', spot: s, hand: 0, result: 'bj', bet: hand.bet, ret }, { t: 'clearHand', spot: s, hand: 0 });
       }
     }
@@ -257,17 +272,17 @@ class Blackjack {
         if (hand.splitAces && !this.canResplitAce(s, hand)) { hand.done = true; continue; }
       }
       if (bjTotal(hand.cards).total >= 21) { hand.done = true; continue; }
-      ev.push({ t: 'turn', spot: s, hand: h }); return;
+      ev.push({ t: 'turn', spot: s, hand: h, acts: this.actions() }); return;
     }
   }
   actions() {
     if (this.state !== 'playing' || !this.cur) return {};
     const { s, h } = this.cur; const sp = this.spots[s]; const hand = sp.hands[h];
-    const two = hand.cards.length === 2, sa = hand.splitAces;
+    const two = hand.cards.length === 2, sa = hand.splitAces, bank = this.bankOf(s);
     return {
       hit: !sa, stand: true,
-      double: two && !sa && (!hand.split || this.r.das) && this.bank + 1e-9 >= hand.bet,
-      split: two && bjVal(hand.cards[0]) === bjVal(hand.cards[1]) && sp.hands.length < this.r.maxHands && this.bank + 1e-9 >= hand.bet && (!sa || this.canResplitAce(s, hand)),
+      double: two && !sa && (!hand.split || this.r.das) && bank + 1e-9 >= hand.bet,
+      split: two && bjVal(hand.cards[0]) === bjVal(hand.cards[1]) && sp.hands.length < this.r.maxHands && bank + 1e-9 >= hand.bet && (!sa || this.canResplitAce(s, hand)),
       surrender: two && this.r.surrender && !hand.split && sp.hands.length === 1,
     };
   }
@@ -291,11 +306,11 @@ class Blackjack {
     } else if (a === 'stand') {
       hand.done = true;
     } else if (a === 'double') {
-      this.bank -= hand.bet; this.wagered += hand.bet; ev.push({ t: 'double', spot: s, hand: h, amount: hand.bet });
+      this.wager(s, hand.bet); ev.push({ t: 'double', spot: s, hand: h, amount: hand.bet });
       hand.bet *= 2; hand.doubled = true; this.give(s, h, ev, true); hand.done = true;
       if (bjTotal(hand.cards).total > 21) this.lose(s, h, 'bust', ev);
     } else if (a === 'split') {
-      this.bank -= hand.bet; this.wagered += hand.bet;
+      this.wager(s, hand.bet);
       const c2 = hand.cards.pop(); const nh = this.newHand(hand.bet); nh.cards = [c2]; nh.split = hand.split = true;
       if (rankOf(c2) === 12) nh.splitAces = hand.splitAces = true;
       sp.hands.splice(h + 1, 0, nh);
@@ -304,10 +319,10 @@ class Blackjack {
       if (hand.splitAces) { if (!this.canResplitAce(s, hand)) hand.done = true; }
       else if (bjTotal(hand.cards).total === 21) hand.done = true;
     } else if (a === 'surrender') {
-      const ret = hand.bet / 2; this.bank += ret; hand.done = true; hand.result = 'surrender';
+      const ret = hand.bet / 2; this.pay(s, ret); hand.done = true; hand.result = 'surrender';
       ev.push({ t: 'settle', spot: s, hand: h, result: 'surrender', bet: hand.bet, ret }, { t: 'clearHand', spot: s, hand: h });
     }
-    if (hand.done) this.advance(ev); else ev.push({ t: 'turn', spot: s, hand: h });
+    if (hand.done) this.advance(ev); else ev.push({ t: 'turn', spot: s, hand: h, acts: this.actions() });
     return ev;
   }
   dealerPlay(ev) {
@@ -327,16 +342,18 @@ class Blackjack {
     for (const [s, h, hd] of live) {
       const pt = bjTotal(hd.cards).total; let result, ret;
       if (dt > 21 || pt > dt) { result = 'win'; ret = hd.bet * 2; } else if (pt === dt) { result = 'push'; ret = hd.bet; } else { result = 'lose'; ret = 0; }
-      hd.result = result; this.bank += ret;
+      hd.result = result; this.pay(s, ret);
       ev.push({ t: 'settle', spot: s, hand: h, result, bet: hd.bet, ret });
     }
     this.endRound(ev);
   }
   endRound(ev) {
     this.state = 'betting'; this.cur = null;
-    ev.push({ t: 'end', net: this.bank - this.bankStart, wagered: this.wagered, cutCard: this.shoe.needsShuffle });
+    const nets = {}; for (const p in this.banks) if (p in this.bankStart) nets[p] = this.banks[p] - this.bankStart[p];
+    ev.push({ t: 'end', net: nets.me !== undefined ? nets.me : 0, nets, wagered: this.wagered, wageredBy: this.wageredBy, cutCard: this.shoe.needsShuffle });
   }
 }
+
 
 /* ---------- Poker hand evaluation (best 5 of up to 7 cards) ---------- */
 const CAT_NAME = ['High Card', 'Pair', 'Two Pair', 'Three of a Kind', 'Straight', 'Flush', 'Full House', 'Four of a Kind', 'Straight Flush', 'Royal Flush'];
@@ -538,6 +555,105 @@ class UTH {
   }
 }
 
+/* ---------- Ultimate Texas Hold'em, multi-seat table ---------- */
+// Up to N seats against one dealer hand and a shared board. Players act in seat order on each street;
+// once a player makes a Play bet they are finished for the hand.
+class UTHTable {
+  constructor(rules) { this.r = Object.assign({}, UTH_DEFAULT, rules || {}); this.banks = {}; this.state = 'betting'; }
+  get tripsPays() { return TRIPS_TABLES[this.r.trips].pays; }
+  setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
+  validate(bets) {
+    const per = {}; let any = false;
+    for (const b of bets) {
+      if (!b) continue; any = true;
+      if (!b.ante || b.ante < this.r.min || b.ante > this.r.max) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
+      if (b.trips && (b.trips < 1 || b.trips > this.r.max)) return 'Trips bet is over the table maximum.';
+      per[b.pid] = (per[b.pid] || 0) + b.ante * 2 + (b.trips || 0);
+    }
+    if (!any) return 'Place an Ante bet first.';
+    for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips for Ante + Blind.';
+    return null;
+  }
+  draw() { return this.deck[this.pos++]; }
+  start(bets) { // bets[seat] = {pid, ante, trips} | null
+    const err = this.validate(bets); if (err) throw new Error(err);
+    const ev = [{ t: 'shuffle' }];
+    this.deck = shuffle(Array.from({ length: 52 }, (_, i) => i)); this.pos = 0;
+    this.bankStart = Object.assign({}, this.banks); this.wageredBy = {}; this.wagered = 0;
+    this.seats = bets.map(b => b ? { pid: b.pid, ante: b.ante, blind: b.ante, play: 0, trips: b.trips || 0, hole: [], folded: false, decided: false, mult: 0 } : null);
+    this.order = this.seats.map((s, i) => s ? i : -1).filter(i => i >= 0);
+    for (const i of this.order) { const s = this.seats[i], amt = s.ante * 2 + s.trips; this.banks[s.pid] -= amt; this.wageredBy[s.pid] = (this.wageredBy[s.pid] || 0) + amt; this.wagered += amt; }
+    this.dealer = []; this.board = [];
+    for (let k = 0; k < 2; k++) {
+      for (const i of this.order) { const c = this.draw(); this.seats[i].hole.push(c); ev.push({ t: 'card', to: 'seat', seat: i, i: k, card: c }); }
+      const c = this.draw(); this.dealer.push(c); ev.push({ t: 'card', to: 'dealer', i: k, card: c, down: true });
+    }
+    this.state = 'preflop'; this.cur = -1; this.nextTurn(ev);
+    return ev;
+  }
+  pending() { return this.order.filter(i => !this.seats[i].decided); }
+  nextTurn(ev) {
+    const after = this.order.filter(i => i > this.cur && !this.seats[i].decided);
+    if (after.length) { this.cur = after[0]; ev.push({ t: 'turn', seat: this.cur, stage: this.state, acts: this.actions() }); return; }
+    // street finished
+    if (!this.pending().length) { while (this.board.length < 5) this.dealBoard(this.board.length ? 2 : 3, ev); this.showdown(ev); return; }
+    if (this.state === 'preflop') { this.dealBoard(3, ev); this.state = 'flop'; }
+    else if (this.state === 'flop') { this.dealBoard(2, ev); this.state = 'river'; }
+    else { this.showdown(ev); return; }
+    this.cur = -1; this.nextTurn(ev);
+  }
+  dealBoard(n, ev) {
+    this.draw(); ev.push({ t: 'burn' });
+    for (let k = 0; k < n; k++) { const c = this.draw(); const i = this.board.length; this.board.push(c); ev.push({ t: 'card', to: 'board', i, card: c }); }
+  }
+  actions() {
+    if (this.cur < 0 || !['preflop', 'flop', 'river'].includes(this.state)) return {};
+    const s = this.seats[this.cur], b = this.banks[s.pid] || 0, can = m => b + 1e-9 >= s.ante * m;
+    if (this.state === 'preflop') return { check: true, bet3: can(3), bet4: can(4) };
+    if (this.state === 'flop') return { check: true, bet2: can(2) };
+    return { fold: true, bet1: can(1) };
+  }
+  advice(seat) {
+    const s = this.seats[seat]; if (!s) return null;
+    if (this.state === 'preflop') return uthPreflop(s.hole) ? { act: 'bet4', why: 'Raise 4× pre-flop with this hand' } : { act: 'check', why: 'Too weak to raise pre-flop — check' };
+    if (this.state === 'flop') { const f = uthFlop(s.hole, this.board); return { act: f.bet ? 'bet2' : 'check', why: f.why }; }
+    if (this.state === 'river') { const r = uthRiver(s.hole, this.board); return { act: r.bet ? 'bet1' : 'fold', why: `Betting is worth ${r.evBet.toFixed(2)} antes vs −2.00 for folding`, river: r }; }
+    return null;
+  }
+  act(a) {
+    const L = this.actions(); if (!L[a]) throw new Error('Action not allowed: ' + a);
+    const ev = [], seat = this.cur, s = this.seats[seat];
+    if (a.startsWith('bet')) {
+      const m = +a.slice(3); s.play = s.ante * m; s.mult = m; s.decided = true;
+      this.banks[s.pid] -= s.play; this.wageredBy[s.pid] += s.play; this.wagered += s.play;
+      ev.push({ t: 'play', seat, amount: s.play, mult: m, stage: this.state });
+    } else if (a === 'fold') { s.folded = true; s.decided = true; ev.push({ t: 'fold', seat }); }
+    else ev.push({ t: 'check', seat, stage: this.state });
+    this.nextTurn(ev);
+    return ev;
+  }
+  showdown(ev) {
+    this.state = 'showdown'; this.cur = -1;
+    const ds = evalHand(this.dealer.concat(this.board));
+    ev.push({ t: 'reveal', cards: this.dealer.slice(), ds, best: bestFive(this.dealer.concat(this.board)) });
+    for (const i of this.order) {
+      const s = this.seats[i], ps = evalHand(s.hole.concat(this.board));
+      const { out, qual, cmp } = uthSettle(ps, ds, s, this.tripsPays);
+      s.ps = ps; s.result = { out, qual, cmp };
+      ev.push({ t: 'showdown', seat: i, ps, ds, qual, cmp, folded: s.folded, hole: s.hole.slice(), best: bestFive(s.hole.concat(this.board)) });
+      for (const k of ['trips', 'blind', 'ante', 'play']) {
+        const stake = s[k]; if (!stake) continue; const ret = out[k];
+        this.banks[s.pid] += ret;
+        ev.push({ t: 'settle', seat: i, bet: k, stake, ret, result: ret > stake + 1e-9 ? 'win' : Math.abs(ret - stake) < 1e-9 ? 'push' : 'lose' });
+      }
+    }
+    this.state = 'betting';
+    const nets = {}; for (const p in this.banks) if (p in this.bankStart) nets[p] = this.banks[p] - this.bankStart[p];
+    const pcats = {}; for (const i of this.order) pcats[i] = catOf(this.seats[i].ps);
+    ev.push({ t: 'end', nets, wageredBy: this.wageredBy, wagered: this.wagered, pcats, qual: catOf(ds) >= 1 });
+  }
+}
+
 /* ---------- Probability helpers ---------- */
 function pBlackjack(decks) { const n = 52 * decks; return 2 * (4 * decks / n) * (16 * decks / (n - 1)); }
 function insuranceEdge(decks) { const n = 52 * decks - 1; const pT = 16 * decks / n; return -(pT * 2 - (1 - pT)); }
@@ -546,7 +662,7 @@ const Engine = {
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, shuffle, setRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
   evalHand, catOf, describe, bestFive, CAT_NAME, SEVEN_FREQ, SEVEN_TOTAL, BLIND_PAY, TRIPS_TABLES, tripsEdge,
-  uthSettle, uthPreflop, uthFlop, uthRiver, UTH, UTH_DEFAULT, pBlackjack, insuranceEdge,
+  uthSettle, uthPreflop, uthFlop, uthRiver, UTH, UTHTable, UTH_DEFAULT, pBlackjack, insuranceEdge,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = Engine; else G.Engine = Engine;
 })(typeof window !== 'undefined' ? window : globalThis);

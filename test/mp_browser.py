@@ -1,0 +1,73 @@
+"""Three players at one table through a real local server: create, join by code, play, chat, disconnect/reconnect."""
+import asyncio, subprocess, time, json, sys, pathlib
+from playwright.async_api import async_playwright
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+URL = (ROOT / 'dist/index.html').as_uri()
+SHOTS = sys.argv[2] if len(sys.argv) > 2 else '/tmp'
+GAME = sys.argv[1] if len(sys.argv) > 1 else 'bj'
+AUTO = """window.__auto && clearInterval(window.__auto); window.__auto = setInterval(() => { const g = window.__casino.game; if (!g || g.pumping || g.q.length) return;
+  if (!g.inRound()) { if (!g.myPending() && g.seats.includes(g.me)) { if (g.last) g.press('rebet'); else if (g.game === 'bj') { g.sel = 25; g.addChip(g.seats.indexOf(g.me)); } else { g.sel = 25; g.clickBet(g.seats.indexOf(g.me), 'ante'); } }
+    else if (g.myPending() && !g._ready) { g._ready = 1; g.press('deal'); } return; }
+  g._ready = 0;
+  if (g.phase === 'insurance' && !g.insDone && g.btns && g.btns.noins) g.press('noins');
+  if (g.phase === 'turn' && g.turn && g.turn.pid === g.me) { const a = g.advice(); g.press(g.game === 'bj' ? a : a.act); } }, 350);"""
+async def main():
+    srv = subprocess.Popen(['node', 'server/server.js'], cwd=ROOT, env={'PORT': '8799', 'PATH': '/usr/local/bin:/usr/bin:/bin'}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    time.sleep(0.8)
+    errs = []
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        pages = []
+        for i, (name, w, hgt) in enumerate([('Danny', 1440, 900), ('Maya', 1440, 900), ('Theo', 430, 900)]):
+            ctx = await b.new_context(viewport={'width': w, 'height': hgt})
+            await ctx.add_init_script(f"if (!localStorage.getItem('altcasino.profile')) {{ localStorage.setItem('altcasino.settings', JSON.stringify({{server:'ws://127.0.0.1:8799/ws', speed:0.6}})); localStorage.setItem('altcasino.profile', JSON.stringify({{pid:'p{name.lower()}0000000000', secret:'{name}-secret-secret-secret', name:'{name}', avatar:{{c:{i+1}, i:{i*2}}}}})); }}")
+            pg = await ctx.new_page(); pg.on('pageerror', lambda e, n=name: errs.append(f'{n}: {e}'))
+            await pg.goto(URL); await pg.wait_for_timeout(1500)
+            pages.append((name, ctx, pg))
+        d = pages[0][2]
+        st = await d.inner_text('#onl-status'); print('Danny status:', st)
+        await d.select_option('#cgame', GAME); await d.fill('#cbuy', '1500'); await d.click('#ccreate'); await d.wait_for_timeout(1500)
+        code = await d.evaluate('window.__casino.game && window.__casino.game.t.code'); print('table code', code)
+        for name, ctx, pg in pages[1:]:
+            await pg.fill('#jcode', code); await pg.fill('#jbuy', '1000'); await pg.click('#jjoin'); await pg.wait_for_timeout(1200)
+        await d.wait_for_timeout(800)
+        for name, ctx, pg in pages:
+            print(name, 'sees seats', await pg.evaluate('window.__casino.game.seats.map(s => s && s.slice(1,6))'))
+        await pages[1][2].evaluate("window.__casino.game.toggleChat(true)"); await pages[1][2].fill('#chatin', 'Good luck everyone!'); await pages[1][2].press('#chatin', 'Enter')
+        await d.wait_for_timeout(600); await d.screenshot(path=f'{SHOTS}/mp_{GAME}_seated.png')
+        print('Danny got chat:', await d.evaluate("[...document.querySelectorAll('#chatlog .cm')].map(e=>e.textContent)"))
+        for name, ctx, pg in pages: await pg.evaluate(AUTO)
+        shot = 0
+        for k in range(90):
+            await d.wait_for_timeout(1000)
+            ph = await d.evaluate('window.__casino.game.phase')
+            if ph == 'turn' and shot < 2:
+                shot += 1; await d.screenshot(path=f'{SHOTS}/mp_{GAME}_turn{shot}.png'); await pages[2][2].screenshot(path=f'{SHOTS}/mp_{GAME}_phone{shot}.png')
+            if k == 30:  # Theo drops his connection mid-game and comes back
+                theo = pages[2][2]; await theo.evaluate("window.__casino.game.conn.ws.close()"); print('Theo disconnected')
+            if k == 36: print('Theo status after reconnect:', await pages[2][2].evaluate('window.__casino.game.conn.status'))
+        await pages[1][2].evaluate('clearInterval(window.__auto)'); await d.wait_for_timeout(400)
+        for name, ctx, pg in pages:
+            info = await pg.evaluate("(() => { const g = window.__casino.game; return { chips: g.myChips(), seats: g.seats.filter(Boolean).length, players: g.players.size, phase: g.phase, rounds: window.__casino.stats()[g.game === 'bj' ? 'bj' : 'uth'] } })()")
+            print(name, 'chips', info['chips'], 'players', info['players'], 'phase', info['phase'])
+        # chips each player sees for everyone must agree
+        views = [await pg.evaluate("JSON.stringify([...window.__casino.game.players.values()].map(p => [p.name, p.chips]).sort())") for _, _, pg in pages]
+        print('all players agree on chip counts:', len(set(views)) == 1, views[0])
+        # everyone leaves; wallets must equal start - buyin + chips returned
+        for name, ctx, pg in pages:
+            await pg.evaluate('clearInterval(window.__auto)')
+        await d.wait_for_timeout(6000)
+        for name, ctx, pg in pages:
+            before = await pg.evaluate('window.__casino.game ? window.__casino.game.myChips() : null')
+            await pg.click('[data-k="lobby"]')
+            for _ in range(60):
+                if not await pg.evaluate('!!window.__casino.game'): break
+                await pg.wait_for_timeout(1000)
+            w = await pg.evaluate("JSON.parse(localStorage['altcasino.wallet'] || '0')")
+            es = await pg.evaluate("localStorage['altcasino.escrow']")
+            print(f'{name} left with {before}; wallet now {w}; escrow {es}')
+
+        print('page errors:', errs or 'none')
+        await b.close()
+    srv.terminate(); out = srv.stdout.read().decode(); print('server log:', out.strip()[-500:])
+asyncio.run(main())

@@ -1,0 +1,9 @@
+{
+  "name": "altitude-casino-server",
+  "private": true,
+  "description": "Multiplayer game server for Altitude Casino: lobbies, join codes, and server-dealt tables.",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" }
+}

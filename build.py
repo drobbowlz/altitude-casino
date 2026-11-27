@@ -1,7 +1,7 @@
 import pathlib
 s=pathlib.Path('src')
 html=(s/'index.html').read_text()
-html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*APP*/',(s/'app.js').read_text())
+html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text())
 pathlib.Path('dist').mkdir(exist_ok=True)
 pathlib.Path('dist/index.html').write_text(html)
 print('built', len(html)//1024, 'KB')

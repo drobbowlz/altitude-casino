@@ -5,3 +5,5 @@ desktop/tools/node_modules/
 desktop/launcher/casino.html
 *.zip
 __pycache__/
+
+server/node_modules/

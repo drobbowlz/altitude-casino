@@ -18,22 +18,23 @@ async def main():
         print('fonts loaded offline:', fonts)
         print('desktop flag:', await pg.evaluate("document.documentElement.classList.contains('desktop')"), '| quit button:', await pg.query_selector('#lquit') is not None)
         await pg.screenshot(path='/tmp/d_lobby.png')
-        # play one blackjack round, buy chips
+        # buy chips, then play one solo blackjack round
         await pg.click('#cashier'); await pg.click('[data-add="5000"]'); await pg.wait_for_timeout(600)
-        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(1200)
-        await pg.evaluate("window.__casino.game.sel=100"); sp=await pg.query_selector_all('.spot'); await sp[1].click(); await pg.wait_for_timeout(300)
+        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(1500)
+        await pg.evaluate("window.__casino.game.sel=100; window.__casino.game.addChip(2)"); await pg.wait_for_timeout(400)
         await pg.evaluate("window.__casino.game.press('deal')")
         for _ in range(60):
             await pg.wait_for_timeout(400)
-            g=await pg.evaluate("({m:window.__casino.game.mode,b:window.__casino.game.busy})")
+            g=await pg.evaluate("({m:window.__casino.game.phase,b:window.__casino.game.pumping,t:!!(window.__casino.game.turn&&window.__casino.game.turn.pid===window.__casino.game.me)})")
             if g['b']: continue
             if g['m']=='insurance': await pg.evaluate("window.__casino.game.press('noins')")
-            elif g['m']=='play': await pg.evaluate("window.__casino.game.press(window.__casino.game.g.advice())")
-            elif g['m']=='betting': break
-        await pg.wait_for_timeout(3500)
+            elif g['m']=='turn' and g['t']: await pg.evaluate("window.__casino.game.press(window.__casino.game.advice())")
+            elif g['m'] in ('idle','betting'): break
+        await pg.wait_for_timeout(1500)
         await pg.screenshot(path='/tmp/d_table.png')
-        bank=await pg.evaluate("window.__casino.game.g.bank"); await pg.wait_for_timeout(800)
-        sv=json.load(open(D+'/save.json')); print('bank in game', bank, '| wallet in save file', sv.get('wallet'), '| rounds saved', sv['stats']['bj']['rounds'])
+        bank=await pg.evaluate("window.__casino.game.myChips()")
+        await pg.click('[data-k="lobby"]'); await pg.wait_for_timeout(1500)
+        sv=json.load(open(D+'/save.json')); print('chips at table', bank, '| wallet in save file after leaving', sv.get('wallet'), '| rounds saved', sv['stats']['bj']['rounds'])
         # restart the launcher: progress must survive
         srv.kill(); srv.wait(); srv=start()
         pg2=await ctx.new_page(); await pg2.goto(URL); await pg2.wait_for_timeout(600)

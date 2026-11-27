@@ -12,10 +12,16 @@ Blackjack and Ultimate Texas Hold'em with real casino rules, real odds, animated
 |---|---|
 | `src/engine.js` | Rules engine: shoe, blackjack, poker hand evaluation, Ultimate Texas Hold'em, strategy, odds. No UI. |
 | `src/app.js`, `src/style.css`, `src/index.html` | Lobby, tables, animations, sound, stats and odds screens. |
+| `src/host.js` | The table host, which acts as referee: seats, bets, timers, turn order and hidden cards. The same code runs solo tables in the app and online tables on the server. |
+| `server/` | The multiplayer server (Node + WebSocket). Render deploys it from `render.yaml`. |
 | `desktop/launcher/` | Go program that becomes `AltitudeCasino.exe`: serves the game, opens an Edge/Chrome app window, keeps saves in `%APPDATA%\AltitudeCasino`, and auto-updates. |
 | `build.py` | Builds `dist/index.html` (web) and `desktop/launcher/casino.html` (desktop, fonts embedded). |
 | `release.py` | Builds everything and publishes a GitHub release that installed copies update to. |
 | `test/` | Rule simulations and browser tests. |
+
+## Multiplayer
+
+Open a private table and share its 6-character join code, or open a public table anyone can join. Tables seat 5. The server deals every card and settles every bet, so no player's computer can change a result. Each player only ever receives their own hidden cards. Testing covers 3,000 rounds of each game with players joining, leaving and dropping their connection, and chips balance to the cent.
 
 ## How updates work
 

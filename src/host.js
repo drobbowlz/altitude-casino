@@ -1,0 +1,409 @@
+/* Altitude Casino — table host and lobby.
+   The referee for every table: seats, players, bets, timers, turn order and what each player is allowed to see.
+   Runs unchanged on the multiplayer server (Node) and in the page for solo play. */
+(function (G) {
+'use strict';
+const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : G.Engine;
+
+const SEATS = 5;
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const LIMITS = { bj: [[5, 500], [15, 5000], [25, 10000], [100, 25000]], uth: [[5, 500], [10, 2000], [25, 5000], [100, 10000]] };
+const TIMERS = { betting: 15000, insurance: 10000, turn: 20000, reconnect: 90000 };
+// How long a client spends animating each event (ms); timers start after the animation so nobody loses thinking time.
+const ANIM = { shuffle: 1700, burn: 550, card: 480, peek: 1000, reveal: 800, insBet: 450, insResult: 900, split: 900, double: 500, settle: 650, clearHand: 1100, dealerDone: 500, play: 700, fold: 400, check: 250, showdown: 1000, end: 2800 };
+const animMs = evs => evs.reduce((s, e) => s + (ANIM[e.t] || 0), 0);
+const MAX_BJ_SEATS = 3;
+
+function cleanName(n) { n = String(n || '').replace(/[^\p{L}\p{N} ._'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18); return n.length >= 2 ? n : 'Player'; }
+function cleanAvatar(a) { a = a || {}; return { c: Math.max(0, Math.min(7, a.c | 0)), i: Math.max(0, Math.min(7, a.i | 0)) }; }
+function cleanText(t) { return String(t || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200); }
+function cleanRules(game, r) {
+  r = r || {}; const out = {};
+  if (game === 'bj') {
+    if ([1, 2, 6, 8].includes(r.decks)) out.decks = r.decks;
+    for (const k of ['h17', 'das', 'surrender', 'rsa']) if (typeof r[k] === 'boolean') out[k] = r[k];
+    if (r.bjPays === 1.5 || r.bjPays === 1.2) out.bjPays = r.bjPays;
+  } else if (r.trips === 'A' || r.trips === 'B') out.trips = r.trips;
+  return out;
+}
+const money = n => Math.round(n * 100) / 100;
+
+class Table {
+  constructor(opts, clock) {
+    this.id = opts.id; this.code = opts.code; this.game = opts.game === 'uth' ? 'uth' : 'bj';
+    this.name = cleanText(opts.name).slice(0, 32) || (this.game === 'bj' ? 'Blackjack' : "Ultimate Texas Hold'em");
+    this.isPublic = !!opts.isPublic; this.solo = !!opts.solo; this.clock = clock;
+    this.limitIdx = Math.max(0, Math.min(3, opts.limitIdx ?? 1));
+    const [min, max] = LIMITS[this.game][this.limitIdx];
+    this.rules = Object.assign(cleanRules(this.game, opts.rules), { min, max });
+    this.g = this.game === 'bj' ? new E.Blackjack(this.rules, 0) : new E.UTHTable(this.rules);
+    this.rules = Object.assign({}, this.g.r);
+    this.players = new Map(); this.seats = Array(SEATS).fill(null);
+    this.bets = Array(SEATS).fill(null);
+    this.phase = 'idle'; this.deadline = 0; this.timer = null; this.ready = new Set();
+    this.tm = Object.assign({}, TIMERS, opts.timers || {});
+    if (this.solo) Object.assign(this.tm, { betting: 0, insurance: 0, turn: 0, reconnect: 0 });
+    this.out = () => {}; this.onLeft = () => {}; this.chat = []; this.seq = 0; this.emptySince = clock.now(); this.rounds = 0;
+  }
+  // ---------- info ----------
+  summary() {
+    return { id: this.id, code: this.isPublic ? this.code : undefined, game: this.game, name: this.name, isPublic: this.isPublic,
+      min: this.rules.min, max: this.rules.max, seated: this.seats.filter(Boolean).length, seats: SEATS,
+      players: [...this.players.values()].map(p => p.name).slice(0, SEATS) };
+  }
+  inRound() { return !['idle', 'betting'].includes(this.phase); }
+  playerView(p) { return { pid: p.pid, name: p.name, avatar: p.avatar, chips: money(p.chips), connected: p.connected }; }
+  pendingOf(pid) {
+    let t = 0;
+    this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) t += this.game === 'bj' ? b : b.ante * 2 + (b.trips || 0); });
+    return t;
+  }
+  hidden(ev, pid) { // remove what this player may not see
+    if (ev.t === 'showdown' && ev.folded && this.seats[ev.seat] !== pid) return Object.assign({}, ev, { hole: null, best: null });
+    if (ev.t !== 'card') return ev;
+    if (this.game === 'bj' && ev.spot === -1 && ev.down) return Object.assign({}, ev, { card: null });
+    if (this.game === 'uth') {
+      if (ev.to === 'dealer') return Object.assign({}, ev, { card: null });
+      if (ev.to === 'seat' && this.seats[ev.seat] !== pid) return Object.assign({}, ev, { card: null });
+    }
+    return ev;
+  }
+  broadcast(evs) {
+    this.seq++;
+    for (const p of this.players.values()) if (p.connected) this.out({ t: 'ev', seq: this.seq, at: this.clock.now(), evs: evs.map(e => this.hidden(e, p.pid)) }, p.pid);
+  }
+  phaseEv(extra) { return Object.assign({ t: 'phase', phase: this.phase, deadline: this.deadline, now: this.clock.now() }, extra || {}); }
+  snapshot(pid) {
+    const s = {
+      table: Object.assign(this.summary(), { code: this.code, rules: this.rules, solo: this.solo, timers: this.tm }),
+      you: pid, players: [...this.players.values()].map(p => this.playerView(p)), seats: this.seats.slice(),
+      bets: this.bets.slice(), phase: this.phase, deadline: this.deadline, now: this.clock.now(), chat: this.chat.slice(-30), round: null, turn: this.turnInfo(), shoe: this.shoeInfo(), fresh: !!(this.g.freshShoe),
+    };
+    if (this.inRound()) {
+      const g = this.g;
+      if (this.game === 'bj') {
+        const showHole = !['insurance', 'playing'].includes(g.state);
+        s.round = { dealer: g.dealer.map((c, i) => (i === 1 && !showHole) ? null : c),
+          spots: (g.spots || []).map(sp => sp && { pid: sp.pid, ins: sp.ins, hands: sp.hands.map(h => ({ cards: h.cards.slice(), bet: h.bet, doubled: h.doubled, result: h.result })) }),
+          insurance: this.phase === 'insurance' ? { decided: [...(this.insDecided || [])] } : null };
+      } else {
+        const show = g.state === 'showdown' || g.state === 'betting';
+        s.round = { stage: g.state, board: g.board.slice(), dealer: show ? g.dealer.slice() : g.dealer.map(() => null),
+          seats: (g.seats || []).map(st => st && { pid: st.pid, ante: st.ante, blind: st.blind, play: st.play, trips: st.trips, folded: st.folded, decided: st.decided, mult: st.mult,
+            hole: (show || st.pid === pid) ? st.hole.slice() : st.hole.map(() => null) }) };
+      }
+    }
+    return s;
+  }
+  turnInfo() {
+    if (this.phase !== 'turn') return null;
+    const g = this.g;
+    if (this.game === 'bj') return g.cur ? { seat: g.cur.s, hand: g.cur.h, pid: g.ownerOf(g.cur.s), acts: g.actions() } : null;
+    return g.cur >= 0 ? { seat: g.cur, stage: g.state, pid: g.seats[g.cur].pid, acts: g.actions() } : null;
+  }
+  // ---------- timers ----------
+  setTimer(ms, fn) { this.clearTimer(); if (ms > 0) { this.deadline = this.clock.now() + ms; this.timer = this.clock.set(() => { this.timer = null; fn(); }, ms); } else this.deadline = 0; }
+  clearTimer() { if (this.timer) this.clock.clear(this.timer); this.timer = null; this.deadline = 0; }
+  // ---------- players ----------
+  join(info, buyIn) {
+    const pid = info.pid; const ex = this.players.get(pid);
+    if (ex) { ex.connected = true; ex.leaving = false; ex.discoAt = 0; this.broadcast([{ t: 'player', p: this.playerView(ex) }]); return { ok: true, snap: this.snapshot(pid) }; }
+    buyIn = money(+buyIn || 0);
+    if (!(buyIn >= this.rules.min * (this.game === 'uth' ? 2 : 1)) || buyIn > 1e9) return { err: `Buy in for at least $${this.rules.min * (this.game === 'uth' ? 2 : 1)}.` };
+    const free = this.freeSeat(); if (free < 0) return { err: 'That table is full.' };
+    const p = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), chips: buyIn, connected: true, leaving: false, discoAt: 0 };
+    this.players.set(pid, p); this.seats[free] = pid; this.emptySince = 0;
+    this.broadcast([{ t: 'player', p: this.playerView(p) }, { t: 'seat', seat: free, pid }]);
+    return { ok: true, snap: this.snapshot(pid) };
+  }
+  freeSeat() { const order = [2, 1, 3, 0, 4]; for (const i of order) if (!this.seats[i]) return i; return -1; }
+  leave(pid) {
+    const p = this.players.get(pid); if (!p) return;
+    if (this.inRound() && this.inThisRound(pid)) { p.leaving = true; this.autoPlay(); return; }
+    this.finishLeave(pid);
+  }
+  inThisRound(pid) {
+    const g = this.g;
+    if (this.game === 'bj') return (g.order || []).some(s => g.spots[s].pid === pid);
+    return (g.order || []).some(i => g.seats[i].pid === pid);
+  }
+  finishLeave(pid) {
+    const p = this.players.get(pid); if (!p) return;
+    const evs = [];
+    this.seats.forEach((s, i) => { if (s === pid) { this.seats[i] = null; this.bets[i] = null; evs.push({ t: 'seat', seat: i, pid: null }); } });
+    this.players.delete(pid); this.ready.delete(pid);
+    if (this.g.banks) delete this.g.banks[pid]; // a later re-join starts a fresh ledger entry
+    if (this.g.bankStart) delete this.g.bankStart[pid];
+    evs.push({ t: 'gone', pid });
+    this.onLeft(pid, money(p.chips));
+    this.broadcast(evs);
+    if (!this.players.size) this.emptySince = this.clock.now();
+    if (this.phase === 'betting' && !this.bets.some(Boolean)) { this.phase = 'idle'; this.clearTimer(); this.broadcast([this.phaseEv()]); }
+    this.checkAllReady();
+  }
+  disconnect(pid) {
+    const p = this.players.get(pid); if (!p) return;
+    p.connected = false; p.discoAt = this.clock.now();
+    this.broadcast([{ t: 'player', p: this.playerView(p) }]);
+    if (this.solo) { this.leave(pid); return; }
+    this.clock.set(() => { const q = this.players.get(pid); if (q && !q.connected && this.clock.now() - q.discoAt >= this.tm.reconnect - 5) this.leave(pid); }, this.tm.reconnect);
+  }
+  // ---------- actions ----------
+  action(pid, m) {
+    const p = this.players.get(pid); if (!p) return 'You are not at this table.';
+    switch (m.a) {
+      case 'sit': return this.sit(pid, m.seat | 0);
+      case 'stand': return this.stand(pid, m.seat | 0);
+      case 'bet': return this.bet(pid, m);
+      case 'clear': return this.clearBets(pid);
+      case 'deal': this.ready.add(pid); return this.checkAllReady(true);
+      case 'ins': return this.decideIns(pid, !!m.take);
+      case 'play': return this.play(pid, String(m.act || ''));
+      case 'rebuy': {
+        const amt = money(+m.amount || 0); if (!(amt > 0) || amt > 1e9) return 'Bad amount.';
+        p.chips = money(p.chips + amt);
+        const g = this.g; if (this.inRound() && g.banks && p.pid in g.banks) { g.banks[p.pid] += amt; if (g.bankStart && p.pid in g.bankStart) g.bankStart[p.pid] += amt; }
+        this.broadcast([{ t: 'player', p: this.playerView(p) }]); return null;
+      }
+      default: return 'Unknown action.';
+    }
+  }
+  sit(pid, seat) {
+    if (seat < 0 || seat >= SEATS || this.seats[seat]) return 'That seat is taken.';
+    const mine = this.seats.filter(s => s === pid).length;
+    if (this.game === 'uth' && mine >= 1) { // move seats between hands
+      if (this.inRound() && this.inThisRound(pid)) return 'Wait for the hand to finish to change seats.';
+      const old = this.seats.indexOf(pid); this.seats[old] = null; this.bets[old] = null;
+      this.seats[seat] = pid; this.broadcast([{ t: 'seat', seat: old, pid: null }, { t: 'seat', seat, pid }, { t: 'bets', bets: this.bets.slice() }]); return null;
+    }
+    if (mine >= MAX_BJ_SEATS) return 'You can play up to 3 spots.';
+    this.seats[seat] = pid; this.broadcast([{ t: 'seat', seat, pid }]); return null;
+  }
+  stand(pid, seat) {
+    if (this.seats[seat] !== pid) return 'Not your seat.';
+    if (this.seats.filter(s => s === pid).length <= 1 && this.game === 'uth') return null; // keep at least one seat at UTH
+    if (this.inRound() && this.inThisRound(pid) && this.liveSeat(seat)) return 'Wait for the hand to finish.';
+    this.seats[seat] = null; this.bets[seat] = null; this.broadcast([{ t: 'seat', seat, pid: null }, { t: 'bets', bets: this.bets.slice() }]); return null;
+  }
+  liveSeat(seat) { const g = this.g; return this.game === 'bj' ? !!(g.spots && g.spots[seat]) : !!(g.seats && g.seats[seat]); }
+  bet(pid, m) {
+    if (this.inRound()) return 'Bets are closed: wait for the next hand.';
+    const seat = m.seat | 0, p = this.players.get(pid);
+    if (this.seats[seat] !== pid) return 'Sit down at that spot first.';
+    const amt = money(+m.amount || 0); if (!(amt > 0)) return 'Bad amount.';
+    const cost = this.game === 'uth' && m.kind !== 'trips' ? amt * 2 : amt;
+    if (this.pendingOf(pid) + cost > p.chips + 1e-9) return 'Not enough chips at the table.';
+    if (this.game === 'bj') {
+      const nb = money((this.bets[seat] || 0) + amt); if (nb > this.rules.max) return `Table maximum is $${this.rules.max.toLocaleString()}.`;
+      this.bets[seat] = nb;
+    } else {
+      const b = this.bets[seat] || { pid, ante: 0, trips: 0 }; const k = m.kind === 'trips' ? 'trips' : 'ante';
+      if (b[k] + amt > this.rules.max) return `Table maximum is $${this.rules.max.toLocaleString()}.`;
+      b[k] = money(b[k] + amt); this.bets[seat] = b;
+    }
+    this.ready.delete(pid);
+    const evs = [{ t: 'bets', bets: this.bets.slice(), by: pid, seat, kind: m.kind || 'ante', amount: amt }];
+    if (this.phase === 'idle') { this.phase = 'betting'; if (this.tm.betting) this.setTimer(this.tm.betting, () => this.startRound()); evs.push(this.phaseEv()); }
+    this.broadcast(evs); return null;
+  }
+  clearBets(pid) {
+    if (this.inRound()) return 'The hand is under way.';
+    this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) this.bets[i] = null; });
+    const evs = [{ t: 'bets', bets: this.bets.slice(), by: pid, cleared: true }];
+    if (this.phase === 'betting' && !this.bets.some(Boolean)) { this.phase = 'idle'; this.clearTimer(); evs.push(this.phaseEv()); }
+    this.broadcast(evs); return null;
+  }
+  checkAllReady(explicit) {
+    if (this.phase !== 'betting') return explicit && this.phase === 'idle' ? 'Place a bet first.' : null;
+    const bettors = new Set(); this.bets.forEach((b, i) => { if (b && this.seats[i]) bettors.add(this.seats[i]); });
+    if (!bettors.size) return null;
+    for (const pid of bettors) { const p = this.players.get(pid); if (!this.ready.has(pid) && p && p.connected && !p.leaving) return null; }
+    this.startRound(); return null;
+  }
+  // ---------- the round ----------
+  startRound() {
+    this.clearTimer(); this.ready.clear();
+    if (this.phase !== 'betting') return;
+    const g = this.g;
+    g.banks = {}; // fresh ledger each hand: only players seated now take part
+    for (const p of this.players.values()) g.banks[p.pid] = p.chips;
+    let evs;
+    try {
+      if (this.game === 'bj') {
+        const bets = this.bets.map((b, i) => (b && this.seats[i] && b >= this.rules.min) ? b : 0);
+        const owners = this.seats.map(s => s || '');
+        if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice() }, this.phaseEv({ note: `Minimum bet is $${this.rules.min}.` })]); return; }
+        evs = g.start(bets, owners);
+      } else {
+        const bets = this.bets.map((b, i) => (b && this.seats[i] && b.ante >= this.rules.min) ? { pid: this.seats[i], ante: b.ante, trips: b.trips || 0 } : null);
+        if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice() }, this.phaseEv({ note: `Minimum Ante is $${this.rules.min}.` })]); return; }
+        evs = g.start(bets);
+      }
+    } catch (e) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice() }, this.phaseEv({ note: e.message })]); return; }
+    this.rounds++; this.phase = 'dealing';
+    this.lastBets = this.bets.slice();
+    this.bets = Array(SEATS).fill(null);
+    for (const p of this.players.values()) p.chips = money(g.banks[p.pid]);
+    this.flow([{ t: 'round', n: this.rounds, chips: this.chipMap(), bets: this.lastBets.slice(), seats: this.seats.slice() }].concat(evs));
+  }
+  chipMap() { const m = {}; for (const p of this.players.values()) m[p.pid] = money(p.chips); return m; }
+  shoeInfo() { const sh = this.g.shoe; return sh ? { rem: sh.remaining, size: sh.size, cut: sh.cut, pos: sh.pos, out: sh.needsShuffle } : null; }
+  flow(evs) {
+    const g = this.g;
+    for (const p of this.players.values()) if (p.pid in g.banks) p.chips = money(g.banks[p.pid]);
+    const done = (this.game === 'bj' && g.state === 'betting') || (this.game === 'uth' && g.state === 'betting');
+    if (done) {
+      this.clearTimer(); this.phase = 'idle';
+      evs.push({ t: 'chips', chips: this.chipMap(), shoe: this.shoeInfo() }, this.phaseEv());
+      this.broadcast(evs);
+      for (const p of [...this.players.values()]) if (p.leaving) this.finishLeave(p.pid);
+      return;
+    }
+    const wait = animMs(evs);
+    if (this.game === 'bj' && g.state === 'insurance') {
+      this.phase = 'insurance'; this.insTake = {}; this.insDecided = new Set();
+      if (this.tm.insurance) this.setTimer(wait + this.tm.insurance, () => this.resolveIns()); else this.deadline = 0;
+      evs.push(this.phaseEv({ spots: g.order.slice() }));
+      this.broadcast(evs); this.autoPlay(); return;
+    }
+    this.phase = 'turn';
+    const ti = this.turnInfo();
+    if (this.tm.turn) this.setTimer(wait + this.tm.turn, () => this.timeoutTurn()); else this.deadline = 0;
+    evs.push(this.phaseEv({ turn: ti }));
+    this.broadcast(evs);
+    this.autoPlay();
+  }
+  autoPlay() { // players who left or are leaving act automatically and instantly
+    if (this.phase === 'insurance') {
+      for (const pid of this.insOwners()) { const p = this.players.get(pid); if (!p || p.leaving) this.insDecided.add(pid); }
+      if (this.insOwners().every(pid => this.insDecided.has(pid))) this.resolveIns();
+      return;
+    }
+    if (this.phase !== 'turn') return;
+    const ti = this.turnInfo(); if (!ti) return;
+    const p = this.players.get(ti.pid);
+    if (!p || p.leaving) this.timeoutTurn();
+  }
+  insOwners() { const g = this.g; return [...new Set(g.order.map(s => g.spots[s].pid))]; }
+  decideIns(pid, take) {
+    if (this.phase !== 'insurance') return 'Insurance is not on offer.';
+    if (!this.insOwners().includes(pid) || this.insDecided.has(pid)) return null;
+    this.insDecided.add(pid);
+    if (take) this.g.order.forEach(s => { if (this.g.spots[s].pid === pid) this.insTake[s] = true; });
+    this.broadcast([{ t: 'insDecided', pid }]);
+    if (this.insOwners().every(p => this.insDecided.has(p))) this.resolveIns();
+    return null;
+  }
+  resolveIns() {
+    if (this.phase !== 'insurance') return;
+    this.clearTimer(); this.phase = 'dealing';
+    this.flow(this.g.insurance(this.insTake || {}));
+  }
+  play(pid, act) {
+    if (this.phase !== 'turn') return 'Not your turn.';
+    const ti = this.turnInfo(); if (!ti || ti.pid !== pid) return 'Not your turn.';
+    if (!ti.acts[act]) return 'That move is not allowed here.';
+    this.clearTimer();
+    this.flow(this.g.act(act));
+    return null;
+  }
+  timeoutTurn() {
+    if (this.phase !== 'turn') return;
+    const ti = this.turnInfo(); if (!ti) return;
+    let act;
+    if (this.game === 'bj') act = 'stand';
+    else act = ti.acts.fold ? 'fold' : 'check';
+    this.clearTimer();
+    const evs = [{ t: 'auto', seat: ti.seat, act }].concat(this.g.act(act));
+    this.flow(evs);
+  }
+}
+
+class Lobby {
+  constructor(clock, opts) {
+    this.clock = clock; this.opts = opts || {}; this.tables = new Map(); this.byCode = new Map();
+    this.conns = new Map(); this.secrets = new Map(); this.refunds = new Map(); this.where = new Map(); this.n = 0;
+  }
+  code() { let c; do { c = ''; for (let i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; } while (this.byCode.has(c)); return c; }
+  hello(m, send) {
+    const pid = String(m.pid || '').slice(0, 64), secret = String(m.secret || '').slice(0, 128);
+    if (!/^[a-zA-Z0-9_-]{8,64}$/.test(pid) || secret.length < 16) return { err: 'Bad identity.' };
+    const known = this.secrets.get(pid);
+    if (known && known !== secret) return { err: 'That player id belongs to someone else.' };
+    this.secrets.set(pid, secret);
+    const prev = this.conns.get(pid); if (prev && prev.send !== send) prev.send({ t: 'kicked', msg: 'You connected from another window.' });
+    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar) });
+    const refund = this.refunds.get(pid) || 0; this.refunds.delete(pid);
+    const tid = this.where.get(pid); const t = tid && this.tables.get(tid);
+    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null });
+    if (t) { const r = t.join({ pid }, 0); if (r.ok) send({ t: 'joined', snap: r.snap }); }
+    return { ok: true, pid };
+  }
+  send(pid, msg) { const c = this.conns.get(pid); if (c) try { c.send(msg); } catch (e) { /* closed */ } }
+  disconnect(pid, send) {
+    const c = this.conns.get(pid); if (!c || (send && c.send !== send)) return;
+    this.conns.delete(pid);
+    const t = this.tables.get(this.where.get(pid)); if (t) t.disconnect(pid);
+  }
+  list() { return [...this.tables.values()].filter(t => t.isPublic && !t.solo).map(t => t.summary()).sort((a, b) => b.seated - a.seated).slice(0, 100); }
+  makeTable(opts) {
+    if (this.tables.size >= (this.opts.maxTables || 300)) return null;
+    const id = 't' + (++this.n) + Math.random().toString(36).slice(2, 7), code = this.code();
+    const t = new Table(Object.assign({}, opts, { id, code }), this.clock);
+    t.out = (msg, pid) => this.send(pid, msg);
+    t.onLeft = (pid, chips) => {
+      this.where.delete(pid);
+      if (this.conns.has(pid)) this.send(pid, { t: 'left', chips, table: t.id });
+      else this.refunds.set(pid, money((this.refunds.get(pid) || 0) + chips));
+    };
+    this.tables.set(id, t); this.byCode.set(code, id); return t;
+  }
+  handle(pid, m) {
+    const c = this.conns.get(pid); if (!c) return;
+    const reply = msg => this.send(pid, msg), err = msg => reply({ t: 'error', msg, re: m.t });
+    const cur = this.tables.get(this.where.get(pid));
+    switch (m.t) {
+      case 'ping': return reply({ t: 'pong', now: this.clock.now() });
+      case 'list': return reply({ t: 'tables', list: this.list() });
+      case 'profile': c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); return;
+      case 'create': case 'join': {
+        if (cur) return err('Leave your current table first.');
+        let t;
+        if (m.t === 'create') {
+          t = this.makeTable({ game: m.game, name: m.name, isPublic: !!m.isPublic, limitIdx: m.limitIdx | 0, rules: m.rules, solo: !!(this.opts.allowSolo && m.solo) });
+          if (!t) return err('The casino is full right now. Try again soon.');
+        } else {
+          const id = m.code ? this.byCode.get(String(m.code).toUpperCase().replace(/[^A-Z0-9]/g, '')) : m.id;
+          t = this.tables.get(id);
+          if (!t || t.solo || (!t.isPublic && !m.code)) return err(m.code ? 'No table has that code.' : 'That table has closed.');
+        }
+        const r = t.join({ pid, name: c.name, avatar: c.avatar }, m.buyIn);
+        if (r.err) { if (!t.players.size && m.t === 'create') this.drop(t); return err(r.err); }
+        this.where.set(pid, t.id); return reply({ t: 'joined', snap: r.snap });
+      }
+      case 'leave': if (cur) cur.leave(pid); return;
+      case 'act': {
+        if (!cur) return err('You are not at a table.');
+        const e = cur.action(pid, m); if (e) err(e); return;
+      }
+      case 'chat': {
+        if (!cur) return;
+        const text = cleanText(m.text); if (!text) return;
+        const msg = { t: 'chat', pid, name: c.name, text, at: this.clock.now() };
+        cur.chat.push(msg); if (cur.chat.length > 60) cur.chat.shift();
+        for (const p of cur.players.values()) if (p.connected) this.send(p.pid, msg);
+        return;
+      }
+      default: return err('Unknown message.');
+    }
+  }
+  drop(t) { this.tables.delete(t.id); this.byCode.delete(t.code); t.clearTimer(); }
+  sweep() { // close tables that have been empty for 2 minutes
+    for (const t of [...this.tables.values()]) if (!t.players.size && t.emptySince && this.clock.now() - t.emptySince > 120000) this.drop(t);
+  }
+}
+
+const realClock = { now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
+const Host = { Table, Lobby, LIMITS, SEATS, TIMERS, ANIM, realClock, cleanName, cleanText };
+if (typeof module !== 'undefined' && module.exports) module.exports = Host; else G.Host = Host;
+})(typeof window !== 'undefined' ? window : globalThis);

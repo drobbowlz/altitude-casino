@@ -16,6 +16,11 @@ The owner (Danny) is newer to tech: explain new terms in one plain sentence, shi
 - `test/economy.py` walks cashier → sit down → dealer change → hands → buy at table → leave → cash out, and checks nothing is created or lost.
 - `PROTOCOL` in `app.js` and `server.js` must change together whenever messages change incompatibly.
 - `desktop/launcher/*.go`: the Windows launcher plus updater. Its update URL is `https://github.com/drobbowlz/altitude-casino/releases/latest/download/manifest.json`. It opens `/launcher` first: `src/launcher.html` (built into `desktop/launcher/launcher.html` with the fonts), an Epic-style library with Update/Launch, Downloads (progress, history) and Settings. Updates are checked automatically but only installed when the player clicks Update (`/api/update/install`), unless `auto_update` is on in `launcher.json`. A new launcher .exe is swapped in and `/api/restart` restarts it. Launch just navigates the same window to `/` (optionally `#blackjack`, `#holdem`, `#roulette`).
+- **Art** (1.7): `src/img/*.webp` are packed into the page by `build.py` as `ART` (blob URLs, also CSS vars `--art-<name>`) plus `CARDART` (the 52 faces from `src/cards.json`). Don't hand-draw game art in SVG/CSS; render it:
+  - `art/studio.js` is a three.js studio (clay chips, cards, felt, rail, roulette wheel, chip rack, room backdrops). `python3 art/render.py [name ...]` serves the repo locally and renders through headless Chrome (needs `npm i` in `art/`). Names: `hero`, `hero-wide` (launcher), `cover-bj/uth/rou`, `chip-<v>`, `tray`, `room-<tier>`, `wheel-bowl`, `wheel-rotor`.
+  - `art/textures.py` makes the seamless grey tiles `felt`, `leather`, `wood` (overlaid on the tier colors via `#txFelt`/`#txLeather`/`#txWood` patterns).
+  - Cards: `art/extract_cards.js` reads the CC0 deck package *statically* (acorn, never executes it) and `art/cards.py` adds the jumbo indices → `src/cards.json`. `cardSVG`/`backSVG` return `<img>`s (blob URLs cached per card; four-color swaps suit colors).
+  - The roulette rotor image must keep pocket i at i·360/38° clockwise from the top (ball rests at r 61, track r 85 in the 200-unit wheel).
 - Stakes levels look different: `TIER_OF`/`TIERS` in `app.js` (felt, rail, trim, room background `room-<tier>`, panel `tier-<tier>`). `tierOf(game, rules)` maps a table's limits to its tier.
 
 ## Ship an update (players get it automatically)
@@ -23,6 +28,7 @@ The owner (Danny) is newer to tech: explain new terms in one plain sentence, shi
 2. In `version.json`, always bump `version` and write one player-facing line in `notes`. If you changed anything in `desktop/launcher/`, also bump `launcher_version`. Set `min_launcher` to the launcher version the new content needs (only raise it if the page now relies on a new launcher API).
 3. If the launcher changed, run `python3 test/update_test.py`. It tests a full update against a local fake server.
 4. Commit and push to `main`. Changes to `server/` or `src/host.js` go live on Render automatically. Claude sessions cannot create GitHub releases, so build them with `python3 release.py --dry-run` (output in `release/`) and hand the files to Danny. Publishing (manual upload, or a GitHub Action that Danny adds himself) is still his decision; don't add a workflow yourself.
+   If Danny has added the release GitHub Action (`.github/workflows/release.yml`, his decision), pushing a `version.json` bump to `main` publishes the release by itself; check `gh release list` after a push instead of handing files over.
 5. Tags are `v<version>`. Never reuse or delete a published release: installed copies may be mid-download.
 
 ## Rules accuracy

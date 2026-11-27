@@ -204,43 +204,13 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 /* ---------- art ---------- */
 const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 const WHEEL = [0, 28, 9, 26, 30, 11, 7, 20, 32, 17, 5, 22, 34, 15, 3, 24, 36, 13, 1, 37, 27, 10, 25, 29, 12, 8, 19, 31, 18, 6, 21, 33, 16, 4, 23, 35, 14, 2];
-function wheel(cx, cy, R, id, nums = true) {
-  const P = (r, d) => { const t = d * Math.PI / 180; return [(cx + r * Math.sin(t)).toFixed(1), (cy - r * Math.cos(t)).toFixed(1)]; }, st = 360 / 38;
-  let pk = '', tx = '';
-  WHEEL.forEach((n, i) => {
-    const a0 = i * st - st / 2, a1 = a0 + st, c = n === 0 || n === 37 ? '#0f7a3c' : RED.has(n) ? '#b5121f' : '#151515';
-    const [x0, y0] = P(R * .74, a0), [x1, y1] = P(R * .74, a1), [x2, y2] = P(R * .52, a1), [x3, y3] = P(R * .52, a0);
-    pk += `<path d="M${x0} ${y0}A${R * .74} ${R * .74} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${R * .52} ${R * .52} 0 0 0 ${x3} ${y3}Z" fill="${c}" stroke="#d4a53a" stroke-width="${R / 160}"/>`;
-    if (nums) { const [x, y] = P(R * .67, i * st); tx += `<text x="${x}" y="${y}" transform="rotate(${i * st} ${x} ${y})" dy="${R * .026}" font-size="${R * .07}">${n === 37 ? '00' : n}</text>`; }
-  });
-  const dia = Array.from({ length: 8 }, (_, i) => { const [x, y] = P(R * .85, i * 45 + 22.5); return `<circle cx="${x}" cy="${y}" r="${R * .025}" fill="#e7c66b"/>`; }).join('');
-  return `<defs><radialGradient id="${id}w" r=".55"><stop offset=".8" stop-color="#5a2c12"/><stop offset=".94" stop-color="#9a5a26"/><stop offset="1" stop-color="#2a1206"/></radialGradient><radialGradient id="${id}c" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#9a6a36"/><stop offset=".6" stop-color="#4a2810"/><stop offset="1" stop-color="#22110a"/></radialGradient></defs>
-    <circle cx="${cx}" cy="${cy + R * .04}" r="${R}" fill="#000" opacity=".5"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#${id}w)"/><circle cx="${cx}" cy="${cy}" r="${R * .93}" fill="#24130a"/>${dia}<circle cx="${cx}" cy="${cy}" r="${R * .76}" fill="#160b05"/>
-    <g class="${id === 'h' ? 'spin' : ''}">${pk}<g font-family="Barlow Condensed,sans-serif" font-weight="700" fill="#fff" text-anchor="middle">${tx}</g><circle cx="${cx}" cy="${cy}" r="${R * .51}" fill="url(#${id}c)"/>
-    <g fill="#e7c66b"><rect x="${cx - R * .025}" y="${cy - R * .32}" width="${R * .05}" height="${R * .64}" rx="${R * .02}"/><rect x="${cx - R * .32}" y="${cy - R * .025}" width="${R * .64}" height="${R * .05}" rx="${R * .02}"/><circle cx="${cx}" cy="${cy}" r="${R * .08}"/></g></g>
-    <circle cx="${cx + R * .2}" cy="${cy - R * .81}" r="${R * .035}" fill="#fff"/>`;
-}
-function card(x, y, rot, rank, suit, red, sc = 1) {
-  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${sc})"><rect x="-46" y="-64" width="92" height="128" rx="9" fill="#fbfaf6" stroke="rgba(0,0,0,.25)"/><text x="-34" y="-34" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="30" fill="${red ? '#c8102e' : '#141414'}">${rank}</text><text x="-36" y="-10" font-size="22" fill="${red ? '#c8102e' : '#141414'}">${suit}</text><text x="0" y="26" text-anchor="middle" font-size="56" fill="${red ? '#c8102e' : '#141414'}">${suit}</text></g>`;
-}
-function chips(x, y, col, n, rx = 30) { let s = ''; for (let i = 0; i < n; i++) s += `<ellipse cx="${x}" cy="${y - i * 7}" rx="${rx}" ry="${rx * .38}" fill="${col}" stroke="rgba(255,255,255,.8)" stroke-width="2.2" stroke-dasharray="6 8"/>`; return s + `<ellipse cx="${x}" cy="${y - (n - 1) * 7}" rx="${rx * .62}" ry="${rx * .23}" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.2"/>`; }
+// The pictures are the game's own 3D renders (art/render.py), packed in by build.py.
+const LART = /*LAUNCHART*/{};
 function drawArt() {
-  $('#heroart').innerHTML = `<defs><radialGradient id="hb" cx="70%" cy="30%" r="80%"><stop offset="0" stop-color="#2b1d4a"/><stop offset=".5" stop-color="#120d24"/><stop offset="1" stop-color="#06060c"/></radialGradient>
-      <radialGradient id="hg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd27a" stop-opacity=".35"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
-      <linearGradient id="hf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b6234"/><stop offset="1" stop-color="#032514"/></linearGradient></defs>
-    <rect width="1400" height="440" fill="url(#hb)"/>
-    ${Array.from({ length: 40 }, (_, i) => `<circle cx="${(i * 233) % 1400}" cy="${(i * 97) % 300}" r="${(i % 3) * .7 + .6}" fill="#fff" opacity="${.15 + (i % 5) * .08}"/>`).join('')}
-    <ellipse cx="1080" cy="230" rx="430" ry="330" fill="url(#hg)"/>
-    <path d="M520 440 Q900 300 1400 330 V440Z" fill="url(#hf)"/><path d="M520 440 Q900 300 1400 330" fill="none" stroke="#e7c66b" stroke-opacity=".4" stroke-width="3"/>
-    ${wheel(1080, 250, 215, 'h')}
-    ${card(790, 345, -14, 'A', '♠', false)}${card(865, 335, 8, 'K', '♥', true)}
-    ${chips(660, 410, '#c41f2f', 5)}${chips(735, 425, '#1e8a3d', 3)}${chips(1330, 420, '#1b1b1d', 6)}${chips(1260, 432, '#6b2d8f', 2)}`;
-  const felt = (a, b) => `<defs><radialGradient id="g${a}" cx="50%" cy="20%" r="90%"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs><rect width="320" height="180" fill="#120b0a"/><path d="M-10 -10H330V40A170 150 0 0 1 -10 40Z" fill="#3a160c"/><path d="M8 -10H312V40A152 134 0 0 1 8 40Z" fill="url(#g${a})"/>`;
-  $('#t1').innerHTML = felt('#16904f', '#063c1e') + card(130, 92, -8, 'A', '♠', false, .62) + card(170, 88, 6, 'K', '♦', true, .62) + chips(250, 140, '#1e8a3d', 3, 18) + chips(62, 145, '#c41f2f', 2, 18);
-  $('#t2').innerHTML = felt('#2366b8', '#08214a') + ['A♥', 'K♥', 'Q♥', 'J♥', '10♥'].map((c, i) => card(70 + i * 45, 80, 0, c.slice(0, -1), c.slice(-1), true, .45)).join('') + chips(270, 150, '#1b1b1d', 3, 16);
-  $('#t3').innerHTML = `<rect width="320" height="180" fill="#0b6234"/>` + wheel(110, 92, 80, 't', false) + [[17, '#151515'], [32, '#b5121f'], [0, '#0f7a3c']].map(([n, c], i) => `<rect x="${212 + i * 30}" y="62" width="26" height="40" rx="3" fill="${c}" stroke="#fff" stroke-opacity=".8"/><text x="${225 + i * 30}" y="88" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="14" fill="#fff">${n}</text>`).join('') + chips(262, 150, '#1e8a3d', 3, 16);
-  const icon = (id, svg) => { $(id).style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 180'>${svg}</svg>`)}")`; };
-  icon('#q1', $('#t1').innerHTML); icon('#q2', $('#t2').innerHTML); icon('#q3', $('#t3').innerHTML);
+  const img = (src, w, h) => src ? `<image href="${src}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>` : `<rect width="${w}" height="${h}" fill="#0b3a22"/>`;
+  $('#heroart').innerHTML = img(LART.hero, 1400, 440);
+  $('#t1').innerHTML = img(LART.bj, 320, 180); $('#t2').innerHTML = img(LART.uth, 320, 180); $('#t3').innerHTML = img(LART.rou, 320, 180);
+  for (const [id, k] of [['#q1', 'bj'], ['#q2', 'uth'], ['#q3', 'rou']]) if (LART[k]) { const e = $(id); e.style.backgroundImage = `url(${LART[k]})`; e.style.backgroundSize = 'cover'; e.style.backgroundPosition = 'center'; }
 }
 
 /* ---------- state ---------- */

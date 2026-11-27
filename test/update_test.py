@@ -122,8 +122,11 @@ async def main():
         # offline
         srv.kill(); srv.wait()
         await pg.goto('http://127.0.0.1:47400/'); await pg.wait_for_timeout(700)
-        await pg.evaluate("document.querySelector('#lcheck').click()"); await pg.wait_for_timeout(2500)
-        t = await pg.inner_text('#toast'); ok('try again later' in t or 'available' in t, 'offline check handled: ' + t)
+        await pg.evaluate("document.querySelector('#lcheck').click()")
+        for _ in range(40):  # the check's answer replaces the 'Checking…' notice; give a heavier page time to show it
+            await pg.wait_for_timeout(250); t = await pg.inner_text('#toast')
+            if 'Checking' not in t: break
+        ok('try again later' in t or 'available' in t, 'offline check handled: ' + t)
         await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-sit'); await pg.wait_for_timeout(1300)
         if await pg.query_selector('#bc-amt'): await pg.fill('#bc-amt', '2000'); await pg.click('#bc-go')
         await pg.wait_for_timeout(800)

@@ -1,7 +1,14 @@
 import pathlib
 s=pathlib.Path('src')
 html=(s/'index.html').read_text()
-html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text())
+# ---- art: rendered images (art/render.py, art/textures.py) and the card faces, packed into the page ----
+import base64 as _b, json as _j
+_art={f.stem:_b.b64encode(f.read_bytes()).decode() for f in sorted((s/'img').glob('*.webp'))}
+_cards=_j.loads((s/'cards.json').read_text())
+ART_JS=('const ART=(()=>{const b='+_j.dumps(_art,separators=(',',':'))+',o={};for(const k in b){const t=atob(b[k]),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);'
+  'o[k]=URL.createObjectURL(new Blob([u],{type:"image/webp"}));}return o})();\n'
+  'const CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
+html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text()).replace('/*ART*/',ART_JS)
 pathlib.Path('dist').mkdir(exist_ok=True)
 pathlib.Path('dist/index.html').write_text(html)
 print('built', len(html)//1024, 'KB')
@@ -24,13 +31,17 @@ for fam,pkg,slug,ws in faces:
 d=html
 start=d.index('<link rel="preconnect"'); end=d.index('rel="stylesheet">')+len('rel="stylesheet">')
 d=d[:start]+'<link rel="icon" type="image/png" href="/favicon.ico">\n<style>\n'+css+'</style>\n<script>window.__DESKTOP=true;</script>'+d[end:]
+web=html[:start]+'<style>\n'+css+'</style>'+html[end:]  # the web build carries its own fonts too, so it looks the same offline or behind a strict network
+pathlib.Path('dist/index.html').write_text(web)
+print('web page with fonts', len(web)//1024, 'KB')
 d=d.replace('<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">','<meta name="viewport" content="width=device-width, initial-scale=1">')
 assert 'fonts.googleapis' not in d
 pathlib.Path('desktop/launcher').mkdir(parents=True,exist_ok=True)
 pathlib.Path('desktop/launcher/casino.html').write_text(d)
 print('desktop page', len(d)//1024, 'KB')
 # ---- the launcher window (library, downloads, settings) ----
-lh=(s/'launcher.html').read_text().replace('/*FONTS*/', css)
+_la={k:'data:image/webp;base64,'+_art[f] for k,f in [('hero','hero-wide'),('bj','cover-bj'),('uth','cover-uth'),('rou','cover-rou')]}
+lh=(s/'launcher.html').read_text().replace('/*FONTS*/', css).replace('/*LAUNCHART*/{}', _j.dumps(_la))
 pathlib.Path('desktop/launcher/launcher.html').write_text(lh)
 pathlib.Path('dist/launcher.html').write_text(lh)
 print('launcher page', len(lh)//1024, 'KB')

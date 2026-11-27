@@ -1,0 +1,1 @@
+{ "name": "altitude-art", "private": true, "description": "Renders the game's images (see render.py)", "devDependencies": { "three": "0.187.0" } }

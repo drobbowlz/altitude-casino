@@ -1,0 +1,36 @@
+"""Render the game's images with the 3D studio (art/studio.js) and save them as WebP in src/img/.
+Needs: art/node_modules (npm i in art/), Google Chrome, Playwright, Pillow.   python3 art/render.py [scene ...]"""
+import asyncio, base64, io, pathlib, subprocess, sys, time
+from PIL import Image
+from playwright.async_api import async_playwright
+ROOT = pathlib.Path(__file__).resolve().parents[1]; OUT = ROOT / 'src' / 'img'; OUT.mkdir(exist_ok=True)
+JOBS = {  # name: (scene, width, height, arg, webp quality)
+    'hero': ('hero', 2400, 1000, None, 80), 'hero-wide': ('hero', 2800, 880, 'wide', 78), 'cover-bj': ('bj', 1600, 900, None, 80), 'cover-uth': ('uth', 1600, 900, None, 80), 'cover-rou': ('rou', 1600, 900, None, 80),
+    'tray': ('tray', 1200, 216, None, 82), 'wheel-bowl': ('wheelBowl', 1024, 1024, None, 84), 'wheel-rotor': ('wheelRotor', 1024, 1024, None, 86), **{f'room-{t}': ('room', 1920, 1080, t, 72) for t in ('low', 'main', 'high', 'salon')},
+    **{f'chip-{v}': ('chiptop', 256, 256, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000)},
+}
+def fonts_css():
+    import re
+    fp = ROOT / 'desktop/fontpkgs'; css = ''
+    for fam, slug, w in [('Cinzel', 'cinzel', 700), ('Cinzel', 'cinzel', 600), ('Barlow Condensed', 'barlow-condensed', 700)]:
+        f = next(fp.glob(f'*/package/files/{slug}-latin-{w}-normal.woff2'))
+        css += "@font-face{font-family:'%s';font-weight:%d;src:url(data:font/woff2;base64,%s)}\n" % (fam, w, base64.b64encode(f.read_bytes()).decode())
+    (ROOT / 'art/fonts.css').write_text(css)
+async def main(names):
+    fonts_css()
+    srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8812', '--bind', '127.0.0.1'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(.8)
+    try:
+        async with async_playwright() as p:
+            b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+            pg = await b.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+            await pg.goto('http://127.0.0.1:8812/art/studio.html'); await pg.wait_for_function('window.studioReady', timeout=30000)
+            for name in names:
+                scene, w, h, arg, q = JOBS[name]; t = time.time()
+                url = await pg.evaluate('([s, w, h, a]) => renderScene(s, w, h, a)', [scene, w, h, arg])
+                im = Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1])))
+                im.save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6)
+                print(f'{name}: {w}x{h}, {(OUT / f"{name}.webp").stat().st_size // 1024} KB, {time.time() - t:.0f}s', errs[-1:] if errs else '')
+                await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)
+            await b.close()
+    finally: srv.kill()
+asyncio.run(main(sys.argv[1:] or list(JOBS)))

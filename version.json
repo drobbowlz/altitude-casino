@@ -1,6 +1,1 @@
-{
-  "version": "1.6.1",
-  "launcher_version": "1.3.0",
-  "min_launcher": "1.3.0",
-  "notes": "Winnings now come back in the same chips you bet, color for color, and your balance holds steady until each round is settled."
-}
+{"version":"1.7.0","launcher_version":"1.3.1","min_launcher":"1.3.0","notes":"A full visual overhaul: a real deck of cards, 3D-rendered clay chips and roulette wheel, textured felt and leather, casino rooms, and smoother dealing."}

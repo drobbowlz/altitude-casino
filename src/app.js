@@ -182,73 +182,83 @@ const Snd = {
   jackpot(big) { const notes = big ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568] : [659.25, 783.99, 1046.5]; notes.forEach((f, i) => this.tone(i * 0.08, f, { dur: 0.6, gain: 0.03 })); if (big) for (let i = 0; i < 14; i++) this.burst(0.5 + i * 0.07, { f0: 3500 + Math.random() * 1500, q: 3, dur: 0.05, gain: 0.03 }); },
 };
 
-/* ---------- cards: jumbo-index casino faces ---------- */
-// Big corner indices, like the decks casinos use for table games, so a card reads at a glance
-// even when it is small or mostly covered by the next card.
-const SUITCOL2 = ['#111111', '#c8102e', '#c8102e', '#111111'];
-const SUITCOL4 = ['#111111', '#c8102e', '#1559c7', '#0f7a35'];
+/* ---------- cards: a real casino deck ---------- */
+// Faces are a traditional English-pattern deck (Adrian Kennard's public-domain artwork, CC0) with big casino
+// indices added (art/cards.py). Each face is drawn once as an image and reused, which keeps the table fast.
+const SUITCOL2 = ['#161616', '#c8102e', '#c8102e', '#161616'];
+const SUITCOL4 = ['#161616', '#c8102e', '#1d5fc4', '#0f7a35'];
 const suitCol = s => (settings.fourColor ? SUITCOL4 : SUITCOL2)[s];
-const SID = ['s-s', 's-h', 's-d', 's-c'];
-const L1 = 92, L2 = 158; // pip columns kept clear of the corner indices
-const PIPS = {
-  0: [[125, 92], [125, 258, 1]],
-  1: [[125, 92], [125, 175], [125, 258, 1]],
-  2: [[L1, 92], [L2, 92], [L1, 258, 1], [L2, 258, 1]],
-  3: [[L1, 92], [L2, 92], [125, 175], [L1, 258, 1], [L2, 258, 1]],
-  4: [[L1, 92], [L2, 92], [L1, 175], [L2, 175], [L1, 258, 1], [L2, 258, 1]],
-  5: [[L1, 92], [L2, 92], [125, 133], [L1, 175], [L2, 175], [L1, 258, 1], [L2, 258, 1]],
-  6: [[L1, 92], [L2, 92], [125, 133], [L1, 175], [L2, 175], [125, 217, 1], [L1, 258, 1], [L2, 258, 1]],
-  7: [[L1, 86], [L2, 86], [L1, 144], [L2, 144], [125, 175], [L1, 206, 1], [L2, 206, 1], [L1, 264, 1], [L2, 264, 1]],
-  8: [[L1, 86], [L2, 86], [125, 114], [L1, 144], [L2, 144], [L1, 206, 1], [L2, 206, 1], [125, 236, 1], [L1, 264, 1], [L2, 264, 1]],
-};
-function cardSVG(c) {
-  const r = E.rankOf(c), s = E.suitOf(c), col = suitCol(s), id = SID[s];
-  const lab = r === 8 ? '10' : E.RANKS[r];
-  // jumbo index: rank on top, suit under it, both very large
-  const corner = `<text x="38" y="82" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="${r === 8 ? 74 : 86}" letter-spacing="${r === 8 ? -6 : 0}" fill="${col}">${lab}</text><use href="#${id}" x="15" y="90" width="46" height="46" fill="${col}"/>`;
-  let mid = '';
-  if (r <= 8) {
-    const sz = r >= 7 ? 36 : 44;
-    for (const [x, y, f] of PIPS[r]) mid += `<use href="#${id}" x="${x - sz / 2}" y="${y - sz / 2}" width="${sz}" height="${sz}" fill="${col}"${f ? ` transform="rotate(180 ${x} ${y})"` : ''}/>`;
-  } else if (r === 12) {
-    const big = s === 0 ? 112 : 84;
-    mid = `<use href="#${id}" x="${125 - big / 2}" y="${175 - big / 2}" width="${big}" height="${big}" fill="${col}"/>`;
-  } else {
-    // court cards: a bold framed panel per rank (King blue, Queen crimson, Jack green) with a gold headpiece and the suit in a medallion
-    const fill = ['#1f7a4a', '#a3122a', '#1d3f8f'][r - 9], gold = '#e2b54a', dark = '#3a2600';
-    const hat = r === 11 ? `<path d="M88 120 L94 78 L110 98 L125 66 L140 98 L156 78 L162 120 Z" fill="${gold}" stroke="${dark}" stroke-width="3" stroke-linejoin="round"/><circle cx="94" cy="76" r="5" fill="${gold}" stroke="${dark}" stroke-width="2"/><circle cx="125" cy="63" r="6" fill="${gold}" stroke="${dark}" stroke-width="2"/><circle cx="156" cy="76" r="5" fill="${gold}" stroke="${dark}" stroke-width="2"/><rect x="88" y="112" width="74" height="10" fill="${gold}" stroke="${dark}" stroke-width="2.5"/>`
-      : r === 10 ? `<path d="M90 120 C90 96 100 86 108 86 L116 102 L125 80 L134 102 L142 86 C150 86 160 96 160 120 Z" fill="${gold}" stroke="${dark}" stroke-width="3" stroke-linejoin="round"/><circle cx="125" cy="76" r="7" fill="#fff" stroke="${dark}" stroke-width="2"/><rect x="90" y="112" width="70" height="10" fill="${gold}" stroke="${dark}" stroke-width="2.5"/>`
-      : `<path d="M88 120 C90 94 106 82 126 82 C144 82 158 94 160 120 Z" fill="${gold}" stroke="${dark}" stroke-width="3"/><path d="M150 90 C166 70 176 66 180 70 C172 76 166 86 158 100 Z" fill="#fff" stroke="${dark}" stroke-width="2"/><rect x="88" y="112" width="72" height="10" fill="${gold}" stroke="${dark}" stroke-width="2.5"/>`;
-    const half = `${hat}<path d="M70 150 L125 132 L180 150 L180 162 L125 144 L70 162 Z" fill="${gold}" opacity=".85"/>`;
-    mid = `<rect x="66" y="52" width="118" height="246" rx="9" fill="${fill}" stroke="${dark}" stroke-width="2"/>
-      <rect x="71" y="57" width="108" height="236" rx="6" fill="none" stroke="${gold}" stroke-width="2" opacity=".8"/>
-      <g>${half}</g><g transform="rotate(180 125 175)">${half}</g>
-      <circle cx="125" cy="175" r="27" fill="#fffefb" stroke="${gold}" stroke-width="3"/><use href="#${id}" x="106" y="156" width="38" height="38" fill="${col}"/>`;
+const cardURL = {};
+const svgURL = svg => URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+function cardFace(c) {
+  const four = settings.fourColor && E.suitOf(c) >= 2, k = c + (four ? 'f' : '');
+  if (!cardURL[k]) {
+    let svg = CARDART[c];
+    if (four) { // four-color deck: diamonds blue, clubs green (pips and indices; court figures keep their colors)
+      const s = E.suitOf(c), from = SUITCOL2[s], to = SUITCOL4[s], court = E.rankOf(c) >= 9 && E.rankOf(c) <= 11;
+      svg = court ? svg.split(`var(--ink,${from})`).join(to) : svg.split(from).join(to);
+    }
+    cardURL[k] = svgURL(svg);
   }
-  return `<svg viewBox="0 0 250 350"><rect x="1.5" y="1.5" width="247" height="347" rx="17" fill="#fffefb" stroke="rgba(0,0,0,.16)" stroke-width="3"/>${mid}${corner}<g transform="rotate(180 125 175)">${corner}</g></svg>`;
+  return cardURL[k];
 }
-function backSVG(col) {
-  return `<svg viewBox="0 0 250 350"><rect width="250" height="350" rx="17" fill="#fbfaf6"/><rect x="13" y="13" width="224" height="324" rx="11" fill="${col}"/>
-  <rect x="13" y="13" width="224" height="324" rx="11" fill="url(#lat)"/><rect x="22" y="22" width="206" height="306" rx="7" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2"/>
-  <circle cx="125" cy="175" r="40" fill="${col}" stroke="#fff" stroke-width="3"/><circle cx="125" cy="175" r="33" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/>
-  <text x="125" y="190" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="40" fill="#fff">A</text></svg>`;
+function cardSVG(c) { return `<img class="cimg" src="${cardFace(c)}" alt="" draggable="false">`; }
+// The back: an original Altitude design. A fine engraved rosette on the house color, a white border,
+// and the mountain mark in a medallion, like a casino's own branded decks.
+const backURL = {};
+function backSVG(col) { return `<img class="cimg" src="${backImg(col)}" alt="" draggable="false">`; }
+function backImg(col) {
+  if (!backURL[col]) {
+    let ros = ''; for (let i = 0; i < 36; i++) ros += `<ellipse cx="125" cy="175" rx="92" ry="34" transform="rotate(${i * 5} 125 175)"/>`;
+    let ros2 = ''; for (let i = 0; i < 24; i++) ros2 += `<ellipse cx="125" cy="175" rx="58" ry="22" transform="rotate(${i * 7.5} 125 175)"/>`;
+    let lat = ''; for (let i = -350; i < 600; i += 11) lat += `M${i} 0l350 350M${i} 350l350-350`;
+    const corner = (x, y, r) => `<g transform="translate(${x} ${y}) rotate(${r})"><path d="M0 0h26M0 0v26" stroke="#f4e6c4" stroke-width="1.6" fill="none"/><path d="M6 6h12M6 6v12" stroke="#f4e6c4" stroke-width=".8" fill="none" opacity=".7"/><circle cx="6" cy="6" r="1.8" fill="#f4e6c4"/></g>`;
+    backURL[col] = svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 350" preserveAspectRatio="none">
+      <rect width="250" height="350" rx="16" fill="#fbf9f3"/><rect x="11" y="11" width="228" height="328" rx="9" fill="${col}"/>
+      <clipPath id="k"><rect x="11" y="11" width="228" height="328" rx="9"/></clipPath>
+      <g clip-path="url(#k)"><path d="${lat}" stroke="#000" stroke-opacity=".16" stroke-width="3.2" fill="none"/><path d="${lat}" stroke="#fff" stroke-opacity=".2" stroke-width=".7" fill="none"/>
+      <radialGradient id="v" cx=".5" cy=".5" r=".7"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient><rect width="250" height="350" fill="url(#v)"/></g>
+      <rect x="18" y="18" width="214" height="314" rx="6" fill="none" stroke="#f4e6c4" stroke-width="1.4"/><rect x="22" y="22" width="206" height="306" rx="4" fill="none" stroke="#f4e6c4" stroke-opacity=".45" stroke-width=".6"/>
+      ${corner(28, 28, 0)}${corner(222, 28, 90)}${corner(222, 322, 180)}${corner(28, 322, 270)}
+      <g fill="none" stroke="#f4e6c4" stroke-opacity=".38" stroke-width=".55">${ros}</g><g fill="none" stroke="#f4e6c4" stroke-opacity=".5" stroke-width=".5">${ros2}</g>
+      <circle cx="125" cy="175" r="38" fill="${col}" stroke="#f4e6c4" stroke-width="2"/><circle cx="125" cy="175" r="33" fill="none" stroke="#f4e6c4" stroke-opacity=".6" stroke-width=".7"/>
+      <path d="M125 151 141 189h-7.2l-2.8-7h-12l-2.8 7H109zM121.6 175.4h6.8l-3.4-9z" fill="#f4e6c4"/><path d="M104 190h42" stroke="#f4e6c4" stroke-width="1.2"/></svg>`);
+  }
+  return backURL[col];
 }
 function makeCard(c, up, back) {
   const el = h('div', 'card');
   el.innerHTML = `<div class="flip${up ? ' up' : ''}"><div class="face front">${c == null ? '' : cardSVG(c)}</div><div class="face back">${backSVG(back)}</div></div>`;
   el._c = c; return el;
 }
-const flipUp = (el, up = true) => { el.firstChild.classList.toggle('up', up); };
+// Turning a card lifts it off the felt for a moment, the way a dealer's hand does.
+const flipUp = (el, up = true) => {
+  const f = el.firstChild; if (f.classList.contains('up') === up) return; f.classList.toggle('up', up);
+  if (el.isConnected && settings.speed > 0.3) el.animate([{ scale: 1 }, { scale: 1.09, offset: 0.45 }, { scale: 1 }], { duration: 400 * settings.speed, easing: 'ease-out' });
+};
+
+/* ---------- material textures (art/textures.py), shared by every table drawing ---------- */
+(function addTextures() {
+  const d = document.querySelector('#defs defs'); if (!d) return;
+  const pat = (id, img, sz, extra = '') => `<pattern id="${id}" width="${sz}" height="${sz}" patternUnits="userSpaceOnUse"${extra}><image href="${ART[img]}" width="${sz}" height="${sz}"/></pattern>`;
+  d.insertAdjacentHTML('beforeend', pat('txFelt', 'felt', 300) + pat('txLeather', 'leather', 220) + pat('txWood', 'wood', 420, ' patternTransform="scale(1 .5)"')
+    + '<radialGradient id="lampPool" cx=".5" cy=".32" r=".75"><stop offset="0" stop-color="#fff2d6" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>');
+  for (const k in ART) document.documentElement.style.setProperty('--art-' + k, `url(${ART[k]})`);
+})();
 
 /* ---------- chips ---------- */
 const DENOMS = [
   { v: 5000, c: '#7a4b23', e: '#f1d7a8' }, { v: 1000, c: '#e7b622', e: '#6a2600', t: '#3c1d00' }, { v: 500, c: '#6b2d8f', e: '#f3e9ff' },
   { v: 100, c: '#1b1b1d', e: '#f2f2f2' }, { v: 25, c: '#1e8a3d', e: '#ffffff' }, { v: 5, c: '#c41f2f', e: '#ffffff' }, { v: 1, c: '#f3f1ea', e: '#2b55b0', t: '#1b2c5a' }];
 const RACK = [1, 5, 25, 100, 500, 1000];
+// Chips are photographs of the 3D clay chips (art/render.py); the rim under each one is drawn in CSS
+// with the same colored edge inserts, so a stack shows its stripes like a real one.
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = c => Math.round(c * (1 - k)); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 function chipEl(v) {
   const d = DENOMS.find(x => x.v === v);
-  const e = h('div', 'chip', `<span>${v >= 1000 ? v / 1000 + 'K' : v}</span>`);
-  e.style.setProperty('--c', d.c); e.style.setProperty('--e', d.e); if (d.t) e.style.setProperty('--t', d.t);
+  const e = h('div', 'chip img', `<span>${v >= 1000 ? v / 1000 + 'K' : v}</span>`);
+  e.style.setProperty('--c', d.c); e.style.setProperty('--e', d.e); e.style.setProperty('--dk', shade(d.c, .38)); if (d.t) e.style.setProperty('--t', d.t);
+  e.style.setProperty('--img', `url(${ART['chip-' + v]})`); e.style.setProperty('--spin', ((v * 37) % 60) + 'deg');
   return e;
 }
 function breakdown(a) {
@@ -285,7 +295,10 @@ function flyStack(amount, from, to, dur = 430, comp) {
   return new Promise(res => {
     if (!amount || !from || !to) { res(); return; }
     const st = pos(h('div', 'stack'), from.x, from.y); renderStack(st, amount, comp); S.fx.appendChild(st); Snd.chip(2);
-    const a = st.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${to.x - from.x}px,${to.y - from.y}px)` }], { duration: dur * settings.speed, easing: 'cubic-bezier(.3,.6,.2,1)' });
+    const dx = to.x - from.x, dy = to.y - from.y, lift = Math.min(60, Math.hypot(dx, dy) * 0.12);
+    // chips slide in a low arc, overshoot a touch and settle
+    const a = st.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx * 0.55}px,${dy * 0.55 - lift}px) scale(1.06)`, offset: 0.5 },
+      { transform: `translate(${dx * 1.02}px,${dy * 1.02}px) scale(1)`, offset: 0.86 }, { transform: `translate(${dx}px,${dy}px) scale(1)` }], { duration: dur * settings.speed * 1.1, easing: 'cubic-bezier(.35,.55,.3,1)' });
     a.onfinish = () => { st.remove(); res(); }; a.oncancel = a.onfinish;
   });
 }
@@ -294,7 +307,13 @@ async function flyCard(el, from, o = {}) {
   el.style.transform = `rotate(${rot}deg)${own}`;
   const to = S.pt(el); const dx = (from.x - to.x) / sc, dy = (from.y - to.y) / sc;
   Snd.card();
-  const a = el.animate([{ transform: `translate(${dx}px,${dy}px) rotate(${rot - 30}deg) scale(${0.9 * (o.scale || 1)})` }, { transform: `translate(0,0) rotate(${rot}deg)${own}` }], { duration: dur, easing: 'cubic-bezier(.2,.75,.25,1)' });
+  // a pitched card: leaves the shoe low, rises slightly as it spins across the felt, then lands flat and slides to rest
+  const k = o.scale || 1;
+  const a = el.animate([
+    { transform: `translate(${dx}px,${dy}px) rotate(${rot - 30}deg) scale(${0.88 * k})`, filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.4))' },
+    { transform: `translate(${dx * 0.35}px,${dy * 0.35 - 18}px) rotate(${rot - 8}deg) scale(${1.07 * k})`, filter: 'drop-shadow(0 18px 14px rgba(0,0,0,.35))', offset: 0.55 },
+    { transform: `translate(${dx * -0.015}px,${dy * -0.015}px) rotate(${rot + 0.6}deg)${own}`, filter: 'drop-shadow(0 3px 3px rgba(0,0,0,.35))', offset: 0.88 },
+    { transform: `translate(0,0) rotate(${rot}deg)${own}`, filter: 'drop-shadow(0 0 0 rgba(0,0,0,0))' }], { duration: dur * 1.08, easing: 'cubic-bezier(.25,.7,.3,1)' });
   if (o.up) setTimeout(() => { flipUp(el); }, dur * 0.3);
   try { await a.finished; } catch (e) { /* cancelled */ }
 }
@@ -344,12 +363,12 @@ function tierCloth(kind, tier, P, W, H, x0, y0, x1) {
   <filter id="soft${id}"><feGaussianBlur stdDeviation="12"/></filter>
   ${T.damask ? `<pattern id="dam${id}" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M32 6c6 8 6 14 0 20-6-6-6-12 0-20zM32 58c-6-8-6-14 0-20 6 6 6 12 0 20zM6 32c8-6 14-6 20 0-6 6-12 6-20 0zM58 32c-8 6-14 6-20 0 6-6 12-6 20 0z" fill="#f3d27a" opacity=".07"/><circle cx="32" cy="32" r="2.4" fill="#f3d27a" opacity=".1"/></pattern>` : ''}</defs>
   <path d="${P(30)}" fill="#000" opacity=".6" filter="url(#soft${id})" transform="translate(0 18)"/>
-  <path d="${P(30)}" fill="url(#rail${id})"/><path d="${P(30)}" fill="url(#sheen${id})"/>
+  <path d="${P(30)}" fill="url(#rail${id})"/><path d="${P(30)}" fill="url(#${T.leather ? 'txLeather' : 'txWood'})" style="mix-blend-mode:${T.leather ? 'soft-light' : 'overlay'}" opacity="${T.leather ? 1 : .55}"/><path d="${P(30)}" fill="url(#sheen${id})"/>
   ${T.gilt ? `<path d="${P(30)}" fill="none" stroke="url(#gilt${id})" stroke-width="4"/>` : ''}
   <path d="${P(16)}" fill="none" stroke="${T.leather ? 'rgba(0,0,0,.45)' : T.trim}" stroke-width="1.6" stroke-dasharray="7 6"/>
   ${T.leather ? `<path d="${P(15)}" fill="none" stroke="rgba(255,235,200,.14)" stroke-width="1" stroke-dasharray="7 6"/>` : ''}
   <path d="${P(0)}" fill="url(#felt${id})"/>${T.damask ? `<path d="${P(0)}" fill="url(#dam${id})"/>` : ''}
-  <path d="${P(0)}" fill="#fff" filter="url(#grain${id})"/>
+  <path d="${P(0)}" fill="url(#txFelt)" style="mix-blend-mode:overlay" opacity=".5"/><path d="${P(0)}" fill="url(#lampPool)" style="mix-blend-mode:soft-light"/>
   <path d="${P(0)}" fill="none" stroke="#0b0604" stroke-width="5"/>
   ${T.leather ? `<path d="${P(3)}" fill="none" stroke="${T.gilt ? `url(#gilt${id})` : T.trim}" stroke-width="${T.gilt ? 3 : 2}"/>` : ''}${T.double ? `<path d="${P(-9)}" fill="none" stroke="${T.trim}" stroke-opacity=".55" stroke-width="1.2"/>` : ''}`;
 }
@@ -365,7 +384,7 @@ function clothSVG(kind, L, print, tier = 'low') {
   const P = (o = 0) => `M${x0 - o} ${y0 - o} H${x1 + o} V${ya} A${rx + o} ${ry + o} 0 0 1 ${x0 - o} ${ya} Z`;
   const T = TIERS[tier] || TIERS.low, id = kind + tier;
   return `<svg class="cloth" viewBox="0 0 ${L.W} ${L.H}" preserveAspectRatio="none" aria-hidden="true">${tierCloth(kind, tier, P)}
-  <rect x="${x0 - 30}" y="${y0 - 30}" width="${x1 - x0 + 60}" height="30" fill="url(#wood${id})"/>${T.gilt ? `<rect x="${x0 - 30}" y="${y0 - 3}" width="${x1 - x0 + 60}" height="3" fill="url(#gilt${id})"/>` : ''}
+  <rect x="${x0 - 30}" y="${y0 - 30}" width="${x1 - x0 + 60}" height="30" fill="url(#wood${id})"/><rect x="${x0 - 30}" y="${y0 - 30}" width="${x1 - x0 + 60}" height="30" fill="url(#txWood)" style="mix-blend-mode:overlay" opacity=".8"/>${T.gilt ? `<rect x="${x0 - 30}" y="${y0 - 3}" width="${x1 - x0 + 60}" height="3" fill="url(#gilt${id})"/>` : ''}
   ${T.plaque ? '' : `<text x="${(x0 + x1) / 2}" y="${y0 - 9}" text-anchor="middle" font-family="Cinzel,serif" font-size="13" fill="rgba(255,228,170,.55)" letter-spacing="6">ALTITUDE CASINO</text>`}
   ${print}</svg>`;
 }
@@ -742,7 +761,7 @@ class TableView {
     const f = this.furn = h('div', 'layer');
     this.trayEl = h('div', 'tray'); this.trayEl.innerHTML = ['#f3f1ea', '#c41f2f', '#c41f2f', '#1e8a3d', '#1e8a3d', '#1e8a3d', '#1b1b1d', '#1b1b1d', '#6b2d8f', '#e7b622'].map(c => `<i style="--c:${c}"></i>`).join('');
     this.shoeEl = h('div', 'shoe' + (machine ? ' machine' : ''), machine ? '<span class="led"></span><span class="lbl">Shuffler</span>' : '<div class="lvl"><i></i></div><div class="cut"></div>');
-    this.shoeEl.style.setProperty('--back', this.backCol);
+    this.shoeEl.style.setProperty('--back', this.backCol); this.shoeEl.style.setProperty('--back-img', `url(${backImg(this.backCol)})`);
     this.discEl = h('div', 'discard', '<i></i>'); this.discEl.style.setProperty('--back', this.backCol);
     this.sayEl = h('div', 'say');
     f.append(this.trayEl, this.shoeEl, this.discEl);
@@ -1519,40 +1538,27 @@ function rouGeo(o) {
   return { P, cells, zones, anchors, M, R, unit, box: R(0, 0, AT, BT), grid: R(Z, 0, Z + 12, 3) };
 }
 function wheelSVG(id = 'tw') { // id keeps each wheel's colors separate (a hidden copy's would not draw)
-  const N = 38, step = 360 / N, P = (r, deg) => { const t = deg * Math.PI / 180; return [(r * Math.sin(t)).toFixed(2), (-r * Math.cos(t)).toFixed(2)]; };
-  let pockets = '', frets = '', nums = '';
-  R_.WHEEL.forEach((n, i) => {
-    const a0 = i * step - step / 2, a1 = a0 + step, c = R_.color(n), fill = c === 'red' ? '#b5121f' : c === 'black' ? '#151515' : '#0f7a3c';
-    const [x0, y0] = P(73, a0), [x1, y1] = P(73, a1), [x2, y2] = P(52, a1), [x3, y3] = P(52, a0);
-    pockets += `<path d="M${x0} ${y0}A73 73 0 0 1 ${x1} ${y1}L${x2} ${y2}A52 52 0 0 0 ${x3} ${y3}Z" fill="${fill}"/>`;
-    const [fx0, fy0] = P(73, a0), [fx1, fy1] = P(52, a0); frets += `<line x1="${fx0}" y1="${fy0}" x2="${fx1}" y2="${fy1}"/>`;
-    const [tx, ty] = P(66.5, i * step); nums += `<text x="${tx}" y="${ty}" transform="rotate(${i * step} ${tx} ${ty})" dy="2.6">${R_.label(n)}</text>`;
-  });
-  const diamonds = Array.from({ length: 8 }, (_, i) => { const [x, y] = P(84, i * 45 + 22.5); return `<path d="M0 -4.2L2 0 0 4.2-2 0Z" transform="translate(${x} ${y}) rotate(${i * 45 + 22.5})" fill="url(#${id}Gold)"/>`; }).join('');
+  // A rendered wheel (art/studio.js): the bowl stays still, the rotor image turns. Pocket i sits i*360/38 degrees
+  // clockwise from the top, exactly where the game's spin math expects it.
   return `<svg viewBox="-100 -100 200 200" aria-hidden="true"><defs>
-    <radialGradient id="${id}Wood" r=".55"><stop offset=".82" stop-color="#5a2c12"/><stop offset=".93" stop-color="#8a4a20"/><stop offset="1" stop-color="#2a1206"/></radialGradient>
-    <radialGradient id="${id}Track" r=".5"><stop offset=".78" stop-color="#2b170b"/><stop offset=".9" stop-color="#4a2a14"/><stop offset="1" stop-color="#1c0e05"/></radialGradient>
-    <radialGradient id="${id}Cone" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#8a5a2e"/><stop offset=".6" stop-color="#4a2810"/><stop offset="1" stop-color="#22110a"/></radialGradient>
-    <linearGradient id="${id}Gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".5" stop-color="#d6a640"/><stop offset="1" stop-color="#7a5212"/></linearGradient>
-    <radialGradient id="${id}Ball" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#e6e6e6"/><stop offset="1" stop-color="#8a8a8a"/></radialGradient>
-    <radialGradient id="${id}Gloss" cx=".5" cy=".2" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
-    <circle r="99" fill="#000" opacity=".5" transform="translate(0 4)"/><circle r="99" fill="url(#${id}Wood)"/><circle r="93" fill="url(#${id}Track)"/><circle r="93" fill="none" stroke="#c9963c" stroke-width=".8" opacity=".6"/>
-    ${diamonds}<circle r="76" fill="#1a0d06"/>
-    <g class="rotor">${pockets}<g stroke="url(#${id}Gold)" stroke-width="1.1">${frets}</g>
-      <circle r="73" fill="none" stroke="url(#${id}Gold)" stroke-width="1.6"/><circle r="52" fill="none" stroke="url(#${id}Gold)" stroke-width="1.6"/>
-      <g font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="7.2" fill="#fff" text-anchor="middle">${nums}</g>
-      <circle r="51" fill="url(#${id}Cone)"/>${[0, 72, 144, 216, 288].map(a => { const [x, y] = P(38, a); return `<circle cx="${x}" cy="${y}" r="2.2" fill="url(#${id}Gold)"/>`; }).join('')}
-      <g fill="url(#${id}Gold)"><path d="M-3 -30h6l-1 26h-4z"/><path d="M-3 30h6l-1-26h-4z"/><path d="M-30 -3v6l26-1v-4z"/><path d="M30 -3v6l-26-1v-4z"/><circle r="8"/><circle cy="-31" r="3.4"/><circle cy="31" r="3.4"/><circle cx="-31" r="3.4"/><circle cx="31" r="3.4"/></g><circle r="3.5" fill="#fff6d0"/></g>
+    <radialGradient id="${id}Ball" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#ececec"/><stop offset="1" stop-color="#8d8d8d"/></radialGradient>
+    <radialGradient id="${id}Gloss" cx=".42" cy=".18" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <filter id="${id}Soft" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.1"/></filter></defs>
+    <circle r="99" fill="#000" opacity=".55" transform="translate(0 5)" filter="url(#${id}Soft)"/>
+    <image href="${ART['wheel-bowl']}" x="-100" y="-100" width="200" height="200"/>
+    <g class="rotor"><image href="${ART['wheel-rotor']}" x="-100" y="-100" width="200" height="200"/></g>
     <circle r="99" fill="url(#${id}Gloss)" pointer-events="none"/>
-    <circle class="ball" r="3.3" fill="url(#${id}Ball)" style="display:none"/></svg>`;
+    <g class="ball" style="display:none"><circle cx="1.2" cy="1.6" r="3.4" fill="#000" opacity=".45" filter="url(#${id}Soft)"/><circle r="3.3" fill="url(#${id}Ball)"/><circle cx="-1.1" cy="-1.2" r=".9" fill="#fff" opacity=".9"/></g></svg>`;
 }
 function layChip(x, y, amt, ring, k = 1, comp) {
   const bd = sameTotal(comp, amt) ? compList(comp).map(v => typeof v === 'string' ? 0.5 : v) : breakdown(amt), top = typeof bd[0] === 'number' ? bd[0] : 1, D = DENOMS.find(d => d.v === top) || DENOMS[6], n = Math.min(3, bd.length - 1), r = 14 * k;
   const txt = amt >= 1000 ? (amt / 1000).toFixed(amt % 1000 ? 1 : 0) + 'K' : String(+amt.toFixed(2)).replace(/^0\./, '.');
-  let s = ''; for (let i = n; i >= 0; i--) { const d = DENOMS.find(x => x.v === bd[i]) || D; s += `<circle cy="${(-i * 3 + 2) * k}" r="${r}" fill="${d.c}" stroke="#000" stroke-opacity=".45" stroke-width=".8"/>`; }
-  s += `<circle r="${r - 2.2 * k}" fill="none" stroke="${D.e}" stroke-width="${3 * k}" stroke-dasharray="${3.4 * k} ${3.6 * k}"/><circle r="${r * 0.62}" fill="${lighten(D.c, 0.18)}" stroke="${D.e}" stroke-width=".6"/>`;
-  s += `<text dy="${3.6 * k}" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="${(txt.length > 3 ? 9 : 11) * k}" fill="${D.t || '#fff'}">${txt}</text>`;
-  if (ring) s += `<circle r="${r + 2}" fill="none" stroke="${ring}" stroke-width="2.4"/>`;
+  let s = `<ellipse cy="${4 * k}" rx="${r + 1.5}" ry="${r * 0.9}" fill="#000" opacity=".35" filter="url(#chipShadow)"/>`;
+  for (let i = n; i >= 0; i--) { const d = DENOMS.find(x => x.v === bd[i]) || D, y = (-i * 3 + 2) * k;
+    s += `<circle cy="${y + 2.4 * k}" r="${r}" fill="${shade(d.c, .4)}"/><circle cy="${y + 2.4 * k}" r="${r}" fill="none" stroke="${d.e}" stroke-width="${2.2 * k}" stroke-dasharray="${2.6 * k} ${(2 * Math.PI * r / 6 - 2.6 * k).toFixed(2)}" opacity=".8"/>`;
+    s += ART['chip-' + d.v] ? `<image href="${ART['chip-' + d.v]}" x="${-r}" y="${y - r}" width="${2 * r}" height="${2 * r}"/>` : `<circle cy="${y}" r="${r}" fill="${d.c}"/>`; }
+  if (n > 0 || Math.abs(amt - top) > 0.001) s += `<g transform="translate(0 ${(-n * 3 - 2) * k - r})"><rect x="${-(txt.length * 3.4 + 5) * k}" y="${-7.5 * k}" width="${(txt.length * 6.8 + 10) * k}" height="${13 * k}" rx="${6.5 * k}" fill="rgba(10,8,6,.82)" stroke="rgba(255,236,180,.35)" stroke-width=".6"/><text dy="${3.2 * k}" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="${10 * k}" fill="#fff3d6">${txt}</text></g>`;
+  if (ring) s += `<circle cy="${-n * 3 * k + 2 * k}" r="${r + 2}" fill="none" stroke="${ring}" stroke-width="2.4"/>`;
   return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><g class="mv">${s}</g></g>`;
 }
 class RouView extends TableView {
@@ -1741,7 +1747,7 @@ class RouView extends TableView {
     this.putBall(w + A.theta + rel, r);
     if (t >= 1) { this.spinA = null; this.ballAt = A.theta; A.done(); }
   }
-  putBall(deg, r) { const t = deg * Math.PI / 180; this.ball.setAttribute('cx', (r * Math.sin(t)).toFixed(2)); this.ball.setAttribute('cy', (-r * Math.cos(t)).toFixed(2)); }
+  putBall(deg, r) { const t = deg * Math.PI / 180; this.ball.setAttribute('transform', `translate(${(r * Math.sin(t)).toFixed(2)} ${(-r * Math.cos(t)).toFixed(2)})`); }
   spinTo(spot) {
     return new Promise(res => {
       const T = Math.max(2800, 6200 * settings.speed);
@@ -2108,10 +2114,9 @@ function stackHTML(d, n, max = 6) {
     g += `<path d="${edge}" fill="url(#chipShade)" stroke="rgba(0,0,0,.4)" stroke-width=".45"/>`;
   }
   const yT = H - 1 - ry - th * cnt, txt = coin ? '50' : d >= 1000 ? d / 1000 + 'K' : d;
-  g += `<ellipse cx="${rx}" cy="${yT}" rx="${rx}" ry="${ry}" fill="${coin ? '#e3c25e' : D.c}"/>`;
-  if (!coin) g += `<ellipse cx="${rx}" cy="${yT}" rx="${rx - 1.9}" ry="${ry - 0.75}" fill="none" stroke="${D.e}" stroke-width="2.1" stroke-dasharray="3.2 3.6"/><ellipse cx="${rx}" cy="${yT}" rx="${rx * 0.6}" ry="${ry * 0.58}" fill="${lighten(D.c, 0.22)}" stroke="${D.e}" stroke-width=".5" stroke-opacity=".7"/>`;
-  g += `<text x="${rx}" y="${yT}" transform="translate(${rx} ${yT}) scale(1 .62) translate(${-rx} ${-yT})" dy="3.1" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="${coin ? 7.5 : String(txt).length > 2 ? 8 : 9}" fill="${coin ? '#5a3c00' : D.t || '#fff'}">${txt}</text>`;
-  g += `<ellipse cx="${rx}" cy="${yT}" rx="${rx}" ry="${ry}" fill="url(#chipGloss)"/>`;
+  if (coin) { g += `<ellipse cx="${rx}" cy="${yT}" rx="${rx}" ry="${ry}" fill="#e3c25e"/><text x="${rx}" y="${yT}" transform="translate(${rx} ${yT}) scale(1 .62) translate(${-rx} ${-yT})" dy="3.1" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="7.5" fill="#5a3c00">${txt}</text>`; }
+  else g += `<image href="${ART['chip-' + d]}" x="0" y="${(yT - ry).toFixed(2)}" width="${W}" height="${2 * ry}" preserveAspectRatio="none"/>`;
+  g += `<ellipse cx="${rx}" cy="${yT}" rx="${rx}" ry="${ry}" fill="url(#chipGloss)" opacity=".6"/>`;
   return `<span class="stk${k ? '' : ' ghost'}"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${g}</svg></span>`;
 }
 function trayHTML(c, opts = {}) {
@@ -2394,22 +2399,6 @@ function openOptions() {
 /* =====================================================================
    Lobby
    ===================================================================== */
-function lobbyArt(kind) {
-  const f = kind === 'bj' ? ['#16904f', '#0b6234', '#053a1d'] : ['#2366b8', '#13458a', '#08214a'];
-  const card = (c, x, y, rot, up = true, back = '#9b1c22') => `<g transform="translate(${x} ${y}) rotate(${rot})"><foreignObject x="-42" y="-59" width="84" height="118"><div xmlns="http://www.w3.org/1999/xhtml" style="width:84px;height:118px;border-radius:7px;overflow:hidden;box-shadow:0 3px 8px rgba(0,0,0,.5)">${up ? cardSVG(c) : backSVG(back)}</div></foreignObject></g>`;
-  const chip = (x, y, col, n) => Array.from({ length: n }, (_, i) => `<ellipse cx="${x}" cy="${y - i * 6}" rx="26" ry="11" fill="${col}" stroke="rgba(255,255,255,.75)" stroke-width="2" stroke-dasharray="5 7"/>`).join('');
-  const C = (r, s) => E.RANKS.indexOf(r) + 13 * s;
-  if (kind === 'rou') return `<svg viewBox="0 0 720 300" aria-hidden="true"><rect width="720" height="300" fill="#140c0b"/><rect x="-10" y="-10" width="740" height="250" rx="40" fill="#3a160c"/><rect x="10" y="-10" width="700" height="230" rx="30" fill="#0b6234"/>
-    <g transform="translate(190 118) scale(.98)">${wheelSVG('lw').replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '').replace('style="display:none"', 'cx="22" cy="-60"')}</g>
-    ${[[17, 'black'], [32, 'red'], [0, 'green'], [5, 'red'], [22, 'black']].map(([n, c], i) => `<g transform="translate(${400 + i * 58} 110)"><rect x="-26" y="-34" width="52" height="68" rx="4" fill="${c === 'red' ? '#a8111c' : c === 'black' ? '#141414' : '#0d6e36'}" stroke="#fff" stroke-opacity=".8" stroke-width="1.5"/><text dy="9" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="24" fill="#fff">${n}</text></g>`).join('')}
-    ${layChip(462, 112, 25)}${layChip(578, 150, 5)}${layChip(640, 112, 100)}<text x="525" y="200" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="17" fill="${GOLD}">DOUBLE ZERO · 38 POCKETS</text></svg>`;
-  const art = kind === 'bj'
-    ? `${card(C('A', 0), 255, 150, -8)}${card(C('K', 1), 300, 145, 6)}${card(C('9', 3), 420, 92, 0, true)}${card(null, 458, 92, 0, false)}${chip(560, 210, '#1e8a3d', 4)}${chip(140, 215, '#c41f2f', 3)}
-       <path id="la1" d="M140 40 A220 220 0 0 0 580 40" fill="none"/><text font-family="Cinzel,serif" font-weight="700" font-size="20" fill="${GOLD}"><textPath href="#la1" startOffset="50%" text-anchor="middle">BLACKJACK PAYS 3 TO 2</textPath></text>`
-    : `${[['A', 2], ['K', 2], ['7', 3], ['Q', 2], ['J', 2]].map(([r, s], i) => card(C(r, s), 210 + i * 75, 120, 0)).join('')}${card(C('T', 2), 330, 215, -6)}${card(C('2', 0), 395, 215, 6)}${chip(560, 250, '#1b1b1d', 4)}${chip(160, 250, '#6b2d8f', 2)}`;
-  return `<svg viewBox="0 0 720 300" aria-hidden="true"><defs><radialGradient id="lf${kind}" cx="50%" cy="25%" r="85%"><stop offset="0" stop-color="${f[0]}"/><stop offset=".6" stop-color="${f[1]}"/><stop offset="1" stop-color="${f[2]}"/></radialGradient></defs>
-    <rect width="720" height="300" fill="#140c0b"/><path d="M-10 -10 H730 V40 A370 290 0 0 1 -10 40 Z" fill="#3a160c"/><path d="M10 -10 H710 V40 A350 270 0 0 1 10 40 Z" fill="url(#lf${kind})"/>${art}</svg>`;
-}
 function onlineHTML() {
   const ok = DESKTOP || settings.server;
   return `<section class="online" aria-labelledby="onl-h">
@@ -2448,40 +2437,46 @@ function wireOnline(L) {
   renderOnline();
 }
 
+const LOGO = `<div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#15110d" stroke="#c9a04a" stroke-width="1.4"/><path d="M20 7 31 32h-5.4l-2.1-5.2h-7l-2.1 5.2H9zM18 22.6h4l-2-5.2z" fill="#e3c27a"/></svg><div><b>ALTITUDE</b><small>CASINO</small></div></div>`;
 function renderLobby() {
   const L = $('#lobby');
-  if (!SLOT) { L.innerHTML = '<div class="lob"><div class="top"><h1 class="brand">Altitude Casino<small>Real casino rules, real odds — play money only</small></h1></div><div class="bulbs" aria-hidden="true"></div></div>'; if ($('#modal').classList.contains('hidden')) openSaveEditor({}); return; }
+  if (!SLOT) { L.innerHTML = `<div class="lob"><header class="nav">${LOGO}</header><section class="hero2"><div class="hero-c"><span class="eyebrow">Welcome</span><h1 class="brand">Altitude Casino</h1><p>Real casino rules and real odds. Play money only.</p></div></section></div>`; if ($('#modal').classList.contains('hidden')) openSaveEditor({}); return; }
   const bj = stats.bj, ut = stats.uth, me = curSave(), lo = g => money(LIMITS[g][0][0]), hi = g => money(LIMITS[g][LIMITS[g].length - 1][1]);
-  L.innerHTML = `<div class="lob"><div class="top"><h1 class="brand">Altitude Casino<small>Real casino rules, real odds — play money only</small></h1>
-    <div class="cage">
-      <button class="mechip" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}<span><b>${esc(me.name)}</b><small>Saves</small></span></button>
-      <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div></div>
-      <button class="btn-g" id="cashier">Cashier</button>
-      <div class="ibtns"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></div>
-    <div class="bulbs" aria-hidden="true"></div>
+  const game = (k, name, blurb, facts) => `<article class="game g-${k}"><div class="cover"><img src="${ART['cover-' + k]}" alt="" draggable="false"><span class="limits">${lo(k)} – ${hi(k)}</span></div>
+      <div class="body"><h2>${name}</h2><p>${blurb}</p><ul class="facts">${facts.map(f => `<li>${f}</li>`).join('')}</ul>
+      <div class="cta"><button class="btn-g" data-play="${k}">Take a seat</button><button class="btn-o" data-odds="${k}">How to play</button></div></div></article>`;
+  L.innerHTML = `<div class="lob">
+    <header class="nav">${LOGO}
+      <div class="cage">
+        <button class="mechip" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}<span><b>${esc(me.name)}</b><small>Switch save</small></span></button>
+        <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div></div>
+        <button class="btn-g" id="cashier">Cashier</button>
+        <div class="ibtns"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></header>
+    <section class="hero2"><div class="hero-c"><span class="eyebrow">Good evening, ${esc(me.name)}</span><h1 class="brand">Altitude Casino</h1>
+      <p>Real casino rules and real odds, dealt from a real shoe. Play money only.</p>
+      <div class="hero-cta"><button class="btn-g lg" id="lfloor">Choose a table</button><button class="btn-o lg" id="lpromos2">Tonight’s promotions</button></div></div>
+      <div class="hero-jp"><span>Altitude Jackpot</span><b>${money(Promos.jackpot())}</b></div></section>
+    ${DESKTOP ? '<div id="upd" class="upd hidden" role="status" aria-live="polite"></div>' : ''}
     <section class="mytray" aria-label="Your chips"><div class="mt-h"><b>Your chips</b><span>${chipCount(chips) ? `${chipCount(chips)} chips · ${money(chipsTotal(chips))}` : ''}</span></div>
       ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
-    ${DESKTOP ? '<div id="upd" class="upd hidden" role="status" aria-live="polite"></div>' : ''}
+    <h2 class="sect" id="floor">The floor</h2>
     <div class="games">
-      <article class="game">${lobbyArt('bj')}<div class="body"><h2>Blackjack</h2><p>Beat the dealer to 21. A real shoe with a cut card, dealer peek, doubles, splits, surrender and insurance.</p>
-        <ul class="facts"><li>Tables ${lo('bj')}–${hi('bj')}</li><li>You pick the house rules</li><li>House edge ${E.bjHouseEdge(settings.bj).edge.toFixed(2)}% on your rules</li></ul>
-        <div class="cta"><button class="btn-g" data-play="bj">Play</button><button class="btn-o" data-odds="bj">How to play</button></div></div></article>
-      <article class="game">${lobbyArt('uth')}<div class="body"><h2>Ultimate Texas Hold’em</h2><p>Heads-up poker against the dealer. Raise big when your cards are strong, check when they’re not.</p>
-        <ul class="facts"><li>Tables ${lo('uth')}–${hi('uth')}</li><li>Raise 4× pre-flop</li><li>House edge 2.19%</li></ul>
-        <div class="cta"><button class="btn-g" data-play="uth">Play</button><button class="btn-o" data-odds="uth">How to play</button></div></div></article>
-      <article class="game">${lobbyArt('rou')}<div class="body"><h2>Roulette</h2><p>The American double-zero wheel. Bet on a number, a split, a corner, a dozen or a color, and watch the ball drop.</p>
-        <ul class="facts"><li>Tables ${lo('rou')}–${hi('rou')}</li><li>Straight up pays 35 to 1</li><li>House edge 5.26%</li></ul>
-        <div class="cta"><button class="btn-g" data-play="rou">Play</button><button class="btn-o" data-odds="rou">How to play</button></div></div></article>
+      ${game('bj', 'Blackjack', 'Beat the dealer to 21. A real shoe with a cut card, dealer peek, doubles, splits, surrender and insurance.', ['You pick the house rules', `House edge ${E.bjHouseEdge(settings.bj).edge.toFixed(2)}% on your rules`])}
+      ${game('uth', 'Ultimate Texas Hold’em', 'Heads-up poker against the dealer. Raise big when your cards are strong, check when they’re not.', ['Raise 4× pre-flop', 'House edge 2.19%'])}
+      ${game('rou', 'Roulette', 'The American double-zero wheel. Bet a number, a split, a corner, a dozen or a color, and watch the ball drop.', ['Straight up pays 35 to 1', 'House edge 5.26%'])}
     </div>
     <section class="promos-l"><div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>Hit a suited 7-7-7 at blackjack, a royal flush at Hold’em, or 0 and 00 back to back at roulette</small></div>
       <div class="pl-r"><div class="hotnum">Today’s hot number <span class="rn ${R_.color(Promos.hotNumber())} big">${R_.label(Promos.hotNumber())}</span></div><p>Lucky hands pay cash bonuses at every game: suited blackjacks, 7-7-7, four of a kind, straight flushes and more.</p><button class="btn-o" id="lpromos">See all promotions</button></div></section>
     ${onlineHTML()}
+    <h2 class="sect">Your career</h2>
     <div class="lobstats">
       <div><b>${bj.rounds.toLocaleString()}</b><span>Blackjack rounds</span></div><div><b class="${sgn(bj.net)}">${signed(bj.net)}</b><span>Blackjack result</span></div>
       <div><b>${ut.hands.toLocaleString()}</b><span>Hold’em hands</span></div><div><b class="${sgn(ut.net)}">${signed(ut.net)}</b><span>Hold’em result</span></div>
       <div><b>${stats.rou.spins.toLocaleString()}</b><span>Roulette spins</span></div><div><b class="${sgn(stats.rou.net)}">${signed(stats.rou.net)}</b><span>Roulette result</span></div></div>
-    <div class="soon"><span>Coming to the floor next:</span><i>Craps</i><i>Baccarat</i><i>Three Card Poker</i></div>
-    <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p></div>`;
+    <div class="soon"><span>Coming to the floor next</span><i>Craps</i><i>Baccarat</i><i>Three Card Poker</i></div>
+    <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel and tables rendered in-house. For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p></div>`;
+  L.querySelector('#lfloor').onclick = () => L.querySelector('#floor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  L.querySelector('#lpromos2').onclick = () => L.querySelector('#lpromos').click();
   L.querySelector('#lme').onclick = () => openSaves();
   L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#lstats').onclick = () => openStats('bj'); L.querySelector('#lopts').onclick = () => openOptions();
   const tc = L.querySelector('#tcash'); if (tc) tc.onclick = () => openCashier(0);
@@ -2494,7 +2489,7 @@ function renderLobby() {
   L.querySelector('#lpromos').onclick = () => openModal('Promotions', [{ name: 'Promos', html: promosHTML }]);
 }
 function showLobby() {
-  $('#lobby').classList.remove('hidden'); renderLobby(); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+  const lb = $('#lobby'); lb.classList.remove('hidden'); lb.classList.add('enter'); setTimeout(() => lb.classList.remove('enter'), 1400); renderLobby(); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
   if (Net.after) { const f = Net.after; Net.after = null; f(); }
 }
 /* ---------- updates (desktop) ---------- */
@@ -2507,9 +2502,10 @@ const Upd = {
     const s = this.st, busy = s && (s.state === 'idle' || s.state === 'checking' || s.state === 'downloading');
     if (this.manual && s && !busy) {
       this.manual = false;
-      if (s.state === 'current') toast(`You're on the latest version (${s.running}).`, true);
+      if (s.state === 'error' || s.error) toast("Couldn't check for updates right now. The casino still works; it will try again later.");
+      else if (s.state === 'current') toast(`You're on the latest version (${s.running}).`, true);
       else if (s.state === 'available') toast(`Version ${s.available} is available. Open the launcher to install it.`, true);
-      else if (s.state === 'error') toast("Couldn't check for updates right now. The casino still works; it will try again later.");
+      else if (s.state === 'ready') toast(`Version ${s.available} is downloaded and ready to install.`, true);
     }
     this.render();
     this.timer = setTimeout(() => this.poll(), busy ? 1500 : 60000);

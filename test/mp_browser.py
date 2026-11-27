@@ -26,10 +26,10 @@ async def main():
             pages.append((name, ctx, pg))
         d = pages[0][2]
         st = await d.inner_text('#onl-status'); print('Danny status:', st)
-        await d.select_option('#cgame', GAME); await d.fill('#cbuy', '1500'); await d.click('#ccreate'); await d.wait_for_timeout(1500)
+        await d.select_option('#cgame', GAME); await d.click('#ccreate'); await d.wait_for_timeout(300); await d.fill('#sd-cash', '1500'); await d.click('#sd-go'); await d.wait_for_timeout(1500)
         code = await d.evaluate('window.__casino.game && window.__casino.game.t.code'); print('table code', code)
         for name, ctx, pg in pages[1:]:
-            await pg.fill('#jcode', code); await pg.fill('#jbuy', '1000'); await pg.click('#jjoin'); await pg.wait_for_timeout(1200)
+            await pg.fill('#jcode', code); await pg.click('#jjoin'); await pg.wait_for_timeout(300); await pg.fill('#sd-cash', '1000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1200)
         await d.wait_for_timeout(800)
         for name, ctx, pg in pages:
             print(name, 'sees seats', await pg.evaluate('window.__casino.game.seats.map(s => s && s.slice(1,6))'))
@@ -57,7 +57,17 @@ async def main():
         for name, ctx, pg in pages:
             await pg.evaluate('clearInterval(window.__auto)')
         await d.wait_for_timeout(6000)
+        for _ in range(120):  # finish the current hand everywhere and take bets back, so no new hand starts while people leave
+            busy = False
+            for name, ctx, pg in pages:
+                st = await pg.evaluate("(()=>{const g=window.__casino.game; if(!g) return 0; if(!g.inRound()&&!g.pumping&&g.myPending()) g.press('clear'); return g.inRound()||g.pumping||g.myPending()>0})()")
+                busy = busy or st
+            if not busy: break
+            await pages[0][2].wait_for_timeout(500)
         for name, ctx, pg in pages:
+            for _ in range(60):  # let any hand in progress settle, so wins and losses are counted first
+                if not await pg.evaluate('window.__casino.game.inRound() || window.__casino.game.pumping'): break
+                await pg.wait_for_timeout(500)
             before = await pg.evaluate('window.__casino.game ? window.__casino.game.myChips() : null')
             await pg.click('[data-k="lobby"]')
             for _ in range(60):
@@ -65,7 +75,9 @@ async def main():
                 await pg.wait_for_timeout(1000)
             w = await pg.evaluate("JSON.parse(localStorage['altcasino.wallet'] || '0')")
             es = await pg.evaluate("localStorage['altcasino.escrow']")
-            print(f'{name} left with {before}; wallet now {w}; escrow {es}')
+            tray = await pg.evaluate("(()=>{const c=JSON.parse(localStorage['altcasino.chips']||'{}'); let t=0; for (const d in c) t+=d*c[d]; return Math.round(t*100)/100})()")
+            good = es in (None, 'null') and abs(tray - before) < 0.01
+            print(f'{"PASS" if good else "FAIL"} {name} left with {before} at the table -> {tray} in chips carried (cash {w}); escrow {es}')
 
         print('page errors:', errs or 'none')
         await b.close()

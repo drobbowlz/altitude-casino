@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "launcher_version": "1.2.0",
   "min_launcher": "1.2.0",
-  "notes": "Multiplayer: play Blackjack and Ultimate Texas Hold'em with friends at public tables or private tables with join codes, with chat and 5-seat tables."
+  "notes": "Cash and chips are now separate: buy chips at the Cashier or from the dealer, carry colored-up chips between tables, and see every stack with its count. Clearer cards (big corners, optional four-color deck) and softer, smoother sound."
 }

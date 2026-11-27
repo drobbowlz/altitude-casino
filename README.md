@@ -6,6 +6,9 @@ Blackjack and Ultimate Texas Hold'em with real casino rules, real odds, animated
 
 **Windows:** download `AltitudeCasino-Windows.zip` from the [latest release](https://github.com/drobbowlz/altitude-casino/releases/latest), unzip it, and run `AltitudeCasino.exe`. It updates itself after that.
 
+## Cash, chips and the Cashier
+You hold **cash** and **chips** separately, like in a real casino. Buy chips at the Cashier in the lobby (or hand cash to the dealer at a table and they change it for you), play with those chips, and when you stand up you carry them away colored up into the fewest chips. Keep them in your tray for the next table, or cash them out at the Cashier. At the table your chip rack shows every stack with its count beside it, and the dealer breaks a bigger chip when you need change. The Cashier's Rewards tab has a daily $250 allowance, comps earned from play, and a $500 comeback if you go broke.
+
 ## What's inside
 
 | Path | What it is |

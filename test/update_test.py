@@ -79,7 +79,7 @@ async def main():
         srv.kill(); srv.wait()
         await pg.evaluate("document.querySelector('#lcheck').click()"); await pg.wait_for_timeout(2500)
         ok('try again later' in await pg.inner_text('#toast'), 'offline: ' + await pg.inner_text('#toast'))
-        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-next'); await pg.wait_for_timeout(200); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(800)
+        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-sit'); await pg.wait_for_timeout(1300); await pg.fill('#bc-amt', '2000'); await pg.click('#bc-go'); await pg.wait_for_timeout(800)
         ok(await pg.evaluate('!!window.__casino.game'), 'game still playable offline')
         await b.close()
     p.kill()

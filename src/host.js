@@ -7,7 +7,7 @@ const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.
 
 const SEATS = 5;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const LIMITS = { bj: [[5, 500], [15, 5000], [25, 10000], [100, 25000]], uth: [[5, 500], [10, 2000], [25, 5000], [100, 10000]] };
+const LIMITS = { bj: [[5, 500], [15, 5000], [25, 10000], [100, 25000]], uth: [[5, 500], [10, 2000], [25, 5000], [100, 10000]], rou: [[10, 2000], [25, 5000], [100, 10000]] };
 const TIMERS = { betting: 15000, insurance: 10000, turn: 20000, reconnect: 90000 };
 // How long a client spends animating each event (ms); timers start after the animation so nobody loses thinking time.
 const ANIM = { shuffle: 1700, burn: 550, card: 480, peek: 1000, reveal: 800, insBet: 450, insResult: 900, split: 900, double: 500, settle: 650, clearHand: 1100, dealerDone: 500, play: 700, fold: 400, check: 250, showdown: 1000, end: 2800 };
@@ -23,20 +23,21 @@ function cleanRules(game, r) {
     if ([1, 2, 6, 8].includes(r.decks)) out.decks = r.decks;
     for (const k of ['h17', 'das', 'surrender', 'rsa']) if (typeof r[k] === 'boolean') out[k] = r[k];
     if (r.bjPays === 1.5 || r.bjPays === 1.2) out.bjPays = r.bjPays;
-  } else if (r.trips === 'A' || r.trips === 'B') out.trips = r.trips;
+  } else if (game === 'rou') { if (typeof r.surrender === 'boolean') out.surrender = r.surrender; }
+  else if (r.trips === 'A' || r.trips === 'B') out.trips = r.trips;
   return out;
 }
 const money = n => Math.round(n * 100) / 100;
 
 class Table {
   constructor(opts, clock) {
-    this.id = opts.id; this.code = opts.code; this.game = opts.game === 'uth' ? 'uth' : 'bj';
-    this.name = cleanText(opts.name).slice(0, 32) || (this.game === 'bj' ? 'Blackjack' : "Ultimate Texas Hold'em");
+    this.id = opts.id; this.code = opts.code; this.game = ['uth', 'rou'].includes(opts.game) ? opts.game : 'bj';
+    this.name = cleanText(opts.name).slice(0, 32) || ({ bj: 'Blackjack', uth: "Ultimate Texas Hold'em", rou: 'Roulette' })[this.game];
     this.isPublic = !!opts.isPublic; this.solo = !!opts.solo; this.clock = clock;
-    this.limitIdx = Math.max(0, Math.min(3, opts.limitIdx ?? 1));
+    this.limitIdx = Math.max(0, Math.min(LIMITS[this.game].length - 1, opts.limitIdx ?? 1));
     const [min, max] = LIMITS[this.game][this.limitIdx];
     this.rules = Object.assign(cleanRules(this.game, opts.rules), { min, max });
-    this.g = this.game === 'bj' ? new E.Blackjack(this.rules, 0) : new E.UTHTable(this.rules);
+    this.g = this.game === 'bj' ? new E.Blackjack(this.rules, 0) : this.game === 'uth' ? new E.UTHTable(this.rules) : new E.Roulette(this.rules);
     this.rules = Object.assign({}, this.g.r);
     this.players = new Map(); this.seats = Array(SEATS).fill(null);
     this.bets = Array(SEATS).fill(null);
@@ -55,7 +56,7 @@ class Table {
   playerView(p) { return { pid: p.pid, name: p.name, avatar: p.avatar, chips: money(p.chips), connected: p.connected }; }
   pendingOf(pid) {
     let t = 0;
-    this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) t += this.game === 'bj' ? b : b.ante * 2 + (b.trips || 0); });
+    this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) t += this.game === 'bj' ? b : this.game === 'rou' ? Object.values(b).reduce((x, y) => x + y, 0) : b.ante * 2 + (b.trips || 0); });
     return t;
   }
   hidden(ev, pid) { // remove what this player may not see
@@ -77,7 +78,7 @@ class Table {
     const s = {
       table: Object.assign(this.summary(), { code: this.code, rules: this.rules, solo: this.solo, timers: this.tm }),
       you: pid, players: [...this.players.values()].map(p => this.playerView(p)), seats: this.seats.slice(),
-      bets: this.bets.slice(), phase: this.phase, deadline: this.deadline, now: this.clock.now(), chat: this.chat.slice(-30), round: null, turn: this.turnInfo(), shoe: this.shoeInfo(), fresh: !!(this.g.freshShoe),
+      bets: this.bets.slice(), phase: this.phase, deadline: this.deadline, now: this.clock.now(), chat: this.chat.slice(-30), round: null, turn: this.turnInfo(), shoe: this.shoeInfo(), fresh: !!(this.g.freshShoe), history: this.g.history ? this.g.history.slice(-40) : undefined,
     };
     if (this.inRound()) {
       const g = this.g;
@@ -109,7 +110,7 @@ class Table {
     const pid = info.pid; const ex = this.players.get(pid);
     if (ex) { ex.connected = true; ex.leaving = false; ex.discoAt = 0; this.broadcast([{ t: 'player', p: this.playerView(ex) }]); return { ok: true, snap: this.snapshot(pid) }; }
     buyIn = money(+buyIn || 0);
-    if (!(buyIn >= this.rules.min * (this.game === 'uth' ? 2 : 1)) || buyIn > 1e9) return { err: `Buy in for at least $${this.rules.min * (this.game === 'uth' ? 2 : 1)}.` };
+    if (!(buyIn >= 0) || buyIn > 1e9) return { err: 'Bad buy-in amount.' }; // you may sit with no chips and buy in at the table
     const free = this.freeSeat(); if (free < 0) return { err: 'That table is full.' };
     const p = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), chips: buyIn, connected: true, leaving: false, discoAt: 0 };
     this.players.set(pid, p); this.seats[free] = pid; this.emptySince = 0;
@@ -125,6 +126,7 @@ class Table {
   inThisRound(pid) {
     const g = this.g;
     if (this.game === 'bj') return (g.order || []).some(s => g.spots[s].pid === pid);
+    if (this.game === 'rou') return false;
     return (g.order || []).some(i => g.seats[i].pid === pid);
   }
   finishLeave(pid) {
@@ -156,6 +158,7 @@ class Table {
       case 'stand': return this.stand(pid, m.seat | 0);
       case 'bet': return this.bet(pid, m);
       case 'clear': return this.clearBets(pid);
+      case 'unbet': return this.unbet(pid, m);
       case 'deal': this.ready.add(pid); return this.checkAllReady(true);
       case 'ins': return this.decideIns(pid, !!m.take);
       case 'play': return this.play(pid, String(m.act || ''));
@@ -171,6 +174,7 @@ class Table {
   sit(pid, seat) {
     if (seat < 0 || seat >= SEATS || this.seats[seat]) return 'That seat is taken.';
     const mine = this.seats.filter(s => s === pid).length;
+    if (this.game === 'rou' && mine >= 1) return 'You already have a place at this table.';
     if (this.game === 'uth' && mine >= 1) { // move seats between hands
       if (this.inRound() && this.inThisRound(pid)) return 'Wait for the hand to finish to change seats.';
       const old = this.seats.indexOf(pid); this.seats[old] = null; this.bets[old] = null;
@@ -193,7 +197,13 @@ class Table {
     const amt = money(+m.amount || 0); if (!(amt > 0)) return 'Bad amount.';
     const cost = this.game === 'uth' && m.kind !== 'trips' ? amt * 2 : amt;
     if (this.pendingOf(pid) + cost > p.chips + 1e-9) return 'Not enough chips at the table.';
-    if (this.game === 'bj') {
+    if (this.game === 'rou') {
+      const key = String(m.key || ''), c = E.ROU.cover(key); if (!c) return 'Unknown bet.';
+      const b = Object.assign({}, this.bets[seat]), nb = money((b[key] || 0) + amt);
+      const cap = E.ROU.outside(key) ? this.rules.max : E.ROU.straightMax(this.rules) * c.length;
+      if (nb > cap + 1e-9) return `${E.ROU.name(key)}: the limit is $${cap.toLocaleString()}.`;
+      b[key] = nb; this.bets[seat] = b;
+    } else if (this.game === 'bj') {
       const nb = money((this.bets[seat] || 0) + amt); if (nb > this.rules.max) return `Table maximum is $${this.rules.max.toLocaleString()}.`;
       this.bets[seat] = nb;
     } else {
@@ -202,8 +212,18 @@ class Table {
       b[k] = money(b[k] + amt); this.bets[seat] = b;
     }
     this.ready.delete(pid);
-    const evs = [{ t: 'bets', bets: this.bets.slice(), by: pid, seat, kind: m.kind || 'ante', amount: amt }];
+    const evs = [{ t: 'bets', bets: this.bets.slice(), by: pid, seat, kind: m.kind || 'ante', key: m.key, amount: amt }];
     if (this.phase === 'idle') { this.phase = 'betting'; if (this.tm.betting) this.setTimer(this.tm.betting, () => this.startRound()); evs.push(this.phaseEv()); }
+    this.broadcast(evs); return null;
+  }
+  unbet(pid, m) { // roulette: take one bet back off the layout before the spin
+    if (this.inRound()) return 'No more bets.';
+    const seat = m.seat | 0; if (this.game !== 'rou' || this.seats[seat] !== pid || !this.bets[seat]) return null;
+    const b = Object.assign({}, this.bets[seat]), key = String(m.key || ''), amt = money(+m.amount || 0);
+    if (!(key in b)) return null; b[key] = money(b[key] - (amt > 0 ? amt : b[key])); if (!(b[key] > 0)) delete b[key];
+    this.bets[seat] = Object.keys(b).length ? b : null;
+    const evs = [{ t: 'bets', bets: this.bets.slice(), by: pid, seat, removed: key }];
+    if (this.phase === 'betting' && !this.bets.some(Boolean)) { this.phase = 'idle'; this.clearTimer(); evs.push(this.phaseEv()); }
     this.broadcast(evs); return null;
   }
   clearBets(pid) {
@@ -234,6 +254,14 @@ class Table {
         const owners = this.seats.map(s => s || '');
         if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice() }, this.phaseEv({ note: `Minimum bet is $${this.rules.min}.` })]); return; }
         evs = g.start(bets, owners);
+      } else if (this.game === 'rou') {
+        const bets = this.bets.map((b, i) => (b && this.seats[i]) ? { pid: this.seats[i], spots: Object.assign({}, b) } : null);
+        const err = g.validate(bets);
+        if (err) { // keep the chips on the layout and say what's wrong
+          if (this.tm.betting) this.setTimer(this.tm.betting, () => this.startRound());
+          this.broadcast([this.phaseEv({ note: err })]); return;
+        }
+        evs = g.start(bets, this.forcePocket); this.forcePocket = undefined;
       } else {
         const bets = this.bets.map((b, i) => (b && this.seats[i] && b.ante >= this.rules.min) ? { pid: this.seats[i], ante: b.ante, trips: b.trips || 0 } : null);
         if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice() }, this.phaseEv({ note: `Minimum Ante is $${this.rules.min}.` })]); return; }
@@ -251,7 +279,7 @@ class Table {
   flow(evs) {
     const g = this.g;
     for (const p of this.players.values()) if (p.pid in g.banks) p.chips = money(g.banks[p.pid]);
-    const done = (this.game === 'bj' && g.state === 'betting') || (this.game === 'uth' && g.state === 'betting');
+    const done = g.state === 'betting';
     if (done) {
       this.clearTimer(); this.phase = 'idle';
       evs.push({ t: 'chips', chips: this.chipMap(), shoe: this.shoeInfo() }, this.phaseEv());

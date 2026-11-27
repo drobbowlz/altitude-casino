@@ -654,6 +654,109 @@ class UTHTable {
   }
 }
 
+/* ---------- American (double-zero) roulette ----------
+   38 pockets: 0, 00 (stored as 37) and 1–36. Every bet covering k numbers pays 36/k − 1 to 1, so each one
+   returns 36/38 of what is bet: a 2/38 = 5.26% house edge. The one exception is the five-number "top line"
+   (0-00-1-2-3), which pays 6 to 1 and costs 7.89%. With Atlantic City "surrender", even-money bets lose only
+   half when 0 or 00 comes up, which halves their edge to 2.63%. */
+const ROU_WHEEL = [0, 28, 9, 26, 30, 11, 7, 20, 32, 17, 5, 22, 34, 15, 3, 24, 36, 13, 1, 37, 27, 10, 25, 29, 12, 8, 19, 31, 18, 6, 21, 33, 16, 4, 23, 35, 14, 2]; // clockwise
+const ROU_RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+const ROU_DEFAULT = { min: 10, max: 2000, surrender: false };
+const rouLabel = n => n === 37 ? '00' : String(n);
+const rouColor = n => n === 0 || n === 37 ? 'green' : ROU_RED.has(n) ? 'red' : 'black';
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+// What a bet key covers. Keys: n:17 straight · s:a-b split · st:r street (row r = 3r-2..3r) · c:a corner (a,a+1,a+3,a+4)
+// · l:r six line (rows r and r+1) · top (0,00,1,2,3) · tr:0-1-2 / tr:37-2-3 / tr:0-37-2 trios · col:1..3 · doz:1..3 · red black odd even low high
+function rouCover(key) {
+  key = String(key || ''); let m;
+  if ((m = /^n:(\d+)$/.exec(key))) { const n = +m[1]; return n <= 37 ? [n] : null; }
+  if ((m = /^s:(\d+)-(\d+)$/.exec(key))) {
+    const a = +m[1], b = +m[2]; if (a >= b) return null;
+    const zero = { '0-37': 1, '0-1': 1, '0-2': 1, '2-37': 1, '3-37': 1 }; if (zero[`${a}-${b}`]) return [a, b];
+    if (a < 1 || b > 36) return null;
+    if (b === a + 3 || (b === a + 1 && a % 3 !== 0)) return [a, b]; return null;
+  }
+  if ((m = /^st:(\d+)$/.exec(key))) { const r = +m[1]; return r >= 1 && r <= 12 ? range(3 * r - 2, 3 * r) : null; }
+  if ((m = /^c:(\d+)$/.exec(key))) { const a = +m[1]; return a >= 1 && a <= 32 && a % 3 !== 0 ? [a, a + 1, a + 3, a + 4] : null; }
+  if ((m = /^l:(\d+)$/.exec(key))) { const r = +m[1]; return r >= 1 && r <= 11 ? range(3 * r - 2, 3 * r + 3) : null; }
+  if (key === 'top') return [0, 37, 1, 2, 3];
+  if (key === 'tr:0-1-2') return [0, 1, 2]; if (key === 'tr:37-2-3') return [37, 2, 3]; if (key === 'tr:0-37-2') return [0, 37, 2];
+  if ((m = /^col:([123])$/.exec(key))) { const c = +m[1]; return range(1, 36).filter(n => (n - c) % 3 === 0); }
+  if ((m = /^doz:([123])$/.exec(key))) { const d = +m[1]; return range(12 * d - 11, 12 * d); }
+  const R = range(1, 36);
+  if (key === 'red') return R.filter(n => ROU_RED.has(n)); if (key === 'black') return R.filter(n => !ROU_RED.has(n));
+  if (key === 'odd') return R.filter(n => n % 2); if (key === 'even') return R.filter(n => !(n % 2));
+  if (key === 'low') return range(1, 18); if (key === 'high') return range(19, 36);
+  return null;
+}
+const rouPays = key => key === 'top' ? 6 : 36 / rouCover(key).length - 1;
+const rouOutside = key => /^(col|doz):|^(red|black|odd|even|low|high)$/.test(key);
+const rouEvenMoney = key => /^(red|black|odd|even|low|high)$/.test(key);
+function rouName(key) {
+  const c = rouCover(key); if (!c) return key; const L = c.map(rouLabel);
+  if (key.startsWith('n:')) return 'Straight up ' + L[0]; if (key.startsWith('s:')) return 'Split ' + L.join('-');
+  if (key.startsWith('st:')) return 'Street ' + L.join('-'); if (key.startsWith('c:')) return 'Corner ' + L.join('-');
+  if (key.startsWith('l:')) return 'Six line ' + L[0] + '–' + L[5]; if (key === 'top') return 'Top line 0-00-1-2-3'; if (key.startsWith('tr:')) return 'Trio ' + L.join('-');
+  if (key.startsWith('col:')) return ['', '1st', '2nd', '3rd'][+key[4]] + ' column'; if (key.startsWith('doz:')) return ['', '1st', '2nd', '3rd'][+key[4]] + ' dozen (' + (key[4] * 12 - 11) + '–' + key[4] * 12 + ')';
+  return { red: 'Red', black: 'Black', odd: 'Odd', even: 'Even', low: '1 to 18', high: '19 to 36' }[key];
+}
+// Exact return on a bet: payout of an n-number bet is the same for every bet, except top line and surrender.
+function rouEdge(key, rules) {
+  const k = rouCover(key).length, p = rouPays(key);
+  if (rules && rules.surrender && rouEvenMoney(key)) return -((k / 38) * p - ((38 - k - 2) / 38) - (2 / 38) * 0.5);
+  return -((k / 38) * p - (38 - k) / 38);
+}
+// Bet limits: each outside bet min..max; inside bets together at least min; each inside bet at most straightMax per number covered.
+const rouStraightMax = r => r.max / 10;
+function rouSettle(key, stake, pocket, rules) {
+  const c = rouCover(key);
+  if (c.includes(pocket)) return stake * (rouPays(key) + 1);
+  if (rules && rules.surrender && rouEvenMoney(key) && (pocket === 0 || pocket === 37)) return stake / 2;
+  return 0;
+}
+class Roulette {
+  constructor(rules) { this.r = Object.assign({}, ROU_DEFAULT, rules || {}); this.banks = {}; this.state = 'betting'; this.history = []; }
+  setRules(r) { Object.assign(this.r, r); return true; }
+  validate(bets) { // bets[seat] = {pid, spots: {key: amount}} | null
+    const per = {}, inside = {}; let any = false; const sm = rouStraightMax(this.r);
+    for (const b of bets) {
+      if (!b) continue;
+      for (const key in b.spots) {
+        const amt = b.spots[key]; if (!amt) continue; const c = rouCover(key); if (!c) return 'Unknown bet.';
+        any = true; per[b.pid] = (per[b.pid] || 0) + amt;
+        if (rouOutside(key)) { if (amt < this.r.min) return `Each outside bet must be at least $${this.r.min}.`; if (amt > this.r.max) return `Outside bets are limited to $${this.r.max.toLocaleString()}.`; }
+        else { inside[b.pid] = (inside[b.pid] || 0) + amt; if (amt > sm * c.length + 1e-9) return `${rouName(key)}: the limit is $${(sm * c.length).toLocaleString()}.`; }
+      }
+    }
+    if (!any) return 'Place a bet first.';
+    for (const p in inside) if (inside[p] < this.r.min - 1e-9) return `Your inside bets must add up to at least $${this.r.min}.`;
+    for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips for those bets.';
+    return null;
+  }
+  start(bets, forced) {
+    const err = this.validate(bets); if (err) throw new Error(err);
+    this.bankStart = Object.assign({}, this.banks); this.wageredBy = {}; this.wagered = 0;
+    const order = bets.map((b, i) => b ? i : -1).filter(i => i >= 0);
+    for (const i of order) for (const key in bets[i].spots) { const a = bets[i].spots[key]; if (!a) continue; const pid = bets[i].pid; this.banks[pid] -= a; this.wageredBy[pid] = (this.wageredBy[pid] || 0) + a; this.wagered += a; }
+    const pocket = forced != null ? forced : rint(38); // every pocket equally likely, from the same random source as the cards
+    const ev = [{ t: 'spin', pocket, spot: ROU_WHEEL.indexOf(pocket), label: rouLabel(pocket), color: rouColor(pocket) }];
+    for (const i of order) {
+      const b = bets[i];
+      for (const key in b.spots) {
+        const stake = b.spots[key]; if (!stake) continue; const ret = rouSettle(key, stake, pocket, this.r);
+        this.banks[b.pid] += ret;
+        ev.push({ t: 'settle', seat: i, pid: b.pid, key, stake, ret, result: ret > stake + 1e-9 ? 'win' : ret > 0 ? 'half' : 'lose' });
+      }
+    }
+    this.history.push(pocket); if (this.history.length > 200) this.history.shift();
+    const nets = {}; for (const p in this.banks) if (p in this.bankStart) nets[p] = this.banks[p] - this.bankStart[p];
+    ev.push({ t: 'end', nets, wageredBy: this.wageredBy, wagered: this.wagered, pocket });
+    this.state = 'betting';
+    return ev;
+  }
+}
+const ROU = { WHEEL: ROU_WHEEL, RED: ROU_RED, DEFAULT: ROU_DEFAULT, label: rouLabel, color: rouColor, cover: rouCover, pays: rouPays, outside: rouOutside, evenMoney: rouEvenMoney, name: rouName, edge: rouEdge, settle: rouSettle, straightMax: rouStraightMax };
+
 /* ---------- Probability helpers ---------- */
 function pBlackjack(decks) { const n = 52 * decks; return 2 * (4 * decks / n) * (16 * decks / (n - 1)); }
 function insuranceEdge(decks) { const n = 52 * decks - 1; const pT = 16 * decks / n; return -(pT * 2 - (1 - pT)); }
@@ -662,7 +765,7 @@ const Engine = {
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, shuffle, setRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
   evalHand, catOf, describe, bestFive, CAT_NAME, SEVEN_FREQ, SEVEN_TOTAL, BLIND_PAY, TRIPS_TABLES, tripsEdge,
-  uthSettle, uthPreflop, uthFlop, uthRiver, UTH, UTHTable, UTH_DEFAULT, pBlackjack, insuranceEdge,
+  uthSettle, uthPreflop, uthFlop, uthRiver, UTH, UTHTable, UTH_DEFAULT, pBlackjack, insuranceEdge, ROU, Roulette,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = Engine; else G.Engine = Engine;
 })(typeof window !== 'undefined' ? window : globalThis);

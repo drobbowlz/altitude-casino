@@ -10,7 +10,7 @@ async def main():
         pg = await b.new_page(viewport={'width': 1440, 'height': 900}); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.add_init_script("if (!localStorage.getItem('altcasino.saves')) localStorage.setItem('altcasino.wallet', '5000')"); await pg.goto(URL); await pg.wait_for_timeout(500)
-        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-next'); await pg.wait_for_timeout(200); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1200)
+        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-sit'); await pg.wait_for_timeout(1300); await pg.fill('#bc-amt', '2000'); await pg.click('#bc-go'); await pg.wait_for_timeout(1200)
         async def idle():
             for _ in range(120):
                 if not await pg.evaluate(f"{G}.pumping || {G}.q.length>0"): return

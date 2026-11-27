@@ -6,8 +6,9 @@ URL = (ROOT / 'dist/index.html').as_uri()
 SHOTS = sys.argv[2] if len(sys.argv) > 2 else '/tmp'
 GAME = sys.argv[1] if len(sys.argv) > 1 else 'bj'
 AUTO = """window.__auto && clearInterval(window.__auto); window.__auto = setInterval(() => { const g = window.__casino.game; if (!g || g.pumping || g.q.length) return;
-  if (!g.inRound()) { if (!g.myPending() && g.seats.includes(g.me)) { if (g.last) g.press('rebet'); else if (g.game === 'bj') { g.sel = 25; g.addChip(g.seats.indexOf(g.me)); } else { g.sel = 25; g.clickBet(g.seats.indexOf(g.me), 'ante'); } }
-    else if (g.myPending() && !g._ready) { g._ready = 1; g.press('deal'); } return; }
+  if (!g.inRound()) { if (!g.myPending() && g.seats.includes(g.me)) { if (g.last) g.press('rebet'); else if (g.game === 'rou') { g.sel = 25; g.place(['red', 'black', 'doz:2', 'col:1'][Math.random() * 4 | 0]); g.sel = 5; g.place('n:' + (Math.random() * 38 | 0)); g.place('c:' + [1, 5, 14, 26][Math.random() * 4 | 0]); }
+    else if (g.game === 'bj') { g.sel = 25; g.addChip(g.seats.indexOf(g.me)); } else { g.sel = 25; g.clickBet(g.seats.indexOf(g.me), 'ante'); } }
+    else if (g.myPending() && !g._ready) { g._ready = 1; g.press(g.game === 'rou' ? 'spin' : 'deal'); } return; }
   g._ready = 0;
   if (g.phase === 'insurance' && !g.insDone && g.btns && g.btns.noins) g.press('noins');
   if (g.phase === 'turn' && g.turn && g.turn.pid === g.me) { const a = g.advice(); g.press(g.game === 'bj' ? a : a.act); } }, 350);"""
@@ -26,10 +27,10 @@ async def main():
             pages.append((name, ctx, pg))
         d = pages[0][2]
         st = await d.inner_text('#onl-status'); print('Danny status:', st)
-        await d.click('#chost'); await d.wait_for_timeout(300); await d.click(f'[data-seg="game"] [data-v="{GAME}"]'); await d.wait_for_timeout(200); await d.click('#su-next'); await d.wait_for_timeout(200); await d.fill('#sd-cash', '1500'); await d.click('#sd-go'); await d.wait_for_timeout(1500)
+        await d.click('#chost'); await d.wait_for_timeout(300); await d.click(f'[data-seg="game"] [data-v="{GAME}"]'); await d.wait_for_timeout(200); await d.click('#su-sit'); await d.wait_for_timeout(1300); await d.fill('#bc-amt', '1500'); await d.click('#bc-go'); await d.wait_for_timeout(1500)
         code = await d.evaluate('window.__casino.game && window.__casino.game.t.code'); print('table code', code)
         for name, ctx, pg in pages[1:]:
-            await pg.fill('#jcode', code); await pg.click('#jjoin'); await pg.wait_for_timeout(300); await pg.fill('#sd-cash', '1000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1200)
+            await pg.fill('#jcode', code); await pg.click('#jjoin'); await pg.wait_for_timeout(1500); await pg.fill('#bc-amt', '1000'); await pg.click('#bc-go'); await pg.wait_for_timeout(1200)
         await d.wait_for_timeout(800)
         for name, ctx, pg in pages:
             print(name, 'sees seats', await pg.evaluate('window.__casino.game.seats.map(s => s && s.slice(1,6))'))
@@ -48,7 +49,7 @@ async def main():
             if k == 36: print('Theo status after reconnect:', await pages[2][2].evaluate('window.__casino.game.conn.status'))
         await pages[1][2].evaluate('clearInterval(window.__auto)'); await d.wait_for_timeout(400)
         for name, ctx, pg in pages:
-            info = await pg.evaluate("(() => { const g = window.__casino.game; return { chips: g.myChips(), seats: g.seats.filter(Boolean).length, players: g.players.size, phase: g.phase, rounds: window.__casino.stats()[g.game === 'bj' ? 'bj' : 'uth'] } })()")
+            info = await pg.evaluate("(() => { const g = window.__casino.game; return { chips: g.myChips(), seats: g.seats.filter(Boolean).length, players: g.players.size, phase: g.phase, rounds: window.__casino.stats()[g.game] } })()")
             print(name, 'chips', info['chips'], 'players', info['players'], 'phase', info['phase'])
         # chips each player sees for everyone must agree
         views = [await pg.evaluate("JSON.stringify([...window.__casino.game.players.values()].map(p => [p.name, p.chips]).sort())") for _, _, pg in pages]

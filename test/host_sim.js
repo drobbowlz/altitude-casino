@@ -46,7 +46,10 @@ function sim(game, rounds) {
       const ph = table.phase;
       if (ph === 'idle' || ph === 'betting') {
         const mine = table.seats.map((p, i) => p === b.pid ? i : -1).filter(i => i >= 0);
-        if (mine.length && Math.random() < 0.5) L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], amount: [5, 25, 25, 100][rnd(4)], kind: game === 'uth' && Math.random() < 0.2 ? 'trips' : 'ante' });
+        if (mine.length && Math.random() < 0.5) {
+          if (game === 'rou') { const ks = ['n:' + rnd(38), 's:5-8', 'c:11', 'red', 'black', 'doz:' + (1 + rnd(3)), 'col:2', 'top', 'st:7', 'l:4']; const k = ks[rnd(ks.length)]; L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], key: k, amount: E.ROU.outside(k) ? 25 : [5, 10, 25][rnd(3)] }); if (Math.random() < 0.1) L.handle(b.pid, { t: 'act', a: 'unbet', seat: mine[0], key: k }); }
+          else L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], amount: [5, 25, 25, 100][rnd(4)], kind: game === 'uth' && Math.random() < 0.2 ? 'trips' : 'ante' });
+        }
         else if (Math.random() < 0.3) L.handle(b.pid, { t: 'act', a: 'deal' });
         else if (Math.random() < 0.05) runUntilIdle(now + 16000); // let the betting timer fire
       } else if (ph === 'insurance') { L.handle(b.pid, { t: 'act', a: 'ins', take: Math.random() < 0.3 }); if (Math.random() < 0.2) runUntilIdle(now + 30000); }
@@ -74,7 +77,7 @@ function sim(game, rounds) {
   const g = table.g; let houseWin = 0; void g;
   return { game, rounds: table.rounds, players_left: table.players.size, wallets, total0, events, peeks, playersNet };
 }
-for (const game of ['bj', 'uth']) {
+for (const game of ['bj', 'uth', 'rou']) {
   const R = sim(game, 3000);
   const lost = R.total0 - R.wallets;
   const drift = Math.abs(-lost - R.playersNet);

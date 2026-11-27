@@ -19,7 +19,7 @@ async def main():
         print('desktop flag:', await pg.evaluate("document.documentElement.classList.contains('desktop')"), '| quit button:', await pg.query_selector('#lquit') is not None)
         await pg.screenshot(path='/tmp/d_lobby.png')
         # buy chips, then play one solo blackjack round
-        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-next'); await pg.wait_for_timeout(200); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1500)
+        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-sit'); await pg.wait_for_timeout(1300); await pg.fill('#bc-amt', '2000'); await pg.click('#bc-go'); await pg.wait_for_timeout(1500)
         await pg.evaluate("window.__casino.game.sel=100; window.__casino.game.addChip(2)"); await pg.wait_for_timeout(400)
         await pg.evaluate("window.__casino.game.press('deal')")
         for _ in range(60):

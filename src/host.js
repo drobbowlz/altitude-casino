@@ -15,7 +15,7 @@ const animMs = evs => evs.reduce((s, e) => s + (ANIM[e.t] || 0), 0);
 const MAX_BJ_SEATS = 3;
 
 function cleanName(n) { n = String(n || '').replace(/[^\p{L}\p{N} ._'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18); return n.length >= 2 ? n : 'Player'; }
-function cleanAvatar(a) { a = a || {}; return { c: Math.max(0, Math.min(7, a.c | 0)), i: Math.max(0, Math.min(7, a.i | 0)) }; }
+function cleanAvatar(a) { a = a || {}; return { c: Math.max(0, Math.min(7, a.c | 0)), i: Math.max(0, Math.min(23, a.i | 0)) }; }
 function cleanText(t) { return String(t || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200); }
 function cleanRules(game, r) {
   r = r || {}; const out = {};

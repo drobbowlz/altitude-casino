@@ -19,14 +19,35 @@ function pushSave(now) {
   const send = () => { const body = JSON.stringify(SAVE); if (now && navigator.sendBeacon) navigator.sendBeacon('/api/save', new Blob([body], { type: 'application/json' })); else fetch('/api/save', { method: 'POST', body, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(() => {}); };
   if (now) send(); else saveTimer = setTimeout(send, 350);
 }
-const store = DESKTOP ? {
+const raw = DESKTOP ? {
   get(k, d) { return k in SAVE ? SAVE[k] : d; },
   set(k, v) { SAVE[k] = JSON.parse(JSON.stringify(v)); pushSave(false); },
+  del(k) { if (k in SAVE) { delete SAVE[k]; pushSave(false); } },
+  keys() { return Object.keys(SAVE); },
 } : {
   get(k, d) { try { const v = localStorage.getItem('altcasino.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('altcasino.' + k, JSON.stringify(v)); } catch (e) { /* storage blocked: session only */ } },
+  del(k) { try { localStorage.removeItem('altcasino.' + k); } catch (e) { /* ignore */ } },
+  keys() { try { return Object.keys(localStorage).filter(k => k.startsWith('altcasino.')).map(k => k.slice(10)); } catch (e) { return []; } },
 };
-const settings = Object.assign({ sound: true, volume: 0.6, speed: 1, coach: false, count: false, fourColor: false }, store.get('settings', {}));
+// Saves: each save has its own cash, chips, stats and player profile. Settings (sound, speed, table rules) are shared.
+const SCOPED = ['wallet', 'chips', 'econ', 'stats', 'profile', 'escrow', 'chip'];
+let SLOT = null;
+const skey = k => SLOT && SCOPED.includes(k) ? `s.${SLOT}.${k}` : k;
+const store = { get: (k, d) => raw.get(skey(k), d), set: (k, v) => raw.set(skey(k), v), del: k => raw.del(skey(k)) };
+let saves = raw.get('saves', null);
+(() => { // before 1.4 there was one unnamed save; it becomes the first named save
+  if (saves) { SLOT = saves.active; return; }
+  saves = { active: null, list: [] };
+  if (['wallet', 'chips', 'stats', 'profile'].some(k => raw.get(k, undefined) !== undefined)) {
+    const id = 'a' + Date.now().toString(36), p = raw.get('profile', null) || {};
+    saves.list.push({ id, name: p.name || 'Player', avatar: p.avatar || { c: 0, i: 8 }, created: Date.now(), migrated: true });
+    for (const k of SCOPED) { const v = raw.get(k, undefined); if (v !== undefined) { raw.set(`s.${id}.${k}`, v); raw.del(k); } }
+    saves.active = SLOT = id;
+  }
+  raw.set('saves', saves);
+})();
+const settings = Object.assign({ sound: true, volume: 0.6, speed: 1, coach: false, count: false, fourColor: false }, raw.get('settings', {}));
 settings.bj = Object.assign({}, E.BJ_DEFAULT, settings.bj || {});
 settings.uth = Object.assign({}, E.UTH_DEFAULT, settings.uth || {});
 
@@ -43,6 +64,7 @@ function cleanChips(c) { const o = {}; for (const d of DEN) if (c[d] > 0) o[d] =
 // for odd amounts, and the rest in bigger chips. ($15 table: mostly green $25s with reds; $100 table: blacks with greens.)
 function tableMix(amount, min) {
   amount = m2(amount); const out = {}; let a = amount;
+  if (amount <= 100) { const ds = min >= 25 ? [25, 5, 1] : [5, 1]; for (const d of ds) { const n = Math.floor((a + 1e-9) / d); if (n) { out[d] = n; a = m2(a - n * d); } } if (a > 0) addChips(out, colorUp(a)); return out; } // a small buy-in comes back in betting chips
   const tiers = min >= 100 ? [[25, 0.12], [100, 0.6]] : min >= 25 ? [[5, 0.06], [25, 0.55], [100, 1]] : min >= 10 ? [[1, 0.01], [5, 0.12], [25, 0.55]] : [[1, 0.03], [5, 0.3], [25, 0.5]];
   for (const [d, share] of tiers) { let n = Math.floor(Math.min(a, amount * share) / d); if (d === 1) n = Math.min(n, min >= 10 ? 5 : 10); if (n) { out[d] = (out[d] || 0) + n; a = m2(a - n * d); } }
   const cap = Math.max(100, min * 40);
@@ -66,12 +88,7 @@ function breakFor(c, d) {
 }
 const chipName = d => d === 0.5 ? '50¢' : d >= 1000 ? '$' + d / 1000 + 'K' : '$' + d;
 
-let wallet, chips, econ;
-(() => {
-  econ = Object.assign({ v: 0, comps: 0, lastDaily: 0, lastComeback: 0 }, store.get('econ', {}));
-  wallet = store.get('wallet', 5000); chips = cleanChips(store.get('chips', {}));
-  if (econ.v < 2) { econ.v = 2; econ.migrated = true; } // before 1.3 the wallet held chips; it now counts as cash
-})();
+let wallet, chips, econ, stats;
 function freshStats() {
   return {
     bj: { rounds: 0, hands: 0, wagered: 0, net: 0, win: 0, lose: 0, push: 0, bj: 0, bust: 0, dbl: 0, split: 0, sur: 0, ins: 0, dealerBust: 0, coachN: 0, coachOK: 0, best: 0, worst: 0, expLoss: 0 },
@@ -79,13 +96,19 @@ function freshStats() {
     history: [],
   };
 }
-let stats = (() => { const s = store.get('stats', null), f = freshStats(); if (!s) return f;
-  return { bj: Object.assign(f.bj, s.bj), uth: Object.assign(f.uth, s.uth), history: s.history || [] }; })();
-function save() { store.set('settings', settings); store.set('wallet', m2(wallet)); store.set('chips', cleanChips(chips)); store.set('econ', econ); store.set('stats', stats); }
+function loadSlot() {
+  econ = Object.assign({ v: 2, comps: 0, lastDaily: 0, lastComeback: 0 }, store.get('econ', {}));
+  wallet = store.get('wallet', START_CASH); chips = cleanChips(store.get('chips', {}));
+  if (econ.v < 2) { econ.v = 2; econ.migrated = true; } // before 1.3 the wallet held chips; it now counts as cash
+  const s = store.get('stats', null), f = freshStats();
+  stats = !s ? f : { bj: Object.assign(f.bj, s.bj), uth: Object.assign(f.uth, s.uth), history: s.history || [] };
+}
+function save() { raw.set('settings', settings); if (!SLOT) return; store.set('wallet', m2(wallet)); store.set('chips', cleanChips(chips)); store.set('econ', econ); store.set('stats', stats); }
 const sleep = ms => new Promise(r => setTimeout(r, ms * settings.speed));
 const UTH_EDGE = 0.02185; // per unit Ante, optimal strategy (Wizard of Odds)
 const COMP_RATE = 0.25;   // comps return a quarter of the house's expected win, like a real players' club
-const DAILY = 250, COMEBACK = 500, START_CASH = 5000;
+const DAILY = 25, COMEBACK = 25, START_CASH = 25; // every new save starts with $25: earn the rest
+loadSlot();
 function earnComps(theo) { econ.comps = m2(econ.comps + theo * COMP_RATE); }
 
 /* ---------- sound: soft synthesised effects through one gentle master bus ---------- */
@@ -305,21 +328,45 @@ function arcText(id, txt, size, fill = GOLD, extra = '') { return `<text font-fa
 const PROTOCOL = 1;
 const DEFAULT_SERVER = 'wss://altitude-casino.onrender.com/ws';
 const rhex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
+const curSave = () => saves.list.find(x => x.id === SLOT) || null;
 function profile() {
-  let p = store.get('profile', null);
-  if (!p || !p.pid || !p.secret) {
-    p = { pid: 'p' + rhex(10), secret: rhex(24), name: 'Player ' + (1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000)), avatar: { c: Math.floor(Math.random() * 8), i: Math.floor(Math.random() * 8) } };
-    store.set('profile', p);
-  }
-  return p;
+  let p = store.get('profile', null); const m = curSave();
+  if (!p || !p.pid || !p.secret) { p = { pid: 'p' + rhex(10), secret: rhex(24) }; }
+  if (m && (p.name !== m.name || JSON.stringify(p.avatar) !== JSON.stringify(m.avatar))) { p.name = m.name; p.avatar = m.avatar; }
+  if (!p.name) { p.name = 'Player'; p.avatar = avatarOf(8); }
+  store.set('profile', p); return p;
 }
 const AV_COLORS = ['#c4102c', '#1f6fd1', '#1e8a3d', '#6b2d8f', '#d98a12', '#0e8f8f', '#b0306e', '#55606e'];
-const AV_ICONS = [
-  '<use href="#s-s" x="22" y="20" width="56" height="56" fill="#fff"/>', '<use href="#s-h" x="22" y="22" width="56" height="56" fill="#fff"/>',
-  '<use href="#s-d" x="22" y="20" width="56" height="58" fill="#fff"/>', '<use href="#s-c" x="22" y="20" width="56" height="56" fill="#fff"/>',
-  '<path d="M50 16l10 22 24 3-18 16 5 24-21-12-21 12 5-24-18-16 24-3z" fill="#fff"/>', '<path d="M20 70l-4-36 18 14 16-26 16 26 18-14-4 36z" fill="#fff"/>',
-  '<path d="M62 18a32 32 0 1 0 22 52 26 26 0 0 1-22-52z" fill="#fff"/>', '<path d="M56 12L24 56h22l-6 32 34-46H52z" fill="#fff"/>'];
-function avatarHTML(av, cls = '') { av = av || {}; return `<span class="av ${cls}" style="--ac:${AV_COLORS[av.c | 0] || AV_COLORS[0]}"><svg viewBox="0 0 100 100" aria-hidden="true">${AV_ICONS[av.i | 0] || AV_ICONS[0]}</svg></span>`; }
+// Profile pictures: casino badges. a = background gradient, c = name color in chat (index into AV_COLORS).
+const G_ = '#f3d27a', W_ = '#fff8ec';
+const AVATARS = [
+  { n: 'Spade', a: ['#3a3e48', '#0d0e11'], c: 7, s: `<circle cx="50" cy="50" r="37" fill="none" stroke="${G_}" stroke-width="1.6" opacity=".55"/><use href="#s-s" x="25" y="22" width="50" height="54" fill="${W_}"/>` },
+  { n: 'Heart', a: ['#ec4a5e', '#7d0a1c'], c: 0, s: `<use href="#s-h" x="22" y="24" width="56" height="56" fill="${W_}"/>` },
+  { n: 'Diamond', a: ['#4f8cf0', '#132f73'], c: 1, s: `<use href="#s-d" x="24" y="18" width="52" height="64" fill="${W_}"/>` },
+  { n: 'Club', a: ['#35b066', '#0b4524'], c: 2, s: `<use href="#s-c" x="23" y="21" width="54" height="56" fill="${W_}"/>` },
+  { n: 'Lucky star', a: ['#9160d8', '#2c0f5c'], c: 3, s: `<path d="M50 18l9.4 19.6 21.4 2.6-15.8 14.7 4 21.2L50 65.6 31 76.1l4-21.2-15.8-14.7 21.4-2.6z" fill="${G_}"/><circle cx="78" cy="22" r="2.6" fill="${W_}"/><circle cx="22" cy="74" r="2" fill="${W_}"/>` },
+  { n: 'Crown', a: ['#d6a531', '#5a3a00'], c: 4, s: `<path d="M22 70l-5-36 18 13 15-22 15 22 18-13-5 36z" fill="${W_}"/><rect x="22" y="71" width="56" height="8" rx="2" fill="${W_}"/><circle cx="50" cy="57" r="5.5" fill="#d0243a"/><circle cx="33" cy="60" r="3.5" fill="#1f6fd1"/><circle cx="67" cy="60" r="3.5" fill="#1e8a3d"/>` },
+  { n: 'Night owl', a: ['#2a3f78', '#070d22'], c: 1, s: `<path d="M60 18a33 33 0 1 0 22 56 27 27 0 0 1-22-56z" fill="${W_}"/><path d="M30 26l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="${G_}"/><circle cx="24" cy="52" r="2" fill="${G_}"/>` },
+  { n: 'Hot streak', a: ['#f6a82a', '#9a3a00'], c: 4, s: `<path d="M57 12L24 56h21l-6 32 35-46H53z" fill="${W_}"/>` },
+  { n: 'Ace', a: ['#17955c', '#063820'], c: 2, s: `<g transform="rotate(-10 50 50)"><rect x="29" y="18" width="42" height="62" rx="6" fill="${W_}" stroke="rgba(0,0,0,.25)"/><text x="35" y="35" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="15" fill="#111">A</text><use href="#s-s" x="38" y="40" width="24" height="26" fill="#111"/></g>` },
+  { n: 'High roller', a: ['#df3048', '#5e0612'], c: 0, s: `<g transform="rotate(-12 37 57)"><rect x="20" y="40" width="34" height="34" rx="7" fill="${W_}"/><circle cx="28" cy="48" r="3.6" fill="#c8203a"/><circle cx="37" cy="57" r="3.6" fill="#c8203a"/><circle cx="46" cy="66" r="3.6" fill="#c8203a"/></g><g transform="rotate(14 63 42)"><rect x="46" y="25" width="34" height="34" rx="7" fill="${W_}"/><circle cx="54" cy="33" r="3.6" fill="#111"/><circle cx="72" cy="33" r="3.6" fill="#111"/><circle cx="63" cy="42" r="3.6" fill="#111"/><circle cx="54" cy="51" r="3.6" fill="#111"/><circle cx="72" cy="51" r="3.6" fill="#111"/></g>` },
+  { n: 'Chip stack', a: ['#1f6a3c', '#06240f'], c: 2, s: `<circle cx="50" cy="50" r="30" fill="#c41f2f"/><circle cx="50" cy="50" r="27" fill="none" stroke="${W_}" stroke-width="6" stroke-dasharray="7.5 6.6"/><circle cx="50" cy="50" r="18" fill="#de3a48" stroke="${W_}" stroke-width="1.5" stroke-dasharray="2.5 2.5"/><text x="50" y="57" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="20" fill="${W_}">$</text>` },
+  { n: 'Jackpot', a: ['#efc23a', '#8a5a00'], c: 4, s: `<rect x="14" y="28" width="72" height="44" rx="7" fill="#2a1408"/><rect x="19" y="34" width="18" height="32" rx="3" fill="${W_}"/><rect x="41" y="34" width="18" height="32" rx="3" fill="${W_}"/><rect x="63" y="34" width="18" height="32" rx="3" fill="${W_}"/>${[28, 50, 72].map(x => `<text x="${x}" y="59" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="22" fill="#d0243a">7</text>`).join('')}` },
+  { n: 'Roulette', a: ['#5a2410', '#140604'], c: 0, s: `<circle cx="50" cy="50" r="33" fill="#8a5a2a"/><circle cx="50" cy="50" r="26" fill="none" stroke="#c41f2f" stroke-width="11"/><circle cx="50" cy="50" r="26" fill="none" stroke="#151515" stroke-width="11" stroke-dasharray="4.54 4.54"/><circle cx="50" cy="50" r="26" fill="none" stroke="#1e8a3d" stroke-width="11" stroke-dasharray="4.54 159" stroke-dashoffset="-2"/><circle cx="50" cy="50" r="17" fill="#6b3f18"/><path d="M50 37v26M37 50h26" stroke="${G_}" stroke-width="3" stroke-linecap="round"/><circle cx="50" cy="50" r="5" fill="${G_}"/><circle cx="68" cy="27" r="3.4" fill="${W_}"/>` },
+  { n: 'Horseshoe', a: ['#5d8a33', '#1d300c'], c: 2, s: `<path d="M30 24v28a20 20 0 0 0 40 0V24" fill="none" stroke="${G_}" stroke-width="12" stroke-linecap="round"/>${[[30, 32], [30, 46], [70, 32], [70, 46], [37, 66], [63, 66]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="#3b2a00"/>`).join('')}` },
+  { n: 'Four-leaf clover', a: ['#39b673', '#0b4a25'], c: 2, s: `${[0, 90, 180, 270].map(r => `<use href="#s-h" x="35" y="14" width="30" height="30" fill="${W_}" transform="rotate(${r} 50 46)"/>`).join('')}<path d="M51 50c2 14 6 24 14 32" fill="none" stroke="${W_}" stroke-width="4.5" stroke-linecap="round"/>` },
+  { n: 'Top hat', a: ['#8240ad', '#2a0b40'], c: 3, s: `<rect x="31" y="20" width="38" height="44" rx="3" fill="#15151a"/><rect x="31" y="52" width="38" height="8" fill="#c41f2f"/><ellipse cx="50" cy="66" rx="31" ry="7.5" fill="#15151a"/><g transform="rotate(14 64 44)"><rect x="58" y="36" width="12" height="17" rx="2" fill="${W_}"/><use href="#s-h" x="60" y="40" width="8" height="8" fill="#c41f2f"/></g><path d="M35 24v26" stroke="rgba(255,255,255,.18)" stroke-width="3"/>` },
+  { n: 'Royal fan', a: ['#b5262d', '#3d0508'], c: 0, s: `${[-22, -7, 8, 23].map((r, i) => `<g transform="rotate(${r} 50 84)"><rect x="35" y="22" width="30" height="44" rx="4" fill="${W_}" stroke="rgba(0,0,0,.3)"/><text x="39" y="35" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="11" fill="${i % 2 ? '#c41f2f' : '#111'}">${'AKQJ'[3 - i]}</text></g>`).join('')}<use href="#s-s" x="55" y="45" width="15" height="16" fill="#111" transform="rotate(23 50 84)"/>` },
+  { n: 'Cherries', a: ['#16a5a5', '#044040'], c: 5, s: `<path d="M38 60C42 44 48 32 58 24M62 62C62 46 60 34 58 24" fill="none" stroke="#3b8a2a" stroke-width="4" stroke-linecap="round"/><path d="M58 24c8-8 20-6 24 0-8 6-18 6-24 0z" fill="#4caf50"/><circle cx="37" cy="66" r="13" fill="#d81e3a"/><circle cx="63" cy="68" r="13" fill="#c3142f"/><circle cx="32" cy="61" r="3.5" fill="#fff" opacity=".7"/><circle cx="58" cy="63" r="3.5" fill="#fff" opacity=".7"/>` },
+  { n: 'Diamond ring', a: ['#1f80b8', '#032a45'], c: 1, s: `<path d="M28 40l12-14h20l12 14-22 38z" fill="#d4f1ff"/><path d="M28 40h44M40 26l-2 14 12 38M60 26l2 14-12 38M38 40l12-14 12 14" fill="none" stroke="#5aa9d6" stroke-width="1.8"/><path d="M44 30l-3 8" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>` },
+  { n: 'Bankroll', a: ['#27a34b', '#0a3d19'], c: 2, s: `<path d="M38 28h24l-6 9c14 6 22 18 22 30 0 10-9 14-28 14s-28-4-28-14c0-12 8-24 22-30z" fill="#e0bb62"/><path d="M42 37h16" stroke="#8a6420" stroke-width="3" stroke-linecap="round"/><text x="50" y="72" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="24" fill="#0a5a24">$</text>` },
+  { n: 'Dealer', a: ['#c8407f', '#4a0a2a'], c: 6, s: `<path d="M24 50c10-14 18-16 26-16s16 2 26 16" fill="none" stroke="${W_}" stroke-width="3" opacity=".5"/><path d="M50 52L22 36v32zM50 52l28-16v32z" fill="#111"/><rect x="43" y="45" width="14" height="14" rx="3" fill="#2a2a2e"/><path d="M28 42l12 7M28 62l12-6M72 42l-12 7M72 62l-12-6" stroke="#3a3a40" stroke-width="2"/>` },
+  { n: 'Card shark', a: ['#2f7ee0', '#0a2a5a'], c: 1, s: `<path d="M30 66C40 50 45 30 66 20c-6 14-6 30 4 46z" fill="${W_}"/><path d="M14 72c6-5 11-5 17 0s11 5 17 0 11-5 17 0 11 5 17 0" fill="none" stroke="${W_}" stroke-width="4" stroke-linecap="round"/><path d="M20 82c6-5 11-5 17 0s11 5 17 0 11-5 17 0" fill="none" stroke="${W_}" stroke-width="3" stroke-linecap="round" opacity=".55"/>` },
+  { n: 'Whale', a: ['#16a5a5', '#03383f'], c: 5, s: `<path d="M18 58c0-15 18-22 36-18 12 3 18 10 26 4l7-6-2 18c-6 14-24 19-40 17-15-1-27-6-27-15z" fill="${W_}"/><circle cx="32" cy="55" r="2.6" fill="#03383f"/><path d="M28 65c6 3 14 3 20 0" fill="none" stroke="#03383f" stroke-width="2" stroke-linecap="round"/><path d="M42 36V24M42 26c-4-4-8-4-11-2M42 26c4-4 8-4 11-2" fill="none" stroke="${G_}" stroke-width="3" stroke-linecap="round"/>` },
+  { n: 'Poker face', a: ['#f0a63a', '#7a3e00'], c: 4, s: `<circle cx="50" cy="52" r="30" fill="#ffd88a"/><path d="M22 44h56v4c0 10-8 14-15 12-6-2-8-8-9-11h-8c-1 3-3 9-9 11-7 2-15-2-15-12z" fill="#111"/><path d="M28 48l6-3M60 48l6-3" stroke="#fff" stroke-width="2" opacity=".6"/><path d="M40 70h20" stroke="#6a3a00" stroke-width="3.5" stroke-linecap="round"/>` },
+];
+function avatarHTML(av, cls = '') { av = av || {}; const A = AVATARS[av.i | 0] || AVATARS[0]; return `<span class="av ${cls}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg></span>`; }
+const avatarOf = i => ({ i, c: (AVATARS[i] || AVATARS[0]).c });
 function escrow() { return store.get('escrow', null); }
 function setEscrow(amount, where) { store.set('escrow', amount > 0 ? { amount: m2(amount), where } : null); }
 function creditWallet(n, msg) { if (n > 0) { wallet = m2(wallet + n); save(); if (msg) toast(msg, true); } }
@@ -421,23 +468,18 @@ const Net = {
     setEscrow(total, this.whereOf(conn)); save();
     this.pending = { set, cash, conn }; conn.send(Object.assign({ buyIn: total }, msg)); return true;
   },
-  playSolo(game, rules) {
-    rules = rules || settings[game];
-    openSeatDialog({ game, min: rules.min, max: rules.max, title: game === 'bj' ? 'Blackjack' : 'Ultimate Texas Hold’em', go: pick => {
-      Snd.ok(); const c = new LocalConn(); c.on(m => this.onMsg(m, c)); c.open();
-      if (!this.seat(pick, c, { t: 'create', game, solo: true, limitIdx: limitIdxOf(game, rules), rules })) c.close();
-    } });
+  startSolo(game, rules, pick) {
+    Snd.ok(); const c = new LocalConn(); c.on(m => this.onMsg(m, c)); c.open();
+    if (!this.seat(pick, c, { t: 'create', game, solo: true, limitIdx: limitIdxOf(game, rules), rules })) c.close();
   },
-  create(o) {
-    const [min, max] = LIMITS[o.game][o.limitIdx];
-    openSeatDialog({ game: o.game, min, max, title: o.name, go: pick => { const c = this.online(); this.seat(pick, c, { t: 'create', game: o.game, name: o.name, isPublic: o.isPublic, limitIdx: o.limitIdx, rules: settings[o.game] }); toast(this.status === 'online' ? 'Opening your table…' : 'Connecting to the casino server…', true); } });
+  startHost(o, pick) {
+    const c = this.online(); this.seat(pick, c, { t: 'create', game: o.game, name: o.name, isPublic: o.isPublic, limitIdx: o.limitIdx, rules: o.rules });
+    toast(this.status === 'online' ? 'Opening your table…' : 'Connecting to the casino server…', true);
   },
   join(o) {
     openSeatDialog({ game: o.game, min: o.min || 0, max: o.max, title: o.name || 'Join table', go: pick => { const c = this.online(); this.seat(pick, c, { t: 'join', code: o.code, id: o.id }); toast('Finding the table…', true); } });
   },
 };
-Net.restartSolo = (view, game) => { Net.after = () => { const set = cleanChips(chips); const c = new LocalConn(); c.on(m => Net.onMsg(m, c)); c.open(); const r = settings[game];
-  if (!Net.seat({ set, cash: 0 }, c, { t: 'create', game, solo: true, limitIdx: limitIdxOf(game, r), rules: r })) c.close(); }; view.send({ t: 'leave' }); };
 function hideTable() { const w = $('#tableWrap'); w.classList.add('hidden'); w.innerHTML = ''; $('#chat') && $('#chat').remove(); S.game = null; document.title = 'Altitude Casino'; }
 
 /* =====================================================================
@@ -465,7 +507,7 @@ class TableView {
     this.loop = setInterval(() => this.tick(), 250);
     if (this.snap.fresh && this.game === 'bj') this.say('New shoe — place your bets', 2200); else this.say(this.solo ? 'Place your bets' : `Welcome to ${this.t.name}`, 2000);
   }
-  destroy() { clearInterval(this.loop); this.dead = true; const c = $('#chat'); if (c) c.remove(); }
+  destroy() { clearInterval(this.loop); this.dead = true; const c = $('#chat'); if (c) c.remove(); if (this._offMenu) document.removeEventListener('pointerdown', this._offMenu); }
   send(m) { this.conn.send(m); }
   act(a, extra) { this.send(Object.assign({ t: 'act', a }, extra || {})); }
   where() { return Net.whereOf(this.conn); }
@@ -542,25 +584,26 @@ class TableView {
     this.renderBets(); this.updBank();
   }
   // ---------- frame ----------
-  hud(title, extra) {
-    const hud = h('div', 'hud' + (this.solo ? '' : ' online'));
+  hud(title, menuExtra = []) {
+    const hud = h('div', 'hud' + (this.solo ? '' : ' online')), me = this.players.get(this.me) || profile();
     const code = this.solo ? '' : `<button class="hb code" data-k="code" title="Copy the join code">${this.t.isPublic ? 'Public' : 'Private'} · <b>${esc(this.t.code)}</b></button>`;
+    const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ...menuExtra, ['settings', IC.set, 'Options']].concat(DESKTOP ? [['full', IC.full, 'Full screen (F11)']] : []);
     hud.innerHTML = `<button class="hb" data-k="lobby" aria-label="Leave the table">${IC.back}<span class="t">Leave</span></button>
-      <div class="ttl">${esc(title)}${this.solo ? `<small>${money(this.r.min)}–${money(this.r.max)}</small>` : ''}</div>${code}
-      ${extra}
+      <div class="ttl">${esc(title)}<small>${money(this.r.min)}–${money(this.r.max)}</small></div>${code}
       ${this.solo ? '' : `<button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>`}
-      <button class="hb${settings.coach ? ' on' : ''}" data-k="coach" aria-pressed="${settings.coach}">${IC.coach}<span class="t">Coach</span></button>
-      <button class="hb" data-k="stats">${IC.stats}<span class="t">Stats</span></button>
-      <button class="hb" data-k="odds">${IC.odds}<span class="t">Rules &amp; odds</span></button>
-      <button class="hb" data-k="settings" aria-label="Options">${IC.set}</button>
+      <button class="hb${settings.coach ? ' on' : ''}" data-k="coach" aria-pressed="${settings.coach}" title="Coach highlights the best play">${IC.coach}<span class="t">Coach</span></button>
       <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
-      ${DESKTOP ? `<button class="hb" data-k="full" aria-label="Full screen" title="Full screen (F11)">${IC.full}</button>` : ''}
-      <div class="bank"><span>Chips</span><b id="bankv"></b><span class="cashv">Cash <b id="cashv"></b></span></div>`;
-    hud.addEventListener('click', e => { const b = e.target.closest('button'); if (b) this.hudClick(b.dataset.k, b); });
+      <div class="hmw"><button class="hb" data-k="menu" aria-haspopup="true" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <div class="hmenu hidden" role="menu">${items.map(([k, ic, l]) => `<button role="menuitem" data-k="${k}" class="${k === 'count' && settings.count ? 'on' : ''}">${ic}<span>${l}</span>${k === 'count' ? '<i class="tg"></i>' : ''}</button>`).join('')}</div></div>
+      <div class="mecard">${avatarHTML(me.avatar, 'big')}<div><b class="mn">${esc(me.name)}</b><span class="bank"><b id="bankv"></b><em>chips</em></span><span class="cashv">Cash <b id="cashv"></b></span></div></div>`;
+    hud.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k !== 'menu') this.menu(false); this.hudClick(b.dataset.k, b); });
+    this.hudEl = hud; this._offMenu = e => { if (!e.target.closest('.hmw')) this.menu(false); }; document.addEventListener('pointerdown', this._offMenu);
     return hud;
   }
+  menu(open) { const m = this.hudEl && this.hudEl.querySelector('.hmenu'); if (m) m.classList.toggle('hidden', open === undefined ? !m.classList.contains('hidden') : !open); }
   hudClick(k, b) {
     if (k === 'lobby') return this.leave();
+    if (k === 'menu') return this.menu();
     if (k === 'code') { try { navigator.clipboard.writeText(this.t.code).then(() => toast(`Join code ${this.t.code} copied.`, true), () => toast(`Join code: ${this.t.code}`, true)); } catch (e) { toast(`Join code: ${this.t.code}`, true); } return; }
     if (k === 'chat') return this.toggleChat();
     if (k === 'coach') { settings.coach = !settings.coach; b.classList.toggle('on', settings.coach); save(); this.controls(); toast(settings.coach ? 'Coach on: the best play is highlighted.' : 'Coach off.', true); return; }
@@ -581,8 +624,10 @@ class TableView {
     const p = h('div', 'panel'); this.panelEl = p;
     const wrap = h('div', 'rackwrap'); const rack = h('div', 'rack'); this.rackEl = rack;
     rack.addEventListener('click', e => { const b = e.target.closest('.slot'); if (!b || b.disabled) return; this.sel = +b.dataset.d; store.set('chip', this.sel); this.renderRack(); Snd.chip(1); });
-    const buy = h('button', 'mbtn', `<b>+</b><span>Buy chips</span>`); buy.title = 'Ask the dealer to change cash for chips'; buy.onclick = () => openBuyChips(this);
-    wrap.append(rack, buy); this.buyBtn = buy;
+    const tabs = h('div', 'racktabs');
+    const ex = h('button', 'rtab', `<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Change chips`); ex.title = 'Swap chips for bigger or smaller ones'; ex.onclick = () => openExchange(this);
+    const buy = h('button', 'rtab buy', `<b>+</b>Buy chips`); buy.title = 'Ask the dealer to change cash for chips'; buy.onclick = () => openBuyChips(this);
+    tabs.append(ex, buy); wrap.append(tabs, rack); this.buyBtn = buy; this.exBtn = ex;
     this.infoEl = h('div', 'info'); this.actsEl = h('div', 'acts');
     p.append(wrap, this.infoEl, this.actsEl); return p;
   }
@@ -597,6 +642,7 @@ class TableView {
       return `<button class="slot${d === this.sel ? ' sel' : ''}${n ? '' : ' none'}" data-d="${d}" ${can && usable ? '' : 'disabled'} aria-label="${chipName(d)} chips: ${n}">${stackHTML(d, n)}<span class="cnt">${n}</span><span class="dn">${chipName(d)}</span></button>`;
     }).join('');
     if (this.buyBtn) this.buyBtn.disabled = !(wallet > 0);
+    if (this.exBtn) this.exBtn.disabled = !(total > 0);
   }
   rackPt() { const b = this.rackEl.querySelector(`.slot[data-d="${this.sel}"]`) || this.rackEl; return S.pt(b); }
   homePt() { return S.pt(this.rackEl); }
@@ -652,11 +698,20 @@ class TableView {
     for (let i = 0; i < this.plates.length; i++) {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
       el.className = 'plate' + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '');
-      el.innerHTML = !pid ? '<span class="sitnow">Open seat · Sit</span>' : `${avatarHTML(p && p.avatar)}<span class="pn">${esc(p ? p.name : '…')}${pid === this.me ? ' (you)' : ''}</span><span class="pc">${p ? money(p.chips) : ''}</span><i class="tbar"></i>`;
+      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `${avatarHTML(p && p.avatar)}<span class="pn">${esc(p ? p.name : '…')}</span><span class="pc">${p ? money(p.chips) : ''}</span><i class="tbar"></i>`;
       el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : '';
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
+      // Only seats with someone in them are drawn; open seats appear only while you're standing, so you can sit.
+      const show = !!pid || !this.seats.includes(this.me);
+      for (const x of this.seatEls(i)) x.classList.toggle('hid', !show);
     }
-    this.markTurn();
+    this.placeSpot(); this.markTurn();
+  }
+  placeSpot() {
+    if (!this.spotLayer) return;
+    if (!this.spotlight) { this.spotlight = h('div', 'spotlight'); this.spotLayer.prepend(this.spotlight); }
+    const i = this.seats.indexOf(this.me); this.spotlight.classList.toggle('hid', i < 0); if (i < 0) return;
+    const [x, y] = this.seatXY(i); pos(this.spotlight, x, y); this.spotlight.style.setProperty('--k', S.orient === 'P' ? 0.65 : 1);
   }
   markTurn() {
     if (!this.plates) return;
@@ -755,7 +810,7 @@ class BJView extends TableView {
     this.dealerEl = h('div', 'hand'); this.dealerTot = h('div', 'tot'); this.dealerEl.appendChild(this.dealerTot); this.dealerTot.style.display = 'none';
     this.cardLayer.appendChild(this.dealerEl);
     S.fx = h('div', 'fx');
-    S.el.append(this.sayEl, S.fx, this.hud(this.solo ? 'Blackjack' : this.t.name, `<button class="hb${settings.count ? ' on' : ''}" data-k="count" aria-pressed="${settings.count}">${IC.count}<span class="t">Count</span></button>`), this.panel());
+    S.el.append(this.sayEl, S.fx, this.hud(this.solo ? 'Blackjack' : this.t.name, [['count', IC.count, 'Card count']]), this.panel());
   }
   relayout() {
     const L = this.L(), r = this.r;
@@ -779,8 +834,10 @@ class BJView extends TableView {
       this.layoutSpot(i);
     });
     this.spotAmt.forEach(a => a.style.display = 'none');
-    this.layoutDealer(); this.updShoe(); this.updCount();
+    this.layoutDealer(); this.updShoe(); this.updCount(); this.placeSpot();
   }
+  seatEls(i) { return [this.spotEls[i], this.plates[i]]; }
+  seatXY(i) { return this.L().spots[i]; }
   insPt(i) { const L = this.L(); const [cx, cy, , , B1, B2] = L.arc, [x, y] = L.spots[i]; const a = Math.atan2(y - cy, x - cx), rr = (B1 + B2) / 2 + 2; return { x: cx + rr * Math.cos(a), y: cy + rr * Math.sin(a) }; }
   handGeom(s, i, n) {
     const L = this.L(), [sx, sy] = L.spots[s], base = L.sc; const sc = base * (n <= 1 ? 1 : n === 2 ? 0.86 : 0.7); const gap = (n <= 1 ? 0 : n === 2 ? 116 : 96) * base;
@@ -861,9 +918,9 @@ class BJView extends TableView {
         { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' },
       ]);
       const cd = this.phase === 'betting' && this.deadline ? ` · dealing in <span id="cd">${this.secsLeft()}</span>s` : '';
-      this.infoEl.innerHTML = !mineSeats.length ? '<b>Take a seat</b>Click an open seat to sit down'
+      this.infoEl.innerHTML = !mineSeats.length ? '<b>Take a seat</b>Click a seat to sit down'
         : tot ? `<b>Bet ${money(tot)}${cd}</b>${this.solo ? 'Click circles to add chips · right-click removes' : 'Press Ready when you are set'}`
-        : `<b>Place your bets${cd}</b>${this.solo ? 'Pick a chip, then click your circles' : 'Pick a chip, then click your circle · click an open seat to play two spots'}`;
+        : `<b>Place your bet${cd}</b>Pick a chip, then click your circle`;
       this.tip(null); this.markRack(); return;
     }
     if (this.phase === 'insurance') {
@@ -1068,12 +1125,6 @@ class BJView extends TableView {
     this.setDiscard(0, this.shoe ? this.shoe.size : 312); this.say('Cut card placed', 1000); this.updShoe(); this.updCount(); await sleep(400);
   }
   openOdds() { openModal('Blackjack — rules & odds', bjOddsTabs(this.r)); }
-  openSettings() {
-    const r = Object.assign({}, this.r);
-    openModal('Blackjack table settings', [{ name: 'Rules', html: () => bjSettingsHTML(r), after: el => wireBJSettings(el, r, nr => {
-      settings.bj = Object.assign({}, E.BJ_DEFAULT, nr); save(); Net.restartSolo(this, 'bj');
-    }) }]);
-  }
 }
 
 /* =====================================================================
@@ -1110,12 +1161,14 @@ class UTHView extends TableView {
     this.makeSeats(this.spotLayer); this.spotEls = this.cl.map(c => c.el.ante);
     this.dLbl = h('div', 'lbl'); this.cardLayer.appendChild(this.dLbl);
     S.fx = h('div', 'fx');
-    S.el.append(this.sayEl, S.fx, this.hud(this.solo ? "Ultimate Texas Hold'em" : this.t.name, ''), this.panel());
+    S.el.append(this.sayEl, S.fx, this.hud(this.solo ? "Ultimate Texas Hold'em" : this.t.name), this.panel());
   }
   geo(i) {
     const L = this.L(), [x, y] = L.seats[i], k = L.k;
     return { x, y, k, trips: [x, y - 78 * k], ante: [x - 34 * k, y - 22 * k], blind: [x + 34 * k, y - 22 * k], play: [x, y + 38 * k], hole: [[x - 28 * k, y - 145 * k], [x + 28 * k, y - 145 * k]], plate: [x, y + 72 * k] };
   }
+  seatEls(i) { const c = this.cl[i]; return [...Object.values(c.el), c.eq, this.plates[i]]; }
+  seatXY(i) { const g = this.geo(i); return [g.x, g.y - 20 * g.k]; }
   cardXY(to, i, seat) {
     const L = this.L();
     if (to === 'board') return { x: L.board[0] + (i - 2) * L.gap, y: L.board[1], sc: 1 };
@@ -1154,7 +1207,7 @@ class UTHView extends TableView {
     });
     this.board.forEach((el, i) => el && this.placeCard(el, 'board', i));
     this.dealer.forEach((el, i) => el && this.placeCard(el, 'dealer', i));
-    pos(this.dLbl, L.dealer[0] + 46 + CW / 2 + 14, L.dealer[1] - 16);
+    pos(this.dLbl, L.dealer[0] + 46 + CW / 2 + 14, L.dealer[1] - 16); this.placeSpot();
   }
   placeCard(el, to, i, seat) { const p = this.cardXY(to, i, seat); pos(el, p.x - CW / 2, p.y - CH / 2); el.style.transform = p.sc !== 1 ? `scale(${p.sc})` : ''; el._sc = p.sc; }
   keys() { return { c: this.inRound() ? 'check' : 'clear', k: 'check', space: this.inRound() ? null : 'deal', enter: 'deal', 4: 'bet4', 3: 'bet3', 2: 'bet2', 1: 'bet1', f: 'fold', b: 'rebet' }; }
@@ -1200,7 +1253,7 @@ class UTHView extends TableView {
         { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot || !!tot, key: 'B', sub: lastTot ? money(lastTot) : '' },
         { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
       const cd = this.phase === 'betting' && this.deadline ? ` · dealing in <span id="cd">${this.secsLeft()}</span>s` : '';
-      this.infoEl.innerHTML = seat < 0 ? '<b>Take a seat</b>Click an open seat to sit down'
+      this.infoEl.innerHTML = seat < 0 ? '<b>Take a seat</b>Click a seat to sit down'
         : tot ? `<b>Ante ${money(b.ante)} + Blind ${money(b.ante)}${b.trips ? ' + Trips ' + money(b.trips) : ''}${cd}</b>Keep ${money(b.ante * 4)} back to raise 4× pre-flop`
         : `<b>Place your Ante${cd}</b>The Blind matches it · Trips is optional`;
       this.tip(null); this.markRack(); return;
@@ -1339,27 +1392,21 @@ class UTHView extends TableView {
     this.dLbl.textContent = ''; this.renderBets();
   }
   openOdds() { openModal("Ultimate Texas Hold'em — rules & odds", uthOddsTabs(this.r)); }
-  openSettings() {
-    const r = Object.assign({}, this.r);
-    openModal("Hold'em table settings", [{ name: 'Rules', html: () => uthSettingsHTML(r), after: el => wireUTHSettings(el, r, nr => {
-      settings.uth = Object.assign({}, E.UTH_DEFAULT, nr); save(); Net.restartSolo(this, 'uth');
-    }) }]);
-  }
 }
 
 /* =====================================================================
    Modals: rules, odds, strategy, stats, settings, cashier
    ===================================================================== */
-function openModal(title, tabs, first = 0) {
-  const m = $('#modal'); m.classList.remove('hidden');
-  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${title}"><div class="sh-h"><h3>${title}</h3><button class="btn-o" data-x>Close</button></div><div class="sh-b">${tabs.length > 1 ? `<div class="tabs">${tabs.map((t, i) => `<button class="tab${i ? '' : ' on'}" data-i="${i}">${t.name}</button>`).join('')}</div>` : ''}<div class="tb"></div></div></div>`;
+function openModal(title, tabs, first = 0, opts = {}) {
+  const m = $('#modal'); m.classList.remove('hidden'); m.dataset.locked = opts.locked ? 1 : '';
+  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${title}"><div class="sh-h"><h3>${title}</h3>${opts.locked ? '' : '<button class="btn-o" data-x>Close</button>'}</div><div class="sh-b">${tabs.length > 1 ? `<div class="tabs">${tabs.map((t, i) => `<button class="tab${i ? '' : ' on'}" data-i="${i}">${t.name}</button>`).join('')}</div>` : ''}<div class="tb"></div></div></div>`;
   const tb = m.querySelector('.tb');
   const show = i => { tb.innerHTML = tabs[i].html(); m.querySelectorAll('.tab').forEach((b, j) => b.classList.toggle('on', i === j)); if (tabs[i].after) tabs[i].after(tb); };
   m.querySelectorAll('.tab').forEach(b => b.onclick = () => show(+b.dataset.i));
-  m.querySelector('[data-x]').onclick = closeModal; m.onclick = e => { if (e.target === m) closeModal(); };
-  show(Math.min(first, tabs.length - 1)); m.querySelector('[data-x]').focus();
+  const x = m.querySelector('[data-x]'); if (x) x.onclick = () => closeModal(); m.onclick = e => { if (e.target === m) closeModal(); };
+  show(Math.min(first, tabs.length - 1)); (x || m.querySelector('input,button')).focus();
 }
-function closeModal() { const m = $('#modal'); m.classList.add('hidden'); m.innerHTML = ''; }
+function closeModal(force) { const m = $('#modal'); if (m.dataset.locked && !force) return; m.dataset.locked = ''; m.classList.add('hidden'); m.innerHTML = ''; }
 const upName = v => v === 11 ? 'A' : v;
 
 function bjRulesHTML(r) {
@@ -1467,38 +1514,6 @@ function uthStrategyHTML() {
 function uthOddsTabs(r) { return [{ name: 'Rules', html: () => uthRulesHTML(r) }, { name: 'Odds & pay tables', html: () => uthOddsHTML(r) }, { name: 'Strategy', html: () => uthStrategyHTML() }]; }
 
 const LIMITS = { bj: [[5, 500], [15, 5000], [25, 10000], [100, 25000]], uth: [[5, 500], [10, 2000], [25, 5000], [100, 10000]] };
-function sel(id, label, opts, val) { return `<label>${label}<select id="${id}">${opts.map(([v, t]) => `<option value="${v}"${String(v) === String(val) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`; }
-function bjSettingsHTML(r) {
-  return `<p>Pick the rules of the casino you want to practise for. Changes apply from the next hand; changing the number of decks brings a fresh shoe.</p><div class="form">
-  ${sel('s-decks', 'Decks', [[1, 'Single deck'], [2, 'Double deck'], [6, '6-deck shoe'], [8, '8-deck shoe']], r.decks)}
-  ${sel('s-h17', 'Dealer on soft 17', [[1, 'Hits soft 17 (most of Las Vegas)'], [0, 'Stands on all 17s']], r.h17 ? 1 : 0)}
-  ${sel('s-pay', 'Blackjack pays', [[1.5, '3 to 2'], [1.2, '6 to 5']], r.bjPays)}
-  ${sel('s-das', 'Double after split', [[1, 'Allowed'], [0, 'Not allowed']], r.das ? 1 : 0)}
-  ${sel('s-sur', 'Late surrender', [[1, 'Offered'], [0, 'Not offered']], r.surrender ? 1 : 0)}
-  ${sel('s-rsa', 'Resplit aces', [[0, 'No'], [1, 'Yes']], r.rsa ? 1 : 0)}
-  ${sel('s-lim', 'Table limits', LIMITS.bj.map(([a, b], i) => [i, `${money(a)} – ${money(b)}`]), LIMITS.bj.findIndex(([a, b]) => a === r.min && b === r.max))}
-  ${sel('s-spd', 'Dealing speed', [[1, 'Normal'], [0.6, 'Fast'], [1.4, 'Relaxed']], settings.speed)}
-  </div><div class="edge" id="s-edge"></div><div class="row"><button class="btn-g" id="s-apply">Apply rules</button><button class="btn-o" id="s-vegas">Las Vegas Strip default</button></div>`;
-}
-function readBJ(el) { const v = id => el.querySelector('#' + id).value; const lim = LIMITS.bj[+v('s-lim')] || [15, 5000];
-  return { decks: +v('s-decks'), h17: v('s-h17') === '1', bjPays: +v('s-pay'), das: v('s-das') === '1', surrender: v('s-sur') === '1', rsa: v('s-rsa') === '1', min: lim[0], max: lim[1] }; }
-function wireBJSettings(el, r, apply) {
-  const upd = () => { const nr = readBJ(el); const he = E.bjHouseEdge(nr); el.querySelector('#s-edge').innerHTML = `House edge with basic strategy under these rules: <b>${he.edge.toFixed(2)}%</b>`; };
-  el.querySelectorAll('select').forEach(s => s.onchange = upd); upd();
-  el.querySelector('#s-apply').onclick = () => { settings.speed = +el.querySelector('#s-spd').value; apply(readBJ(el)); closeModal(); };
-  el.querySelector('#s-vegas').onclick = () => { const d = E.BJ_DEFAULT; [['s-decks', d.decks], ['s-h17', 1], ['s-pay', 1.5], ['s-das', 1], ['s-sur', 1], ['s-rsa', 0], ['s-lim', 1]].forEach(([id, v]) => el.querySelector('#' + id).value = v); upd(); };
-}
-function uthSettingsHTML(r) {
-  return `<div class="form">${sel('u-trips', 'Trips pay table', Object.entries(E.TRIPS_TABLES).map(([k, t]) => [k, `${t.name} (house edge ${pct(E.tripsEdge(t.pays))})`]), r.trips)}
-  ${sel('u-lim', 'Table limits', LIMITS.uth.map(([a, b], i) => [i, `${money(a)} – ${money(b)}`]), LIMITS.uth.findIndex(([a, b]) => a === r.min && b === r.max))}
-  ${sel('u-spd', 'Dealing speed', [[1, 'Normal'], [0.6, 'Fast'], [1.4, 'Relaxed']], settings.speed)}</div>
-  <p class="note">The Ante, Blind and Play rules are fixed by the game’s inventor (Shuffle Master); casinos only vary the Trips table.</p>
-  <div class="row"><button class="btn-g" id="u-apply">Apply</button></div>`;
-}
-function wireUTHSettings(el, r, apply) {
-  el.querySelector('#u-apply').onclick = () => { const lim = LIMITS.uth[+el.querySelector('#u-lim').value] || [10, 2000]; settings.speed = +el.querySelector('#u-spd').value; apply({ trips: el.querySelector('#u-trips').value, min: lim[0], max: lim[1] }); closeModal(); };
-}
-
 function tile(v, l, cls = '') { return `<div><b class="${cls}">${v}</b><span>${l}</span></div>`; }
 const sgn = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 const signed = v => (v > 0 ? '+' : '') + money(v);
@@ -1540,11 +1555,28 @@ function openStats(first) {
    Money screens: chip stacks, cashier cage, sitting down, options
    ===================================================================== */
 const DEN_SHOW = [0.5, 1, 5, 25, 100, 500, 1000, 5000];
-function denStyle(d) { const D = DENOMS.find(x => x.v === d); return D ? `--c:${D.c};--e:${D.e};--t:${D.t || '#fff'}` : '--c:#d9b552;--e:#fff3c4;--t:#3a2600'; }
-// A side view of a stack of real chips: edge stripes in the chip's colors, the face on top.
-function stackHTML(d, n, max = 8) {
-  const k = Math.min(n, max); let sl = ''; for (let i = 0; i < Math.max(k, 1); i++) sl += `<i style="background-position:${(i * 17 + d * 7) % 38}px 0"></i>`; // each chip sits a little rotated, like a real stack
-  return `<span class="stk${k ? '' : ' ghost'}${d === 0.5 ? ' coin' : ''}" style="${denStyle(d)}">${sl}<em>${d === 0.5 ? '50¢' : d >= 1000 ? d / 1000 + 'K' : d}</em></span>`;
+// A real-looking stack seen from slightly above: round chips with edge inserts that wrap around the rim,
+// each chip turned a little differently, shaded like a cylinder, with the value on the top chip's face.
+const lighten = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = c => Math.round(c + (255 - c) * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+function stackHTML(d, n, max = 6) {
+  const D = DENOMS.find(x => x.v === d) || { c: '#d9b552', e: '#fff3c4', t: '#3a2600' }, coin = d === 0.5;
+  const k = Math.min(n, max), cnt = Math.max(k, 1), W = coin ? 22 : 30, rx = W / 2, ry = coin ? 4.2 : 5.6, th = coin ? 2.4 : 4.2;
+  const H = +(ry * 2 + th * cnt + 1.5).toFixed(1); let g = '';
+  for (let j = 0; j < cnt; j++) {
+    const yt = H - 1 - ry - th * (j + 1);
+    const edge = `M0 ${yt.toFixed(2)}v${th}a${rx} ${ry} 0 0 0 ${W} 0v${-th}z`;
+    g += `<path d="${edge}" fill="${D.c}"/>`;
+    if (!coin) { const off = (j * 37 + d * 13) % 60; // six inserts around the rim; only the ones facing us show
+      for (let q = 0; q < 6; q++) { const t = ((q * 60 + off) % 360 - 180) * Math.PI / 180, c = Math.cos(t); if (c < 0.12) continue;
+        const x = rx + rx * Math.sin(t), w = 4.6 * c; g += `<rect x="${(x - w / 2).toFixed(2)}" y="${(yt + ry * c - 0.2).toFixed(2)}" width="${w.toFixed(2)}" height="${(th - 0.5).toFixed(2)}" fill="${D.e}"/>`; } }
+    g += `<path d="${edge}" fill="url(#chipShade)" stroke="rgba(0,0,0,.4)" stroke-width=".45"/>`;
+  }
+  const yT = H - 1 - ry - th * cnt, txt = coin ? '50' : d >= 1000 ? d / 1000 + 'K' : d;
+  g += `<ellipse cx="${rx}" cy="${yT}" rx="${rx}" ry="${ry}" fill="${coin ? '#e3c25e' : D.c}"/>`;
+  if (!coin) g += `<ellipse cx="${rx}" cy="${yT}" rx="${rx - 1.9}" ry="${ry - 0.75}" fill="none" stroke="${D.e}" stroke-width="2.1" stroke-dasharray="3.2 3.6"/><ellipse cx="${rx}" cy="${yT}" rx="${rx * 0.6}" ry="${ry * 0.58}" fill="${lighten(D.c, 0.22)}" stroke="${D.e}" stroke-width=".5" stroke-opacity=".7"/>`;
+  g += `<text x="${rx}" y="${yT}" transform="translate(${rx} ${yT}) scale(1 .62) translate(${-rx} ${-yT})" dy="3.1" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="${coin ? 7.5 : String(txt).length > 2 ? 8 : 9}" fill="${coin ? '#5a3c00' : D.t || '#fff'}">${txt}</text>`;
+  g += `<ellipse cx="${rx}" cy="${yT}" rx="${rx}" ry="${ry}" fill="url(#chipGloss)"/>`;
+  return `<span class="stk${k ? '' : ' ghost'}"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${g}</svg></span>`;
 }
 function trayHTML(c, opts = {}) {
   const ds = DEN_SHOW.filter(d => (c[d] || 0) > 0 || (opts.all && d >= 1 && d <= 1000));
@@ -1554,7 +1586,7 @@ function stepperHTML(have, pick, id) {
   const ds = DEN_SHOW.filter(d => (have[d] || 0) > 0);
   if (!ds.length) return '<p class="note">Your chip tray is empty.</p>';
   return `<div class="steps" id="${id}">${ds.map(d => `<div class="stp" data-d="${d}">${stackHTML(d, have[d], 5)}<b>${chipName(d)}</b>
-    <button class="sbtn" data-m aria-label="One fewer ${chipName(d)} chip">−</button><output>${pick[d] || 0}</output><button class="sbtn" data-p aria-label="One more ${chipName(d)} chip">+</button><span class="note">of ${have[d]}</span></div>`).join('')}</div>`;
+    <span class="ctl"><button class="sbtn" data-m aria-label="One fewer ${chipName(d)} chip">−</button><output>${pick[d] || 0}</output><button class="sbtn" data-p aria-label="One more ${chipName(d)} chip">+</button></span><span class="note">of ${have[d]}</span></div>`).join('')}</div>`;
 }
 function wireSteppers(el, id, have, pick, onChange) {
   el.querySelectorAll(`#${id} .stp`).forEach(row => {
@@ -1565,35 +1597,201 @@ function wireSteppers(el, id, have, pick, onChange) {
   });
 }
 
-// Choosing what to bring to a table: chips from your tray, plus cash the dealer changes into chips.
+/* ---------- choosing a table, then what to bring ---------- */
+const STAKES = { bj: ['Low stakes', 'Main floor', 'High limit', 'High roller salon'], uth: ['Low stakes', 'Main floor', 'High limit', 'High roller salon'] };
+const needFor = (game, min) => min * (game === 'uth' ? 2 : 1); // Hold'em needs an Ante and a Blind
+const worthNow = () => m2(wallet + chipsTotal(chips));
+const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em' };
+function seg(id, opts, val) { return `<div class="seg" data-seg="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(v) === String(val) ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
+function wireSeg(el, onPick) { el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => { g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); Snd.chip(1); onPick(g.dataset.seg, b.dataset.v); })); }
+const stepsBar = (i, two = true) => two ? `<ol class="stepbar"><li class="${i === 0 ? 'on' : 'done'}">Table</li><li class="${i === 1 ? 'on' : ''}">Your chips</li></ol>` : '';
+
+// Step 1: the game, the stakes and the house rules. o.mode: 'solo' or 'host'.
+function openSetup(o) {
+  const st = { game: o.game || 'bj', pub: '0' };
+  const rulesFor = g => Object.assign({}, g === 'bj' ? E.BJ_DEFAULT : E.UTH_DEFAULT, settings[g]);
+  let rules = rulesFor(st.game);
+  const pickStake = g => { const w = worthNow(), L = LIMITS[g]; let i = L.findIndex(([a, b]) => a === rules.min && b === rules.max); if (i < 0 || needFor(g, L[i][0]) * 5 > w) i = Math.max(0, L.findIndex(([a]) => needFor(g, a) <= w)); return i; }; // keep your usual stakes only if you can cover a few bets
+  let li = pickStake(st.game);
+  const body = () => {
+    const g = st.game, w = worthNow();
+    const stakes = LIMITS[g].map(([a, b], i) => { const need = needFor(g, a), can = need <= w;
+      return `<button type="button" class="stake${i === li ? ' on' : ''}" data-li="${i}" ${can ? '' : 'disabled'}><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]}</span>${can ? '' : `<small>Bring ${money(need)}+</small>`}</button>`; }).join('');
+    const bjRules = `<div class="rgrid"><div><label>Blackjack pays</label>${seg('bjPays', [[1.5, '3 to 2'], [1.2, '6 to 5']], rules.bjPays)}</div>
+        <div><label>Dealer on soft 17</label>${seg('h17', [[1, 'Hits'], [0, 'Stands']], rules.h17 ? 1 : 0)}</div>
+        <div><label>Decks</label>${seg('decks', [[1, '1'], [2, '2'], [6, '6'], [8, '8']], rules.decks)}</div></div>
+      <details class="adv"><summary>More rules</summary><div class="rgrid"><div><label>Double after split</label>${seg('das', [[1, 'Yes'], [0, 'No']], rules.das ? 1 : 0)}</div>
+        <div><label>Late surrender</label>${seg('surrender', [[1, 'Yes'], [0, 'No']], rules.surrender ? 1 : 0)}</div><div><label>Resplit aces</label>${seg('rsa', [[0, 'No'], [1, 'Yes']], rules.rsa ? 1 : 0)}</div></div></details>
+      <p class="edge" id="su-edge"></p>`;
+    const uthRules = `<div class="rgrid"><div class="wide"><label>Trips bonus pays</label>${seg('trips', Object.entries(E.TRIPS_TABLES).map(([k, t]) => [k, t.name]), rules.trips)}</div></div>
+      <p class="edge" id="su-edge"></p>`;
+    const anyStake = LIMITS[g].some(([a]) => needFor(g, a) <= w);
+    return `${stepsBar(0)}
+      ${o.mode === 'host' ? `<div class="rgrid"><div><label>Game</label>${seg('game', [['bj', 'Blackjack'], ['uth', 'Ultimate Texas Hold’em']], g)}</div><div><label>Who can join</label>${seg('pub', [['0', 'Friends with the code'], ['1', 'Anyone']], st.pub)}</div></div>` : ''}
+      <h4>Stakes</h4><div class="stakes">${stakes}</div>
+      ${anyStake ? '' : `<p class="warn">You have ${money(w)} in cash and chips: not enough for any table. Claim your daily allowance or comeback cash at the Cashier.</p>`}
+      <h4>House rules</h4>${g === 'bj' ? bjRules : uthRules}
+      <div class="row end"><button class="btn-g" id="su-next" ${anyStake ? '' : 'disabled'}>Next: your chips</button></div>`;
+  };
+  const after = el => {
+    const upd = () => { const e = el.querySelector('#su-edge'); if (!e) return;
+      e.innerHTML = st.game === 'bj' ? `House edge with perfect basic strategy: <b>${E.bjHouseEdge(rules).edge.toFixed(2)}%</b>` : `House edge: <b>2.19%</b> of the Ante with perfect strategy · Trips bonus <b>${pct(E.tripsEdge(E.TRIPS_TABLES[rules.trips].pays))}</b>`; };
+    wireSeg(el, (k, v) => {
+      if (k === 'game') { st.game = v; rules = rulesFor(v); li = pickStake(v); return redraw(); }
+      if (k === 'pub') { st.pub = v; return; }
+      rules[k] = k === 'trips' ? v : k === 'bjPays' ? +v : ['h17', 'das', 'surrender', 'rsa'].includes(k) ? v === '1' : +v; upd();
+    });
+    el.querySelectorAll('.stake').forEach(b => b.onclick = () => { li = +b.dataset.li; el.querySelectorAll('.stake').forEach(x => x.classList.toggle('on', x === b)); Snd.chip(1); });
+    upd();
+    el.querySelector('#su-next').onclick = () => {
+      const [min, max] = LIMITS[st.game][li]; rules.min = min; rules.max = max; settings[st.game] = Object.assign({}, rules); save();
+      const title = o.mode === 'host' ? `${profile().name}’s ${st.game === 'bj' ? 'Blackjack' : 'Hold’em'}` : GNAME[st.game];
+      openSeatDialog({ game: st.game, min, max, title, back: () => openSetup(Object.assign({}, o, { game: st.game })), go: pick => o.mode === 'host'
+        ? Net.startHost({ game: st.game, isPublic: st.pub === '1', limitIdx: li, name: title, rules: settings[st.game] }, pick)
+        : Net.startSolo(st.game, settings[st.game], pick) });
+    };
+  };
+  const redraw = () => openModal(o.mode === 'host' ? 'Host a table' : GNAME[st.game], [{ name: 'Table', html: body, after }]);
+  redraw();
+}
+
+// Step 2: chips from your tray, plus cash the dealer changes into chips.
 function openSeatDialog(o) {
-  const need = o.min ? o.min * (o.game === 'uth' ? 2 : 1) : 0;
+  const need = o.min ? needFor(o.game, o.min) : 0;
   const pick = Object.assign({}, chips); const have = Object.assign({}, chips);
   const defCash = chipsTotal(chips) >= need * 10 ? 0 : Math.max(0, Math.min(Math.floor(wallet), Math.max(need * 20, 100) - Math.floor(chipsTotal(chips))));
-  openModal(`Take a seat${o.title ? ' · ' + esc(o.title) : ''}`, [{ name: 'Seat', html: () => `
-    ${o.min ? `<p>Table limits ${money(o.min)}–${money(o.max)}${o.game === 'uth' ? ' (Ante and Blind each)' : ''}. Bring what you want to play with; everything else stays safe in the lobby.</p>` : '<p>Bring what you want to play with; everything else stays safe in the lobby.</p>'}
-    <h4>Chips from your tray</h4>${stepperHTML(have, pick, 'sd-steps')}
-    ${chipCount(have) ? '<div class="row"><button class="btn-o" id="sd-all">All chips</button><button class="btn-o" id="sd-none">No chips</button></div>' : ''}
-    <h4>Cash for the dealer to change</h4>
-    <div class="row2"><label class="fld">Cash (you have ${money(wallet)})<input id="sd-cash" type="number" min="0" step="1" value="${defCash}"></label></div>
-    <div class="row">${[100, 500, 1000].map(v => `<button class="btn-o" data-addc="${v}">+${money(v)}</button>`).join('')}<button class="btn-o" data-addc="0">No cash</button></div>
-    <div class="edge">You sit down with <b id="sd-tot"></b> in chips<span class="note" id="sd-warn"></span></div>
-    <div class="row"><button class="btn-g" id="sd-go">Sit down</button></div>`, after: el => {
+  openModal(o.title || 'Take a seat', [{ name: 'Seat', html: () => `${stepsBar(1, !!o.back)}
+    <div class="sitsum"><span>You sit down with</span><b id="sd-tot"></b><small>${o.min ? `Table ${money(o.min)}–${money(o.max)}${o.game === 'uth' ? ' · Ante and Blind each' : ''}` : ''}</small><em class="warn" id="sd-warn"></em></div>
+    <div class="sitcols"><div><h4>Chips from your tray ${chipCount(have) ? '<button class="linkbtn" id="sd-all">All</button> · <button class="linkbtn" id="sd-none">None</button>' : ''}</h4>${stepperHTML(have, pick, 'sd-steps')}</div>
+    <div><h4>Cash for the dealer to change</h4><label class="fld">You have ${money(wallet)} in cash<input id="sd-cash" type="number" min="0" step="1" value="${defCash}"></label>
+    <div class="row">${[25, 100, 500].map(v => `<button class="btn-o sm" data-addc="${v}">+${money(v)}</button>`).join('')}<button class="btn-o sm" data-addc="all">All</button><button class="btn-o sm" data-addc="0">None</button></div></div></div>
+    <p class="note">Everything you don’t bring stays safe in the lobby.</p>
+    <div class="row end">${o.back ? '<button class="btn-o" id="sd-back">Back</button>' : ''}<button class="btn-g" id="sd-go">Sit down</button></div>`, after: el => {
       const cashIn = el.querySelector('#sd-cash');
       const upd = () => {
         const cash = Math.max(0, Math.min(wallet, +cashIn.value || 0)), tot = chipsTotal(pick) + cash;
         el.querySelector('#sd-tot').textContent = money(tot);
-        el.querySelector('#sd-warn').textContent = need && tot < need ? ` · you need at least ${money(need)} to play here` : '';
+        el.querySelector('#sd-warn').textContent = need && tot < need ? `You need at least ${money(need)} to play here.` : '';
         el.querySelector('#sd-go').disabled = !(tot > 0) || (need && tot < need);
       };
       wireSteppers(el, 'sd-steps', have, pick, upd);
-      const all = el.querySelector('#sd-all'); if (all) all.onclick = () => { Object.assign(pick, have); el.querySelectorAll('#sd-steps output').forEach(x => x.textContent = have[x.parentElement.dataset.d]); upd(); };
+      const all = el.querySelector('#sd-all'); if (all) all.onclick = () => { Object.assign(pick, have); el.querySelectorAll('#sd-steps output').forEach(x => x.textContent = have[x.closest('.stp').dataset.d]); upd(); };
       const none = el.querySelector('#sd-none'); if (none) none.onclick = () => { for (const d in pick) pick[d] = 0; el.querySelectorAll('#sd-steps output').forEach(x => x.textContent = 0); upd(); };
-      el.querySelectorAll('[data-addc]').forEach(b => b.onclick = () => { const v = +b.dataset.addc; cashIn.value = v ? Math.min(Math.floor(wallet), (+cashIn.value || 0) + v) : 0; upd(); });
+      el.querySelectorAll('[data-addc]').forEach(b => b.onclick = () => { const v = b.dataset.addc; cashIn.value = v === 'all' ? Math.floor(wallet) : +v ? Math.min(Math.floor(wallet), (+cashIn.value || 0) + +v) : 0; upd(); });
       cashIn.oninput = upd; cashIn.addEventListener('keydown', e => e.stopPropagation());
+      if (o.back) el.querySelector('#sd-back').onclick = o.back;
       el.querySelector('#sd-go').onclick = () => { const cash = Math.max(0, Math.min(wallet, +cashIn.value || 0)); closeModal(); o.go({ set: cleanChips(pick), cash }); };
       upd();
     } }]);
+}
+
+/* ---------- saves: name, picture, money and stats per save ---------- */
+const slotGet = (id, k, d) => raw.get(`s.${id}.${k}`, d);
+function saveSummary(id) {
+  const w = slotGet(id, 'wallet', START_CASH), c = slotGet(id, 'chips', {}), es = slotGet(id, 'escrow', null), st = slotGet(id, 'stats', null) || {};
+  return { worth: m2(w + chipsTotal(c) + (es ? es.amount : 0)), hands: ((st.bj || {}).rounds || 0) + ((st.uth || {}).hands || 0), net: m2(((st.bj || {}).net || 0) + ((st.uth || {}).net || 0)) };
+}
+function useSave(id, quiet) {
+  if (S.game) { toast('Leave the table first.'); return; }
+  if (SLOT) save();
+  SLOT = id; saves.active = id; raw.set('saves', saves); loadSlot();
+  if (Net.conn) { Net.conn.close(); Net.conn = null; Net.status = 'offline'; Net.list = []; }
+  const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); }
+  closeModal(true); showLobby();
+  if (!quiet) toast(`Playing as ${curSave().name}.`, true);
+}
+function createSave(name, ai) {
+  const id = 's' + rhex(5);
+  saves.list.push({ id, name: Host.cleanName(name), avatar: avatarOf(ai), created: Date.now() }); raw.set('saves', saves);
+  raw.set(`s.${id}.wallet`, START_CASH);
+  useSave(id, true); Snd.cash();
+  toast(`Welcome to Altitude, ${curSave().name}. Here’s ${money(START_CASH)} in cash: make it grow.`, true);
+}
+function updateSave(id, name, ai) {
+  const m = saves.list.find(x => x.id === id); if (!m) return;
+  m.name = Host.cleanName(name); m.avatar = avatarOf(ai); raw.set('saves', saves);
+  if (id === SLOT) { const p = profile(); if (Net.conn && Net.status === 'online') Net.conn.send({ t: 'profile', name: p.name, avatar: p.avatar }); }
+}
+function wipeSave(id, what) { // 'stats', 'money' or 'all'
+  if (what !== 'money') raw.set(`s.${id}.stats`, freshStats());
+  if (what !== 'stats') { raw.set(`s.${id}.wallet`, START_CASH); for (const k of ['chips', 'econ', 'escrow']) raw.del(`s.${id}.${k}`); }
+  if (id === SLOT) loadSlot();
+}
+function deleteSave(id) {
+  for (const k of raw.keys()) if (k.startsWith(`s.${id}.`)) raw.del(k);
+  saves.list = saves.list.filter(x => x.id !== id);
+  if (SLOT === id) { SLOT = null; saves.active = null; }
+  raw.set('saves', saves);
+  if (!SLOT) { if (saves.list.length) useSave(saves.list[0].id); else { loadSlot(); showLobby(); } }
+}
+const NAME_IDEAS = ['Lucky Lou', 'Big Slick', 'Ace High', 'Snake Eyes', 'Pocket Rockets', 'Hit Me', 'Double Down', 'River Rat', 'Card Shark', 'High Roller'];
+function avGrid(cur) { return `<div class="avgrid" role="radiogroup" aria-label="Profile picture">${AVATARS.map((A, i) => `<button type="button" class="avpick${i === cur ? ' on' : ''}" data-av="${i}" title="${A.n}" aria-label="${A.n}">${avatarHTML(avatarOf(i))}</button>`).join('')}</div>`; }
+function wireAvGrid(el, onPick) { el.querySelectorAll('.avpick').forEach(b => b.onclick = () => { el.querySelectorAll('.avpick').forEach(x => x.classList.toggle('on', x === b)); Snd.chip(1); onPick(+b.dataset.av); }); }
+// Create a save, or edit one (o.id). A first save can't be skipped.
+function openSaveEditor(o = {}) {
+  const m = o.id ? saves.list.find(x => x.id === o.id) : null, first = !saves.list.length;
+  let ai = m ? m.avatar.i | 0 : Math.floor(Math.random() * AVATARS.length);
+  const sum = m ? saveSummary(m.id) : null, idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
+  openModal(m ? 'Edit save' : first ? 'Welcome to Altitude Casino' : 'New save', [{ name: 'Save', html: () => `
+    ${m ? '' : `<p class="lead">Every new save starts with <b>${money(START_CASH)}</b> in cash. Pick the name other players see at your table and a profile picture.</p>`}
+    <div class="sv-top"><span id="sv-prev">${avatarHTML(avatarOf(ai), 'huge')}</span><label class="fld grow">Table name<input id="sv-name" maxlength="18" value="${m ? esc(m.name) : ''}" placeholder="${idea}" spellcheck="false"></label></div>
+    <h4>Profile picture</h4>${avGrid(ai)}
+    <div class="row end">${m || !first ? '<button class="btn-o" id="sv-cancel">Cancel</button>' : ''}<button class="btn-g" id="sv-go">${m ? 'Save changes' : `Start with ${money(START_CASH)}`}</button></div>
+    ${m ? `<div class="danger"><h4>Start fresh</h4><p class="note">This save: ${money(sum.worth)} in cash and chips · ${sum.hands.toLocaleString()} hands played.</p>
+      <div class="row"><button class="btn-o sm" data-wipe="stats">Reset stats</button><button class="btn-o sm" data-wipe="money">Reset money to ${money(START_CASH)}</button><button class="btn-o sm" data-wipe="all">Reset both</button><button class="btn-o sm bad" data-wipe="delete">Delete save</button></div></div>` : ''}`,
+    after: el => {
+      const nm = el.querySelector('#sv-name'); nm.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.querySelector('#sv-go').click(); });
+      wireAvGrid(el, i => { ai = i; el.querySelector('#sv-prev').innerHTML = avatarHTML(avatarOf(i), 'huge'); });
+      const c = el.querySelector('#sv-cancel'); if (c) c.onclick = () => openSaves();
+      el.querySelector('#sv-go').onclick = () => {
+        const name = (nm.value.trim() || nm.placeholder).slice(0, 18);
+        if (Host.cleanName(name) === 'Player' && name.toLowerCase() !== 'player') { toast('Pick a name of at least 2 letters or numbers.'); nm.focus(); return; }
+        if (m) { updateSave(m.id, name, ai); toast('Saved.', true); openSaves(); renderLobby(); } else createSave(name, ai);
+      };
+      el.querySelectorAll('[data-wipe]').forEach(b => b.onclick = () => {
+        if (S.game && m.id === SLOT) { toast('Leave the table first.'); return; }
+        if (!b.dataset.armed) { el.querySelectorAll('[data-wipe]').forEach(x => { delete x.dataset.armed; x.textContent = x.dataset.label || x.textContent; }); b.dataset.label = b.textContent; b.dataset.armed = 1; b.textContent = 'Click again to confirm'; b.classList.add('armed'); return; }
+        const w = b.dataset.wipe;
+        if (w === 'delete') { deleteSave(m.id); toast(`Deleted ${m.name}.`, true); if (saves.list.length) openSaves(); return; }
+        wipeSave(m.id, w); toast(w === 'stats' ? 'Stats reset.' : w === 'money' ? `Money reset to ${money(START_CASH)} in cash.` : `Fresh start: stats cleared and ${money(START_CASH)} in cash.`, true);
+        renderLobby(); openSaveEditor({ id: m.id });
+      });
+      if (!m) setTimeout(() => nm.focus(), 60);
+    } }], 0, { locked: first && !m });
+}
+function openSaves() {
+  openModal('Saves', [{ name: 'Saves', html: () => `<p class="note">Each save keeps its own name, picture, cash, chips and stats.</p><div class="saves">${saves.list.map(m => { const x = saveSummary(m.id), on = m.id === SLOT;
+      return `<div class="svcard${on ? ' on' : ''}">${avatarHTML(m.avatar, 'big')}<div class="sv-i"><b>${esc(m.name)}</b><span>${money(x.worth)} · ${x.hands.toLocaleString()} hands</span></div>
+        <div class="sv-b">${on ? '<span class="pill">Playing</span>' : `<button class="btn-g sm" data-use="${m.id}">Play</button>`}<button class="btn-o sm" data-edit="${m.id}">Edit</button></div></div>`; }).join('')}
+      <button class="svcard add" id="sv-new"><span class="plus">+</span><div class="sv-i"><b>New save</b><span>Start over with ${money(START_CASH)}</span></div></button></div>`,
+    after: el => {
+      el.querySelectorAll('[data-use]').forEach(b => b.onclick = () => useSave(b.dataset.use));
+      el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openSaveEditor({ id: b.dataset.edit }));
+      el.querySelector('#sv-new').onclick = () => openSaveEditor({});
+    } }]);
+}
+
+// At the table: swap chips with the dealer for bigger or smaller ones. The total never changes.
+const BREAK = { 5000: [1000, 5], 1000: [500, 2], 500: [100, 5], 100: [25, 4], 25: [5, 5], 5: [1, 5], 1: [0.5, 2] };
+const UPTO = Object.fromEntries(Object.entries(BREAK).map(([big, [small, k]]) => [small, [+big, k]]));
+function openExchange(view) {
+  const r = view.rack;
+  const draw = el => {
+    const ds = DEN_SHOW.filter(d => (r[d] || 0) > 0).reverse();
+    el.innerHTML = `<p class="note">Slide chips to the dealer and get the same amount back in other chips. You have ${money(chipsTotal(r))} in chips.</p>
+      <div class="exrows">${ds.map(d => { const n = r[d], b = BREAK[d], u = UPTO[d];
+        return `<div class="exr">${stackHTML(d, n, 5)}<div class="exn"><b>${chipName(d)}</b><span>× ${n}</span></div>
+          <div class="exb">${b ? `<button class="btn-o sm" data-brk="${d}" title="Break one ${chipName(d)} chip">1 × ${chipName(d)} → ${b[1]} × ${chipName(b[0])}</button>` : ''}
+          ${u && n >= u[1] ? `<button class="btn-o sm" data-up="${d}" title="Color up">${u[1]} × ${chipName(d)} → 1 × ${chipName(u[0])}</button>` : ''}</div></div>`; }).join('')}</div>
+      <div class="row"><button class="btn-o" id="ex-up">Color up everything</button><button class="btn-o" id="ex-mix">Smaller chips for betting</button></div>`;
+    const done = msg => { r_clean(); view.renderRack(); Snd.chip(3); if (msg) toast(msg, true); draw(el); };
+    const r_clean = () => { for (const d in r) if (!r[d]) delete r[d]; };
+    el.querySelectorAll('[data-brk]').forEach(b => b.onclick = () => { const d = +b.dataset.brk, [sm, k] = BREAK[d]; r[d]--; r[sm] = (r[sm] || 0) + k; done(); });
+    el.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const d = +b.dataset.up, [big, k] = UPTO[d]; r[d] -= k; r[big] = (r[big] || 0) + 1; done(); });
+    el.querySelector('#ex-up').onclick = () => { const t = chipsTotal(r); for (const d in r) delete r[d]; addChips(r, colorUp(t)); done('Colored up.'); };
+    el.querySelector('#ex-mix').onclick = () => { const t = chipsTotal(r); for (const d in r) delete r[d]; addChips(r, tableMix(t, view.r.min)); done('The dealer breaks you down into betting chips.'); };
+  };
+  openModal('Change chips', [{ name: 'Change', html: () => '<div id="exw"></div>', after: el => draw(el.querySelector('#exw')) }]);
 }
 
 // At the table: hand the dealer cash, get chips back in a mix that suits the table.
@@ -1640,42 +1838,39 @@ function openCashier(first) {
       } },
     { name: 'Rewards', html: () => {
       const today = dayKey(Date.now()) === dayKey(econ.lastDaily || 0), worth = m2(wallet + chipsTotal(chips) + (escrow() ? escrow().amount : 0));
-      const broke = worth < 50, cool = Date.now() - (econ.lastComeback || 0) < 3600e3;
+      const broke = worth < 5, cool = Date.now() - (econ.lastComeback || 0) < 3600e3;
       return `<div class="tiles">
         <div><b>${money(DAILY)}</b><span>Daily allowance, once per day</span><button class="btn-g" id="rw-day" ${today ? 'disabled' : ''}>${today ? 'Claimed today' : 'Claim'}</button></div>
         <div><b>${money(econ.comps)}</b><span>Comps earned: a quarter of the house’s expected win on everything you play</span><button class="btn-g" id="rw-comp" ${econ.comps >= 1 ? '' : 'disabled'}>Cash in comps</button></div>
-        <div><b>${money(COMEBACK)}</b><span>Comeback stake when you’re down to under $50, once an hour</span><button class="btn-g" id="rw-back" ${broke && !cool ? '' : 'disabled'}>${broke ? (cool ? 'Back soon' : 'Claim') : 'Not needed'}</button></div></div>
+        <div><b>${money(COMEBACK)}</b><span>Comeback cash when you’re down to under $5, once an hour</span><button class="btn-g" id="rw-back" ${broke && !cool ? '' : 'disabled'}>${broke ? (cool ? 'Back soon' : 'Claim') : 'Not needed'}</button></div></div>
         <p class="note">All of this is play money. Nothing here can be bought, won or cashed out for real.</p>
-        <details class="adv"><summary>Start over</summary><p>Reset to ${money(START_CASH)} in cash and no chips. Your statistics stay.</p><button class="btn-o" id="rw-reset">Start over</button></details>`; },
+        <p class="note">Want a clean slate? Start a new save or reset this one under <button class="linkbtn" id="rw-saves">Saves</button>.</p>`; },
       after: el => {
         el.querySelector('#rw-day').onclick = () => { econ.lastDaily = Date.now(); creditWallet(DAILY, `${money(DAILY)} daily allowance added to your cash.`); Snd.cash(); openCashier(2); renderLobby(); };
         el.querySelector('#rw-comp').onclick = () => { const a = Math.floor(econ.comps * 100) / 100; econ.comps = m2(econ.comps - a); creditWallet(a, `${money(a)} in comps added to your cash.`); Snd.cash(); openCashier(2); renderLobby(); };
         el.querySelector('#rw-back').onclick = () => { econ.lastComeback = Date.now(); creditWallet(COMEBACK, `${money(COMEBACK)} comeback stake added. Good luck!`); Snd.cash(); openCashier(2); renderLobby(); };
-        let armed = false; el.querySelector('#rw-reset').onclick = e => { if (!armed) { armed = true; e.target.textContent = 'Click again to confirm'; return; } wallet = START_CASH; chips = {}; save(); closeModal(); renderLobby(); toast(`Fresh start: ${money(START_CASH)} in cash.`, true); };
+        el.querySelector('#rw-saves').onclick = () => openSaves();
       } },
   ];
   openModal('Cashier', tabs, first || 0);
 }
 
-function openOptions(view) {
-  const tabs = [{ name: 'Options', html: () => `<div class="form">
-    <label class="chk"><input type="checkbox" id="op-snd" ${settings.sound ? 'checked' : ''}> Sound effects</label>
-    <label class="fld">Volume<input type="range" id="op-vol" min="0" max="100" value="${Math.round(settings.volume * 100)}"></label>
-    <label class="chk"><input type="checkbox" id="op-4c" ${settings.fourColor ? 'checked' : ''}> Four-color deck (blue diamonds, green clubs)</label>
-    ${sel('op-spd', 'Dealing speed', [[1, 'Normal'], [0.6, 'Fast'], [1.4, 'Relaxed']], settings.speed)}</div>
-    <p class="note">The four-color deck makes suits easier to tell apart at a glance. It applies to new cards from the next hand.</p>`,
+function openOptions() {
+  openModal('Options', [{ name: 'Options', html: () => `<div class="rgrid">
+    <div><label>Sound</label>${seg('snd', [[1, 'On'], [0, 'Off']], settings.sound ? 1 : 0)}</div>
+    <div><label>Volume</label><input type="range" id="op-vol" min="0" max="100" value="${Math.round(settings.volume * 100)}" aria-label="Volume"></div>
+    <div><label>Dealing speed</label>${seg('spd', [[1.4, 'Relaxed'], [1, 'Normal'], [0.6, 'Fast']], settings.speed)}</div>
+    <div><label>Card colors</label>${seg('fc', [[0, 'Classic'], [1, 'Four-color']], settings.fourColor ? 1 : 0)}</div></div>
+    <p class="note">Four-color cards show diamonds in blue and clubs in green, so suits are easier to tell apart at a glance. New cards use it from the next hand.</p>`,
     after: el => {
-      el.querySelector('#op-snd').onchange = e => { settings.sound = e.target.checked; save(); if (settings.sound) Snd.chip(2); document.querySelectorAll('[data-k="sound"]').forEach(b => b.innerHTML = settings.sound ? IC.snd : IC.mute); };
+      wireSeg(el, (k, v) => {
+        if (k === 'snd') { settings.sound = v === '1'; document.querySelectorAll('[data-k="sound"]').forEach(b => b.innerHTML = settings.sound ? IC.snd : IC.mute); if (settings.sound) Snd.chip(2); }
+        if (k === 'spd') settings.speed = +v;
+        if (k === 'fc') settings.fourColor = v === '1';
+        save();
+      });
       const vol = el.querySelector('#op-vol'); vol.oninput = () => { Snd.setVolume(+vol.value / 100); }; vol.onchange = () => { save(); Snd.chip(2); };
-      el.querySelector('#op-4c').onchange = e => { settings.fourColor = e.target.checked; save(); };
-      el.querySelector('#op-spd').onchange = e => { settings.speed = +e.target.value; save(); };
-    } }];
-  if (view && view.solo) tabs.push({ name: 'Table rules', html: () => `<p class="note">Changing the rules starts a fresh table with your chips${view.inRound() ? ', after this hand' : ''}.</p>` + (view.game === 'bj' ? bjSettingsHTML(view.r) : uthSettingsHTML(view.r)),
-    after: el => (view.game === 'bj' ? wireBJSettings : wireUTHSettings)(el, Object.assign({}, view.r), nr => {
-      if (view.inRound() || view.pumping) { toast('Rules can change between hands.'); return; }
-      settings[view.game] = Object.assign({}, view.game === 'bj' ? E.BJ_DEFAULT : E.UTH_DEFAULT, nr); save(); Net.restartSolo(view, view.game);
-    }) });
-  openModal('Options', tabs);
+    } }]);
 }
 
 /* =====================================================================
@@ -1694,27 +1889,13 @@ function lobbyArt(kind) {
     <rect width="720" height="300" fill="#140c0b"/><path d="M-10 -10 H730 V40 A370 290 0 0 1 -10 40 Z" fill="#3a160c"/><path d="M10 -10 H710 V40 A350 270 0 0 1 10 40 Z" fill="url(#lf${kind})"/>${art}</svg>`;
 }
 function onlineHTML() {
-  const p = profile(), ok = DESKTOP || settings.server;
-  const sw = (arr, cur, kind) => arr.map((c, i) => `<button class="sw${i === cur ? ' on' : ''}" data-${kind}="${i}" aria-label="${kind} ${i + 1}" style="${kind === 'col' ? `--ac:${c}` : `--ac:${AV_COLORS[p.avatar.c]}`}">${kind === 'ico' ? `<svg viewBox="0 0 100 100">${c}</svg>` : ''}</button>`).join('');
-  const limOpts = g => LIMITS[g].map(([a, b], i) => `<option value="${i}"${i === 1 ? ' selected' : ''}>${money(a)} – ${money(b)}</option>`).join('');
+  const ok = DESKTOP || settings.server;
   return `<section class="online" aria-labelledby="onl-h">
     <div class="onl-top"><h2 id="onl-h">Play with friends</h2><span class="onl-status" id="onl-status"></span></div>
     ${ok ? '' : '<p class="note">Online tables run in the desktop app. Download it from the GitHub releases page.</p>'}
-    <div class="onl-grid">
-      <div class="ocard"><h3>You</h3>
-        <div class="me-row">${avatarHTML(p.avatar, 'big')}<label class="fld">Display name<input id="pname" maxlength="18" value="${esc(p.name)}"></label></div>
-        <div class="sws">${sw(AV_COLORS, p.avatar.c, 'col')}</div><div class="sws">${sw(AV_ICONS, p.avatar.i, 'ico')}</div>
-      </div>
-      <div class="ocard"><h3>Start a table</h3>
-        <div class="row2"><label class="fld">Game<select id="cgame"><option value="bj">Blackjack</option><option value="uth">Ultimate Texas Hold’em</option></select></label>
-        <label class="fld">Who can join<select id="cpub"><option value="0">Friends with the code</option><option value="1">Anyone (public)</option></select></label></div>
-        <div class="row2"><label class="fld">Table limits<select id="clim">${limOpts('bj')}</select></label></div>
-        <button class="btn-g" id="ccreate"${ok ? '' : ' disabled'}>Open the table</button></div>
-      <div class="ocard"><h3>Join with a code</h3>
-        <div class="row2"><label class="fld">Join code<input id="jcode" maxlength="6" placeholder="K7M2QX" autocapitalize="characters" spellcheck="false"></label></div>
-        <button class="btn-g" id="jjoin"${ok ? '' : ' disabled'}>Join table</button>
-        <h3 class="mt">Public tables <button class="linkbtn" id="lrefresh">Refresh</button></h3><div id="onl-list" class="tlist"></div></div>
-    </div>
+    <div class="onl-row"><button class="btn-g" id="chost"${ok ? '' : ' disabled'}>Host a table</button>
+      <div class="joinbox"><input id="jcode" maxlength="6" placeholder="Join code" autocapitalize="characters" spellcheck="false" aria-label="Join code"><button class="btn-o" id="jjoin"${ok ? '' : ' disabled'}>Join</button></div></div>
+    <h3 class="mt">Public tables <button class="linkbtn" id="lrefresh">Refresh</button></h3><div id="onl-list" class="tlist"></div>
     <details class="adv"><summary>Server</summary><label class="fld">Server address<input id="srv" value="${esc(Net.server())}" spellcheck="false"></label><p class="note">Leave this as it is unless you run your own Altitude Casino server.</p><button class="btn-o" id="srvsave">Save</button></details>
   </section>`;
 }
@@ -1731,23 +1912,14 @@ function renderOnline() {
 }
 function wireOnline(L) {
   const ok = DESKTOP || settings.server; if (!L.querySelector('.online')) return;
-  const p = profile();
-  const saveProfile = () => { store.set('profile', p); save(); if (Net.conn && Net.status === 'online') Net.conn.send({ t: 'profile', name: p.name, avatar: p.avatar }); };
-  L.querySelector('#pname').onchange = e => { p.name = Host.cleanName(e.target.value); e.target.value = p.name; saveProfile(); };
-  L.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { p.avatar.c = +b.dataset.col; saveProfile(); renderLobby(); });
-  L.querySelectorAll('[data-ico]').forEach(b => b.onclick = () => { p.avatar.i = +b.dataset.ico; saveProfile(); renderLobby(); });
-  const lim = L.querySelector('#clim'), gm = L.querySelector('#cgame');
-  gm.onchange = () => { lim.innerHTML = LIMITS[gm.value].map(([a, b], i) => `<option value="${i}"${i === 1 ? ' selected' : ''}>${money(a)} – ${money(b)}</option>`).join(''); };
-  L.querySelector('#ccreate').onclick = () => {
-    const game = gm.value, li = +lim.value;
-    Net.create({ game, isPublic: L.querySelector('#cpub').value === '1', limitIdx: li, name: `${p.name}’s ${game === 'bj' ? 'Blackjack' : 'Hold’em'}` });
-  };
+  L.querySelector('#chost').onclick = () => openSetup({ mode: 'host', game: 'bj' });
+  const jc = L.querySelector('#jcode');
   L.querySelector('#jjoin').onclick = () => {
-    const code = L.querySelector('#jcode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 6) { toast('Join codes are 6 letters and numbers.'); return; }
+    const code = jc.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 6) { toast('Join codes are 6 letters and numbers.'); jc.focus(); return; }
     Net.join({ code, name: 'Table ' + code });
   };
-  L.querySelector('#jcode').addEventListener('keydown', e => e.stopPropagation());
+  jc.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') L.querySelector('#jjoin').click(); });
   L.querySelector('#lrefresh').onclick = () => { Net.online().send({ t: 'list' }); };
   L.querySelector('#srvsave').onclick = () => { const v = L.querySelector('#srv').value.trim(); settings.server = v && v !== DEFAULT_SERVER ? v : ''; save(); if (Net.conn) { Net.conn.close(); Net.conn = null; } Net.online(); toast('Server saved.', true); };
   if (ok) Net.online();
@@ -1755,35 +1927,42 @@ function wireOnline(L) {
 }
 
 function renderLobby() {
-  const L = $('#lobby'); const bj = stats.bj, ut = stats.uth;
-  const heBJ = E.bjHouseEdge(settings.bj).edge, rb = settings.bj, ru = settings.uth;
+  const L = $('#lobby');
+  if (!SLOT) { L.innerHTML = '<div class="lob"><div class="top"><h1 class="brand">Altitude Casino<small>Real casino rules, real odds — play money only</small></h1></div><div class="bulbs" aria-hidden="true"></div></div>'; if ($('#modal').classList.contains('hidden')) openSaveEditor({}); return; }
+  const bj = stats.bj, ut = stats.uth, me = curSave(), lo = g => money(LIMITS[g][0][0]), hi = g => money(LIMITS[g][LIMITS[g].length - 1][1]);
   L.innerHTML = `<div class="lob"><div class="top"><h1 class="brand">Altitude Casino<small>Real casino rules, real odds — play money only</small></h1>
-    <div class="cage"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div><button class="btn-g" id="cashier">Cashier</button><button class="btn-o" id="lstats">Stats</button><button class="btn-o" id="lopts" aria-label="Options">Options</button>${DESKTOP ? '<button class="btn-o" id="lfull" title="F11">Full screen</button><button class="btn-o" id="lquit">Quit</button>' : ''}</div></div>
+    <div class="cage">
+      <button class="mechip" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}<span><b>${esc(me.name)}</b><small>Saves</small></span></button>
+      <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div></div>
+      <button class="btn-g" id="cashier">Cashier</button>
+      <div class="ibtns"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></div>
     <div class="bulbs" aria-hidden="true"></div>
     <section class="mytray" aria-label="Your chips"><div class="mt-h"><b>Your chips</b><span>${chipCount(chips) ? `${chipCount(chips)} chips · ${money(chipsTotal(chips))}` : ''}</span></div>
-      ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Buy some at the <button class="linkbtn" id="tcash">Cashier</button>, or bring cash to a table and the dealer will change it.</p>`}</section>
+      ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
     ${DESKTOP ? '<div id="upd" class="upd hidden" role="status" aria-live="polite"></div>' : ''}
     <div class="games">
-      <article class="game">${lobbyArt('bj')}<div class="body"><h2>Blackjack</h2><p>A ${rb.decks}-deck shoe with a cut card, dealer peek and every option you get on the Strip: double, split to four hands, surrender and insurance.</p>
-        <ul class="facts"><li>${money(rb.min)}–${money(rb.max)}</li><li>Blackjack pays ${rb.bjPays === 1.5 ? '3 to 2' : '6 to 5'}</li><li>${rb.h17 ? 'Dealer hits soft 17' : 'Dealer stands on 17s'}</li><li>House edge ${heBJ.toFixed(2)}%</li></ul>
-        <div class="cta"><button class="btn-g" data-play="bj">Play solo</button><button class="btn-o" data-odds="bj">Rules &amp; odds</button></div></div></article>
-      <article class="game">${lobbyArt('uth')}<div class="body"><h2>Ultimate Texas Hold’em</h2><p>Heads-up poker against the dealer with Ante, Blind, Play and Trips, dealt from a fresh shuffler deck every hand.</p>
-        <ul class="facts"><li>${money(ru.min)}–${money(ru.max)}</li><li>Raise 4× pre-flop</li><li>Trips ${E.TRIPS_TABLES[ru.trips].name}</li><li>House edge 2.19% of Ante</li></ul>
-        <div class="cta"><button class="btn-g" data-play="uth">Play solo</button><button class="btn-o" data-odds="uth">Rules &amp; odds</button></div></div></article>
+      <article class="game">${lobbyArt('bj')}<div class="body"><h2>Blackjack</h2><p>Beat the dealer to 21. A real shoe with a cut card, dealer peek, doubles, splits, surrender and insurance.</p>
+        <ul class="facts"><li>Tables ${lo('bj')}–${hi('bj')}</li><li>You pick the house rules</li><li>House edge ${E.bjHouseEdge(settings.bj).edge.toFixed(2)}% on your rules</li></ul>
+        <div class="cta"><button class="btn-g" data-play="bj">Play</button><button class="btn-o" data-odds="bj">How to play</button></div></div></article>
+      <article class="game">${lobbyArt('uth')}<div class="body"><h2>Ultimate Texas Hold’em</h2><p>Heads-up poker against the dealer. Raise big when your cards are strong, check when they’re not.</p>
+        <ul class="facts"><li>Tables ${lo('uth')}–${hi('uth')}</li><li>Raise 4× pre-flop</li><li>House edge 2.19%</li></ul>
+        <div class="cta"><button class="btn-g" data-play="uth">Play</button><button class="btn-o" data-odds="uth">How to play</button></div></div></article>
     </div>
     ${onlineHTML()}
     <div class="lobstats">
       <div><b>${bj.rounds.toLocaleString()}</b><span>Blackjack rounds</span></div><div><b class="${sgn(bj.net)}">${signed(bj.net)}</b><span>Blackjack result</span></div>
       <div><b>${ut.hands.toLocaleString()}</b><span>Hold’em hands</span></div><div><b class="${sgn(ut.net)}">${signed(ut.net)}</b><span>Hold’em result</span></div></div>
     <div class="soon"><span>Coming to the floor next:</span><i>Roulette</i><i>Craps</i><i>Baccarat</i><i>Three Card Poker</i></div>
-    <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'Keyboard: F11 full screen · Esc closes panels · each table lists its own shortcuts under Rules &amp; odds. Progress saves automatically. ' : ''}For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p></div>`;
-  L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#lstats').onclick = () => openStats('bj'); L.querySelector('#lopts').onclick = () => openOptions(null);
+    <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p></div>`;
+  L.querySelector('#lme').onclick = () => openSaves();
+  L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#lstats').onclick = () => openStats('bj'); L.querySelector('#lopts').onclick = () => openOptions();
   const tc = L.querySelector('#tcash'); if (tc) tc.onclick = () => openCashier(0);
-  if (econ.migrated) { delete econ.migrated; save(); setTimeout(() => toast(`New: cash and chips are separate now. Your ${money(wallet)} is cash; buy chips at the Cashier or let a dealer change it at the table.`, true), 600); }
+  if (econ.migrated) { delete econ.migrated; save(); }
+  if (me.migrated) { delete me.migrated; raw.set('saves', saves); setTimeout(() => toast(`New: saves. Your progress is in the save “${me.name}”. Click your name to start a new save or switch.`, true), 700); }
   if (DESKTOP) { L.querySelector('#lfull').onclick = toggleFull; L.querySelector('#lquit').onclick = quitApp; const c = L.querySelector('#lcheck'); if (c) c.onclick = () => Upd.check(true); Upd.render(); }
-  L.querySelectorAll('[data-play]').forEach(b => b.onclick = () => Net.playSolo(b.dataset.play));
+  L.querySelectorAll('[data-play]').forEach(b => b.onclick = () => openSetup({ game: b.dataset.play, mode: 'solo' }));
   wireOnline(L);
-  L.querySelectorAll('[data-odds]').forEach(b => b.onclick = () => b.dataset.odds === 'bj' ? openModal('Blackjack — rules & odds', bjOddsTabs(settings.bj)) : openModal("Ultimate Texas Hold'em — rules & odds", uthOddsTabs(settings.uth)));
+  L.querySelectorAll('[data-odds]').forEach(b => b.onclick = () => b.dataset.odds === 'bj' ? openModal('Blackjack — how to play', bjOddsTabs(settings.bj)) : openModal('Ultimate Texas Hold’em — how to play', uthOddsTabs(settings.uth)));
 }
 function showLobby() {
   $('#lobby').classList.remove('hidden'); renderLobby(); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
@@ -1850,9 +2029,9 @@ if (DESKTOP) {
 addEventListener('resize', () => S.fit());
 addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key === 'Escape') closeModal(); });
 addEventListener('pagehide', save);
-window.__casino = { S, get game() { return S.game; }, stats: () => stats, Net };
+window.__casino = { S, get game() { return S.game; }, stats: () => stats, Net, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT }) };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = location.hash === '#blackjack' ? 'bj' : location.hash === '#holdem' ? 'uth' : null;
-showLobby(); if (start) Net.playSolo(start);
+showLobby(); if (start && SLOT) openSetup({ game: start, mode: 'solo' });
 }

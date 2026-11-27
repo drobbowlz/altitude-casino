@@ -20,13 +20,13 @@ async def main():
         pages = []
         for i, (name, w, hgt) in enumerate([('Danny', 1440, 900), ('Maya', 1440, 900), ('Theo', 430, 900)]):
             ctx = await b.new_context(viewport={'width': w, 'height': hgt})
-            await ctx.add_init_script(f"if (!localStorage.getItem('altcasino.profile')) {{ localStorage.setItem('altcasino.settings', JSON.stringify({{server:'ws://127.0.0.1:8799/ws', speed:0.6}})); localStorage.setItem('altcasino.profile', JSON.stringify({{pid:'p{name.lower()}0000000000', secret:'{name}-secret-secret-secret', name:'{name}', avatar:{{c:{i+1}, i:{i*2}}}}})); }}")
+            await ctx.add_init_script(f"if (!localStorage.getItem('altcasino.saves')) {{ localStorage.setItem('altcasino.settings', JSON.stringify({{server:'ws://127.0.0.1:8799/ws', speed:0.6}})); localStorage.setItem('altcasino.wallet', '5000'); localStorage.setItem('altcasino.profile', JSON.stringify({{pid:'p{name.lower()}0000000000', secret:'{name}-secret-secret-secret', name:'{name}', avatar:{{c:{i+1}, i:{i*2}}}}})); }}")
             pg = await ctx.new_page(); pg.on('pageerror', lambda e, n=name: errs.append(f'{n}: {e}'))
             await pg.goto(URL); await pg.wait_for_timeout(1500)
             pages.append((name, ctx, pg))
         d = pages[0][2]
         st = await d.inner_text('#onl-status'); print('Danny status:', st)
-        await d.select_option('#cgame', GAME); await d.click('#ccreate'); await d.wait_for_timeout(300); await d.fill('#sd-cash', '1500'); await d.click('#sd-go'); await d.wait_for_timeout(1500)
+        await d.click('#chost'); await d.wait_for_timeout(300); await d.click(f'[data-seg="game"] [data-v="{GAME}"]'); await d.wait_for_timeout(200); await d.click('#su-next'); await d.wait_for_timeout(200); await d.fill('#sd-cash', '1500'); await d.click('#sd-go'); await d.wait_for_timeout(1500)
         code = await d.evaluate('window.__casino.game && window.__casino.game.t.code'); print('table code', code)
         for name, ctx, pg in pages[1:]:
             await pg.fill('#jcode', code); await pg.click('#jjoin'); await pg.wait_for_timeout(300); await pg.fill('#sd-cash', '1000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1200)
@@ -73,9 +73,9 @@ async def main():
             for _ in range(60):
                 if not await pg.evaluate('!!window.__casino.game'): break
                 await pg.wait_for_timeout(1000)
-            w = await pg.evaluate("JSON.parse(localStorage['altcasino.wallet'] || '0')")
-            es = await pg.evaluate("localStorage['altcasino.escrow']")
-            tray = await pg.evaluate("(()=>{const c=JSON.parse(localStorage['altcasino.chips']||'{}'); let t=0; for (const d in c) t+=d*c[d]; return Math.round(t*100)/100})()")
+            w = await pg.evaluate("window.__casino.money().cash")
+            es = await pg.evaluate("window.__casino.money().escrow")
+            tray = await pg.evaluate("window.__casino.money().chips")
             good = es in (None, 'null') and abs(tray - before) < 0.01
             print(f'{"PASS" if good else "FAIL"} {name} left with {before} at the table -> {tray} in chips carried (cash {w}); escrow {es}')
 

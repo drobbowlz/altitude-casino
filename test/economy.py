@@ -5,7 +5,7 @@ from playwright.async_api import async_playwright
 URL = pathlib.Path(__file__).resolve().parents[1].joinpath('dist/index.html').as_uri()
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 G = "window.__casino.game"
-WORTH = "(()=>{const w=JSON.parse(localStorage['altcasino.wallet']||'0'), c=JSON.parse(localStorage['altcasino.chips']||'{}'); let t=0; for (const d in c) t+=d*c[d]; const g=window.__casino.game; return {cash:w, chips:Math.round(t*100)/100, table: g? g.myChips():0, rack: g? Object.entries(g.rack).reduce((a,[d,n])=>a+d*n,0):0}})()"
+WORTH = "(()=>{const m=window.__casino.money(), g=window.__casino.game; return {cash:m.cash, chips:m.chips, table: g? g.myChips():0, rack: g? Math.round(Object.entries(g.rack).reduce((a,[d,n])=>a+d*n,0)*100)/100:0}})()"
 fails = 0
 def ok(c, msg):
     global fails; fails += (not c); print(('PASS ' if c else 'FAIL ') + msg)
@@ -14,8 +14,19 @@ async def main():
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         pg = await b.new_page(viewport={'width': 1440, 'height': 900}); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
+        # a brand-new player makes a save and starts with $25
         await pg.goto(URL); await pg.wait_for_timeout(700)
-        w = await pg.evaluate(WORTH); ok(w['cash'] == 5000 and w['chips'] == 0, f"new player starts with $5,000 cash and no chips ({w})")
+        ok(await pg.query_selector('#sv-go') is not None, 'first visit asks for a table name and picture')
+        await pg.fill('#sv-name', 'Tester'); await pg.click('.avpick[data-av="12"]'); await pg.click('#sv-go'); await pg.wait_for_timeout(500)
+        w = await pg.evaluate(WORTH); ok(w['cash'] == 25 and w['chips'] == 0, f"new save starts with $25 cash ({w})")
+        await pg.click('#cashier'); await pg.click('.tab[data-i="2"]'); await pg.click('#rw-day'); await pg.wait_for_timeout(300); await pg.click('[data-x]')
+        w = await pg.evaluate(WORTH); ok(w['cash'] == 50, f"daily allowance adds $25 ({w})")
+        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300)
+        li = await pg.evaluate("document.querySelector('.stake.on').dataset.li"); ok(li == '0', 'a $50 bankroll is offered the $5 table')
+        await pg.click('[data-x]')
+        # an older save: $5,000 in the pre-1.4 format moves into a named save
+        await pg.evaluate("localStorage.clear(); localStorage.setItem('altcasino.wallet','5000'); localStorage.setItem('altcasino.econ', JSON.stringify({v:2}))"); await pg.reload(); await pg.wait_for_timeout(700)
+        w = await pg.evaluate(WORTH); ok(w['cash'] == 5000 and w['chips'] == 0, f"older progress carried into a save ({w})")
         await pg.screenshot(path=f'{SHOTS}/e_lobby0.png')
         # cashier: buy $1,000 of chips in a $15-table mix
         await pg.click('#cashier'); await pg.wait_for_timeout(300); await pg.fill('#cb-amt', '1000'); await pg.dispatch_event('#cb-amt', 'input'); await pg.wait_for_timeout(200)
@@ -23,7 +34,7 @@ async def main():
         w = await pg.evaluate(WORTH); ok(w['cash'] == 4000 and w['chips'] == 1000, f"cashier: $1,000 cash became $1,000 in chips ({w})")
         await pg.click('[data-x]'); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{SHOTS}/e_lobby1.png')
         # sit down at solo blackjack with all chips + $200 cash for the dealer to change
-        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(400); await pg.fill('#sd-cash', '200'); await pg.dispatch_event('#sd-cash', 'input')
+        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(400); await pg.click('.stake[data-li="1"]'); await pg.click('#su-next'); await pg.wait_for_timeout(300); await pg.fill('#sd-cash', '200'); await pg.dispatch_event('#sd-cash', 'input')
         await pg.screenshot(path=f'{SHOTS}/e_seat.png'); await pg.click('#sd-go'); await pg.wait_for_timeout(1600)
         w = await pg.evaluate(WORTH); ok(w['cash'] == 3800 and w['chips'] == 0 and w['table'] == 1200 and w['rack'] == 1200, f"sat down with $1,200: chips + $200 changed by the dealer ({w})")
         await pg.screenshot(path=f'{SHOTS}/e_table0.png')
@@ -31,6 +42,10 @@ async def main():
         await pg.evaluate(f"(()=>{{const g={G}; g.rack[1]=0; g.renderRack(); g.sel=1; g.addChip(2);}})()"); await pg.wait_for_timeout(500)
         r = await pg.evaluate(f"{G}.rack"); ok(r.get('1', 0) >= 4, f"dealer broke a bigger chip for $1 chips (rack now has {r.get('1',0)} × $1)")
         await pg.evaluate(f"{G}.press('clear')"); await pg.wait_for_timeout(400)
+        before = await pg.evaluate(WORTH)
+        await pg.click('.rtab'); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{SHOTS}/e_exchange.png')
+        await pg.click('[data-brk="25"]'); await pg.wait_for_timeout(150); await pg.click('#ex-up'); await pg.wait_for_timeout(150); await pg.click('#ex-mix'); await pg.wait_for_timeout(150); await pg.click('[data-x]')
+        after = await pg.evaluate(WORTH); ok(after['rack'] == before['rack'] == after['table'], f"changing chips keeps the total (${before['rack']} -> ${after['rack']})")
         net = 0
         for rnd in range(4):
             await pg.evaluate(f"(()=>{{const g={G}; g.sel=25; g.addChip(2); g.addChip(2);}})()"); await pg.wait_for_timeout(300)
@@ -51,7 +66,7 @@ async def main():
         await pg.screenshot(path=f'{SHOTS}/e_table2.png')
         table_chips = w['table']
         await pg.click('[data-k="lobby"]'); await pg.wait_for_timeout(1500)
-        w = await pg.evaluate(WORTH); c = await pg.evaluate("JSON.parse(localStorage['altcasino.chips'])")
+        w = await pg.evaluate(WORTH); c = await pg.evaluate("window.__casino.money().tray")
         ok(abs(w['chips'] - table_chips) < 0.01, f"left the table carrying ${w['chips']} in chips")
         colored = await pg.evaluate(f"JSON.stringify(Object.entries({c}).sort((a,b)=>b[0]-a[0]))")
         print('   chips carried (colored up):', colored)
@@ -62,7 +77,10 @@ async def main():
         w2 = await pg.evaluate(WORTH); ok(w2['chips'] == 0 and abs(w2['cash'] - (w['cash'] + w['chips'])) < 0.01, f"cashed out: all chips back to cash ({w2})")
         await pg.click('.tab[data-i="2"]'); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{SHOTS}/e_rewards.png')
         await pg.click('#rw-day'); await pg.wait_for_timeout(300)
-        w3 = await pg.evaluate(WORTH); ok(abs(w3['cash'] - w2['cash'] - 250) < 0.01, 'daily allowance adds $250 cash')
+        w3 = await pg.evaluate(WORTH); ok(abs(w3['cash'] - w2['cash'] - 25) < 0.01 and await pg.is_disabled('#rw-day'), 'daily allowance: $25 once per day, per save')
+        # wipe money on this save
+        await pg.click('[data-x]'); await pg.click('#lme'); await pg.click('[data-edit]'); await pg.click('[data-wipe="money"]'); await pg.click('[data-wipe="money"]'); await pg.wait_for_timeout(300)
+        w4 = await pg.evaluate(WORTH); ok(w4['cash'] == 25 and w4['chips'] == 0, f"reset money puts the save back to $25 ({w4})")
         print('page errors:', errs or 'none'); print('ALL PASSED' if not fails and not errs else f'{fails} FAILED')
         await b.close()
 asyncio.run(main())

@@ -1,6 +1,6 @@
 import asyncio, subprocess, time, json, os, shutil, urllib.request
 from playwright.async_api import async_playwright
-D='/tmp/altsave'; shutil.rmtree(D, ignore_errors=True)
+D='/tmp/altsave'; shutil.rmtree(D, ignore_errors=True); os.makedirs(D); open(D+'/save.json','w').write(json.dumps({'wallet': 5000}))
 def start(): 
     p=subprocess.Popen(['../release/AltitudeCasino-linux','--no-window','--data',D,'--port','47321']); time.sleep(0.6); return p
 URL='http://127.0.0.1:47321/'
@@ -19,7 +19,7 @@ async def main():
         print('desktop flag:', await pg.evaluate("document.documentElement.classList.contains('desktop')"), '| quit button:', await pg.query_selector('#lquit') is not None)
         await pg.screenshot(path='/tmp/d_lobby.png')
         # buy chips, then play one solo blackjack round
-        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1500)
+        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-next'); await pg.wait_for_timeout(200); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1500)
         await pg.evaluate("window.__casino.game.sel=100; window.__casino.game.addChip(2)"); await pg.wait_for_timeout(400)
         await pg.evaluate("window.__casino.game.press('deal')")
         for _ in range(60):
@@ -33,11 +33,11 @@ async def main():
         await pg.screenshot(path='/tmp/d_table.png')
         bank=await pg.evaluate("window.__casino.game.myChips()")
         await pg.click('[data-k="lobby"]'); await pg.wait_for_timeout(1500)
-        sv=json.load(open(D+'/save.json')); print('chips at table', bank, '| wallet in save file after leaving', sv.get('wallet'), '| rounds saved', sv['stats']['bj']['rounds'])
+        sv=json.load(open(D+'/save.json')); k='s.'+sv['saves']['active']+'.'; print('chips at table', bank, '| cash in save file after leaving', sv.get(k+'wallet'), '| chips', sv.get(k+'chips'), '| rounds saved', sv[k+'stats']['bj']['rounds'])
         # restart the launcher: progress must survive
         srv.kill(); srv.wait(); srv=start()
         pg2=await ctx.new_page(); await pg2.goto(URL); await pg2.wait_for_timeout(600)
-        print('after restart lobby shows', await pg2.inner_text('.cage b'))
+        print('after restart lobby shows', await pg2.inner_text('.cage .money'))
         # bye -> exit
         await pg2.close(); await pg.close()
         t=time.time()

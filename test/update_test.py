@@ -5,6 +5,7 @@ from playwright.async_api import async_playwright
 T = pathlib.Path('/tmp/ut'); shutil.rmtree(T, ignore_errors=True)
 APP, SRV, DATA = T/'app', T/'srv', T/'data'
 for d in (APP, SRV, DATA): d.mkdir(parents=True)
+(DATA / 'save.json').write_text(json.dumps({'wallet': 5000}))  # an older one-save file: becomes a named save
 BASE = 'http://127.0.0.1:8900'
 def make(ver, lver, minl, notes):
     release.build({'version': ver, 'launcher_version': lver, 'min_launcher': minl, 'notes': notes}, BASE, ('linux',))
@@ -46,12 +47,12 @@ async def main():
         ok(version_of(exe).startswith('Altitude Casino 1.1.0'), 'exe on disk is now ' + version_of(exe))
         ok((APP / 'AltitudeCasino.old').exists(), 'previous exe kept as .old until next launch')
         # player chips should survive everything
-        await pg.evaluate("fetch('/api/save',{method:'POST',body:JSON.stringify(Object.assign({},window.__SAVE,{wallet:7777}))})"); await pg.wait_for_timeout(300)
+        await pg.evaluate("fetch('/api/save',{method:'POST',body:JSON.stringify(Object.assign({},window.__SAVE,{['s.'+window.__SAVE.saves.active+'.wallet']:7777}))})"); await pg.wait_for_timeout(300)
         p.kill(); p.wait(); p = launch()
         await pg.goto('http://127.0.0.1:47400/'); await pg.wait_for_timeout(1500)
         ok(await pg.evaluate('window.__APP.version') == '1.1.0', 'after reopening, running 1.1.0')
         ok(await pg.inner_text('#toast') == 'Updated to version 1.1.0.', 'toast: ' + await pg.inner_text('#toast'))
-        ok('$7,777' in await pg.inner_text('.cage b'), 'chips kept through the update')
+        ok('$7,777' in await pg.inner_text('.cage .money b'), 'chips kept through the update')
         await pg.wait_for_timeout(3500)
         ok(not (APP / 'AltitudeCasino.old').exists(), 'old exe cleaned up')
 
@@ -78,7 +79,7 @@ async def main():
         srv.kill(); srv.wait()
         await pg.evaluate("document.querySelector('#lcheck').click()"); await pg.wait_for_timeout(2500)
         ok('try again later' in await pg.inner_text('#toast'), 'offline: ' + await pg.inner_text('#toast'))
-        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(800)
+        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-next'); await pg.wait_for_timeout(200); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(800)
         ok(await pg.evaluate('!!window.__casino.game'), 'game still playable offline')
         await b.close()
     p.kill()

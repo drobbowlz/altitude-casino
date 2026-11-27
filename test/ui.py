@@ -8,13 +8,14 @@ async def main():
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         pg=await b.new_page(viewport={'width':1440,'height':900}); errs=[]
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type=='error' and 'ERR_' not in m.text else None)
-        await pg.goto(URL); await pg.evaluate("localStorage.clear()"); await pg.reload(); await pg.wait_for_timeout(600)
+        await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage.setItem('altcasino.wallet', '5000')"); await pg.reload(); await pg.wait_for_timeout(600)
         await pg.screenshot(path='/tmp/m_lobby.png', full_page=True)
-        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1500)
+        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-next'); await pg.wait_for_timeout(200); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1500)
         await pg.screenshot(path='/tmp/m_bj0.png')
         await pg.evaluate(f"{G}.sel=25")
         sp=await pg.query_selector_all('.spot'); await sp[2].click(); await sp[2].click(); await pg.wait_for_timeout(300)
-        await sp[1].click(); await pg.wait_for_timeout(300)  # sit at 2nd seat
+        hidden = await pg.evaluate("document.querySelectorAll('.spot.hid').length"); print('empty seats hidden:', hidden)
+        await pg.evaluate(f"{G}.act('sit', {{seat: 1}})"); await pg.wait_for_timeout(400)  # play a second spot
         await sp[1].click(); await pg.wait_for_timeout(600)
         await pg.screenshot(path='/tmp/m_bj1.png')
         await pg.evaluate(f"{G}.press('deal')")
@@ -29,10 +30,10 @@ async def main():
             elif st['ph'] in ('idle','betting'): break
         await pg.wait_for_timeout(500)
         await pg.screenshot(path='/tmp/m_bj3.png')
-        print('bj chips', await pg.evaluate(f"{G}.myChips()"), 'wallet', await pg.evaluate("JSON.parse(localStorage['altcasino.wallet'])"), 'escrow', await pg.evaluate("localStorage['altcasino.escrow']"))
+        print('bj chips', await pg.evaluate(f"{G}.myChips()"), 'wallet', await pg.evaluate("JSON.parse(JSON.stringify(window.__casino.money().cash))"), 'escrow', await pg.evaluate("JSON.stringify(window.__casino.money().escrow)"))
         await pg.click('[data-k="lobby"]'); await pg.wait_for_timeout(800)
-        print('after leave wallet', await pg.evaluate("JSON.parse(localStorage['altcasino.wallet'])"), 'escrow', await pg.evaluate("localStorage['altcasino.escrow']"))
-        await pg.click('[data-play="uth"]'); await pg.wait_for_timeout(300); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1200)
+        print('after leave wallet', await pg.evaluate("JSON.parse(JSON.stringify(window.__casino.money().cash))"), 'escrow', await pg.evaluate("JSON.stringify(window.__casino.money().escrow)"))
+        await pg.click('[data-play="uth"]'); await pg.wait_for_timeout(300); await pg.click('#su-next'); await pg.wait_for_timeout(200); await pg.fill('#sd-cash', '2000'); await pg.click('#sd-go'); await pg.wait_for_timeout(1200)
         await pg.evaluate(f"{G}.sel=25"); await pg.click('.ub-ante >> nth=2'); await pg.click('.ub-trips >> nth=2'); await pg.wait_for_timeout(500)
         await pg.evaluate(f"{G}.press('deal')"); await pg.wait_for_timeout(3500)
         await pg.screenshot(path='/tmp/m_uth1.png')

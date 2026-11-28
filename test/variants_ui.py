@@ -28,11 +28,11 @@ async def main(shots):
         pg = await b.new_page(viewport={'width': 1440, 'height': 900}); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage['altcasino.wallet'] = '20000'; localStorage['altcasino.settings'] = JSON.stringify({speed: 0.25})")
         await pg.reload(); await pg.wait_for_timeout(1200)
-        for v, sides in [('std', []), ('free', ['p22']), ('match', ['bjm', 'mtd']), ('dx', [])]:
+        for v, sides in [('std', []), ('free', ['p22']), ('match', ['bjm', 'mtd']), ('dx', []), ('ddm', ['p22', 'mmm', 'war'])]:
             await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300)
             await pg.click(f'.vgame[data-v="{v}"]'); await pg.wait_for_timeout(200)
             await pg.click('.stake[data-li="0"]'); await pg.wait_for_timeout(200)
-            if shots and v == 'match': await pg.screenshot(path='/tmp/v-setup.png')
+            if shots and v == 'ddm': await pg.screenshot(path='/tmp/v-setup.png')
             line = await pg.inner_text('.stake.on em'); ok(len(line) > 10, f'{v}: the chosen table lists its rules ({line})')
             await pg.click('#su-sit'); await pg.wait_for_timeout(1000)
             if await pg.locator('#bc-amt').count(): await pg.fill('#bc-amt', '1500'); await pg.click('#bc-go'); await pg.wait_for_timeout(1200)

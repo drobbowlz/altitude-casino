@@ -39,6 +39,19 @@ function cleanRules(game, r) {
   return out;
 }
 const money = n => Math.round(n * 100) / 100;
+// Chip colors are cosmetic: {denomination: count}. Kept small and sane, never trusted for amounts.
+function cleanChips(c) {
+  if (!c || typeof c !== 'object') return null; const o = {}; let n = 0;
+  for (const [d, k] of Object.entries(c)) { const dv = +d, kv = k | 0; if (dv > 0 && dv <= 1e7 && kv > 0 && kv < 1e5 && ++n <= 16) o[dv] = kv; }
+  return n ? o : null;
+}
+// A player's "look": the chips on each of their bets, by the id their view uses (such as bj:2 or k:red).
+function cleanLook(l) {
+  if (!l || typeof l !== 'object') return {}; const o = {}; let n = 0;
+  for (const [id, c] of Object.entries(l)) { if (typeof id !== 'string' || id.length > 24 || ++n > 80) continue; const cc = cleanChips(c); if (cc) o[id] = cc; }
+  return o;
+}
+const chipSum = c => { let t = 0; for (const d in c) t += +d * c[d]; return money(t); };
 
 class Table {
   constructor(opts, clock) {
@@ -53,7 +66,7 @@ class Table {
     this.rules = Object.assign({}, this.g.r);
     this.players = new Map(); this.seats = Array(SEATS).fill(null);
     this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null);
-    this.phase = 'idle'; this.deadline = 0; this.timer = null; this.ready = new Set();
+    this.phase = 'idle'; this.deadline = 0; this.timer = null; this.ready = new Set(); this.looks = {};
     this.tm = Object.assign({}, TIMERS, opts.timers || {});
     if (this.solo) Object.assign(this.tm, { betting: 0, insurance: 0, turn: 0, reconnect: 0 });
     this.out = () => {}; this.onLeft = () => {}; this.chat = []; this.seq = 0; this.emptySince = clock.now(); this.rounds = 0;
@@ -91,7 +104,7 @@ class Table {
     const s = {
       table: Object.assign(this.summary(), { code: this.code, rules: this.rules, solo: this.solo, timers: this.tm }),
       you: pid, players: [...this.players.values()].map(p => this.playerView(p)), seats: this.seats.slice(),
-      bets: this.bets.slice(), sides: this.sides.slice(), phase: this.phase, deadline: this.deadline, now: this.clock.now(), chat: this.chat.slice(-30), round: null, turn: this.turnInfo(), shoe: this.shoeInfo(), fresh: !!(this.g.freshShoe), history: this.g.history ? this.g.history.slice(this.game === 'bac' ? -120 : -40) : undefined,
+      bets: this.bets.slice(), sides: this.sides.slice(), looks: this.looks, phase: this.phase, deadline: this.deadline, now: this.clock.now(), chat: this.chat.slice(-30), round: null, turn: this.turnInfo(), shoe: this.shoeInfo(), fresh: !!(this.g.freshShoe), history: this.g.history ? this.g.history.slice(this.game === 'bac' ? -120 : -40) : undefined,
     };
     if (this.game === 'craps') s.craps = this.crapsState();
     if (this.inRound()) {
@@ -155,7 +168,7 @@ class Table {
       if (this.seats[this.shooter] === pid) evs.push(...this.passDice(true)); // the dice move on; this seat is cleared just below
     }
     this.seats.forEach((s, i) => { if (s === pid) { this.seats[i] = null; this.bets[i] = null; this.sides[i] = null; evs.push({ t: 'seat', seat: i, pid: null }); } });
-    this.players.delete(pid); this.ready.delete(pid);
+    this.players.delete(pid); this.ready.delete(pid); delete this.looks[pid];
     if (this.g.banks) delete this.g.banks[pid]; // a later re-join starts a fresh ledger entry
     if (this.g.bankStart) delete this.g.bankStart[pid];
     evs.push({ t: 'gone', pid });
@@ -176,6 +189,9 @@ class Table {
   // ---------- actions ----------
   action(pid, m) {
     const p = this.players.get(pid); if (!p) return 'You are not at this table.';
+    // Every action can carry the player's chip colors so everyone sees the same chips on the felt.
+    if (m.look !== undefined && !this.solo) { const lk = cleanLook(m.look), was = JSON.stringify(this.looks[pid] || {}); if (JSON.stringify(lk) !== was) { this.looks[pid] = lk; this.broadcast([{ t: 'look', pid, look: lk }]); } }
+    if (m.a === 'look') return null;
     switch (m.a) {
       case 'sit': return this.sit(pid, m.seat | 0);
       case 'stand': return this.stand(pid, m.seat | 0);
@@ -185,7 +201,7 @@ class Table {
       case 'deal': return this.markReady(pid); // Ready (with bets), Sit out (without), or the shooter's Roll
       case 'take': return this.takeDown(pid, m);
       case 'ins': return this.decideIns(pid, !!m.take);
-      case 'play': return this.play(pid, String(m.act || ''));
+      case 'play': return this.play(pid, String(m.act || ''), cleanChips(m.chips));
       case 'gift': { // hand chips to another player at the table: to spot them a bet, or just to be generous
         const to = this.players.get(m.to), amt = money(+m.amount || 0);
         if (!to || m.to === pid || !this.seats.includes(m.to) || !this.seats.includes(pid)) return 'You can only give chips to another player at this table.';
@@ -459,12 +475,15 @@ class Table {
     this.clearTimer(); this.phase = 'dealing';
     this.flow(this.g.insurance(this.insTake || {}));
   }
-  play(pid, act) {
+  play(pid, act, chips) {
     if (this.phase !== 'turn') return 'Not your turn.';
     const ti = this.turnInfo(); if (!ti || ti.pid !== pid) return 'Not your turn.';
     if (!ti.acts[act]) return 'That move is not allowed here.';
     this.clearTimer();
-    this.flow(this.g.act(act));
+    const evs = this.g.act(act);
+    // the chips the player pushed out for a double, split or Play bet, so the others see the same colors
+    if (chips) { const e = evs.find(x => ['double', 'split', 'play', 'raise'].includes(x.t) && !x.free && x.amount === chipSum(chips)); if (e) e.comp = chips; }
+    this.flow(evs);
     return null;
   }
   timeoutTurn() {

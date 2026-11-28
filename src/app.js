@@ -332,6 +332,7 @@ function bjRulesLine(r) {
   const v = E.bjVariant(r), d = `${r.decks} deck${r.decks > 1 ? 's' : ''}`;
   if (v === 'free') return `${d} · Free doubles on 9–11 · Free splits · Dealer 22 pushes`;
   if (v === 'dx') return `${d} · Both dealer cards up · Ties lose · Blackjack pays 1 to 1`;
+  if (v === 'ddm') return `${d} · One card each · Double any time · Suited blackjack pays 2 to 1 · Dealer 22 pushes`;
   const base = [d, r.h17 ? 'Dealer hits soft 17' : 'Dealer stands on soft 17', r.bjPays === 1.2 ? 'Blackjack pays 6 to 5' : '', r.das ? 'Double after split' : '', r.surrender ? 'Late surrender' : '', r.rsa ? 'Resplit aces' : ''].filter(Boolean).join(' · ');
   return v === 'match' ? base + ' · Blackjack Match and Match the Dealer side bets' : base;
 }
@@ -615,11 +616,13 @@ function hideTable() { const w = $('#tableWrap'); w.classList.add('hidden'); w.i
 /* =====================================================================
    Table view: draws whatever the table host reports. It never decides an outcome.
    ===================================================================== */
+const LAYOUT_LOOK = new Set(["rou", "bac", "craps"]); // layout games redraw every chip when a look arrives
 class TableView {
   constructor(conn, snap) {
     this.conn = conn; this.solo = conn.kind === 'solo'; this.sel = store.get('chip', 25);
     this.q = []; this.pumping = false; this.disc = 0; this.unread = 0; this.rack = {}; this.ingest(snap);
     this.comp = {}; this.owed = []; this.frozen = null; // chips on each of your bets; winnings owed in kind; balances shown until the round settles
+    this.looks = snap.looks ? JSON.parse(JSON.stringify(snap.looks)) : {}; this.roundLooks = this.looks; this.lookSent = '{}'; // other players' chip colors
     this.tier = tierOf(snap.table.game, snap.table.rules);
   }
   get r() { return this.t.rules; }
@@ -642,7 +645,17 @@ class TableView {
   }
   destroy() { clearInterval(this.loop); clearTimeout(this._leaveT); this.dead = true; const c = $('#chat'); if (c) c.remove(); if (this._offMenu) document.removeEventListener('pointerdown', this._offMenu); }
   send(m) { this.conn.send(m); }
-  act(a, extra) { this.send(Object.assign({ t: 'act', a }, extra || {})); }
+  act(a, extra) { const m = Object.assign({ t: 'act', a }, extra || {}); if (!this.solo) { const lk = JSON.stringify(this.lookNow()); if (lk !== this.lookSent) { m.look = JSON.parse(lk); this.lookSent = lk; } } this.send(m); }
+  // ---------- chip colors everyone sees ----------
+  // Your look: the chips on each of your bets, sent with your actions so the other players draw the same chips.
+  lookNow() { return this.comp; }
+  syncLook() { if (!this.solo && JSON.stringify(this.lookNow()) !== this.lookSent) this.act('look'); }
+  // The chips on a bet: yours from your rack records, another player's from what they sent (frozen when the round starts).
+  lookOf(pid, id) { if (pid === this.me) return this.comp[id] || null; const L = (this.inRound() ? this.roundLooks : this.looks)[pid]; return L && L[id] || null; }
+  // Which chips a payment would use, without taking them yet (the dealer takes them when the move goes through).
+  // Layout games key their chips 'k:<bet>'; this gives another player's chips by bet, as sent.
+  layLook(pid, round) { const L = (round ? this.roundLooks : this.looks)[pid] || {}; const o = {}; for (const id in L) if (id.startsWith('k:')) o[id.slice(2)] = L[id]; return o; }
+  previewChips(amount) { const r = takeChips(JSON.parse(JSON.stringify(this.rack)), amount); return r ? r.taken : null; }
   where() { return Net.whereOf(this.conn); }
   // ---------- money ----------
   myChips() { const p = this.players.get(this.me); return p ? p.chips : 0; }
@@ -713,15 +726,16 @@ class TableView {
     if (!this.dead) this.controls();
   }
   async on(e) {
-    if (e.t === 'round') { this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(p.chips); } // balances hold until the round settles
+    if (e.t === 'round') { this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(p.chips); this.roundLooks = JSON.parse(JSON.stringify(this.looks)); } // balances hold until the round settles
     switch (e.t) {
       case 'player': this.players.set(e.p.pid, Object.assign(this.players.get(e.p.pid) || {}, e.p)); this.renderSeats(); if (e.p.pid === this.me) { this.reconcile(); this.trackEscrow(); } else this.updBank(); return;
       case 'seat': this.seats[e.seat] = e.pid; this.renderSeats(); this.renderBets(); this.updBank(); return;
       case 'gone': this.players.delete(e.pid); this.renderSeats(); return;
       case 'bets': return this.onBets(e);
       case 'gift': this.onGift(e); return;
+      case 'look': if (e.pid !== this.me) { this.looks[e.pid] = e.look || {}; if (!this.inRound() || LAYOUT_LOOK.has(this.game)) this.renderBets(); } return;
       case 'phase': this.phase = e.phase; this.deadline = e.deadline; this.off = e.now - Date.now(); this.turn = e.turn || null; this.phaseExtra = e; this.readySet = e.ready || []; if (e.note) toast(e.note); this.markTurn(); this.markReady(); if (!this.inRound()) { this.trackEscrow(); this.renderBets(); this.reconcile(); } return;
-      case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.frozen = null; this.renderSeats(); this.reconcile(); this.owed = []; return;
+      case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.frozen = null; this.renderSeats(); this.reconcile(); this.owed = []; this.syncLook(); return;
       case 'insDecided': return;
       case 'auto': { const p = this.players.get(this.seats[e.seat]); this.say(`${p ? p.name : 'Player'} ran out of time and ${e.act === 'stand' ? 'stands' : e.act === 'fold' ? 'folds' : 'checks'}`, 1500); return; }
       default: return this.onGame(e);
@@ -1014,7 +1028,7 @@ class BJView extends TableView {
   // Where each side-bet circle sits around a betting spot.
   sidePos(i, k) {
     const ks = this.sideKeys(), j = ks.indexOf(k), P = S.orient === 'P', [x, y] = this.L().spots[i];
-    const slots = ks.length === 1 ? [[-116, 50]] : { bjm: [-116, 50], mtd: [116, 50] }; // low and wide: clear of split hands and their winnings
+    const slots = ks.length === 1 ? [[-116, 50]] : ks.includes('war') ? { p22: [-116, 40], mmm: [116, 14], war: [100, 70] } : { bjm: [-116, 50], mtd: [116, 50] }; // low and wide: clear of split hands and their winnings
     const o = ks.length === 1 ? slots[0] : slots[k] || [0, 0], f = P ? 0.66 : 1; void j;
     return { x: x + o[0] * f, y: y + o[1] * f };
   }
@@ -1063,7 +1077,8 @@ class BJView extends TableView {
     const lines = { std: ['BLACKJACK PAYS ' + pays, s17, 'INSURANCE PAYS 2 TO 1'],
       free: ['FREE BET BLACKJACK', 'Dealer 22 pushes · Blackjack pays 3 to 2', 'FREE DOUBLES 9 · 10 · 11 · FREE SPLITS'],
       match: ['BLACKJACK PAYS ' + pays, s17, 'INSURANCE PAYS 2 TO 1'],
-      dx: ['DOUBLE EXPOSURE', 'Dealer stands on all 17s', 'DEALER WINS TIES · BLACKJACK PAYS 1 TO 1'] }[v];
+      dx: ['DOUBLE EXPOSURE', 'Dealer stands on all 17s', 'DEALER WINS TIES · BLACKJACK PAYS 1 TO 1'],
+      ddm: ['DOUBLE DOWN MADNESS', 'Suited blackjack pays 2 to 1 · Dealer 22 pushes', 'DOUBLE ON ANY CARD · AS MANY TIMES AS YOU LIKE'] }[v];
     const print = `${arcPath(cx, cy, R1, 'bja1')}${arcPath(cx, cy, R2, 'bja2')}${arcPath(cx, cy, B2 - 9, 'bja3')}
       ${arcText('bja1', lines[0], 31)}
       ${arcText('bja2', lines[1], 17, 'rgba(255,248,225,.82)', 'font-weight="500"')}
@@ -1074,7 +1089,7 @@ class BJView extends TableView {
     pos(this.plaque, L.plaque[0], L.plaque[1]);
     // the dealer's callouts go on the open felt beside the dealer's cards, not over the printed layout
     this.sayEl.style.maxWidth = L.sayW ? L.sayW + 'px' : ''; this.sayEl.classList.toggle('wrap', !!L.sayW);
-    this.plaque.innerHTML = `<small>${E.BJ_VARIANTS[v].name}</small><b>${money(r.min)} – ${money(r.max)}</b><i>${v === 'std' ? `${r.decks} decks · ${r.h17 ? 'Hits soft 17' : 'Stands on 17s'}` : v === 'free' ? 'Dealer 22 pushes' : v === 'dx' ? 'Dealer wins ties' : 'Side bets open'}</i>`; this.plaque.title = bjRulesLine(r);
+    this.plaque.innerHTML = `<small>${E.BJ_VARIANTS[v].name}</small><b>${money(r.min)} – ${money(r.max)}</b><i>${v === 'std' ? `${r.decks} decks · ${r.h17 ? 'Hits soft 17' : 'Stands on 17s'}` : v === 'free' || v === 'ddm' ? 'Dealer 22 pushes' : v === 'dx' ? 'Dealer wins ties' : 'Side bets open'}</i>`; this.plaque.title = bjRulesLine(r);
     pos(this.countEl, L.count[0], L.count[1]);
     this.spotEls.forEach((el, i) => {
       const [x, y] = L.spots[i]; el.classList.toggle('sm', S.orient === 'P'); pos(el, x, y); pos(this.spotSt[i], x, y); pos(this.spotAmt[i], x, y + (S.orient === 'P' ? 40 : 52) - 100);
@@ -1144,8 +1159,8 @@ class BJView extends TableView {
   renderBets() {
     for (let i = 0; i < Host.SEATS; i++) {
       const b = this.inRound() ? 0 : (this.bets[i] || 0);
-      renderStack(this.spotSt[i], b, this.seats[i] === this.me ? this.comp['bj:' + i] : null);
-      if (!this.inRound()) for (const k of this.sideKeys()) { const a = (this.sides[i] || {})[k] || 0; renderStack(this.sideSt[i][k], a, this.seats[i] === this.me ? this.comp[`bjs:${k}:${i}`] : null); }
+      renderStack(this.spotSt[i], b, this.lookOf(this.seats[i], 'bj:' + i));
+      if (!this.inRound()) for (const k of this.sideKeys()) { const a = (this.sides[i] || {})[k] || 0; renderStack(this.sideSt[i][k], a, this.lookOf(this.seats[i], `bjs:${k}:${i}`)); }
     }
   }
   addSide(i, k) {
@@ -1204,10 +1219,10 @@ class BJView extends TableView {
       const a = this.turn.acts || {}, hd = this.hands[this.turn.seat][this.turn.hand]; if (!hd) return;
       this.setActs([
         ...(this.r.surrender ? [{ k: 'surrender', label: 'Surrender', cls: 'a-sur', off: !a.surrender, key: 'R' }] : []), // games without surrender don't show the button
-        { k: 'split', label: a.free && a.free.split ? 'Free split' : 'Split', cls: 'a-split', off: !a.split, key: 'P' },
+        ...(this.variant === 'ddm' ? [] : [{ k: 'split', label: a.free && a.free.split ? 'Free split' : 'Split', cls: 'a-split', off: !a.split, key: 'P' }]),
         { k: 'double', label: a.free && a.free.double ? 'Free double' : 'Double', cls: 'a-dbl', off: !a.double, key: 'D' },
         { k: 'hit', label: 'Hit', cls: 'a-hit', off: !a.hit, key: 'H' },
-        { k: 'stand', label: 'Stand', cls: 'a-stand', key: 'S' },
+        { k: 'stand', label: 'Stand', cls: 'a-stand', off: a.stand === false, key: 'S' },
       ]);
       const { total, soft } = E.bjTotal(hd.vals); const up = E.bjVal(this.dealerCards[0]._c); const adv = this.advice();
       const n = this.hands[this.turn.seat].length;
@@ -1220,6 +1235,7 @@ class BJView extends TableView {
   }
   advice() {
     if (!this.turn) return null; const hd = this.hands[this.turn.seat][this.turn.hand]; const a = this.turn.acts || {};
+    if (this.variant === 'ddm') return E.ddmAdvise(hd.vals, this.dealerCards[0]._c, a).best;
     if (this.variant === 'free' || this.variant === 'dx') { const base = hd.base || hd.bet || 1; return E.bjAdvise(this.r, hd.vals, this.dealerCards.map(c => c._c), a, { r: Math.round((hd.bet - (hd.free || 0)) / base), f: Math.round((hd.free || 0) / base) }).best; }
     let code = E.bjStrategy(hd.vals, E.bjVal(this.dealerCards[0]._c), this.r, { double: a.double, split: a.split, surrender: a.surrender });
     if (code === 'H' && !a.hit) code = 'S'; return E.ACTION_OF[code];
@@ -1243,7 +1259,9 @@ class BJView extends TableView {
     if (this.phase === 'turn' && this.turn && this.turn.pid === this.me && ['hit', 'stand', 'double', 'split', 'surrender'].includes(k)) {
       if (!this.turn.acts[k]) return;
       const adv = this.advice(); stats.bj.coachN++; if (k === adv) stats.bj.coachOK++; else if (settings.coach) toast(`The coach says ${cap(adv)} here.`);
-      this.act('play', { act: k }); this.turn = Object.assign({}, this.turn, { pid: null }); this.setActs([]); this.tip(null);
+      const hd = this.hands[this.turn.seat][this.turn.hand], fr = this.turn.acts.free || {};
+      const cost = k === 'double' && !fr.double ? (this.variant === 'ddm' ? hd.bet : hd.base || hd.bet) : k === 'split' && !fr.split ? hd.base || hd.bet : 0;
+      this.act('play', Object.assign({ act: k }, cost && !this.solo ? { chips: this.previewChips(cost) } : {})); this.turn = Object.assign({}, this.turn, { pid: null }); this.setActs([]); this.tip(null);
       this.infoEl.innerHTML = `<b>${{ hit: 'Hit', stand: 'Stand', double: 'Double down', split: 'Split', surrender: 'Surrender' }[k]}</b>${k === 'stand' || k === 'surrender' ? 'Over to the dealer' : 'Dealing your card…'}`; // never leave a decision you've made on screen
     }
   }
@@ -1277,8 +1295,9 @@ class BJView extends TableView {
         if (e.bets.some((b, i) => b && e.seats[i] === this.me)) { this.last = e.bets.map((b, i) => e.seats[i] === this.me ? b : 0); this.lastSides = (e.sides || []).map((sd, i) => e.seats[i] === this.me && sd ? Object.assign({}, sd) : null); this.lastSideComp = {}; }
         this.roundSides = (e.sides || []).map(sd => sd ? Object.assign({}, sd) : null); this.sideComp = {};
         for (let s2 = 0; s2 < Host.SEATS; s2++) for (const k of this.sideKeys()) {
-          const a = (this.roundSides[s2] || {})[k] || 0, c = e.seats[s2] === this.me ? this.comp[`bjs:${k}:${s2}`] : null;
-          if (c) { this.sideComp[`${k}:${s2}`] = c; (this.lastSideComp = this.lastSideComp || {})[`${k}:${s2}`] = Object.assign({}, c); }
+          const a = (this.roundSides[s2] || {})[k] || 0, c = e.seats[s2] === this.me ? this.comp[`bjs:${k}:${s2}`] : e.seats[s2] ? this.lookOf(e.seats[s2], `bjs:${k}:${s2}`) : null;
+          if (c && e.seats[s2] !== this.me) this.sideComp[`${k}:${s2}`] = c;
+          if (c && e.seats[s2] === this.me) { this.sideComp[`${k}:${s2}`] = c; (this.lastSideComp = this.lastSideComp || {})[`${k}:${s2}`] = Object.assign({}, c); }
           renderStack(this.sideSt[s2][k], a && e.bets[s2] >= this.r.min ? a : 0, c);
         }
         this.sides = Array(Host.SEATS).fill(null); this.srvSides = Array(Host.SEATS).fill(null); // a late error must not bring last hand's side bets back
@@ -1289,6 +1308,7 @@ class BJView extends TableView {
           if (b && b >= this.r.min && e.seats[s]) {
             const hd = this.newHand(s, b); hd.pid = e.seats[s]; this.hands[s].push(hd);
             if (hd.pid === this.me) { hd.comp = this.comp['bj:' + s]; (this.lastComp = this.lastComp || [])[s] = hd.comp ? Object.assign({}, hd.comp) : null; }
+            else hd.comp = this.lookOf(hd.pid, 'bj:' + s);
             renderStack(hd.betSt, b, hd.comp);
           }
           this.layoutSpot(s);
@@ -1349,16 +1369,18 @@ class BJView extends TableView {
         this.hands[e.spot].splice(e.hand + 1, 0, nh); nh.cards.push(moved); nh.vals.push(moved._c); nh.el.appendChild(moved);
         if (e.free) { nh.free = e.amount; this.layoutSpot(e.spot); this.say('Free split: the dealer puts a free bet on the new hand', 1300); await lammer(nh.betSt, e.amount, this.trayPt()); }
         else {
-          if (this.seats[e.spot] === this.me) { nh.comp = this.takeAmount(e.amount); this.renderRack(); }
+          if (this.seats[e.spot] === this.me) { nh.comp = this.takeAmount(e.amount); this.renderRack(); } else nh.comp = e.comp || null;
           this.layoutSpot(e.spot); renderStack(nh.betSt, e.amount, nh.comp); await flyStack(e.amount, this.ownerPt(this.seats[e.spot]), S.pt(nh.betSt), 430, nh.comp);
         }
         this.updTot(hd); this.updTot(nh); if (this.seats[e.spot] === this.me) stats.bj.split++;
         const to = S.pt(moved); moved.animate([{ transform: `translate(${(from.x - to.x) / nh.sc}px,${(from.y - to.y) / nh.sc}px)` }, { transform: 'none' }], { duration: 300 }); await sleep(320); return;
       }
       case 'double': {
-        const hd = this.hands[e.spot][e.hand]; hd.dbl = e.amount; hd.bet += e.amount;
+        // Double Down Madness can double again and again: the double stack holds every double so far.
+        const hd = this.hands[e.spot][e.hand]; hd.dbl = m2((hd.dbl || 0) + e.amount); hd.bet += e.amount;
         if (e.free) { hd.free += e.amount; await lammer(hd.dblSt, e.amount, this.trayPt()); }
-        else { if (this.seats[e.spot] === this.me) { hd.dblComp = this.takeAmount(e.amount); this.renderRack(); } await flyStack(e.amount, this.ownerPt(this.seats[e.spot]), S.pt(hd.dblSt), 430, hd.dblComp); renderStack(hd.dblSt, e.amount, hd.dblComp); }
+        else { let c = e.comp || null; if (this.seats[e.spot] === this.me) { c = this.takeAmount(e.amount); hd.dblComp = hd.dblComp ? mergeChips(hd.dblComp, c) : c; this.renderRack(); } else if (c) hd.dblComp = hd.dblComp ? mergeChips(hd.dblComp, c) : c;
+          await flyStack(e.amount, this.ownerPt(this.seats[e.spot]), S.pt(hd.dblSt), 430, c); renderStack(hd.dblSt, hd.dbl, hd.dblComp); }
         if (this.seats[e.spot] === this.me) stats.bj.dbl++; return;
       }
       case 'dealerDone': this.say(e.push22 ? 'Dealer 22 — every hand still in play pushes' : e.bust ? 'Dealer busts!' : `Dealer has ${e.total}`); if (e.bust) stats.bj.dealerBust++; await sleep(e.push22 ? 900 : 450); return;
@@ -1376,7 +1398,7 @@ class BJView extends TableView {
   async settle(e) {
     const hd = this.hands[e.spot][e.hand]; if (!hd) return; const mine = this.seats[e.spot] === this.me, st = stats.bj;
     const free = hd.free || 0, real = e.bet - free; // a free bet is the dealer's button: it only ever adds winnings
-    const res = e.result, profit = e.ret - real, comp = mine ? mergeChips(hd.comp, hd.dblComp) : null;
+    const res = e.result, profit = e.ret - real, comp = hd.comp || hd.dblComp ? mergeChips(hd.comp, hd.dblComp) : null; // everyone's chips are paid in kind on every screen
     if (free) clearLammers(hd);
     if (mine) { st.hands++; this.payBack(comp, real, e.ret); } // your chips come back in the colors you bet
     if (res === 'push' && e.why === 'push22') { if (mine) st.push++; this.badge(hd, 'Push 22', 'push'); hd.paid = e.ret; await sleep(160); return; }
@@ -1398,7 +1420,7 @@ class BJView extends TableView {
     await sleep(160);
   }
   async settleSide(e) {
-    const p = this.sidePos(e.spot, e.key), st = this.sideSt[e.spot][e.key], pid = this.seats[e.spot], mine = pid === this.me, c = mine ? this.sideComp[`${e.key}:${e.spot}`] : null;
+    const p = this.sidePos(e.spot, e.key), st = this.sideSt[e.spot][e.key], pid = this.seats[e.spot], mine = pid === this.me, c = this.sideComp[`${e.key}:${e.spot}`] || null;
     const name = E.BJ_SIDES[e.key].name;
     if (mine) { this.payBack(c, e.bet, e.ret); const sb = (stats.bj.sides = stats.bj.sides || {}); const x = (sb[e.key] = sb[e.key] || { n: 0, wins: 0, net: 0 }); x.n++; x.net += e.ret - e.bet; if (e.win) x.wins++; }
     if (e.win) {
@@ -1529,7 +1551,7 @@ class UTHView extends TableView {
     for (let i = 0; i < Host.SEATS; i++) {
       const c = this.cl[i], u = this.us[i];
       const v = u ? { trips: u.trips, ante: u.ante, blind: u.blind, play: u.play } : (() => { const b = this.bets[i]; return { trips: b ? b.trips : 0, ante: b ? b.ante : 0, blind: b ? b.ante : 0, play: 0 }; })();
-      const cm = this.seats[i] !== this.me ? {} : u ? (u.comp || {}) : this.comp;
+      const cm = u ? (u.comp || {}) : this.seats[i] === this.me ? this.comp : (this.looks[this.seats[i]] || {});
       for (const k in v) renderStack(c.st[k], v[k] || 0, cm[k]);
     }
   }
@@ -1605,7 +1627,8 @@ class UTHView extends TableView {
     if (k === 'deal') { if (!this.myPending()) { toast('Place an Ante first.'); return; } this.act('deal'); this.setActs([]); this.infoEl.innerHTML = this.solo ? '<b>Dealing…</b>' : '<b>Ready</b>Waiting for the other players'; return; }
     if (this.phase === 'turn' && this.turn && this.turn.pid === this.me && this.turn.acts && this.turn.acts[k]) {
       const adv = this.advice(); stats.uth.coachN++; if (adv && k === adv.act) stats.uth.coachOK++; else if (settings.coach && adv) toast('Coach: ' + adv.why + '.');
-      this.act('play', { act: k }); this.turn = Object.assign({}, this.turn, { pid: null }); this.setActs([]); this.tip(null);
+      const u = this.us[this.turn.seat], cost = /^bet\d$/.test(k) && u ? u.ante * +k.slice(3) : 0;
+      this.act('play', Object.assign({ act: k }, cost && !this.solo ? { chips: this.previewChips(cost) } : {})); this.turn = Object.assign({}, this.turn, { pid: null }); this.setActs([]); this.tip(null);
       this.infoEl.innerHTML = k === 'fold' ? '<b>You folded</b>The dealer finishes the hand' : k === 'check' ? '<b>Check</b>The dealer deals on' : '<b>Bet placed</b>The dealer deals the rest of the hand';
     }
   }
@@ -1639,6 +1662,7 @@ class UTHView extends TableView {
         e.bets.forEach((b, i) => {
           if (b && e.seats[i] && b.ante >= this.r.min) this.us[i] = this.newSeat(i, { pid: e.seats[i], ante: b.ante, trips: b.trips || 0 });
           if (b && e.seats[i] === this.me) { this.last = { ante: b.ante, trips: b.trips || 0 }; if (this.us[i]) this.us[i].comp = Object.assign({}, this.comp); this.lastComp = Object.assign({}, this.comp); }
+          else if (b && this.us[i] && e.seats[i]) this.us[i].comp = Object.assign({}, this.roundLooks[e.seats[i]] || {});
         });
         this.comp = {};
         this.roundMine = this.us.some(u => u && u.pid === this.me) ? this.last : null;
@@ -1658,7 +1682,7 @@ class UTHView extends TableView {
       case 'turn': return;
       case 'check': { const p = this.players.get(this.seats[e.seat]); if (p && this.seats[e.seat] !== this.me) this.say(`${p.name} checks`, 900); await sleep(150); return; }
       case 'play': {
-        const u = this.us[e.seat]; if (!u) return; u.play = e.amount; if (u.pid === this.me) { (u.comp = u.comp || {}).play = this.takeAmount(e.amount); this.renderRack(); }
+        const u = this.us[e.seat]; if (!u) return; u.play = e.amount; if (u.pid === this.me) { (u.comp = u.comp || {}).play = this.takeAmount(e.amount); this.renderRack(); } else if (e.comp) (u.comp = u.comp || {}).play = e.comp;
         const pc = u.comp && u.comp.play; await flyStack(e.amount, this.ownerPt(u.pid), S.pt(this.cl[e.seat].el.play), 430, pc); renderStack(this.cl[e.seat].st.play, e.amount, pc);
         const p = this.players.get(u.pid); this.say(`${u.pid === this.me ? 'You' : p ? p.name : 'Player'}: Play ${e.mult}×`, 1000); await sleep(200); return;
       }
@@ -1688,7 +1712,7 @@ class UTHView extends TableView {
       }
       case 'settle': {
         const u = this.us[e.seat]; if (!u) return; const c = this.cl[e.seat], fast = u.pid !== this.me, profit = e.ret - e.stake;
-        u.ret[e.bet] = e.ret; const bc = u.pid === this.me && u.comp ? u.comp[e.bet] : null, pc = bc && sameTotal(bc, e.stake) ? inKind(bc, profit) : null;
+        u.ret[e.bet] = e.ret; const bc = u.comp ? u.comp[e.bet] : null, pc = bc && sameTotal(bc, e.stake) ? inKind(bc, profit) : null;
         if (u.pid === this.me) this.payBack(bc, e.stake, e.ret);
         if (e.result === 'win') { await flyStack(profit, this.trayPt(), S.pt(c.pay[e.bet]), fast ? 260 : 380, pc); renderStack(c.pay[e.bet], profit, pc); if (u.pid === this.me) { Snd.win(); if (e.bet === 'trips') stats.uth.tripsWon++; } }
         else if (e.result === 'lose') { await flyStack(e.stake, S.pt(c.el[e.bet]), this.trayPt(), fast ? 260 : 380); renderStack(c.st[e.bet], 0); }
@@ -1957,7 +1981,7 @@ class RouView extends TableView {
     if (!this.chipsG) return; let s = '';
     const src = this.roundBets || this.bets, mine = this.mySeat();
     src.forEach((b, i) => { if (!b) return; const p = this.players.get(this.seats[i]), ring = i === mine ? null : AV_COLORS[(p && p.avatar && p.avatar.c) | 0], off = i === mine ? 0 : 5;
-      const cm = i !== mine ? {} : this.roundBets ? (this.roundComp || {}) : Object.fromEntries(Object.entries(this.comp).map(([id, c]) => [id.slice(2), c]));
+      const cm = i !== mine ? this.layLook(this.seats[i], !!this.roundBets) : this.roundBets ? (this.roundComp || {}) : Object.fromEntries(Object.entries(this.comp).map(([id, c]) => [id.slice(2), c]));
       for (const k in b) { const a = this.geo.anchors[k]; if (a && b[k]) s += `<g data-bet="${i}:${k}">${layChip(a[0] + off, a[1] - off, b[k], ring, this.geo.P ? 0.9 : 1, cm[k])}</g>`; } });
     this.chipsG.innerHTML = s;
   }
@@ -2043,7 +2067,7 @@ class RouView extends TableView {
     await Promise.all(losers.map(r => { const g = G.querySelector(`[data-bet="${r.seat}:${r.key}"] .mv`); if (!g) return null; const a = this.geo.anchors[r.key];
       return g.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${tray.x - a[0]}px,${tray.y - a[1]}px) scale(.6)`, opacity: 0 }], { duration: 520 * settings.speed, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); }));
     if (losers.length) Snd.chip(2);
-    for (const r of winners) { const [x, y] = this.geo.anchors[r.key], profit = m2(r.ret - r.stake), bc = r.pid === this.me ? (this.roundComp || {})[r.key] : null, pc = bc && sameTotal(bc, r.stake) ? inKind(bc, profit) : null;
+    for (const r of winners) { const [x, y] = this.geo.anchors[r.key], profit = m2(r.ret - r.stake), bc = r.pid === this.me ? (this.roundComp || {})[r.key] : this.layLook(r.pid, true)[r.key] || null, pc = bc && sameTotal(bc, r.stake) ? inKind(bc, profit) : null;
       if (r.pid === this.me) this.payBack(bc, r.stake, r.ret);
       if (profit > 0) { await flyStack(profit, tray, { x: x + 20, y: y - 6 }, r.pid === this.me ? 360 : 240, pc); this.chipsG.insertAdjacentHTML('beforeend', `<g data-pay="${r.seat}:${r.key}">${layChip(x + 20, y - 6, profit, null, this.geo.P ? 0.9 : 1, pc)}</g>`); if (r.pid === this.me) Snd.win(); } }
     const mineNet = e.nets[this.me];
@@ -2256,7 +2280,7 @@ class BacView extends TableView {
     if (!this.chipsG) return; let s = '';
     const src = this.roundBets || this.bets, mine = this.mySeat();
     src.forEach((b, i) => { if (!b) return; const p = this.players.get(this.seats[i]), ring = i === mine ? null : AV_COLORS[(p && p.avatar && p.avatar.c) | 0], off = i === mine ? 0 : (i - 2) * 14;
-      const cm = i !== mine ? {} : this.roundBets ? (this.roundComp || {}) : Object.fromEntries(Object.entries(this.comp).map(([id, c]) => [id.slice(2), c]));
+      const cm = i !== mine ? this.layLook(this.seats[i], !!this.roundBets) : this.roundBets ? (this.roundComp || {}) : Object.fromEntries(Object.entries(this.comp).map(([id, c]) => [id.slice(2), c]));
       for (const k in b) { const a = this.anchors && this.anchors[k]; if (a && b[k]) s += `<g data-bet="${i}:${k}">${layChip(a[0] + off, a[1] - Math.abs(off) / 3, b[k], ring, S.orient === 'P' ? 0.9 : 1.15, cm[k])}</g>`; } });
     this.chipsG.innerHTML = s;
   }
@@ -2321,7 +2345,7 @@ class BacView extends TableView {
       return g.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${tray.x - x}px,${tray.y - y}px) scale(.6)`, opacity: 0 }], { duration: 520 * settings.speed, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); }));
     if (losers.length) Snd.chip(2);
     for (const r of winners) {
-      const [x, y] = ptOf(r), profit = m2(r.ret - r.stake), bc = r.pid === this.me ? (this.roundComp || {})[r.key] : null, pc = bc && sameTotal(bc, r.stake) ? inKind(bc, profit) : null;
+      const [x, y] = ptOf(r), profit = m2(r.ret - r.stake), bc = r.pid === this.me ? (this.roundComp || {})[r.key] : this.layLook(r.pid, true)[r.key] || null, pc = bc && sameTotal(bc, r.stake) ? inKind(bc, profit) : null;
       if (r.pid === this.me) this.payBack(bc, r.stake, r.ret);
       if (profit > 0) { await flyStack(profit, tray, { x: x + 24, y: y - 6 }, r.pid === this.me ? 360 : 240, pc); G.insertAdjacentHTML('beforeend', `<g data-pay="${r.seat}:${r.key}">${layChip(x + 24, y - 6, profit, null, S.orient === 'P' ? 0.9 : 1.15, pc)}</g>`); if (r.pid === this.me) Snd.win(); }
     }
@@ -2440,7 +2464,7 @@ class TCPView extends TableView {
     for (let i = 0; i < Host.SEATS; i++) {
       const c = this.cl[i], u = this.us[i], b = this.bets[i];
       const v = u ? { pp: u.pp, ante: u.ante, play: u.play, six: u.six } : { pp: b ? b.pp : 0, ante: b ? b.ante : 0, play: 0, six: b ? b.six : 0 };
-      const cm = this.seats[i] !== this.me ? {} : u ? (u.comp || {}) : this.comp;
+      const cm = u ? (u.comp || {}) : this.seats[i] === this.me ? this.comp : (this.looks[this.seats[i]] || {});
       for (const k of this.kinds) renderStack(c.st[k], v[k] || 0, cm[k]);
     }
   }
@@ -2521,7 +2545,8 @@ class TCPView extends TableView {
     }
     if (this.phase === 'turn' && this.turn && this.turn.pid === this.me && this.turn.acts && this.turn.acts[k]) {
       const adv = this.advice(); stats.tcp.coachN++; if (adv && k === adv.act) stats.tcp.coachOK++; else if (settings.coach && adv) toast('Coach: ' + adv.why + '.');
-      this.act('play', { act: k }); this.turn = Object.assign({}, this.turn, { pid: null }); this.setActs([]); this.tip(null);
+      const u = this.us[this.turn.seat], cost = k === 'play' && u ? u.ante : 0;
+      this.act('play', Object.assign({ act: k }, cost && !this.solo ? { chips: this.previewChips(cost) } : {})); this.turn = Object.assign({}, this.turn, { pid: null }); this.setActs([]); this.tip(null);
       this.infoEl.innerHTML = k === 'fold' ? '<b>You folded</b>The dealer finishes the hand' : '<b>Play</b>Waiting for the dealer';
     }
   }
@@ -2553,6 +2578,7 @@ class TCPView extends TableView {
         e.bets.forEach((b, i) => {
           if (b && e.seats[i] && (b.ante >= this.r.min || (!b.ante && b.pp >= this.r.min))) this.us[i] = this.newSeat({ pid: e.seats[i], ante: b.ante, pp: b.pp, six: b.six });
           if (b && e.seats[i] === this.me) { this.last = { ante: b.ante || 0, pp: b.pp || 0, six: b.six || 0 }; if (this.us[i]) this.us[i].comp = Object.assign({}, this.comp); this.lastComp = Object.assign({}, this.comp); }
+          else if (b && this.us[i] && e.seats[i]) this.us[i].comp = Object.assign({}, this.roundLooks[e.seats[i]] || {});
         });
         this.comp = {};
         this.roundMine = this.us.some(u => u && u.pid === this.me) ? this.last : null;
@@ -2569,7 +2595,7 @@ class TCPView extends TableView {
       }
       case 'turn': return;
       case 'play': {
-        const u = this.us[e.seat]; if (!u) return; u.play = e.amount; if (u.pid === this.me) { (u.comp = u.comp || {}).play = this.takeAmount(e.amount); this.renderRack(); }
+        const u = this.us[e.seat]; if (!u) return; u.play = e.amount; if (u.pid === this.me) { (u.comp = u.comp || {}).play = this.takeAmount(e.amount); this.renderRack(); } else if (e.comp) (u.comp = u.comp || {}).play = e.comp;
         const pc = u.comp && u.comp.play; await flyStack(e.amount, this.ownerPt(u.pid), S.pt(this.cl[e.seat].el.play), 430, pc); renderStack(this.cl[e.seat].st.play, e.amount, pc);
         if (u.pid !== this.me) this.say(`${this.name(u.pid)} plays`, 900); await sleep(160); return;
       }
@@ -2602,7 +2628,7 @@ class TCPView extends TableView {
       }
       case 'settle': {
         const u = this.us[e.seat]; if (!u) return; const c = this.cl[e.seat], fast = u.pid !== this.me, profit = e.ret - e.stake, spot = e.bet === 'bonus' ? 'ante' : e.bet;
-        u.ret[e.bet] = e.ret; const bc = u.pid === this.me && u.comp ? u.comp[e.bet] : null, pc = bc && sameTotal(bc, e.stake) ? inKind(bc, profit) : null;
+        u.ret[e.bet] = e.ret; const bc = u.comp ? u.comp[e.bet] : null, pc = bc && sameTotal(bc, e.stake) ? inKind(bc, profit) : null;
         if (u.pid === this.me) { if (e.bet === 'bonus') this.owed.push(colorUp(e.ret)); else this.payBack(bc, e.stake, e.ret); }
         if (e.result === 'win') {
           const tg = e.bet === 'bonus' ? c.pay.bonus : c.pay[e.bet];
@@ -2958,11 +2984,12 @@ class CrapsView extends TableView {
       const L = Object.assign({}, this.dlay[i]), pend = this.roundBets ? null : this.bets[i];
       if (pend) for (const k in pend) L[k] = m2((L[k] || 0) + pend[k]);
       const p = this.players.get(this.seats[i]), ring = i === mine ? null : AV_COLORS[(p && p.avatar && p.avatar.c) | 0];
-      for (const k in L) { if (!L[k]) continue; const a = G.anchor(k, i); if (!a) continue; const cm = i === mine ? this.compOf(k) : null;
+      for (const k in L) { if (!L[k]) continue; const a = G.anchor(k, i); if (!a) continue; const cm = i === mine ? this.compOf(k) : this.layLook(this.seats[i])[k] || null;
         s += `<g data-bet="${i}:${k}">${layChip(a[0], a[1], L[k], ring, P ? 0.82 : /^(c|cx|d|dx|p)\d/.test(k) ? 0.92 : 1.05, cm)}</g>`; }
     }
     this.chipsG.innerHTML = s;
   }
+  lookNow() { const o = {}; const ks = new Set(Object.keys(this.layComp || {}).concat(Object.keys(this.comp).map(id => id.slice(2)))); for (const k of ks) { const c = this.compOf(k); if (c) o['k:' + k] = c; } return o; }
   compOf(k) { const a = this.layComp[k], b = this.roundBets ? null : this.comp['k:' + k]; return a && b ? mergeChips(a, b) : a || b || null; }
   renderHist() {
     const H = this.history.slice(-40), cs = this.cs, P = this.G.P;
@@ -3330,6 +3357,21 @@ function openModal(title, tabs, first = 0, opts = {}) {
 function closeModal(force) { const m = $('#modal'); if (m.dataset.locked && !force) return; m.dataset.locked = ''; m.classList.add('hidden'); m.innerHTML = ''; }
 const upName = v => v === 11 ? 'A' : v;
 
+// Double Down Madness strategy: worked out by the coach for every first card and total.
+function ddmStrategyHTML() {
+  const ups = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], C = (rk, s) => rk + 13 * s, rk = v => v === 11 ? 12 : v === 10 ? 8 : v - 2, LET = { hit: 'H', stand: 'S', double: 'D' };
+  const cell = (cards, u) => { const L = LET[E.ddmAdvise(cards, C(rk(u), 2), { hit: true, double: true, stand: cards.length > 1 }).best]; return `<div class="g-${L}">${L}</div>`; };
+  const head = `<div class="g-h"></div>${ups.map(u => `<div class="g-h">${upName(u)}</div>`).join('')}`;
+  const grid = rows => `<div class="scroll"><div class="grid" style="grid-template-columns:54px repeat(10,minmax(28px,1fr));min-width:380px">${head}${rows}</div></div>`;
+  let one = ''; for (const k of [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]) one += `<div class="g-h">${k === 11 ? 'A' : k}</div>${ups.map(u => cell([C(rk(k), 0)], u)).join('')}`;
+  const hard = t => t <= 11 ? [C(rk(Math.floor(t / 2)), 0), C(rk(t - Math.floor(t / 2)), 1)] : [C(8, 0), C(rk(t - 10), 1)];
+  let hr = ''; for (let t = 20; t >= 4; t--) { const cs = hard(t); hr += `<div class="g-h">${t}</div>${ups.map(u => cell(cs, u)).join('')}`; }
+  let sr = ''; for (let k = 9; k >= 2; k--) sr += `<div class="g-h">${k},A</div>${ups.map(u => cell([C(rk(k), 0), C(12, 1)], u)).join('')}`;
+  return `<p>Double Down Madness strategy, worked out by the coach for these rules (one card to start, double any time, dealer 22 pushes, suited blackjack 2 to 1). Rows are your hand; columns are the dealer’s up card. A double here means “double, then keep playing”: look the new total up again.</p>
+  <div class="legend"><span><i class="g-H"></i>Hit</span><span><i class="g-S"></i>Stand</span><span><i class="g-D"></i>Double</span></div>
+  <h4>Your first card</h4>${grid(one)}<h4>Hard totals</h4>${grid(hr)}<h4>Soft totals (an Ace after your first card)</h4>${grid(sr)}
+  <p class="note">A first-card Ace gets only one more card, so its row is the whole decision. Never take insurance.</p>`;
+}
 // What makes each variant different, shown above the standard rules.
 function bjVariantRulesHTML(r) {
   const v = E.bjVariant(r), tbl = rows => `<div class="scroll"><table class="t"><tr><th>Hand</th><th>Pays</th></tr>${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table></div>`;
@@ -3345,6 +3387,19 @@ function bjVariantRulesHTML(r) {
     <li>In return, the <b>dealer wins every tie</b> (your 20 against the dealer’s 20 loses), except that a blackjack beats a dealer blackjack.</li>
     <li>Blackjack pays <b>even money</b>. A dealer blackjack beats everything else immediately.</li>
     <li>Double down only on a hard 9, 10 or 11 (after a split too). Split a pair once. No surrender. Six decks; the dealer stands on all 17s.</li></ul>`;
+  if (v === 'ddm') { const M = E.MMM_PAYS;
+    return `<h4>Double Down Madness</h4><ul>
+    <li>You get <b>one card</b> to start; the dealer gets two (one face down) and checks for blackjack with an Ace or ten showing. A dealer blackjack takes your bet before you play.</li>
+    <li><b>Double down on any card, as many times as you like.</b> A double matches everything already riding on the hand, so $25 becomes $50, then $100, then $200. Unlike normal blackjack, you keep playing after a double: hit, stand or double again.</li>
+    <li>You can stand once you hold two cards. If your first card is an <b>Ace</b>, a hit or a double gets exactly one more card, then the hand stands.</li>
+    <li><b>Blackjack</b> is an Ace and a ten-value card as your first two cards, paid at once on the whole wager: <b>2 to 1 if suited</b>, 3 to 2 otherwise. Any other 21 pays 1 to 1.</li>
+    <li><b>Dealer 22 pushes</b> every hand still in play (not a blackjack, which is already paid). The dealer hits soft 17. No splits, no surrender, no even money. Insurance costs half your bet and pays 2 to 1.</li></ul>
+    <h4>Side bets (up to your main bet)</h4>
+    <p><b>Push 22</b>: the dealer finishes on exactly 22: 50 to 1 all one suit, 20 to 1 all one color, 8 to 1 any other 22. The dealer always finishes the hand for it.</p>
+    <p><b>Matchmaker Madness</b>: your first card against the dealer’s up card.</p>
+    ${tbl([['Suited Aces', M.aces + ' to 1'], ['Suited pair', M.suitedPair + ' to 1'], ['Pair', M.pair + ' to 1'], ['Same suit', M.flush + ' to 1']])}
+    <p><b>War is Madness</b>: your first card outranks the up card (2 low, Ace high; J beats 10): pays 1 to 1. A tie loses.</p>
+    <p class="note">Rules from Nevada’s Double Down Madness rules of play and South Dakota rule 20:18:15:30.20 (paytable 1). Side-bet pay tables as dealt in Las Vegas.</p>`; }
   if (v === 'match') { const T = E.MATCH_PAYS[r.decks] || E.MATCH_PAYS[6], P = E.BJM_PAYS;
     return `<h4>Blackjack Match side bets</h4><p>Standard blackjack, with two optional bets in the small circles beside your spot. Each needs a main bet first.</p>
     <h4>Blackjack Match ($1 to $${E.BJM_MAX})</h4><p>Your first two cards must hold an Ace, or the bet loses straight away. It is settled once the dealer has checked for blackjack, and only the top result pays:</p>
@@ -3355,6 +3410,7 @@ function bjVariantRulesHTML(r) {
   return '';
 }
 function bjRulesHTML(r) {
+  if (E.bjVariant(r) === 'ddm') return bjVariantRulesHTML(r) + `<p class="note">Keyboard: H hit · S stand · D double · Space deal · I / N insurance.</p>`;
   if (E.bjVariant(r) === 'dx') return bjVariantRulesHTML(r) + `<h4>Payouts and play</h4><ul><li>Cards 2–10 count face value, J/Q/K count 10, an Ace counts 1 or 11.</li><li>Winning hands pay 1 to 1. A hand over 21 busts and loses at once.</li><li>A 21 made after a split is not a blackjack.</li></ul><p class="note">Keyboard: H hit · S stand · D double · P split · Space deal.</p>`;
   return bjVariantRulesHTML(r) + bjStdRulesHTML(r);
 }
@@ -3383,6 +3439,7 @@ function bjSideOddsHTML(r) {
     const e = E.bjSideEdge(k, r.decks, r.h17);
     let hit = '';
     if (k === 'p22') hit = pct(E.push22Odds(r.h17).any, 2) + ' of hands';
+    else if (k === 'mmm' || k === 'war') { const o = E.sideOdds((p, d) => (k === 'mmm' ? E.mmmResult : E.warResult)(p[0], d[0]), r.decks); hit = pct(o.hits.reduce((a, x) => a + x.p, 0), 2) + ' of hands'; }
     else { const o = k === 'bjm' ? E.sideOdds(E.bjMatchResult, r.decks, 2) : E.sideOdds((p, d) => E.matchResult(p, d[0], r.decks), r.decks); hit = pct(o.hits.reduce((a, x) => a + x.p, 0), 2) + ' of hands'; }
     return `<tr><td>${E.BJ_SIDES[k].name}</td><td>${hit}</td><td class="neg">${e.toFixed(2)}%</td></tr>`;
   }).join('');
@@ -3391,13 +3448,14 @@ function bjSideOddsHTML(r) {
 }
 function bjOddsHTML(r) {
   const v = E.bjVariant(r);
-  if (v === 'free' || v === 'dx') {
+  if (v === 'free' || v === 'dx' || v === 'ddm') {
     const ups = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
     return `<div class="edge">House edge with the coach’s strategy<br><b>${E.bjEdge(r).toFixed(2)}%</b> <span class="note">of each initial bet</span></div>
     <p>${v === 'free' ? 'Free doubles and free splits are worth a lot to you, and the dealer’s 22 push takes it back: the dealer finishes on exactly 22 in about 7.4% of hands, turning wins into pushes. Over 10 million simulated hands at this table the house kept 1.05% ± 0.07%, matching the Wizard of Odds’ published 1.04%.'
+      : v === 'ddm' ? 'Doubling again and again is worth a lot when you are ahead, and a suited blackjack pays 2 to 1; the dealer’s 22 push and losing the second card you would normally get take it back. Over 10 million simulated six-deck hands, played by the coach, the house kept 0.94% ± 0.11% of each starting bet (eight decks: 1.03%). The infinite-deck calculation gives 1.09%.'
       : 'Seeing both dealer cards is a big advantage; losing every tie and getting only even money for a blackjack takes it back. Over 10 million simulated hands at this table the house kept 0.71% ± 0.07%.'}</p>
-    <h4>The coach</h4><p>The coach works out the expected value of every play from scratch for these rules${v === 'dx' ? ', using both dealer cards' : ', knowing which of your money is free'}, and suggests the best one.</p>
-    ${v === 'free' ? `<h4>What the dealer ends up with</h4><div class="scroll"><table class="t"><tr><th>Up-card</th><th>17</th><th>18</th><th>19</th><th>20</th><th>21</th><th>22 (push)</th><th>Bust</th></tr>${ups.map(u => `<tr><td>${upName(u)}</td>${E.dealerFromUp(u, r.h17, true).map((p, j) => `<td${j >= 5 ? ' style="color:#fff3c4;font-weight:700"' : ''}>${pct(p, 1)}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}
+    <h4>The coach</h4><p>The coach works out the expected value of every play from scratch for these rules${v === 'dx' ? ', using both dealer cards' : v === 'ddm' ? ', including when to double again' : ', knowing which of your money is free'}, and suggests the best one.</p>
+    ${v === 'free' || v === 'ddm' ? `<h4>What the dealer ends up with</h4><div class="scroll"><table class="t"><tr><th>Up-card</th><th>17</th><th>18</th><th>19</th><th>20</th><th>21</th><th>22 (push)</th><th>Bust</th></tr>${ups.map(u => `<tr><td>${upName(u)}</td>${E.dealerFromUp(u, r.h17, true).map((p, j) => `<td${j >= 5 ? ' style="color:#fff3c4;font-weight:700"' : ''}>${pct(p, 1)}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}
     ${bjSideOddsHTML(r)}`;
   }
   return bjStdOddsHTML(r) + bjSideOddsHTML(r);
@@ -3421,6 +3479,7 @@ function bjStdOddsHTML(r) {
 function bjStrategyHTML(r) {
   const v = E.bjVariant(r);
   if (v === 'dx') return `<p>In Double Exposure there is no single chart: the right play depends on the dealer’s whole hand, not just one card. The coach works it out for every hand. A few rules of thumb:</p><ul><li>Against a dealer stiff (12 to 16) stand on most totals and double aggressively.</li><li>Against a dealer 17 to 20, hit until you beat it: a tie loses, so standing on an equal total is never right.</li><li>Never stand on a total below the dealer’s made hand.</li></ul>`;
+  if (v === 'ddm') return ddmStrategyHTML();
   const ups = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; const C = (rk, s) => rk + 13 * s, LET = { hit: 'H', stand: 'S', double: 'D', split: 'P', surrender: 'R' };
   const upCard = u => u === 11 ? 12 : u === 10 ? 8 : u - 2;
   const cell = (cards, u, a) => { const code = v === 'free' ? LET[E.bjAdvise(r, cards, [upCard(u)], Object.assign({ hit: true, double: true, split: true, surrender: false }, a || {}), { r: 1, f: 0 }).best] : E.bjStrategy(cards, u, r, a || { double: true, split: true, surrender: r.surrender }); const t = E.bjTotal(cards).total, pr = E.bjVal(cards[0]) === E.bjVal(cards[1]);
@@ -3634,6 +3693,7 @@ const BJ_GAMES = [
   { v: 'free', name: 'Free Bet', blurb: 'The house pays for doubles on 9, 10 and 11 and for splits. The catch: dealer 22 pushes.' },
   { v: 'match', name: 'Blackjack Match', blurb: 'Classic blackjack with the Blackjack Match jackpot bet and Match the Dealer.' },
   { v: 'dx', name: 'Double Exposure', blurb: 'Both dealer cards face up. The dealer wins ties; blackjack pays even money.' },
+  { v: 'ddm', name: 'Double Down Madness', blurb: 'One card to start, then double on any card as often as you like. Push 22, Matchmaker and War side bets.' },
 ];
 const VARIANTS = { bj: BJ_GAMES, bac: BAC_GAMES, tcp: TCP_GAMES, craps: CRAPS_GAMES };
 const fullName = (g, v) => g === 'bj' ? E.BJ_VARIANTS[v].name : g === 'bac' ? E.BAC_VARIANTS[v].name : g === 'tcp' ? E.TCP_VARIANTS[v].name : g === 'craps' ? E.CRAPS_VARIANTS[v].name : GNAME[g];
@@ -3687,7 +3747,7 @@ function openSetup(o) {
     const games = VL && VL.length > 1 ? `<h4>Game</h4><div class="vgames${VL.length < 4 ? ' two' : ''}">${VL.map(x => `<button type="button" class="vgame${x.v === st.variant ? ' on' : ''}" data-v="${x.v}"><b>${x.name}</b><span>${x.blurb}</span></button>`).join('')}</div>` : '';
     const stakes = LIMITS[g].map(([a, b], i) => { const need = needFor(g, a), can = need <= w, tier = TIER_OF[g][i], pr = Object.assign(presetRules(g, i, st.variant), st.custom || {});
       return `<button type="button" class="stake t-${tier}${i === li ? ' on' : ''}" data-li="${i}" ${can ? '' : 'disabled'}>${tierSwatch(g, tier)}<span class="sk"><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]}</span><em>${presetLine(g, pr)}</em>${can ? '' : `<small>Bring ${money(need)}+</small>`}</span></button>`; }).join('');
-    const fixed = g === 'bj' && (st.variant === 'free' || st.variant === 'dx');
+    const fixed = g === 'bj' && (st.variant === 'free' || st.variant === 'dx' || st.variant === 'ddm');
     const custom = g === 'bj' ? (fixed ? `<p class="note">${vname().name} always uses its own rules, so there is nothing to customise.</p>` : `<div class="rgrid"><div><label>Blackjack pays</label>${seg('bjPays', [[1.5, '3 to 2'], [1.2, '6 to 5']], rules.bjPays)}</div>
         <div><label>Dealer on soft 17</label>${seg('h17', [[1, 'Hits'], [0, 'Stands']], rules.h17 ? 1 : 0)}</div>
         <div><label>Decks</label>${seg('decks', (st.variant === 'match' ? [6, 8] : [1, 2, 6, 8]).map(d => [d, String(d)]), rules.decks)}</div>

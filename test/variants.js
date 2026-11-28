@@ -81,14 +81,37 @@ function rules() {
   // Exact side-bet edges must favour the house.
   for (const d of [6, 8]) for (const k of ['mtd', 'bjm']) { const e = E.bjSideEdge(k, d); ok(e > 0 && e < 20, `${E.BJ_SIDES[k].name}, ${d} decks: house edge ${e.toFixed(3)}%`); }
   for (const h17 of [true, false]) { const e = E.bjSideEdge('p22', 6, h17); ok(e > 0 && e < 20, `Push 22 (${h17 ? 'H17' : 'S17'}): house edge ${e.toFixed(3)}%`); }
+  // Double Down Madness: one card each, dealer up card then hole card, then hits.
+  x = rig({ variant: 'ddm' }, ['5s', '6d', 'Th'], 100, { mmm: 10, war: 10, p22: 10 });
+  ok(x.g.spots[0].hands[0].cards.length === 1, 'DDM: the player gets one card');
+  ok(x.ev.some(e => e.t === 'side' && e.key === 'war' && !e.win) && x.ev.some(e => e.t === 'side' && e.key === 'mmm' && !e.win), 'DDM: 5 against a 6 loses War and Matchmaker');
+  ok(!x.g.actions().stand && x.g.actions().double, 'DDM: no standing on one card, doubling allowed');
+  x = rig({ variant: 'ddm' }, ['5s', '6d', 'Th', '5h', '4c', '7d', '6c'], 100, { p22: 10 });
+  x.g.act('double'); ok(x.g.bank === 1000 - 110 - 100 && x.g.state === 'playing', 'DDM: double on one card, play goes on');
+  x.g.act('double'); ok(x.g.bank === 1000 - 110 - 300 && x.g.spots[0].hands[0].bet === 400, 'DDM: a second double matches the whole wager ($400 riding)');
+  ev = x.g.act('hit'); // 5+5+4+7 = 21 stands itself; dealer T6 = 16 draws 6 = 22
+  ok(ev.some(e => e.t === 'settle' && e.result === 'push' && e.why === 'push22') && ev.some(e => e.t === 'side' && e.key === 'p22' && e.win), 'DDM: dealer 22 pushes a 21; Push 22 wins');
+  ok(x.g.bank === 1000 - 110 - 300 + 400 + 90, 'DDM: money after the push and Push 22 at 8 to 1 (' + x.g.bank + ')');
+  x = rig({ variant: 'ddm' }, ['As', '9d', '7h', 'Ks'], 100); x.g.act('double');
+  ok(x.g.bank === 1000 + 200 * 2, 'DDM: doubled A then K♠ is a suited blackjack, 2 to 1 on $200 (' + x.g.bank + ')');
+  x = rig({ variant: 'ddm' }, ['Ah', '9d', '7h', 'Ks'], 100); x.g.act('hit'); ok(x.g.bank === 1150, 'DDM: unsuited blackjack pays 3 to 2');
+  x = rig({ variant: 'ddm' }, ['Ah', '9d', '7h', '5s', '5c'], 100); x.g.act('hit');
+  ok(x.g.state === 'betting' && x.g.spots[0].hands[0].cards.length === 2, 'DDM: a lone Ace takes one card only (soft 16 stands)');
+  x = rig({ variant: 'ddm' }, ['Ts', 'Ad', 'Kh'], 100, { war: 5 }); x.g.state === 'insurance' && x.g.insurance({});
+  ok(x.g.bank === 1000 - 105 && x.g.state === 'betting', 'DDM: a dealer blackjack takes the main bet at once; the T loses War to an Ace');
+  x = rig({ variant: 'ddm' }, ['Qs', '7s', '9h'], 100, { mmm: 10, war: 10 });
+  ok(x.ev.some(e => e.t === 'side' && e.key === 'mmm' && e.ret === 20) && x.ev.some(e => e.t === 'side' && e.key === 'war' && e.ret === 20), 'DDM: Q♠ v 7♠ wins Matchmaker (same suit 1 to 1) and War');
+  ok(E.mmmResult(C('As'), C('As')).pays === 50 && E.mmmResult(C('7s'), C('7s')).pays === 10 && E.mmmResult(C('7s'), C('7d')).pays === 3 && !E.mmmResult(C('7s'), C('8d')) && !E.warResult(C('Ts'), C('Td')) && E.warResult(C('Jh'), C('Td')), 'Matchmaker 50/10/3/1, War ties lose, J beats 10');
+  ok(Math.abs(E.bjSideEdge('mmm', 6) - 7.9149) < 0.001 && Math.abs(E.bjSideEdge('war', 6) - 7.3955) < 0.001, `Matchmaker ${E.bjSideEdge('mmm', 6).toFixed(4)}% and War ${E.bjSideEdge('war', 6).toFixed(4)}% match the published six-deck edges (7.9149%, 7.3955%)`);
+  ok(E.ddmAdvise([C('Ts')], C('6d'), { hit: 1, double: 1 }).best === 'double' && E.ddmAdvise([C('Ts'), C('6h')], C('6d'), { hit: 1, double: 1, stand: 1 }).best === 'stand', 'DDM coach: double a 10 against a 6, stand 16 against a 6');
   const q = E.push22Odds(true); ok(Math.abs(q.any - 0.0735) < 0.0004, `P(dealer finishes on 22) ${(q.any * 100).toFixed(3)}% matches the Wizard of Odds' 7.35% (H17)`);
 }
 module.exports.rules = rules;
 if (require.main === module) {
   rules();
   const N = +process.argv[2] || 1e6, t = Date.now();
-  for (const [name, r] of [['standard', {}], ['free bet', { variant: 'free' }], ['double exposure', { variant: 'dx' }]]) {
-    const x = sim(r, N); console.log(name.padEnd(16), 'sim', x.edge.toFixed(3) + '% ± ' + (2 * x.se).toFixed(3), ' solver', E.bjSolveEdge(r).toFixed(3) + '%');
+  for (const [name, r] of [['standard', {}], ['free bet', { variant: 'free' }], ['double exposure', { variant: 'dx' }], ['dd madness', { variant: 'ddm' }]]) {
+    const x = sim(r, N); console.log(name.padEnd(16), 'sim', x.edge.toFixed(3) + '% ± ' + (2 * x.se).toFixed(3), ' solver', (r.variant === 'ddm' ? E.ddmEdge() : E.bjSolveEdge(r)).toFixed(3) + '%');
   }
   console.log('secs', (Date.now() - t) / 1000);
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);

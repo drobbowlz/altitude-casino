@@ -162,13 +162,22 @@ function dealerOutcomes(up, h17) {
    match Blackjack Match: standard blackjack with the Blackjack Match bet (58 Pa. Code §633c.10, paytable A at its $10,000
          seed, $1-$5 wager) and Match the Dealer (WSGC Match Bonus paytables, paid per matching card).
    dx    Double Exposure (WSGC Double Exposure rules): both dealer cards face up, dealer wins ties except a player blackjack,
-         blackjack pays even money, double on hard 9-11 only, split once, no insurance or surrender. */
+         blackjack pays even money, double on hard 9-11 only, split once, no insurance or surrender.
+   ddm   Double Down Madness (Nevada rules of play v2; S.D. Admin. R. 20:18:15:30.20, paytable 1): each player gets ONE card,
+         the dealer two (peek on Ace or ten). Hit or double at any time, again and again; a double matches the current wager
+         and play goes on. A first card Ace gets one more card only. No splits, surrender or even money. Ace + ten in the
+         first two cards is blackjack, paid at once: suited 2 to 1, otherwise 3 to 2. Dealer hits soft 17; a dealer 22 pushes
+         every live hand. Side bets: Push 22 (50/20/8), Matchmaker Madness on the first card and the up card (suited Aces 50,
+         suited pair 10, pair 3, same suit 1, per Wizard of Vegas / harris, 7.91% six decks) and War is Madness (first card
+         outranks the up card, 1 to 1, ties lose, 7.40% six decks). */
 const BJ_VARIANTS = {
   std: { name: 'Blackjack', sides: [] },
   free: { name: 'Free Bet Blackjack', sides: ['p22'], fixed: { h17: true, bjPays: 1.5, das: true, surrender: false, rsa: true, maxHands: 4 }, decks: [6] },
   match: { name: 'Blackjack Match', sides: ['bjm', 'mtd'], decks: [6, 8] },
   dx: { name: 'Double Exposure', sides: [], fixed: { h17: false, bjPays: 1, das: true, surrender: false, rsa: false, maxHands: 2 }, decks: [6] },
+  ddm: { name: 'Double Down Madness', sides: ['p22', 'mmm', 'war'], fixed: { h17: true, bjPays: 1.5, das: false, surrender: false, rsa: false, maxHands: 1 }, decks: [6, 8] },
 };
+const DDM_SUITED_BJ = 2; // suited blackjack pays 2 to 1 in Double Down Madness (paytable 1)
 const bjVariant = r => BJ_VARIANTS[r && r.variant] ? r.variant : 'std';
 // Force a variant's fixed rules (the rules that define the game) over whatever the table asked for.
 function bjRules(r) {
@@ -193,7 +202,20 @@ const BJ_SIDES = {
   p22: { name: 'Push 22', short: '22', blurb: 'Wins when the dealer finishes on exactly 22: 50 to 1 all one suit, 20 to 1 all one color, 8 to 1 any other 22.' },
   bjm: { name: 'Blackjack Match', short: 'BJ', max: BJM_MAX, blurb: 'Your first two cards need an Ace. Pays 3 to 1 for any Ace, up to 10,000 to 1 when you and the dealer hold the same suited Ace-King. $1 to $5.' },
   mtd: { name: 'Match the Dealer', short: 'MATCH', blurb: 'Each of your first two cards that matches the dealer’s up card in rank pays; a card that matches in rank and suit pays more.' },
+  mmm: { name: 'Matchmaker Madness', short: 'MM', blurb: 'Your first card against the dealer’s up card: same suit pays 1 to 1, a pair 3 to 1, a suited pair 10 to 1, suited Aces 50 to 1.' },
+  war: { name: 'War is Madness', short: 'WAR', blurb: 'Your first card beats the dealer’s up card in rank (2 low, Ace high): pays 1 to 1. A tie loses.' },
 };
+const MMM_PAYS = { aces: 50, suitedPair: 10, pair: 3, flush: 1 };
+// Matchmaker Madness: the player's first card and the dealer's up card.
+function mmmResult(p, d) {
+  const pair = rankOf(p) === rankOf(d), suited = suitOf(p) === suitOf(d);
+  if (pair && suited) return rankOf(p) === 12 ? { pays: MMM_PAYS.aces, label: 'Suited Aces' } : { pays: MMM_PAYS.suitedPair, label: 'Suited pair' };
+  if (pair) return { pays: MMM_PAYS.pair, label: 'Pair' };
+  if (suited) return { pays: MMM_PAYS.flush, label: 'Same suit' };
+  return null;
+}
+// War is Madness: the first card outranks the up card (2 low, Ace high).
+function warResult(p, d) { return rankOf(p) > rankOf(d) ? { pays: 1, label: 'Your card is higher' } : null; }
 // Match the Dealer: s = cards matching the up card in rank and suit, o = rank only.
 function matchResult(p, d, decks) {
   let s = 0, o = 0;
@@ -269,6 +291,8 @@ function bjSideEdge(key, decks, h17 = true) {
   let v = null;
   if (key === 'mtd') v = sideOdds((p, d) => matchResult(p, d[0], decks), decks).edge;
   else if (key === 'bjm') v = sideOdds(bjMatchResult, decks, 2).edge;
+  else if (key === 'mmm') v = sideOdds((p, d) => mmmResult(p[0], d[0]), decks).edge;
+  else if (key === 'war') v = sideOdds((p, d) => warResult(p[0], d[0]), decks).edge;
   else if (key === 'p22') { const q = push22Odds(h17); v = -(q.suited * PUSH22_PAYS.suited + q.colored * PUSH22_PAYS.colored + q.other * PUSH22_PAYS.other - (1 - q.any)) * 100; }
   return (SIDE_EDGE_CACHE[k] = v);
 }
@@ -356,15 +380,68 @@ function solverFor(r) {
 // The coach for any variant: best play by expected value. dealer = the dealer's cards as the player sees them
 // (Double Exposure uses both; other games only the up card). stake: units of real (r) and free (f) money on the hand.
 function bjAdvise(r, cards, dealer, acts, stake) {
+  if (bjVariant(r) === 'ddm') return ddmAdvise(cards, dealer[0], acts);
   const S = bjSolver(r);
   const d = bjVariant(r) === 'dx' && dealer[1] != null ? (() => { const t = bjTotal(dealer.slice(0, 2)); return dealerDist(t.total, t.soft ? 1 : 0, r.h17); })() : dealerFromUp(bjVal(dealer[0]), r.h17, true);
   const ev = S.options(cards, d, { hit: acts.hit, double: acts.double, split: acts.split, surrender: acts.surrender }, stake || { r: 1, f: 0 });
   let best = 'stand', bv = -Infinity; for (const k in ev) if (ev[k] > bv + 1e-12) { bv = ev[k]; best = k; }
   return { best, ev };
 }
+// Double Down Madness solver (infinite deck). A wager can double any number of times and play goes on, so the
+// value of a hand is linear in the stake: V(hand) = max(stand, E[V(next)] if hitting, 2·E[V(next)] if doubling).
+// A first card Ace takes exactly one more card. Ace + ten in two cards is blackjack (suited 1 in 4: 2 to 1, else 3 to 2).
+const DDM_BJ_AVG = DDM_SUITED_BJ / 4 + 1.5 * 3 / 4;
+function ddmSolver(d) {
+  const rr = { push22: true }, S = []; for (let t = 0; t <= 21; t++) S[t] = standWPL(t, d, rr);
+  const memo = new Map();
+  const stand = t => S[t][0] - S[t][2];
+  // after a card: total t (soft flag), n cards, firstAce; returns value per unit staked
+  function after(t, soft, n, ace, bj) {
+    if (bj) return DDM_BJ_AVG;
+    if (t > 21) return -1;
+    if (ace && n >= 2) return stand(t);
+    if (t === 21) return stand(21);
+    return best(t, soft, n, ace).v;
+  }
+  function next(t, soft, n, ace) { // expected value of taking one card, per unit
+    let e = 0;
+    for (const v of VALS) {
+      let nt = t + v, ns = soft + (v === 11); while (nt > 21 && ns) { nt -= 10; ns--; }
+      const bj = n === 1 && t + v === 21; e += PV(v) * after(nt, ns ? 1 : 0, n + 1, ace, bj);
+    }
+    return e;
+  }
+  function best(t, soft, n, ace) {
+    const k = t * 1000 + soft * 100 + Math.min(n, 3) * 10 + (ace ? 1 : 0); if (memo.has(k)) return memo.get(k);
+    const o = {}; if (n >= 2) o.stand = stand(t);
+    const h = next(t, soft, n, ace); o.hit = h; o.double = 2 * h;
+    let b = 'hit', v = -Infinity; for (const x in o) if (o[x] > v + 1e-12) { v = o[x]; b = x; }
+    const r = { v, best: b, ev: o }; memo.set(k, r); return r;
+  }
+  return { best, stand };
+}
+const DDM_SOLVERS = new Map();
+function ddmAdvise(cards, up, acts) {
+  const u = bjVal(up); if (!DDM_SOLVERS.has(u)) DDM_SOLVERS.set(u, ddmSolver(dealerFromUp(u, true, true)));
+  const { total, soft } = bjTotal(cards), r = DDM_SOLVERS.get(u).best(total, soft ? 1 : 0, cards.length, rankOf(cards[0]) === 12);
+  const ev = {}; for (const k in r.ev) if (!acts || acts[k]) ev[k] = r.ev[k];
+  let best = 'hit', bv = -Infinity; for (const k in ev) if (ev[k] > bv + 1e-12) { bv = ev[k]; best = k; }
+  return { best, ev };
+}
+// Whole-game value of Double Down Madness per unit, best play (no insurance): the house edge in %.
+function ddmEdge() {
+  let ev = 0;
+  for (const u of VALS) {
+    const pu = PV(u), pdbj = u === 11 ? PV(10) : u === 10 ? PV(11) : 0;
+    ev -= pu * pdbj;
+    const S = ddmSolver(dealerFromUp(u, true, true));
+    for (const a of VALS) ev += pu * (1 - pdbj) * PV(a) * S.best(a, a === 11 ? 1 : 0, 1, a === 11).v;
+  }
+  return -ev * 100;
+}
 // House edge shown to players: standard rules from the rule-effects table; Free Bet and Double Exposure from
 // test/variants.js simulations (Free Bet agrees with the Wizard of Odds' 1.04%). Match Bonus side bets are extra.
-const BJ_VARIANT_EDGE = { free: 1.04, dx: 0.71 };
+const BJ_VARIANT_EDGE = { free: 1.04, dx: 0.71, ddm: 0.94 }; // ddm: 10M six-deck hands with the coach (0.940% ± 0.105%)
 function bjEdge(r) { r = bjRules(r); return BJ_VARIANT_EDGE[r.variant] !== undefined ? BJ_VARIANT_EDGE[r.variant] : bjHouseEdge(r).edge; }
 const SOLVERS = new Map();
 function bjSolver(r) { const k = [bjVariant(r), r.h17, r.das, r.surrender].join(); if (!SOLVERS.has(k)) SOLVERS.set(k, solverFor(r)); return SOLVERS.get(k); }
@@ -472,8 +549,9 @@ class Blackjack {
     this.wagered = 0;
     for (const s of this.order) { const sp = this.spots[s]; let t = bets[s]; for (const k in sp.sides) t += sp.sides[k]; this.pay(s, -t); this.wageredBy[owners[s]] = (this.wageredBy[owners[s]] || 0) + t; this.wagered += t; }
     this.dealer = [];
+    const ddm = this.r.variant === 'ddm';
     for (let round = 0; round < 2; round++) {
-      for (const s of this.order) this.give(s, 0, ev);
+      if (!(ddm && round === 1)) for (const s of this.order) this.give(s, 0, ev); // Double Down Madness: one card each
       const c = this.shoe.draw(); this.dealer.push(c);
       ev.push({ t: 'card', spot: -1, card: c, down: round === 1 && !dx });
     }
@@ -482,6 +560,8 @@ class Blackjack {
       const sp = this.spots[s], pc = sp.hands[0].cards, up = this.dealer[0]; sp.first = pc.slice();
       if (sp.sides.mtd) this.side(s, 'mtd', matchResult(pc, up, this.r.decks), ev);
       if (sp.sides.bjm && rankOf(pc[0]) !== 12 && rankOf(pc[1]) !== 12) this.side(s, 'bjm', null, ev); // no Ace: loses at once
+      if (sp.sides.mmm) this.side(s, 'mmm', mmmResult(pc[0], up), ev);
+      if (sp.sides.war) this.side(s, 'war', warResult(pc[0], up), ev);
     }
     if (dx) return ev.concat(this.dxOpen());
     if (bjVal(this.dealer[0]) === 11) { this.state = 'insurance'; ev.push({ t: 'insurance', spots: this.order.slice() }); return ev; }
@@ -567,7 +647,7 @@ class Blackjack {
       const nx = this.nextHand();
       if (!nx) { this.cur = null; this.dealerPlay(ev); return; }
       const { s, h } = nx; const hand = this.spots[s].hands[h]; this.cur = nx;
-      if (hand.cards.length === 1) {
+      if (hand.cards.length === 1 && this.r.variant !== 'ddm') {
         this.give(s, h, ev);
         if (hand.splitAces && !this.canResplitAce(s, hand)) { hand.done = true; continue; }
       }
@@ -578,6 +658,9 @@ class Blackjack {
   actions() {
     if (this.state !== 'playing' || !this.cur) return {};
     const { s, h } = this.cur; const sp = this.spots[s]; const hand = sp.hands[h];
+    if (this.r.variant === 'ddm') { // hit or double at any time (a double matches the wager so far); stand once you hold two cards
+      return { hit: true, stand: hand.cards.length >= 2, double: this.bankOf(s) + 1e-9 >= hand.bet, split: false, surrender: false };
+    }
     const two = hand.cards.length === 2, sa = hand.splitAces, bank = this.bankOf(s), v = this.r.variant;
     const fd = this.freeDouble(hand), fs = this.freeSplit(hand), hard911 = (() => { const t = bjTotal(hand.cards); return !t.soft && t.total >= 9 && t.total <= 11; })();
     return {
@@ -594,7 +677,7 @@ class Blackjack {
   advice() {
     if (!this.cur) return null;
     const { s, h } = this.cur; const hand = this.spots[s].hands[h]; const a = this.actions();
-    if (this.r.variant === 'free' || this.r.variant === 'dx') return this.solve().best;
+    if (this.r.variant === 'free' || this.r.variant === 'dx' || this.r.variant === 'ddm') return this.solve().best;
     let code = bjStrategy(hand.cards, bjVal(this.dealer[0]), this.r, { double: a.double, split: a.split, surrender: a.surrender });
     if (code === 'H' && !a.hit) code = 'S';
     return ACTION_OF[code];
@@ -602,6 +685,7 @@ class Blackjack {
   // Expected value of every allowed play for the hand being played (per unit), from the strategy solver.
   solve() {
     const { s, h } = this.cur, hand = this.spots[s].hands[h];
+    if (this.r.variant === 'ddm') return ddmAdvise(hand.cards, this.dealer[0], this.actions());
     return bjAdvise(this.r, hand.cards, this.dealer, this.actions(), { r: Math.round((hand.bet - hand.free) / hand.base), f: Math.round(hand.free / hand.base) });
   }
   lose(s, h, kind, ev) {
@@ -611,6 +695,7 @@ class Blackjack {
   act(a) {
     const L = this.actions(); if (!L[a]) throw new Error('Action not allowed: ' + a);
     const ev = []; const { s, h } = this.cur; const sp = this.spots[s]; const hand = sp.hands[h];
+    if (this.r.variant === 'ddm') return this.ddmAct(a, s, h, hand, ev);
     if (a === 'hit') {
       this.give(s, h, ev); const t = bjTotal(hand.cards).total;
       if (t > 21) this.lose(s, h, 'bust', ev); else if (t === 21) hand.done = true;
@@ -639,6 +724,23 @@ class Blackjack {
     if (hand.done) this.advance(ev); else ev.push({ t: 'turn', spot: s, hand: h, acts: this.actions() });
     return ev;
   }
+  // Double Down Madness: a card after a hit or a double. Ace + ten in two cards is paid at once; a lone Ace gets one card.
+  ddmAct(a, s, h, hand, ev) {
+    if (a === 'stand') hand.done = true;
+    else {
+      if (a === 'double') { const amt = hand.bet; this.wager(s, amt); ev.push({ t: 'double', spot: s, hand: h, amount: amt, free: false }); hand.bet += amt; hand.doubled = true; }
+      this.give(s, h, ev); // the card comes the normal way up: play goes on after a double
+      const c = hand.cards, t = bjTotal(c).total;
+      if (c.length === 2 && isBJ(c)) {
+        const suited = suitOf(c[0]) === suitOf(c[1]), pays = suited ? DDM_SUITED_BJ : this.r.bjPays, ret = hand.bet * (1 + pays);
+        this.pay(s, ret); hand.done = true; hand.result = 'bj';
+        ev.push({ t: 'settle', spot: s, hand: h, result: 'bj', bet: hand.bet, ret, suited }, { t: 'clearHand', spot: s, hand: h });
+      } else if (t > 21) this.lose(s, h, 'bust', ev);
+      else if (t === 21 || rankOf(c[0]) === 12) hand.done = true; // a lone Ace takes one card, hit or double
+    }
+    if (hand.done) this.advance(ev); else ev.push({ t: 'turn', spot: s, hand: h, acts: this.actions() });
+    return ev;
+  }
   dealerPlay(ev) {
     this.state = 'dealer';
     const live = [];
@@ -652,7 +754,7 @@ class Blackjack {
         else break;
       }
     }
-    const dt = bjTotal(this.dealer).total, v = this.r.variant, push22 = v === 'free' && dt === 22;
+    const dt = bjTotal(this.dealer).total, v = this.r.variant, push22 = (v === 'free' || v === 'ddm') && dt === 22;
     if (live.length || p22) ev.push({ t: 'dealerDone', total: dt, bust: dt > 21, push22 });
     for (const s of this.order) if (this.spots[s].sides.p22) this.side(s, 'p22', push22Result(this.dealer), ev);
     for (const [s, h, hd] of live) {
@@ -1594,7 +1696,7 @@ function crapsEdges(r) {
 const Engine = {
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, shuffle, setRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
-  BJ_VARIANTS, BJ_SIDES, bjAdvise, bjEdge, BJ_VARIANT_EDGE, bjRules, bjVariant, matchResult, sideOdds, bjSideEdge, bjSolveEdge, bjSolver, dealerDist, dealerFromUp, dealerFinal22,
+  BJ_VARIANTS, BJ_SIDES, MMM_PAYS, DDM_SUITED_BJ, mmmResult, warResult, ddmAdvise, ddmEdge, bjAdvise, bjEdge, BJ_VARIANT_EDGE, bjRules, bjVariant, matchResult, sideOdds, bjSideEdge, bjSolveEdge, bjSolver, dealerDist, dealerFromUp, dealerFinal22,
   MATCH_PAYS, BJM_PAYS, BJM_MAX, PUSH22_PAYS, bjMatchResult, push22Result, push22Odds,
   evalHand, catOf, describe, bestFive, CAT_NAME, SEVEN_FREQ, SEVEN_TOTAL, BLIND_PAY, TRIPS_TABLES, tripsEdge,
   uthSettle, uthPreflop, uthFlop, uthRiver, UTH, UTHTable, UTH_DEFAULT, pBlackjack, insuranceEdge, ROU, Roulette,

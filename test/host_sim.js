@@ -5,7 +5,7 @@ let now = 0; const q = []; let tid = 0;
 const clock = { now: () => now, set: (fn, ms) => { const id = ++tid; q.push({ at: now + ms, fn, id }); return id; }, clear: id => { const i = q.findIndex(x => x.id === id); if (i >= 0) q.splice(i, 1); } };
 function runUntilIdle(limit = 1e9) { let n = 0; while (q.length && n++ < 100000) { q.sort((a, b) => a.at - b.at); const x = q.shift(); if (x.at > limit) { q.unshift(x); break; } now = Math.max(now, x.at); x.fn(); } }
 const rnd = n => Math.floor(Math.random() * n);
-function sim(game, rounds) {
+function sim(game, rounds, rules) {
   const L = new H.Lobby(clock, {}); const bots = [];
   let peeks = 0, events = 0, house = 0;
   for (let i = 0; i < 6; i++) {
@@ -26,10 +26,10 @@ function sim(game, rounds) {
     };
     L.hello({ pid: b.pid, secret: 'secret-secret-secret-' + i, name: 'Bot ' + i }, b.send); bots.push(b);
   }
-  L.handle(bots[0].pid, { t: 'create', game, isPublic: true, limitIdx: 1, buyIn: 2000 }); bots[0].wallet -= 2000;
+  L.handle(bots[0].pid, { t: 'create', game, isPublic: true, limitIdx: 1, buyIn: 2000, rules }); bots[0].wallet -= 2000;
   const table = [...L.tables.values()][0];
   let playersNet = 0; const bc = table.broadcast.bind(table);
-  table.broadcast = evs => { for (const e of evs) if (e.t === 'end') playersNet += Object.values(e.nets).reduce((a, c) => a + c, 0); bc(evs); };
+  let sidesSettled = 0; table.broadcast = evs => { for (const e of evs) if (e.t === 'side') sidesSettled++; for (const e of evs) if (e.t === 'end') playersNet += Object.values(e.nets).reduce((a, c) => a + c, 0); bc(evs); };
   const total0 = 6 * 1000000;
   let r = 0, stall = 0;
   while (table.rounds < rounds) {
@@ -48,7 +48,8 @@ function sim(game, rounds) {
         const mine = table.seats.map((p, i) => p === b.pid ? i : -1).filter(i => i >= 0);
         if (mine.length && Math.random() < 0.5) {
           if (game === 'rou') { const ks = ['n:' + rnd(38), 's:5-8', 'c:11', 'red', 'black', 'doz:' + (1 + rnd(3)), 'col:2', 'top', 'st:7', 'l:4']; const k = ks[rnd(ks.length)]; L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], key: k, amount: E.ROU.outside(k) ? 25 : [5, 10, 25][rnd(3)] }); if (Math.random() < 0.1) L.handle(b.pid, { t: 'act', a: 'unbet', seat: mine[0], key: k }); }
-          else L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], amount: [5, 25, 25, 100][rnd(4)], kind: game === 'uth' && Math.random() < 0.2 ? 'trips' : 'ante' });
+          else if (game === 'bj' && table.bets[mine[0]] && Math.random() < 0.4) { const ks = E.BJ_VARIANTS[table.rules.variant].sides; if (ks.length) L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], amount: [1, 5, 10][rnd(3)], kind: ks[rnd(ks.length)] }); }
+          else L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], amount: [5, 25, 25, 100][rnd(4)], kind: game === 'uth' && Math.random() < 0.2 ? 'trips' : game === 'bj' ? 'main' : 'ante' });
         }
         else if (Math.random() < 0.3) L.handle(b.pid, { t: 'act', a: 'deal' });
         else if (Math.random() < 0.05) runUntilIdle(now + 16000); // let the betting timer fire
@@ -75,13 +76,13 @@ function sim(game, rounds) {
   const wallets = bots.reduce((a, b) => a + b.wallet, 0);
   // house result straight from the engine ledger
   const g = table.g; let houseWin = 0; void g;
-  return { game, rounds: table.rounds, players_left: table.players.size, wallets, total0, events, peeks, playersNet };
+  return { game, sidesSettled, variant: table.rules.variant, rounds: table.rounds, players_left: table.players.size, wallets, total0, events, peeks, playersNet };
 }
-for (const game of ['bj', 'uth', 'rou']) {
-  const R = sim(game, 3000);
+for (const [game, rules] of [['bj', {}], ['bj', { variant: 'free' }], ['bj', { variant: 'match' }], ['bj', { variant: 'dx' }], ['uth'], ['rou']]) {
+  const R = sim(game, 3000, rules); if (rules && rules.variant) R.game += ' ' + rules.variant;
   const lost = R.total0 - R.wallets;
   const drift = Math.abs(-lost - R.playersNet);
-  console.log(`${game}: ${R.rounds} rounds, ${R.events} events delivered, hidden cards leaked: ${R.peeks}, everyone left: ${R.players_left === 0}, players' net ${(-lost).toFixed(2)} vs engine ledger ${R.playersNet.toFixed(2)} (drift ${drift.toFixed(2)})`);
+  console.log(`${game}${R.variant ? ' ' + R.variant : ''}: ${R.rounds} rounds${R.sidesSettled ? ', ' + R.sidesSettled + ' side bets settled' : ''}, ${R.events} events delivered, hidden cards leaked: ${R.peeks}, everyone left: ${R.players_left === 0}, players' net ${(-lost).toFixed(2)} vs engine ledger ${R.playersNet.toFixed(2)} (drift ${drift.toFixed(2)})`);
   if (drift > 0.01) throw new Error('chips not conserved');
   if (R.peeks) throw new Error('hidden card leaked');
   if (R.players_left) throw new Error('players stuck at table');

@@ -501,17 +501,13 @@ body>.promo{position:fixed}
 .port .tierbadge{display:none}
 
 /* ===================== 1.7 visual overhaul: real materials ===================== */
-/* chips: the rendered clay chip on top, its striped rim drawn underneath */
-.chip.img{background:none;box-shadow:none;isolation:isolate}
-.chip.img::before{content:"";position:absolute;inset:0;border:0;border-radius:50%;opacity:1;z-index:1;background:var(--img) center/100% 100% no-repeat;filter:drop-shadow(0 0 .5px rgba(0,0,0,.5))}
-.chip.img::after{content:"";position:absolute;left:0;right:0;top:3.5px;bottom:-3.5px;border-radius:50%;z-index:0;
-  background:repeating-conic-gradient(from var(--spin,0deg),var(--e) 0 13deg,var(--dk) 13deg 60deg);box-shadow:0 2px 2px rgba(0,0,0,.55),0 6px 10px rgba(0,0,0,.3)}
+/* chips: the rendered clay chip seen at the table's angle; stacks build up 4px a chip */
+.chip.img{width:52px;height:48px;top:-24px;border-radius:0;background:none;box-shadow:none;isolation:isolate}
+.chip.img::before{content:"";position:absolute;inset:0;border:0;border-radius:0;opacity:1;z-index:1;background:var(--img) center/100% 100% no-repeat}
+.stack .chip.img:first-child::after{content:"";position:absolute;left:6%;right:6%;bottom:-2px;height:42%;border-radius:50%;background:rgba(0,0,0,.5);filter:blur(3px);z-index:-1}
 .chip.img span{display:none}
-.rchip .chip.img::after{top:4px;bottom:-4px}
-.rchip.sel .chip.img{box-shadow:none}
+.rchip .chip.img{height:57px}
 .rchip.sel .chip.img::before{filter:drop-shadow(0 0 6px rgba(255,236,170,.95)) drop-shadow(0 0 2px #fff3c4)}
-.stack .chip.img:last-child{animation:chipdrop .22s cubic-bezier(.3,1.6,.5,1)}
-@keyframes chipdrop{from{translate:0 -14px;opacity:.4}}
 /* cards: the real deck as images, with paper-like shadows */
 .face .cimg{display:block;width:100%;height:100%;pointer-events:none;user-select:none}
 .face{border-radius:6px;box-shadow:0 1px 1px rgba(0,0,0,.35),0 3px 8px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.25)}
@@ -612,3 +608,71 @@ body>.promo{position:fixed}
   .hero2::before{background:linear-gradient(0deg,#0b0908 44%,rgba(11,9,8,.55) 62%,rgba(11,9,8,0) 80%)}
   .hero-c p{font-size:16px}.hero-cta .btn-g,.hero-cta .btn-o{flex:1}
 }
+/* ---------- blackjack variants: side-bet circles, free-bet buttons, win tags ---------- */
+.spot.side{width:38px;height:38px;margin:-19px 0 0 -19px;border-width:2px;box-shadow:inset 0 0 0 3px rgba(0,0,0,.06),inset 0 0 0 4px rgba(231,198,107,.3);font:700 11px/1 "Barlow Condensed",sans-serif;letter-spacing:.06em;color:rgba(240,214,140,.9)}
+.spot.side.sm{width:30px;height:30px;margin:-15px 0 0 -15px;font-size:9px}
+.betting .spot.side:hover,.spot.side:hover{background:rgba(255,240,190,.1)}
+.lammer{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;display:grid;place-content:center;text-align:center;line-height:1;
+  background:radial-gradient(circle at 38% 30%,#fffdf3,#f1e6c8 60%,#cdbb8c);box-shadow:0 0 0 2px #b8954a,0 0 0 4px #fffaf0,0 0 0 5px rgba(0,0,0,.25),0 4px 8px rgba(0,0,0,.45);color:#7a1420}
+.lammer b{font:800 11px "Barlow Condensed",sans-serif;letter-spacing:.08em}.lammer span{font:700 10px "Barlow Condensed",sans-serif;color:#3a2a10}
+.floattag{position:absolute;transform:translate(-50%,0);white-space:nowrap;padding:5px 12px;border-radius:999px;background:rgba(12,10,8,.88);border:1px solid rgba(217,178,92,.6);color:#fff3d6;font:600 15px "Barlow Condensed",sans-serif;pointer-events:none;z-index:60;box-shadow:0 8px 20px rgba(0,0,0,.45)}
+.floattag.win{border-color:#6be39a;color:#e8ffef}
+/* table menu: games and preset tables */
+.vgames{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:6px}
+.vgame{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border-radius:14px;border:1px solid var(--hair);background:rgba(255,255,255,.025);cursor:pointer;transition:border-color .2s,background .2s,transform .15s}
+.vgame:hover{border-color:var(--line);background:rgba(255,255,255,.05)}
+.vgame.on{border-color:var(--gold);background:linear-gradient(rgba(217,178,92,.14),rgba(217,178,92,.04));box-shadow:0 0 0 1px rgba(217,178,92,.35) inset}
+.vgame b{font:700 18px "Barlow Condensed",sans-serif;color:var(--ink)}.vgame span{font-size:13px;line-height:1.4;color:var(--mute)}.vgame small{font-size:12px;color:var(--gold);margin-top:auto}
+.stake .sk em{display:block;font-style:normal;font-size:12px;line-height:1.35;color:#cdbfa6;margin-top:3px}
+
+/* ---------- 1.8 polish ---------- */
+/* the player badge fits the top bar */
+.hud .mecard{height:48px;padding:3px 14px 3px 3px;gap:8px}
+.hud .mecard .av{width:40px;height:40px}
+.hud .mecard .mn{font-size:12px;line-height:1}
+.hud .mecard .bank{font-size:21px;line-height:1.05;padding:0}
+.hud .mecard .bank em{font-size:12px}
+.hud .mecard .cashv{font-size:11.5px;line-height:1}
+/* discard holder: smoked acrylic with the real card backs stacked inside */
+.discard{background:linear-gradient(160deg,rgba(70,70,80,.55),rgba(18,18,22,.85) 55%,rgba(8,8,10,.95));border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 4px rgba(0,0,0,.25),0 10px 18px rgba(0,0,0,.55)}
+.discard i{left:9px;right:9px;bottom:9px;border-radius:5px;background:var(--back-img,none) center top/100% auto no-repeat,repeating-linear-gradient(0deg,#f4f1ea 0 1px,#cfc8bb 1px 2px);box-shadow:0 -1px 0 rgba(255,255,255,.5),0 3px 6px rgba(0,0,0,.4)}
+/* the shuffling machine is a rendered model */
+.shoe.machine{background:var(--art-shuffler) center/100% 100% no-repeat;box-shadow:none;border-radius:0;width:150px;height:112px;margin:-56px 0 0 -75px}
+.shoe.machine::before,.shoe.machine::after,.shoe.machine .led{display:none}
+.shoe.machine .lbl{display:none}
+.shoe.machine.busy{filter:brightness(1.12)}
+/* rules plaque wraps instead of running into the furniture */
+.plaque{max-width:270px;white-space:normal;background:linear-gradient(rgba(20,16,12,.92),rgba(10,8,6,.92));border-color:rgba(217,178,92,.55)}
+.plaque small{line-height:1.3;margin-top:2px}
+/* Hold'em hand names sit under the player's name */
+.uthlbl,.lbl{white-space:nowrap}
+/* ---------- 1.8: discard pile, a smoked acrylic tray holding real face-down cards ---------- */
+.discard{width:108px;height:128px;margin:-64px 0 0 -54px;border-radius:9px;border:0;border-top:2px solid #c9a35a;
+  background:linear-gradient(170deg,rgba(80,82,92,.5),rgba(20,20,24,.88) 45%,rgba(8,8,10,.95));box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 0 0 5px rgba(0,0,0,.28),inset 0 0 0 6px rgba(255,255,255,.06),0 12px 20px rgba(0,0,0,.55)}
+.discard i{left:13px;right:13px;top:auto;bottom:12px;height:calc(96px + var(--th,0px));border-radius:5px;transition:height .4s;
+  background:var(--back-img,none) top/100% 96px no-repeat,repeating-linear-gradient(0deg,#f3efe5 0 1px,#c9c1b2 1px 2px);box-shadow:0 1px 0 rgba(255,255,255,.35),0 3px 5px rgba(0,0,0,.5)}
+.discard.empty i{display:none}
+/* ---------- 1.8 polish ---------- */
+.stack .chip.drop{animation:chipdrop .26s cubic-bezier(.3,1.5,.5,1)}
+@keyframes chipdrop{from{translate:0 -16px;opacity:.3}}
+@media (prefers-reduced-motion:reduce){.stack .chip.drop{animation:none}}
+.lbl.dl{transform:translate(0,-50%);white-space:normal;max-width:190px;line-height:1.15;padding:4px 12px;border-radius:12px;text-align:left}
+.rackempty{margin:0;padding:14px 16px;font-size:14px;color:var(--mute);max-width:280px}
+.rackempty b{color:var(--ink)}
+/* the table-limit sign: a small acrylic stand, like the ones beside a real dealer */
+.plaque{max-width:none;min-width:124px;padding:7px 14px 8px;text-align:center;border-radius:10px;border:1px solid rgba(217,178,92,.6);
+  background:linear-gradient(180deg,rgba(28,22,16,.94),rgba(10,8,6,.94));box-shadow:0 8px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,240,210,.12)}
+.plaque small{display:block;margin:0;font:600 10.5px/1.2 "Barlow",sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.plaque b{display:block;font:700 21px/1.15 "Barlow Condensed",sans-serif;color:#fff6df;font-variant-numeric:tabular-nums}
+.plaque i{display:block;font:500 12px/1.2 "Barlow",sans-serif;font-style:normal;color:var(--mute)}
+/* table menu: four stakes levels in two columns, and the Sit button always in view */
+.sheet .stakes{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.su-foot{position:sticky;bottom:-1px;z-index:3;display:flex;align-items:center;justify-content:flex-end;gap:16px;margin:18px -22px -22px;padding:14px 22px;
+  background:linear-gradient(rgba(16,12,10,.86),#100c0a 40%);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-top:1px solid var(--hair)}
+.su-foot .note{margin:0;flex:1}
+.su-foot .btn-g{min-width:180px}
+/* notices sit at the bottom while a menu is open, so they never cover its title */
+.modal:not(.hidden)~#toast{top:auto;bottom:28px}
+.say.wrap{white-space:normal;text-align:center;border-radius:16px;font-size:19px;padding:8px 16px}
+.spot.side{width:48px;height:48px;margin:-24px 0 0 -24px;font-size:12.5px}
+.spot.side.sm{width:34px;height:34px;margin:-17px 0 0 -17px;font-size:9.5px}

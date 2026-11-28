@@ -153,11 +153,253 @@ function dealerOutcomes(up, h17) {
   return out.map(x => x / norm); // [17,18,19,20,21,bust]
 }
 
+/* ---------- Blackjack variants ----------
+   std   Standard blackjack (rules set per table).
+   free  Free Bet Blackjack (Geoff Hall): free doubles on a two-card hard 9-11 (after splits too), free splits on every
+         pair except tens up to four hands, dealer 22 pushes every hand still in play except a blackjack. Optional Push 22.
+         Sources: Colorado Limited Gaming Rule 21 (Free Bet Blackjack, Push 22 schedule A), N.J.A.C. 13:69F-2.31,
+         Tulalip Free Bet rack card, Wizard of Odds (1.04% six decks H17).
+   match Blackjack Match: standard blackjack with the Blackjack Match bet (58 Pa. Code §633c.10, paytable A at its $10,000
+         seed, $1-$5 wager) and Match the Dealer (WSGC Match Bonus paytables, paid per matching card).
+   dx    Double Exposure (WSGC Double Exposure rules): both dealer cards face up, dealer wins ties except a player blackjack,
+         blackjack pays even money, double on hard 9-11 only, split once, no insurance or surrender. */
+const BJ_VARIANTS = {
+  std: { name: 'Blackjack', sides: [] },
+  free: { name: 'Free Bet Blackjack', sides: ['p22'], fixed: { h17: true, bjPays: 1.5, das: true, surrender: false, rsa: true, maxHands: 4 }, decks: [6] },
+  match: { name: 'Blackjack Match', sides: ['bjm', 'mtd'], decks: [6, 8] },
+  dx: { name: 'Double Exposure', sides: [], fixed: { h17: false, bjPays: 1, das: true, surrender: false, rsa: false, maxHands: 2 }, decks: [6] },
+};
+const bjVariant = r => BJ_VARIANTS[r && r.variant] ? r.variant : 'std';
+// Force a variant's fixed rules (the rules that define the game) over whatever the table asked for.
+function bjRules(r) {
+  const out = Object.assign({}, BJ_DEFAULT, r || {}); out.variant = bjVariant(out);
+  const V = BJ_VARIANTS[out.variant];
+  if (V.fixed) Object.assign(out, V.fixed);
+  if (V.decks && !V.decks.includes(out.decks)) out.decks = V.decks.includes(6) ? 6 : V.decks[0];
+  return out;
+}
+// Match the Dealer pays per matching card (WSGC Match Bonus paytables #1 two decks, #4 six decks, #5 eight decks).
+const MATCH_PAYS = {
+  2: { s2: 0, s1o1: 23, o2: 8, s1: 19, o1: 4 },
+  6: { s2: 22, s1o1: 15, o2: 8, s1: 11, o1: 4 },
+  8: { s2: 28, s1o1: 17, o2: 6, s1: 14, o1: 3 },
+};
+// Blackjack Match, paytable A, with the progressive levels fixed at the $10,000 seed for a $1 bet.
+const BJM_PAYS = { akMatch: 10000, match: 1000, bothSuited: 200, both: 30, suited: 10, bj: 5, ace: 3 };
+const BJM_MAX = 5;
+// Push 22 (Colorado schedule A): the dealer's final hand is exactly 22. Suited = every dealer card one suit; colored = one color.
+const PUSH22_PAYS = { suited: 50, colored: 20, other: 8 };
+const BJ_SIDES = {
+  p22: { name: 'Push 22', short: '22', blurb: 'Wins when the dealer finishes on exactly 22: 50 to 1 all one suit, 20 to 1 all one color, 8 to 1 any other 22.' },
+  bjm: { name: 'Blackjack Match', short: 'BJ', max: BJM_MAX, blurb: 'Your first two cards need an Ace. Pays 3 to 1 for any Ace, up to 10,000 to 1 when you and the dealer hold the same suited Ace-King. $1 to $5.' },
+  mtd: { name: 'Match the Dealer', short: 'MATCH', blurb: 'Each of your first two cards that matches the dealer’s up card in rank pays; a card that matches in rank and suit pays more.' },
+};
+// Match the Dealer: s = cards matching the up card in rank and suit, o = rank only.
+function matchResult(p, d, decks) {
+  let s = 0, o = 0;
+  for (const c of p) if (rankOf(c) === rankOf(d)) { if (c === d) s++; else o++; }
+  const T = MATCH_PAYS[decks] || MATCH_PAYS[6];
+  const key = s === 2 ? 's2' : s === 1 && o === 1 ? 's1o1' : o === 2 ? 'o2' : s === 1 ? 's1' : o === 1 ? 'o1' : null;
+  const label = { s2: 'Two suited matches', s1o1: 'A suited match and a match', o2: 'Two matches', s1: 'Suited match', o1: 'Match' }[key];
+  return key && T[key] ? { pays: T[key], label } : null;
+}
+// Blackjack Match: the player's first two cards against the dealer's two cards. Only the top result pays.
+function bjMatchResult(p, d) {
+  if (rankOf(p[0]) !== 12 && rankOf(p[1]) !== 12) return null;
+  const pbj = isBJ(p), dbj = isBJ(d), suited = h => suitOf(h[0]) === suitOf(h[1]);
+  const ten = h => rankOf(h[0]) === 12 ? rankOf(h[1]) : rankOf(h[0]);
+  if (pbj && dbj) {
+    if (suited(p) && suited(d) && suitOf(p[0]) === suitOf(d[0]) && ten(p) === ten(d)) return ten(p) === 11 ? { pays: BJM_PAYS.akMatch, label: 'Matching suited Ace-King blackjacks' } : { pays: BJM_PAYS.match, label: 'Matching suited blackjacks' };
+    if (suited(p) && suited(d)) return { pays: BJM_PAYS.bothSuited, label: 'You and the dealer: suited blackjacks' };
+    return { pays: BJM_PAYS.both, label: 'You and the dealer: blackjacks' };
+  }
+  if (pbj && suited(p)) return { pays: BJM_PAYS.suited, label: 'Suited blackjack' };
+  if (pbj) return { pays: BJM_PAYS.bj, label: 'Blackjack' };
+  return { pays: BJM_PAYS.ace, label: 'Ace' };
+}
+// Push 22 on the dealer's final cards.
+function push22Result(dealer) {
+  if (bjTotal(dealer).total !== 22) return null;
+  const ss = dealer.map(suitOf), red = x => x === 1 || x === 2;
+  if (ss.every(x => x === ss[0])) return { pays: PUSH22_PAYS.suited, label: 'Dealer 22, all one suit' };
+  if (ss.every(x => red(x) === red(ss[0]))) return { pays: PUSH22_PAYS.colored, label: 'Dealer 22, all one color' };
+  return { pays: PUSH22_PAYS.other, label: 'Dealer 22' };
+}
+// Exact odds of a side bet on the player's two cards and dealer cards, dealt without replacement from `decks` decks
+// (every card identity enumerated). nd = how many dealer cards the bet looks at (1 or 2).
+function sideOdds(fn, decks, nd = 1) {
+  const N = 52 * decks, out = new Map(); let ev = 0;
+  const left = (c, used) => decks - used.filter(x => x === c).length;
+  for (let a = 0; a < 52; a++) for (let b = 0; b < 52; b++) {
+    const nb = left(b, [a]); if (nb <= 0) continue; const pab = decks / N * nb / (N - 1);
+    for (let c = 0; c < 52; c++) {
+      const nc = left(c, [a, b]); if (nc <= 0) continue; const pc = pab * nc / (N - 2);
+      if (nd === 1) { const r = fn([a, b], [c]); if (r) { out.set(r.label, (out.get(r.label) || 0) + pc); ev += pc * r.pays; } else ev -= pc; continue; }
+      for (let d = 0; d < 52; d++) {
+        const ndd = left(d, [a, b, c]); if (ndd <= 0) continue; const p = pc * ndd / (N - 3), r = fn([a, b], [c, d]);
+        if (r) { out.set(r.label, (out.get(r.label) || 0) + p); ev += p * r.pays; } else ev -= p;
+      }
+    }
+  }
+  return { edge: -ev * 100, hits: [...out.entries()].map(([label, p]) => ({ label, p })) };
+}
+// Push 22, infinite deck: chance the dealer ends on 22 with every card one suit / one color / otherwise.
+// Suits are independent of ranks, so each card after the first keeps the suit with chance 1/4 and the color with 1/2.
+function push22Odds(h17) {
+  const memo = new Map();
+  function go(total, aces, ws, wc) { // returns [P(22)*ws-weighted, *wc-weighted, plain]
+    let t = total, a = aces; while (t > 21 && a) { t -= 10; a--; }
+    if (t > 21) return t === 22 ? [ws, wc, 1] : [0, 0, 0];
+    if (t > 17 || (t === 17 && !(a && h17))) return [0, 0, 0];
+    const k = `${t},${a}`; let r = memo.get(k);
+    if (!r) { r = [0, 0, 0]; for (const v of VALS) { const x = go(t + v, a + (v === 11), 1, 1); r[0] += PV(v) * x[0] / 4; r[1] += PV(v) * x[1] / 2; r[2] += PV(v) * x[2]; } memo.set(k, r); }
+    return [r[0] * ws, r[1] * wc, r[2]];
+  }
+  let su = 0, co = 0, all = 0;
+  for (const u of VALS) for (const h of VALS) {
+    if ((u === 11 && h === 10) || (u === 10 && h === 11)) continue; // a dealer blackjack is 21, never 22
+    const p = PV(u) * PV(h), x = go(u + h, (u === 11) + (h === 11), 1, 1);
+    su += p * x[0] / 4; co += p * x[1] / 2; all += p * x[2];
+  }
+  return { suited: su, colored: co - su, other: all - co, any: all };
+}
+const SIDE_EDGE_CACHE = {};
+function bjSideEdge(key, decks, h17 = true) {
+  const k = key + decks + h17; if (k in SIDE_EDGE_CACHE) return SIDE_EDGE_CACHE[k];
+  let v = null;
+  if (key === 'mtd') v = sideOdds((p, d) => matchResult(p, d[0], decks), decks).edge;
+  else if (key === 'bjm') v = sideOdds(bjMatchResult, decks, 2).edge;
+  else if (key === 'p22') { const q = push22Odds(h17); v = -(q.suited * PUSH22_PAYS.suited + q.colored * PUSH22_PAYS.colored + q.other * PUSH22_PAYS.other - (1 - q.any)) * 100; }
+  return (SIDE_EDGE_CACHE[k] = v);
+}
+
+/* ---------- Strategy solver (infinite deck) ----------
+   Works out the best play for any of the variants by expected value, so the coach is right for every rule set:
+   dealer 22 pushing, free doubles and splits (a free bet only wins, it never loses), the dealer winning ties,
+   and a dealer hand that is fully visible. Totals: index 0-4 = dealer 17-21, 5 = 22, 6 = 23 or more. */
+const PV = v => v === 10 ? 4 / 13 : 1 / 13, VALS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const DD_MEMO = new Map();
+function dealerDist(total, aces, h17) { // dealer drawing from a total with `aces` aces counted as 11
+  while (total > 21 && aces) { total -= 10; aces--; }
+  if (total > 21) return total === 22 ? [0, 0, 0, 0, 0, 1, 0] : [0, 0, 0, 0, 0, 0, 1];
+  if (total > 17 || (total === 17 && !(aces && h17))) { const o = [0, 0, 0, 0, 0, 0, 0]; o[total - 17] = 1; return o; }
+  const k = total * 100 + aces * 10 + (h17 ? 1 : 0); if (DD_MEMO.has(k)) return DD_MEMO.get(k);
+  const out = [0, 0, 0, 0, 0, 0, 0];
+  for (const v of VALS) { const s = dealerDist(total + v, aces + (v === 11), h17); for (let i = 0; i < 7; i++) out[i] += PV(v) * s[i]; }
+  DD_MEMO.set(k, out); return out;
+}
+// Dealer outcome from an up card (hole unknown). peek: the dealer has already checked for blackjack.
+function dealerFromUp(up, h17, peek) {
+  const out = [0, 0, 0, 0, 0, 0, 0]; let norm = 0;
+  for (const v of VALS) {
+    if (peek && ((up === 11 && v === 10) || (up === 10 && v === 11))) continue;
+    const s = dealerDist(up + v, (up === 11) + (v === 11), h17); for (let i = 0; i < 7; i++) out[i] += PV(v) * s[i]; norm += PV(v);
+  }
+  return out.map(x => x / norm);
+}
+// Chance the dealer finishes on exactly 22 (blackjacks count as not 22), for the Push 22 bet.
+function dealerFinal22(h17) { let q = 0; for (const u of VALS) q += PV(u) * dealerFromUp(u, h17, false)[5]; return q; }
+// Stand against a dealer distribution: [win, push, lose].
+function standWPL(pt, d, rr) {
+  let w = d[6], p = 0, l = 0;
+  if (rr.push22) p += d[5]; else w += d[5];
+  for (let i = 0; i < 5; i++) { const dt = 17 + i; if (pt > dt) w += d[i]; else if (pt === dt) { if (rr.tieLose) l += d[i]; else p += d[i]; } else l += d[i]; }
+  return [w, p, l];
+}
+function solverFor(r) {
+  const v = bjVariant(r), rr = { push22: v === 'free', tieLose: v === 'dx', free: v === 'free', dbl911: v === 'dx', das: r.das, h17: r.h17, surrender: r.surrender && v !== 'free' && v !== 'dx' };
+  const cache = new Map();
+  function ctx(d) { // all values for one dealer distribution
+    const key = d.map(x => x.toFixed(12)).join(','); if (cache.has(key)) return cache.get(key);
+    const S = []; for (let t = 0; t <= 21; t++) S[t] = standWPL(t, d, rr);
+    const memo = new Map();
+    const stand = (t, sr, sf) => { const [w, , l] = S[t]; return (sr + sf) * w - sr * l; };
+    // best of hit/stand from a hand total; stakes sr (real) and sf (free) fixed
+    function play(t, soft, sr, sf) {
+      if (t > 21) return -sr;
+      const k = t * 1000 + soft * 100 + sr * 10 + sf; if (memo.has(k)) return memo.get(k);
+      let best = stand(t, sr, sf);
+      if (t < 21) { const h = hitEV(t, soft, sr, sf); if (h > best) best = h; }
+      memo.set(k, best); return best;
+    }
+    function hitEV(t, soft, sr, sf) {
+      let e = 0; for (const v of VALS) { let nt = t + v, ns = soft + (v === 11); while (nt > 21 && ns) { nt -= 10; ns--; } e += PV(v) * (nt > 21 ? -sr : play(nt, ns ? 1 : 0, sr, sf)); }
+      return e;
+    }
+    function doubleEV(t, soft, sr, sf) {
+      let e = 0; for (const v of VALS) { let nt = t + v, ns = soft + (v === 11); while (nt > 21 && ns) { nt -= 10; ns--; } e += PV(v) * (nt > 21 ? -sr : stand(nt, sr, sf)); }
+      return e;
+    }
+    const o = { stand, play, hitEV, doubleEV, S }; cache.set(key, o); return o;
+  }
+  // Best value of a two-card hand (after a split too), and every option's EV.
+  function options(cards, d, allow, stake) {
+    const C = ctx(d), { total: t, soft } = bjTotal(cards), sr = stake.r, sf = stake.f, s = soft ? 1 : 0, out = {};
+    out.stand = C.stand(Math.min(t, 21), sr, sf);
+    if (allow.hit !== false && t < 21) out.hit = C.hitEV(t, s, sr, sf);
+    if (allow.double && cards.length === 2) {
+      const freeD = rr.free && !soft && t >= 9 && t <= 11;
+      if (!rr.dbl911 || (!soft && t >= 9 && t <= 11)) out.double = freeD ? C.doubleEV(t, s, sr, sf + 1) : C.doubleEV(t, s, sr + 1, sf);
+    }
+    if (allow.split && cards.length === 2 && bjVal(cards[0]) === bjVal(cards[1])) {
+      const pv = bjVal(cards[0]), freeS = rr.free && pv !== 10;
+      const one = (st) => { let e = 0; for (const v of VALS) { const hc = [cards[0], v === 11 ? 12 : v === 10 ? 8 : v - 2];
+        if (pv === 11) { e += PV(v) * C.stand(bjTotal(hc).total, st.r, st.f); continue; }
+        const sub = options(hc, d, { double: rr.das, split: false }, st); e += PV(v) * Math.max(...Object.values(sub)); } return e; };
+      out.split = one({ r: sr, f: sf }) + one(freeS ? { r: 0, f: 1 } : { r: 1, f: 0 });
+    }
+    if (allow.surrender && rr.surrender && cards.length === 2) out.surrender = -0.5 * sr;
+    return out;
+  }
+  return { rr, ctx, options };
+}
+// The coach for any variant: best play by expected value. dealer = the dealer's cards as the player sees them
+// (Double Exposure uses both; other games only the up card). stake: units of real (r) and free (f) money on the hand.
+function bjAdvise(r, cards, dealer, acts, stake) {
+  const S = bjSolver(r);
+  const d = bjVariant(r) === 'dx' && dealer[1] != null ? (() => { const t = bjTotal(dealer.slice(0, 2)); return dealerDist(t.total, t.soft ? 1 : 0, r.h17); })() : dealerFromUp(bjVal(dealer[0]), r.h17, true);
+  const ev = S.options(cards, d, { hit: acts.hit, double: acts.double, split: acts.split, surrender: acts.surrender }, stake || { r: 1, f: 0 });
+  let best = 'stand', bv = -Infinity; for (const k in ev) if (ev[k] > bv + 1e-12) { bv = ev[k]; best = k; }
+  return { best, ev };
+}
+// House edge shown to players: standard rules from the rule-effects table; Free Bet and Double Exposure from
+// test/variants.js simulations (Free Bet agrees with the Wizard of Odds' 1.04%). Match Bonus side bets are extra.
+const BJ_VARIANT_EDGE = { free: 1.04, dx: 0.71 };
+function bjEdge(r) { r = bjRules(r); return BJ_VARIANT_EDGE[r.variant] !== undefined ? BJ_VARIANT_EDGE[r.variant] : bjHouseEdge(r).edge; }
+const SOLVERS = new Map();
+function bjSolver(r) { const k = [bjVariant(r), r.h17, r.das, r.surrender].join(); if (!SOLVERS.has(k)) SOLVERS.set(k, solverFor(r)); return SOLVERS.get(k); }
+// Expected return of the whole game (per unit bet) for a rule set, infinite deck, best play: the house edge in %.
+function bjSolveEdge(r) {
+  r = bjRules(r); const v = r.variant, S = bjSolver(r), cardOf = x => x === 11 ? 12 : x === 10 ? 8 : x - 2;
+  let ev = 0;
+  for (const a of VALS) for (const b of VALS) {
+    const pp = PV(a) * PV(b), pc = [cardOf(a), cardOf(b)], pbj = isBJ(pc);
+    if (v === 'dx') {
+      for (const x of VALS) for (const y of VALS) {
+        const pd = PV(x) * PV(y), dc = [cardOf(x), cardOf(y)];
+        if (isBJ(dc)) { ev += pp * pd * (pbj ? 1 : -1); continue; }
+        if (pbj) { ev += pp * pd * r.bjPays; continue; }
+        const dt = bjTotal(dc), d = dealerDist(dt.total, dt.soft ? 1 : 0, r.h17);
+        ev += pp * pd * Math.max(...Object.values(S.options(pc, d, { double: true, split: true, surrender: false }, { r: 1, f: 0 })));
+      }
+      continue;
+    }
+    for (const u of VALS) {
+      const pu = PV(u), pdbj = u === 11 ? PV(10) : u === 10 ? PV(11) : 0;
+      ev += pp * pu * pdbj * (pbj ? 0 : -1);
+      const rest = pp * pu * (1 - pdbj); if (!rest) continue;
+      if (pbj) { ev += rest * r.bjPays; continue; }
+      ev += rest * Math.max(...Object.values(S.options(pc, dealerFromUp(u, r.h17, true), { double: true, split: true, surrender: r.surrender }, { r: 1, f: 0 })));
+    }
+  }
+  return -ev * 100;
+}
+
 // Blackjack table engine. Each betting spot has an owner (player id); every owner has their own bankroll.
 // Single-player code can keep using `bank` (the owner 'me').
 class Blackjack {
   constructor(rules, bank) {
-    this.r = Object.assign({}, BJ_DEFAULT, rules || {});
+    this.r = bjRules(rules);
     this.banks = { me: bank || 0 }; this.state = 'betting';
     this.shoe = new Shoe(this.r.decks); this.needBurn = true; this.freshShoe = true;
   }
@@ -165,15 +407,24 @@ class Blackjack {
   set bank(v) { this.banks.me = v; }
   setRules(rules) {
     if (this.state !== 'betting') return false;
-    const nd = rules.decks && rules.decks !== this.r.decks;
-    Object.assign(this.r, rules);
-    if (nd) { this.shoe = new Shoe(this.r.decks); this.needBurn = true; this.freshShoe = true; }
+    const before = this.r.decks; this.r = bjRules(Object.assign({}, this.r, rules));
+    if (this.r.decks !== before) { this.shoe = new Shoe(this.r.decks); this.needBurn = true; this.freshShoe = true; }
     return true;
   }
   ownerOf(s) { return this.spots[s].pid; }
   bankOf(s) { return this.banks[this.ownerOf(s)] || 0; }
   pay(s, amt) { const p = this.ownerOf(s); this.banks[p] = (this.banks[p] || 0) + amt; }
-  validate(bets, owners) {
+  // Side bets allowed at this table, and a reason a side bet can't be made (null if fine).
+  sideKeys() { return BJ_VARIANTS[this.r.variant].sides; }
+  sideError(key, amt, main, sides) {
+    if (!this.sideKeys().includes(key)) return 'That bet isn’t offered at this table.';
+    if (!main) return 'Place your main bet first.';
+    if (amt < 1) return `${BJ_SIDES[key].name}: the minimum is $1.`;
+    if (amt > main + 1e-9) return `${BJ_SIDES[key].name} can’t be more than your main bet.`;
+    if (BJ_SIDES[key].max && amt > BJ_SIDES[key].max + 1e-9) return `${BJ_SIDES[key].name} is a $1 to $${BJ_SIDES[key].max} bet.`;
+    return null;
+  }
+  validate(bets, owners, sides) {
     owners = owners || bets.map(() => 'me');
     const per = {};
     let any = false;
@@ -181,19 +432,30 @@ class Blackjack {
       const b = bets[i]; if (!b) continue; any = true;
       if (b < this.r.min || b > this.r.max) return `Each bet must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
       per[owners[i]] = (per[owners[i]] || 0) + b;
+      const sd = sides && sides[i]; if (sd) for (const k in sd) { if (!sd[k]) continue; const e = this.sideError(k, sd[k], b, sd); if (e) return e; per[owners[i]] += sd[k]; }
     }
     if (!any) return 'Place a bet first.';
     for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips for that bet.';
     return null;
   }
-  newHand(b) { return { cards: [], bet: b, done: false, doubled: false, split: false, splitAces: false, result: null }; }
+  // bet = everything riding on the hand; free = the part that is a free bet (Free Bet Blackjack), base = one unit.
+  newHand(b, free) { return { cards: [], bet: b, free: free || 0, base: b, done: false, doubled: false, split: false, splitAces: false, result: null }; }
+  // Money back to the player for a result: a free bet only ever adds winnings.
+  retFor(hand, result) { const real = hand.bet - hand.free; return result === 'win' ? real + hand.bet : result === 'push' ? real : 0; }
+  // Settle one side bet: pays x to 1 or loses.
+  side(s, key, res, ev) {
+    const sp = this.spots[s], amt = sp.sides[key]; if (!amt || sp.sideDone[key]) return; sp.sideDone[key] = true;
+    const ret = res ? amt * (res.pays + 1) : 0; if (ret) this.pay(s, ret);
+    ev.push({ t: 'side', spot: s, key, bet: amt, ret, win: !!res, label: res ? res.label : '', pays: res ? res.pays : 0 });
+  }
   give(s, h, ev, side) {
     const c = this.shoe.draw(); this.spots[s].hands[h].cards.push(c);
     ev.push({ t: 'card', spot: s, hand: h, card: c, side: !!side });
   }
-  start(bets, owners) {
+  start(bets, owners, sides) {
     owners = owners || bets.map(() => 'me');
-    const err = this.validate(bets, owners); if (err) throw new Error(err);
+    const err = this.validate(bets, owners, sides); if (err) throw new Error(err);
+    const dx = this.r.variant === 'dx';
     const ev = [];
     if (this.shoe.needsShuffle || this.freshShoe) {
       if (this.shoe.needsShuffle) this.shoe.shuffle();
@@ -201,16 +463,27 @@ class Blackjack {
     }
     if (this.needBurn) { this.shoe.draw(); ev.push({ t: 'burn' }); this.needBurn = false; }
     this.bankStart = Object.assign({}, this.banks); this.wageredBy = {};
-    this.spots = bets.map((b, i) => b > 0 ? { bet: b, pid: owners[i], hands: [this.newHand(b)], ins: 0 } : null);
+    this.spots = bets.map((b, i) => {
+      if (!(b > 0)) return null;
+      const sd = {}; const src = sides && sides[i] || {}; for (const k of this.sideKeys()) if (src[k] > 0) sd[k] = src[k];
+      return { bet: b, pid: owners[i], hands: [this.newHand(b)], ins: 0, sides: sd, sideDone: {} };
+    });
     this.order = this.spots.map((s, i) => s ? i : -1).filter(i => i >= 0);
-    for (const s of this.order) { this.pay(s, -bets[s]); this.wageredBy[owners[s]] = (this.wageredBy[owners[s]] || 0) + bets[s]; }
-    this.wagered = bets.reduce((a, b) => a + (b || 0), 0);
+    this.wagered = 0;
+    for (const s of this.order) { const sp = this.spots[s]; let t = bets[s]; for (const k in sp.sides) t += sp.sides[k]; this.pay(s, -t); this.wageredBy[owners[s]] = (this.wageredBy[owners[s]] || 0) + t; this.wagered += t; }
     this.dealer = [];
     for (let round = 0; round < 2; round++) {
       for (const s of this.order) this.give(s, 0, ev);
       const c = this.shoe.draw(); this.dealer.push(c);
-      ev.push({ t: 'card', spot: -1, card: c, down: round === 1 });
+      ev.push({ t: 'card', spot: -1, card: c, down: round === 1 && !dx });
     }
+    // Side bets on the first cards settle straight away: Match the Dealer, and Blackjack Match without an Ace.
+    for (const s of this.order) {
+      const sp = this.spots[s], pc = sp.hands[0].cards, up = this.dealer[0]; sp.first = pc.slice();
+      if (sp.sides.mtd) this.side(s, 'mtd', matchResult(pc, up, this.r.decks), ev);
+      if (sp.sides.bjm && rankOf(pc[0]) !== 12 && rankOf(pc[1]) !== 12) this.side(s, 'bjm', null, ev); // no Ace: loses at once
+    }
+    if (dx) return ev.concat(this.dxOpen());
     if (bjVal(this.dealer[0]) === 11) { this.state = 'insurance'; ev.push({ t: 'insurance', spots: this.order.slice() }); return ev; }
     return ev.concat(this.afterInsurance());
   }
@@ -239,8 +512,9 @@ class Blackjack {
       if (dbj) { const ret = sp.ins * 3; this.pay(s, ret); ev.push({ t: 'insResult', spot: s, win: true, ret, amount: sp.ins }); }
       else ev.push({ t: 'insResult', spot: s, win: false, ret: 0, amount: sp.ins });
     }
+    if (!dbj) this.holeSides(ev, false, true); // no dealer blackjack: Blackjack Match can be settled now
     if (dbj) {
-      ev.push({ t: 'reveal', card: this.dealer[1], total: 21, bj: true });
+      ev.push({ t: 'reveal', card: this.dealer[1], total: 21, bj: true }); this.holeSides(ev, true);
       for (const s of this.order) {
         const hand = this.spots[s].hands[0]; if (hand.done) continue;
         const push = isBJ(hand.cards); const ret = push ? hand.bet : 0; this.pay(s, ret); hand.done = true; hand.result = push ? 'push' : 'lose';
@@ -256,6 +530,32 @@ class Blackjack {
       }
     }
     this.state = 'playing'; this.advance(ev); return ev;
+  }
+  // Double Exposure: both dealer cards are up, so a dealer blackjack is known at once. Tied blackjacks go to the player.
+  dxOpen() {
+    const ev = [];
+    if (isBJ(this.dealer)) {
+      ev.push({ t: 'peek', bj: true }, { t: 'reveal', card: this.dealer[1], total: 21, bj: true });
+      for (const s of this.order) {
+        const hand = this.spots[s].hands[0], pbj = isBJ(hand.cards), ret = pbj ? hand.bet * (1 + this.r.bjPays) : 0;
+        this.pay(s, ret); hand.done = true; hand.result = pbj ? 'bj' : 'lose';
+        ev.push({ t: 'settle', spot: s, hand: 0, result: hand.result, bet: hand.bet, ret });
+      }
+      this.endRound(ev); return ev;
+    }
+    for (const s of this.order) {
+      const hand = this.spots[s].hands[0];
+      if (isBJ(hand.cards)) { const ret = hand.bet * (1 + this.r.bjPays); this.pay(s, ret); hand.done = true; hand.result = 'bj'; ev.push({ t: 'settle', spot: s, hand: 0, result: 'bj', bet: hand.bet, ret }, { t: 'clearHand', spot: s, hand: 0 }); }
+    }
+    this.state = 'playing'; this.advance(ev); return ev;
+  }
+  // Bets that settle once the dealer's blackjack is known: Blackjack Match; Push 22 loses to a dealer blackjack.
+  holeSides(ev, dbj, matchOnly) {
+    for (const s of this.order) {
+      const sp = this.spots[s];
+      if (sp.sides.bjm) this.side(s, 'bjm', bjMatchResult(sp.first, this.dealer), ev);
+      if (dbj && !matchOnly && sp.sides.p22) this.side(s, 'p22', null, ev);
+    }
   }
   nextHand() {
     for (const s of this.order) { const hs = this.spots[s].hands; for (let h = 0; h < hs.length; h++) if (!hs[h].done) return { s, h }; }
@@ -278,20 +578,31 @@ class Blackjack {
   actions() {
     if (this.state !== 'playing' || !this.cur) return {};
     const { s, h } = this.cur; const sp = this.spots[s]; const hand = sp.hands[h];
-    const two = hand.cards.length === 2, sa = hand.splitAces, bank = this.bankOf(s);
+    const two = hand.cards.length === 2, sa = hand.splitAces, bank = this.bankOf(s), v = this.r.variant;
+    const fd = this.freeDouble(hand), fs = this.freeSplit(hand), hard911 = (() => { const t = bjTotal(hand.cards); return !t.soft && t.total >= 9 && t.total <= 11; })();
     return {
       hit: !sa, stand: true,
-      double: two && !sa && (!hand.split || this.r.das) && bank + 1e-9 >= hand.bet,
-      split: two && bjVal(hand.cards[0]) === bjVal(hand.cards[1]) && sp.hands.length < this.r.maxHands && bank + 1e-9 >= hand.bet && (!sa || this.canResplitAce(s, hand)),
+      double: two && !sa && (!hand.split || this.r.das) && (v !== 'dx' || hard911) && (fd || bank + 1e-9 >= hand.base),
+      split: two && bjVal(hand.cards[0]) === bjVal(hand.cards[1]) && sp.hands.length < this.r.maxHands && (fs || bank + 1e-9 >= hand.base) && (!sa || this.canResplitAce(s, hand)),
       surrender: two && this.r.surrender && !hand.split && sp.hands.length === 1,
+      free: fd || fs ? { double: fd && two, split: fs } : undefined,
     };
   }
+  // Free Bet Blackjack: hard 9, 10 or 11 on two cards doubles free; any pair but tens splits free.
+  freeDouble(hand) { if (this.r.variant !== 'free' || hand.cards.length !== 2) return false; const t = bjTotal(hand.cards); return !t.soft && t.total >= 9 && t.total <= 11; }
+  freeSplit(hand) { return this.r.variant === 'free' && hand.cards.length === 2 && bjVal(hand.cards[0]) === bjVal(hand.cards[1]) && bjVal(hand.cards[0]) !== 10; }
   advice() {
     if (!this.cur) return null;
     const { s, h } = this.cur; const hand = this.spots[s].hands[h]; const a = this.actions();
+    if (this.r.variant === 'free' || this.r.variant === 'dx') return this.solve().best;
     let code = bjStrategy(hand.cards, bjVal(this.dealer[0]), this.r, { double: a.double, split: a.split, surrender: a.surrender });
     if (code === 'H' && !a.hit) code = 'S';
     return ACTION_OF[code];
+  }
+  // Expected value of every allowed play for the hand being played (per unit), from the strategy solver.
+  solve() {
+    const { s, h } = this.cur, hand = this.spots[s].hands[h];
+    return bjAdvise(this.r, hand.cards, this.dealer, this.actions(), { r: Math.round((hand.bet - hand.free) / hand.base), f: Math.round(hand.free / hand.base) });
   }
   lose(s, h, kind, ev) {
     const hand = this.spots[s].hands[h]; hand.result = kind; hand.done = true;
@@ -306,15 +617,18 @@ class Blackjack {
     } else if (a === 'stand') {
       hand.done = true;
     } else if (a === 'double') {
-      this.wager(s, hand.bet); ev.push({ t: 'double', spot: s, hand: h, amount: hand.bet });
-      hand.bet *= 2; hand.doubled = true; this.give(s, h, ev, true); hand.done = true;
+      const free = !!(L.free && L.free.double);
+      if (free) hand.free += hand.base; else this.wager(s, hand.base);
+      ev.push({ t: 'double', spot: s, hand: h, amount: hand.base, free });
+      hand.bet += hand.base; hand.doubled = true; this.give(s, h, ev, true); hand.done = true;
       if (bjTotal(hand.cards).total > 21) this.lose(s, h, 'bust', ev);
     } else if (a === 'split') {
-      this.wager(s, hand.bet);
-      const c2 = hand.cards.pop(); const nh = this.newHand(hand.bet); nh.cards = [c2]; nh.split = hand.split = true;
+      const free = !!(L.free && L.free.split);
+      if (!free) this.wager(s, hand.base);
+      const c2 = hand.cards.pop(); const nh = this.newHand(hand.base, free ? hand.base : 0); nh.cards = [c2]; nh.split = hand.split = true;
       if (rankOf(c2) === 12) nh.splitAces = hand.splitAces = true;
       sp.hands.splice(h + 1, 0, nh);
-      ev.push({ t: 'split', spot: s, hand: h, amount: hand.bet });
+      ev.push({ t: 'split', spot: s, hand: h, amount: hand.base, free });
       this.give(s, h, ev);
       if (hand.splitAces) { if (!this.canResplitAce(s, hand)) hand.done = true; }
       else if (bjTotal(hand.cards).total === 21) hand.done = true;
@@ -329,21 +643,25 @@ class Blackjack {
     this.state = 'dealer';
     const live = [];
     for (const s of this.order) this.spots[s].hands.forEach((hd, h) => { if (!hd.result) live.push([s, h, hd]); });
-    ev.push({ t: 'reveal', card: this.dealer[1], total: bjTotal(this.dealer).total });
-    if (live.length) {
+    ev.push({ t: 'reveal', card: this.dealer[1], total: bjTotal(this.dealer).total }); this.holeSides(ev, false);
+    const p22 = this.order.some(s => this.spots[s].sides.p22 && !this.spots[s].sideDone.p22);
+    if (live.length || p22) {
       for (;;) {
         const { total: t, soft } = bjTotal(this.dealer);
         if (t < 17 || (t === 17 && soft && this.r.h17)) { const c = this.shoe.draw(); this.dealer.push(c); ev.push({ t: 'card', spot: -1, card: c }); }
         else break;
       }
     }
-    const dt = bjTotal(this.dealer).total;
-    if (live.length) ev.push({ t: 'dealerDone', total: dt, bust: dt > 21 });
+    const dt = bjTotal(this.dealer).total, v = this.r.variant, push22 = v === 'free' && dt === 22;
+    if (live.length || p22) ev.push({ t: 'dealerDone', total: dt, bust: dt > 21, push22 });
+    for (const s of this.order) if (this.spots[s].sides.p22) this.side(s, 'p22', push22Result(this.dealer), ev);
     for (const [s, h, hd] of live) {
-      const pt = bjTotal(hd.cards).total; let result, ret;
-      if (dt > 21 || pt > dt) { result = 'win'; ret = hd.bet * 2; } else if (pt === dt) { result = 'push'; ret = hd.bet; } else { result = 'lose'; ret = 0; }
+      const pt = bjTotal(hd.cards).total; let result;
+      if (push22) result = 'push';
+      else if (dt > 21 || pt > dt) result = 'win'; else if (pt === dt) result = v === 'dx' ? 'lose' : 'push'; else result = 'lose';
+      const ret = this.retFor(hd, result);
       hd.result = result; this.pay(s, ret);
-      ev.push({ t: 'settle', spot: s, hand: h, result, bet: hd.bet, ret });
+      ev.push({ t: 'settle', spot: s, hand: h, result, bet: hd.bet, ret, free: hd.free || 0, why: push22 ? 'push22' : result === 'lose' && pt === dt ? 'tie' : undefined });
     }
     this.endRound(ev);
   }
@@ -764,6 +1082,8 @@ function insuranceEdge(decks) { const n = 52 * decks - 1; const pT = 16 * decks 
 const Engine = {
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, shuffle, setRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
+  BJ_VARIANTS, BJ_SIDES, bjAdvise, bjEdge, BJ_VARIANT_EDGE, bjRules, bjVariant, matchResult, sideOdds, bjSideEdge, bjSolveEdge, bjSolver, dealerDist, dealerFromUp, dealerFinal22,
+  MATCH_PAYS, BJM_PAYS, BJM_MAX, PUSH22_PAYS, bjMatchResult, push22Result, push22Odds,
   evalHand, catOf, describe, bestFive, CAT_NAME, SEVEN_FREQ, SEVEN_TOTAL, BLIND_PAY, TRIPS_TABLES, tripsEdge,
   uthSettle, uthPreflop, uthFlop, uthRiver, UTH, UTHTable, UTH_DEFAULT, pBlackjack, insuranceEdge, ROU, Roulette,
 };

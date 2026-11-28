@@ -7,6 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]; OUT = ROOT / 'src' / 'img'; 
 JOBS = {  # name: (scene, width, height, arg, webp quality)
     'hero': ('hero', 2400, 1000, None, 80), 'hero-wide': ('hero', 2800, 880, 'wide', 78), 'cover-bj': ('bj', 1600, 900, None, 80), 'cover-uth': ('uth', 1600, 900, None, 80), 'cover-rou': ('rou', 1600, 900, None, 80),
     'tray': ('tray', 1200, 216, None, 82), 'wheel-bowl': ('wheelBowl', 1024, 1024, None, 84), 'wheel-rotor': ('wheelRotor', 1024, 1024, None, 86), **{f'room-{t}': ('room', 1920, 1080, t, 72) for t in ('low', 'main', 'high', 'salon')},
+    **{f'chipv-{v}': ('chipview', 256, 236, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000)}, 'shuffler': ('shuffler', 440, 330, None, 86),
     **{f'chip-{v}': ('chiptop', 256, 256, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000)},
 }
 def fonts_css():

@@ -356,6 +356,45 @@ const SCENES = {
   // pockets span r .52-.68 (the ball rests at .61), the ball track is around .85.
   async wheelBowl(w, h) { return topWheel(w, h, 'bowl'); },
   async wheelRotor(w, h) { return topWheel(w, h, 'rotor'); },
+  // A chip seen at the table's angle (55 degrees up), so a stack of them reads as a real stack.
+  async chipview(w, h, v) {
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .78; scene.environmentIntensity = .08;
+    const c = chip(+v); c.rotation.y = .35; scene.add(c); lamp(scene, -3, 12, 6, 0, 0, 230, .5); scene.add(new THREE.HemisphereLight('#fff6e6', '#2a2a2a', .14));
+    const el = 55 * Math.PI / 180, hw = 1.06, hh = hw * h / w, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, .1, 50);
+    cam.position.set(0, Math.sin(el) * 10, Math.cos(el) * 10); cam.lookAt(0, 0, 0);
+    const off = (CH / 2) * Math.cos(el) / 2; cam.position.y -= 0; cam.translateY(-off * 0); r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  },
+  // The discard holder: smoked acrylic walls with a brass top edge around a black well, seen from above like the shoe.
+  async discard(w, h) {
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .95; scene.environmentIntensity = .9;
+    const acryl = new THREE.MeshPhysicalMaterial({ color: '#2a2b31', roughness: .08, metalness: .1, clearcoat: 1, clearcoatRoughness: .04, transparent: true, opacity: .82 });
+    const brass = new THREE.MeshStandardMaterial({ color: '#d2ac62', metalness: 1, roughness: .22 });
+    const W = 2.6, D = 3.0, H = .55, t = .14;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(W, .1, D), new THREE.MeshPhysicalMaterial({ color: '#101013', roughness: .3, clearcoat: .8 })); base.position.y = .05; base.castShadow = true; scene.add(base);
+    for (const [x, z, sx, sz] of [[0, -D / 2 + t / 2, W, t], [0, D / 2 - t / 2, W, t], [-W / 2 + t / 2, 0, t, D], [W / 2 - t / 2, 0, t, D]]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, H, sz), acryl); m.position.set(x, H / 2 + .1, z); m.castShadow = true; scene.add(m);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(sx + .004, .035, sz + .004), brass); rim.position.set(x, H + .118, z); scene.add(rim);
+    }
+    const well = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * t, D - 2 * t), new THREE.MeshStandardMaterial({ color: '#060607', roughness: 1 })); well.rotation.x = -Math.PI / 2; well.position.y = .101; scene.add(well);
+    lamp(scene, -2, 10, 4, 0, 0, 420, .5); scene.add(new THREE.HemisphereLight('#fff6e6', '#202020', .25));
+    const hw = W / 2 + .12, hh = hw * h / w, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, .1, 50); cam.position.set(0, 10, 2.2); cam.lookAt(0, .2, 0);
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  },
+  // The continuous shuffler: a dark machine with a card well, a brushed top and a green status light.
+  async shuffler(w, h) {
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .9; scene.environmentIntensity = .6;
+    const body = new THREE.MeshPhysicalMaterial({ color: '#141519', roughness: .3, metalness: .25, clearcoat: .8, clearcoatRoughness: .2 });
+    const top = new THREE.MeshStandardMaterial({ color: '#3a3d44', roughness: .35, metalness: .85 });
+    const shape = new THREE.Shape(), W = 3.2, D = 2.2, rr = .3; shape.moveTo(-W / 2 + rr, -D / 2); shape.lineTo(W / 2 - rr, -D / 2); shape.quadraticCurveTo(W / 2, -D / 2, W / 2, -D / 2 + rr); shape.lineTo(W / 2, D / 2 - rr); shape.quadraticCurveTo(W / 2, D / 2, W / 2 - rr, D / 2); shape.lineTo(-W / 2 + rr, D / 2); shape.quadraticCurveTo(-W / 2, D / 2, -W / 2, D / 2 - rr); shape.lineTo(-W / 2, -D / 2 + rr); shape.quadraticCurveTo(-W / 2, -D / 2, -W / 2 + rr, -D / 2);
+    const box = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .9, bevelEnabled: true, bevelSize: .06, bevelThickness: .06, bevelSegments: 4 }), body); box.rotation.x = -Math.PI / 2; box.castShadow = true; scene.add(box);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(W - .5, .04, D - .7), top); plate.position.set(0, .98, -.12); scene.add(plate);
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(1.9, .06, .32), new THREE.MeshStandardMaterial({ color: '#050506', roughness: 1 })); slot.position.set(0, 1.0, -.35); scene.add(slot);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(.07, 24, 12), new THREE.MeshBasicMaterial({ color: '#36e37a' })); led.position.set(-1.25, .98, .78); scene.add(led);
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, .05, 32), top); btn.position.set(1.2, .98, .78); scene.add(btn);
+    lamp(scene, -2, 10, 5, 0, 0, 360, .5); scene.add(new THREE.HemisphereLight('#fff6e6', '#202020', .2));
+    const hw = W / 2 + .25, hh = hw * h / w, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, .1, 50); cam.position.set(0, 7.5, 7.5); cam.lookAt(0, .45, 0);
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  },
   // A single chip seen from above, for the bets on the felt.
   async chiptop(w, h, v) {
     const { r, scene } = stage(w, h); scene.background = null;

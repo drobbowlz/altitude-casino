@@ -20,6 +20,7 @@ function cleanText(t) { return String(t || '').replace(/[\u0000-\u001f\u007f]/g,
 function cleanRules(game, r) {
   r = r || {}; const out = {};
   if (game === 'bj') {
+    if (E.BJ_VARIANTS[r.variant]) out.variant = r.variant;
     if ([1, 2, 6, 8].includes(r.decks)) out.decks = r.decks;
     for (const k of ['h17', 'das', 'surrender', 'rsa']) if (typeof r[k] === 'boolean') out[k] = r[k];
     if (r.bjPays === 1.5 || r.bjPays === 1.2) out.bjPays = r.bjPays;
@@ -40,7 +41,7 @@ class Table {
     this.g = this.game === 'bj' ? new E.Blackjack(this.rules, 0) : this.game === 'uth' ? new E.UTHTable(this.rules) : new E.Roulette(this.rules);
     this.rules = Object.assign({}, this.g.r);
     this.players = new Map(); this.seats = Array(SEATS).fill(null);
-    this.bets = Array(SEATS).fill(null);
+    this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null);
     this.phase = 'idle'; this.deadline = 0; this.timer = null; this.ready = new Set();
     this.tm = Object.assign({}, TIMERS, opts.timers || {});
     if (this.solo) Object.assign(this.tm, { betting: 0, insurance: 0, turn: 0, reconnect: 0 });
@@ -57,6 +58,7 @@ class Table {
   pendingOf(pid) {
     let t = 0;
     this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) t += this.game === 'bj' ? b : this.game === 'rou' ? Object.values(b).reduce((x, y) => x + y, 0) : b.ante * 2 + (b.trips || 0); });
+    this.sides.forEach((sd, i) => { if (sd && this.seats[i] === pid) for (const k in sd) t += sd[k]; });
     return t;
   }
   hidden(ev, pid) { // remove what this player may not see
@@ -78,7 +80,7 @@ class Table {
     const s = {
       table: Object.assign(this.summary(), { code: this.code, rules: this.rules, solo: this.solo, timers: this.tm }),
       you: pid, players: [...this.players.values()].map(p => this.playerView(p)), seats: this.seats.slice(),
-      bets: this.bets.slice(), phase: this.phase, deadline: this.deadline, now: this.clock.now(), chat: this.chat.slice(-30), round: null, turn: this.turnInfo(), shoe: this.shoeInfo(), fresh: !!(this.g.freshShoe), history: this.g.history ? this.g.history.slice(-40) : undefined,
+      bets: this.bets.slice(), sides: this.sides.slice(), phase: this.phase, deadline: this.deadline, now: this.clock.now(), chat: this.chat.slice(-30), round: null, turn: this.turnInfo(), shoe: this.shoeInfo(), fresh: !!(this.g.freshShoe), history: this.g.history ? this.g.history.slice(-40) : undefined,
     };
     if (this.inRound()) {
       const g = this.g;
@@ -132,7 +134,7 @@ class Table {
   finishLeave(pid) {
     const p = this.players.get(pid); if (!p) return;
     const evs = [];
-    this.seats.forEach((s, i) => { if (s === pid) { this.seats[i] = null; this.bets[i] = null; evs.push({ t: 'seat', seat: i, pid: null }); } });
+    this.seats.forEach((s, i) => { if (s === pid) { this.seats[i] = null; this.bets[i] = null; this.sides[i] = null; evs.push({ t: 'seat', seat: i, pid: null }); } });
     this.players.delete(pid); this.ready.delete(pid);
     if (this.g.banks) delete this.g.banks[pid]; // a later re-join starts a fresh ledger entry
     if (this.g.bankStart) delete this.g.bankStart[pid];
@@ -177,8 +179,8 @@ class Table {
     if (this.game === 'rou' && mine >= 1) return 'You already have a place at this table.';
     if (this.game === 'uth' && mine >= 1) { // move seats between hands
       if (this.inRound() && this.inThisRound(pid)) return 'Wait for the hand to finish to change seats.';
-      const old = this.seats.indexOf(pid); this.seats[old] = null; this.bets[old] = null;
-      this.seats[seat] = pid; this.broadcast([{ t: 'seat', seat: old, pid: null }, { t: 'seat', seat, pid }, { t: 'bets', bets: this.bets.slice() }]); return null;
+      const old = this.seats.indexOf(pid); this.seats[old] = null; this.bets[old] = null; this.sides[old] = null;
+      this.seats[seat] = pid; this.broadcast([{ t: 'seat', seat: old, pid: null }, { t: 'seat', seat, pid }, { t: 'bets', bets: this.bets.slice(), sides: this.sides.slice() }]); return null;
     }
     if (mine >= MAX_BJ_SEATS) return 'You can play up to 3 spots.';
     this.seats[seat] = pid; this.broadcast([{ t: 'seat', seat, pid }]); return null;
@@ -187,7 +189,7 @@ class Table {
     if (this.seats[seat] !== pid) return 'Not your seat.';
     if (this.seats.filter(s => s === pid).length <= 1 && this.game === 'uth') return null; // keep at least one seat at UTH
     if (this.inRound() && this.inThisRound(pid) && this.liveSeat(seat)) return 'Wait for the hand to finish.';
-    this.seats[seat] = null; this.bets[seat] = null; this.broadcast([{ t: 'seat', seat, pid: null }, { t: 'bets', bets: this.bets.slice() }]); return null;
+    this.seats[seat] = null; this.bets[seat] = null; this.sides[seat] = null; this.broadcast([{ t: 'seat', seat, pid: null }, { t: 'bets', bets: this.bets.slice(), sides: this.sides.slice() }]); return null;
   }
   liveSeat(seat) { const g = this.g; return this.game === 'bj' ? !!(g.spots && g.spots[seat]) : !!(g.seats && g.seats[seat]); }
   bet(pid, m) {
@@ -203,6 +205,10 @@ class Table {
       const cap = E.ROU.outside(key) ? this.rules.max : E.ROU.straightMax(this.rules) * c.length;
       if (nb > cap + 1e-9) return `${E.ROU.name(key)}: the limit is $${cap.toLocaleString()}.`;
       b[key] = nb; this.bets[seat] = b;
+    } else if (this.game === 'bj' && m.kind && m.kind !== 'main') { // a side bet: Push 22, Match-Up, Match-Down, TriLux, Super 3
+      const sd = Object.assign({}, this.sides[seat]), nb = money((sd[m.kind] || 0) + amt);
+      const err = this.g.sideError(m.kind, nb, this.bets[seat] || 0, sd); if (err) return err;
+      sd[m.kind] = nb; this.sides[seat] = sd;
     } else if (this.game === 'bj') {
       const nb = money((this.bets[seat] || 0) + amt); if (nb > this.rules.max) return `Table maximum is $${this.rules.max.toLocaleString()}.`;
       this.bets[seat] = nb;
@@ -212,7 +218,7 @@ class Table {
       b[k] = money(b[k] + amt); this.bets[seat] = b;
     }
     this.ready.delete(pid);
-    const evs = [{ t: 'bets', bets: this.bets.slice(), by: pid, seat, kind: m.kind || 'ante', key: m.key, amount: amt }];
+    const evs = [{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice(), by: pid, seat, kind: m.kind || 'ante', key: m.key, amount: amt }];
     if (this.phase === 'idle') { this.phase = 'betting'; if (this.tm.betting) this.setTimer(this.tm.betting, () => this.startRound()); evs.push(this.phaseEv()); }
     this.broadcast(evs); return null;
   }
@@ -222,14 +228,14 @@ class Table {
     const b = Object.assign({}, this.bets[seat]), key = String(m.key || ''), amt = money(+m.amount || 0);
     if (!(key in b)) return null; b[key] = money(b[key] - (amt > 0 ? amt : b[key])); if (!(b[key] > 0)) delete b[key];
     this.bets[seat] = Object.keys(b).length ? b : null;
-    const evs = [{ t: 'bets', bets: this.bets.slice(), by: pid, seat, removed: key }];
+    const evs = [{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice(), by: pid, seat, removed: key }];
     if (this.phase === 'betting' && !this.bets.some(Boolean)) { this.phase = 'idle'; this.clearTimer(); evs.push(this.phaseEv()); }
     this.broadcast(evs); return null;
   }
   clearBets(pid) {
     if (this.inRound()) return 'The hand is under way.';
-    this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) this.bets[i] = null; });
-    const evs = [{ t: 'bets', bets: this.bets.slice(), by: pid, cleared: true }];
+    this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) this.bets[i] = null; this.sides[i] = null; });
+    const evs = [{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice(), by: pid, cleared: true }];
     if (this.phase === 'betting' && !this.bets.some(Boolean)) { this.phase = 'idle'; this.clearTimer(); evs.push(this.phaseEv()); }
     this.broadcast(evs); return null;
   }
@@ -252,8 +258,9 @@ class Table {
       if (this.game === 'bj') {
         const bets = this.bets.map((b, i) => (b && this.seats[i] && b >= this.rules.min) ? b : 0);
         const owners = this.seats.map(s => s || '');
-        if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice() }, this.phaseEv({ note: `Minimum bet is $${this.rules.min}.` })]); return; }
-        evs = g.start(bets, owners);
+        if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice() }, this.phaseEv({ note: `Minimum bet is $${this.rules.min}.` })]); return; }
+        const sides = this.sides.map((sd, i) => bets[i] && sd ? Object.assign({}, sd) : null);
+        evs = g.start(bets, owners, sides);
       } else if (this.game === 'rou') {
         const bets = this.bets.map((b, i) => (b && this.seats[i]) ? { pid: this.seats[i], spots: Object.assign({}, b) } : null);
         const err = g.validate(bets);
@@ -264,15 +271,15 @@ class Table {
         evs = g.start(bets, this.forcePocket); this.forcePocket = undefined;
       } else {
         const bets = this.bets.map((b, i) => (b && this.seats[i] && b.ante >= this.rules.min) ? { pid: this.seats[i], ante: b.ante, trips: b.trips || 0 } : null);
-        if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice() }, this.phaseEv({ note: `Minimum Ante is $${this.rules.min}.` })]); return; }
+        if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice() }, this.phaseEv({ note: `Minimum Ante is $${this.rules.min}.` })]); return; }
         evs = g.start(bets);
       }
-    } catch (e) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice() }, this.phaseEv({ note: e.message })]); return; }
+    } catch (e) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice() }, this.phaseEv({ note: e.message })]); return; }
     this.rounds++; this.phase = 'dealing';
-    this.lastBets = this.bets.slice();
-    this.bets = Array(SEATS).fill(null);
+    this.lastBets = this.bets.slice(); this.lastSides = this.sides.slice();
+    this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null);
     for (const p of this.players.values()) p.chips = money(g.banks[p.pid]);
-    this.flow([{ t: 'round', n: this.rounds, chips: this.chipMap(), bets: this.lastBets.slice(), seats: this.seats.slice() }].concat(evs));
+    this.flow([{ t: 'round', n: this.rounds, chips: this.chipMap(), bets: this.lastBets.slice(), sides: this.lastSides.slice(), seats: this.seats.slice() }].concat(evs));
   }
   chipMap() { const m = {}; for (const p of this.players.values()) m[p.pid] = money(p.chips); return m; }
   shoeInfo() { const sh = this.g.shoe; return sh ? { rem: sh.remaining, size: sh.size, cut: sh.cut, pos: sh.pos, out: sh.needsShuffle } : null; }

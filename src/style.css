@@ -760,3 +760,12 @@ body>.promo{position:fixed}
 .rsvg .tk:hover path,.rsvg .tk.hl path{filter:brightness(1.5) saturate(1.1);stroke:#ffe9a8;stroke-width:2}
 .rsvg .tk.on path{filter:brightness(1.9)}
 .rsvg .hotmark{pointer-events:none;filter:drop-shadow(0 0 4px rgba(231,198,107,.8))}
+
+/* ---------- 1.10: ATM, bank debt, ready marks ---------- */
+.money .debt b{color:#ff9c8f}.money .esc b{color:#ffe08a}.money .esc .linkbtn{display:block;font-size:12px;margin-top:2px}
+.atm-screen{display:flex;flex-direction:column;gap:4px;padding:18px 20px;border-radius:14px;margin-bottom:12px;background:linear-gradient(160deg,#0f2a22,#06130f);border:1px solid rgba(110,220,170,.35);box-shadow:inset 0 0 30px rgba(0,0,0,.6);font-family:"Barlow Condensed",sans-serif}
+.atm-screen span{font:700 13px Cinzel,serif;letter-spacing:.2em;color:#7fe0b0}.atm-screen b{font-size:32px;color:#d8ffea}.atm-screen small{font-size:15px;color:#9fcfb7}
+.startpick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.startpick .bi{min-width:0}
+.plate.rdy{box-shadow:0 0 0 2px #5fe39a,0 0 14px rgba(95,227,154,.45)}
+.plate.rdy::after{content:"✓ Ready";position:absolute;left:50%;top:-18px;transform:translateX(-50%);font:700 11px "Barlow Condensed",sans-serif;letter-spacing:.06em;color:#05250f;background:#5fe39a;padding:1px 7px;border-radius:999px;white-space:nowrap}
+@media (max-width:600px){.startpick{grid-template-columns:1fr 1fr}}

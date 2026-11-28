@@ -119,6 +119,7 @@ function loadSlot() {
   econ = Object.assign({ v: 2, comps: 0, lastDaily: 0, lastComeback: 0 }, store.get('econ', {}));
   wallet = store.get('wallet', START_CASH); chips = cleanChips(store.get('chips', {}));
   if (econ.v < 2) { econ.v = 2; econ.migrated = true; } // before 1.3 the wallet held chips; it now counts as cash
+  if (econ.debt == null && SLOT) { const st = ((saves.list || []).find(x => x.id === SLOT) || {}).start || START_CASH; econ.debt = st; econ.bank = [{ t: Date.now(), amount: st, why: 'Starting cash' }]; } // saves from before the ATM
   const s = store.get('stats', null), f = freshStats();
   stats = !s ? f : { bj: Object.assign(f.bj, s.bj), uth: Object.assign(f.uth, s.uth), rou: Object.assign(f.rou, s.rou), bac: Object.assign(f.bac, s.bac), tcp: Object.assign(f.tcp, s.tcp), craps: Object.assign(f.craps, s.craps), history: s.history || [] };
 }
@@ -126,7 +127,8 @@ function save() { raw.set('settings', settings); if (!SLOT) return; store.set('w
 const sleep = ms => new Promise(r => setTimeout(r, ms * settings.speed));
 const UTH_EDGE = 0.02185; // per unit Ante, optimal strategy (Wizard of Odds)
 const COMP_RATE = 0.25;   // comps return a quarter of the house's expected win, like a real players' club
-const DAILY = 25, COMEBACK = 25, START_CASH = 100; // every new save starts with $100: earn the rest
+const DAILY = 25, COMEBACK = 25, START_CASH = 100; // a new save starts with $100 unless you pick another amount
+const START_CHOICES = [50, 100, 500, 1000];
 loadSlot();
 function earnComps(theo) { econ.comps = m2(econ.comps + theo * COMP_RATE); }
 
@@ -471,7 +473,7 @@ const AVATARS = [
 function avatarHTML(av, cls = '') { av = av || {}; const A = AVATARS[av.i | 0] || AVATARS[0]; return `<span class="av ${cls}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg></span>`; }
 const avatarOf = i => ({ i, c: (AVATARS[i] || AVATARS[0]).c });
 function escrow() { return store.get('escrow', null); }
-function setEscrow(amount, where) { store.set('escrow', amount > 0 ? { amount: m2(amount), where } : null); }
+function setEscrow(amount, where) { store.set('escrow', amount > 0 ? { amount: m2(amount), where, at: Date.now() } : null); if (DESKTOP) pushSave(true); } // chips at a table are written to disk at once
 function creditWallet(n, msg) { if (n > 0) { wallet = m2(wallet + n); save(); if (msg) toast(msg, true); } }
 function creditChips(n, msg) { if (n > 0) { addChips(chips, colorUp(n)); chips = cleanChips(chips); save(); if (msg) toast(msg, true); } }
 
@@ -526,7 +528,9 @@ const Net = {
       case '_status': if (conn === this.conn) { this.status = m.status; renderOnline(); } if (mine) this.view.netStatus(m.status); return;
       case 'welcome': return this.onWelcome(m, conn);
       case 'tables': this.list = m.list; return renderOnline();
-      case 'joined': { const pd = this.pending && this.pending.conn === conn ? this.pending : null; this.pending = null; return this.openTable(m.snap, conn, pd); }
+      case 'joined': { const pd = this.pending && this.pending.conn === conn ? this.pending : null; this.pending = null;
+        if (!pd && this.dropping === this.whereOf(conn)) { conn.send({ t: 'leave' }); return; } // a table you already left on your own: let it go
+        return this.openTable(m.snap, conn, pd); }
       case 'left': return this.onLeft(m, conn);
       case 'kicked': toast(m.msg); return;
       case 'pong': return;
@@ -534,6 +538,7 @@ const Net = {
         if (this.pending && (m.re === 'create' || m.re === 'join') && this.pending.conn === conn) {
           addChips(chips, this.pending.set); wallet = m2(wallet + this.pending.cash); setEscrow(0); save(); this.pending = null; if (conn.kind === 'solo') conn.close(); renderLobby();
         }
+        if (m.fatal && mine) return this.leaveLocal(this.view, 'The casino server closed your table (it was probably updated).');
         if (mine) this.view.onError(m); else toast(m.msg);
         if (m.fatal && conn === this.conn) renderOnline();
         return;
@@ -541,13 +546,30 @@ const Net = {
     }
   },
   onWelcome(m, conn) {
-    const where = this.whereOf(conn), es = escrow();
+    const where = this.whereOf(conn), es = escrow(), ab = store.get('abandon', null);
+    if (ab === where) { // you left a table on your own while the server was out of reach, and already have those chips back
+      store.del('abandon'); if (m.at) this.dropping = where;
+      if (m.refund > 0) m = Object.assign({}, m, { refund: 0 });
+    }
+    const gone = this.view && this.view.conn === conn && !m.at && !this.pending; // the server restarted: your table no longer exists
     if (m.refund > 0) { creditChips(m.refund, `${money(m.refund)} in chips from your last table is back in your chip tray.`); if (es && es.where === where) setEscrow(0); }
     else if (es && es.where === where && !m.at && !this.pending) { creditChips(es.amount, `Your table closed while you were away. ${money(es.amount)} in chips is back in your chip tray.`); setEscrow(0); }
+    if (gone) { const v = this.view; this.view = null; v.destroy(); hideTable(); showLobby(); if (!(es && es.where === where)) toast('Your table closed while the casino server restarted.'); }
     if (conn.kind === 'online') conn.send({ t: 'list' });
     renderOnline();
   },
+  // Leave a table without the server's say-so (it can't be reached, or it closed the table): your chips come back as they
+  // were before the hand in progress. If the server still has your seat, it's let go next time you connect.
+  leaveLocal(view, why) {
+    if (!view || view.dead) return;
+    const conn = view.conn, where = this.whereOf(conn), es = escrow(), amt = es && es.where === where ? es.amount : view.myChips();
+    if (conn.kind === 'online') { store.set('abandon', where); this.dropping = where; try { conn.send({ t: 'leave' }); } catch (e) { /* offline */ } }
+    if (this.view === view) this.view = null; view.destroy(); hideTable(); setEscrow(0);
+    creditChips(amt); if (conn.kind === 'solo') conn.close();
+    showLobby(); toast(`${why} Your ${money(amt)} in chips is back in your chip tray.`, true);
+  },
   onLeft(m, conn) {
+    if (this.dropping === this.whereOf(conn) && !(this.view && this.view.conn === conn)) { this.dropping = null; return; } // already paid back when you left on your own
     creditChips(m.chips, m.chips > 0 ? `You colored up and carried ${money(m.chips)} in chips back to the lobby.` : ''); setEscrow(0);
     if (this.view && this.view.conn === conn) { this.view.destroy(); this.view = null; hideTable(); }
     if (conn.kind === 'solo') conn.close(); else conn.send({ t: 'list' });
@@ -614,7 +636,7 @@ class TableView {
     this.loop = setInterval(() => this.tick(), 250);
     if (this.snap.fresh && this.game === 'bj') this.say('New shoe — place your bets', 2200); else this.say(this.solo ? 'Place your bets' : `Welcome to ${this.t.name}`, 2000);
   }
-  destroy() { clearInterval(this.loop); this.dead = true; const c = $('#chat'); if (c) c.remove(); if (this._offMenu) document.removeEventListener('pointerdown', this._offMenu); }
+  destroy() { clearInterval(this.loop); clearTimeout(this._leaveT); this.dead = true; const c = $('#chat'); if (c) c.remove(); if (this._offMenu) document.removeEventListener('pointerdown', this._offMenu); }
   send(m) { this.conn.send(m); }
   act(a, extra) { this.send(Object.assign({ t: 'act', a }, extra || {})); }
   where() { return Net.whereOf(this.conn); }
@@ -678,7 +700,7 @@ class TableView {
   onError(m) { toast(m.msg); this.bets = this.srvBets.slice(); if (this.srvSides) this.sides = this.srvSides.map(x => x && Object.assign({}, x)); this.renderBets(); this.reconcile(); this.controls(); }
   netStatus(s) {
     if (s === 'online') { if (this.lostAt) toast('Reconnected.', true); this.lostAt = 0; }
-    else if (!this.lostAt) { this.lostAt = Date.now(); toast('Connection lost. Reconnecting… your seat is held for 90 seconds.'); }
+    else if (!this.lostAt) { this.lostAt = Date.now(); toast('Connection lost. Reconnecting… your seat is held for 90 seconds. Leave any time: your chips come with you.'); }
   }
   async pump() {
     if (this.pumping) return; this.pumping = true;
@@ -693,7 +715,7 @@ class TableView {
       case 'seat': this.seats[e.seat] = e.pid; this.renderSeats(); this.renderBets(); this.updBank(); return;
       case 'gone': this.players.delete(e.pid); this.renderSeats(); return;
       case 'bets': return this.onBets(e);
-      case 'phase': this.phase = e.phase; this.deadline = e.deadline; this.off = e.now - Date.now(); this.turn = e.turn || null; this.phaseExtra = e; if (e.note) toast(e.note); this.markTurn(); if (!this.inRound()) { this.trackEscrow(); this.renderBets(); this.reconcile(); } return;
+      case 'phase': this.phase = e.phase; this.deadline = e.deadline; this.off = e.now - Date.now(); this.turn = e.turn || null; this.phaseExtra = e; this.readySet = e.ready || []; if (e.note) toast(e.note); this.markTurn(); this.markReady(); if (!this.inRound()) { this.trackEscrow(); this.renderBets(); this.reconcile(); } return;
       case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.frozen = null; this.renderSeats(); this.reconcile(); this.owed = []; return;
       case 'insDecided': return;
       case 'auto': { const p = this.players.get(this.seats[e.seat]); this.say(`${p ? p.name : 'Player'} ran out of time and ${e.act === 'stand' ? 'stands' : e.act === 'fold' ? 'folds' : 'checks'}`, 1500); return; }
@@ -702,6 +724,7 @@ class TableView {
   }
   async onBets(e) {
     this.srvBets = e.bets.slice();
+    if (e.returned && !e.bets.some((b, i) => b && this.seats[i] === this.me) && this.myPending()) { this.owed.push(...Object.values(this.comp)); this.comp = {}; } // bets handed back come home in the same chips
     if (e.by && e.by !== this.me && e.amount && !e.cleared) {
       const np = this.plates[e.seat]; const target = this.betTarget(e.seat, e.kind);
       if (np && target) await flyStack(e.amount, S.pt(np), target, 320);
@@ -744,8 +767,11 @@ class TableView {
   leave() {
     const inHand = this.inRound() && this.inThisHand();
     if (inHand && this.solo) { toast('Finish the hand before leaving the table.'); return; }
+    // the server can't be reached (or turned this version away): leave anyway, with your chips as they were before this hand
+    if (!this.solo && (this.conn.status !== 'online' || this.conn.fatal)) return Net.leaveLocal(this, 'You left while the casino server was out of reach.');
     if (inHand) toast("You'll leave when this hand finishes. Your moves will be played for you.", true);
     this.send({ t: 'leave' });
+    if (!this.solo && !inHand) { clearTimeout(this._leaveT); this._leaveT = setTimeout(() => { if (S.game === this && !this.dead && !this.inRound()) Net.leaveLocal(this, 'The casino server didn’t answer, so you left on your own.'); }, 8000); }
   }
   panel() {
     const p = h('div', 'panel'); this.panelEl = p;
@@ -779,13 +805,24 @@ class TableView {
   trayPt() { return S.pt(this.trayEl); }
   setBank(v) { this.dispBank = v; const el = $('#bankv'); if (el) el.textContent = money(v); const c = $('#cashv'); if (c) c.textContent = money(wallet); this.renderRack(); }
   say(msg, ms) { const s = this.sayEl; if (!s) return; if (!msg) { s.classList.remove('show'); return; } s.textContent = msg; s.classList.add('show'); clearTimeout(s._t); if (ms) s._t = setTimeout(() => s.classList.remove('show'), ms * settings.speed); }
+  // Online, nothing is dealt until every seated player is ready. Your Ready button shows who you're waiting for,
+  // and with no bets down you can sit the hand out instead.
+  waitNames() { return [...new Set(this.seats.filter(Boolean))].filter(pid => { const p = this.players.get(pid); return p && p.connected !== false && !(this.readySet || []).includes(pid); }).map(pid => this.name(pid)); }
+  iAmReady() { return (this.readySet || []).includes(this.me); }
+  markReady() { if (!this.plates) return; const on = !this.solo && !this.inRound(); this.plates.forEach((p, i) => p.classList.toggle('rdy', on && !!this.seats[i] && (this.readySet || []).includes(this.seats[i]))); }
   setActs(list) {
+    if (!this.solo && !this.inRound() && this.seats.includes(this.me) && this.game !== 'craps' && list.length) {
+      list = list.map(a => Object.assign({}, a)); const dk = list.find(a => a.k === 'deal' || a.k === 'spin'), wait = this.waitNames().filter(n => n !== this.name(this.me));
+      if (dk) { dk.label = this.iAmReady() ? 'Ready ✓' : 'Ready'; if (this.iAmReady()) { dk.off = true; dk.sub = wait.length ? 'waiting for ' + wait.join(', ') : 'dealing…'; } }
+      if (!this.iAmReady() && !this.myPending() && this.phase === 'betting') list.push({ k: '_sitout', label: 'Sit out', cls: 'a-clear', sub: 'this hand' });
+    }
     this.actsEl.innerHTML = ''; this.btns = {};
     for (const a of list) {
-      const b = h('button', 'act ' + a.cls, a.label + (a.sub ? `<small>${a.sub}</small>` : '')); b.disabled = !!a.off; b.onclick = () => this.press(a.k);
+      const b = h('button', 'act ' + a.cls, a.label + (a.sub ? `<small>${esc(a.sub)}</small>` : '')); b.disabled = !!a.off; b.onclick = () => a.k === '_sitout' ? this.sitOut() : this.press(a.k);
       if (a.key) b.title = 'Keyboard: ' + a.key; this.btns[a.k] = b; this.actsEl.appendChild(b);
     }
   }
+  sitOut() { this.act('deal'); toast('You’re sitting this hand out. Place a bet any time to play the next one.', true); }
   tip(k) { for (const key in this.btns) this.btns[key].classList.toggle('tip', key === k && settings.coach); }
   furniture(machine) {
     const f = this.furn = h('div', 'layer');
@@ -827,7 +864,7 @@ class TableView {
   renderSeats() {
     for (let i = 0; i < this.plates.length; i++) {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
-      el.className = 'plate' + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '');
+      el.className = 'plate' + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
       el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `${avatarHTML(p && p.avatar)}<span class="pn">${esc(p ? p.name : '…')}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
       el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : '';
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
@@ -2622,7 +2659,7 @@ class CrapsView extends TableView {
   copyLay(l) { const o = {}; for (const i in l) o[i] = Object.assign({}, l[i]); return o; }
   betCost(b) { return !b ? 0 : Object.values(b).reduce((s, v) => s + v, 0); }
   inThisHand() { return false; }
-  keys() { return { space: 'roll', enter: 'roll', c: 'clear', u: 'undo', backspace: 'undo', o: 'odds' }; }
+  keys() { const k = this.isShooter() || this.solo ? 'roll' : 'ready'; return { space: k, enter: k, c: 'clear', u: 'undo', backspace: 'undo', o: 'odds' }; }
   mySeat() { return this.seats.indexOf(this.me); }
   myLay() { return this.dlay[this.mySeat()] || {}; }
   // Bets that can't come down (a Pass or Come bet with a point, Fire and Bonus bets) are lost if you walk away, so ask twice.
@@ -2796,6 +2833,7 @@ class CrapsView extends TableView {
     if (k === 'clear') { if (!this.canBet()) return; this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.hist = []; this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.renderState(); this.controls(); return; }
     if (k === 'undo') { if (!this.canBet()) return; let h0; while ((h0 = this.hist.pop())) { const b = this.bets[seat]; if (b && b[h0[0]]) { this.takeBack(h0[0]); return; } } return; }
     if (k === 'odds') { if (this.canBet()) this.maxOdds(); return; }
+    if (k === 'ready') { if (!this.canBet()) return; const pr = this.problems(this.bets[seat]); if (pr.length) { toast('Table rule: ' + pr[0] + '.'); return; } this.act('deal'); return; }
     if (k === 'roll') {
       if (!this.canBet()) return;
       const pend = this.bets[seat]; const pr = this.problems(pend); if (pr.length) { toast('Table rule: ' + pr[0] + '.'); return; }
@@ -2812,7 +2850,9 @@ class CrapsView extends TableView {
       const shooterName = this.cs.shooter >= 0 && this.seats[this.cs.shooter] ? this.name(this.seats[this.cs.shooter]) : '';
       this.setActs([{ k: 'undo', label: 'Undo', cls: 'a-clear', off: !tot, key: 'U' }, { k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' },
         { k: 'odds', label: 'Max odds', cls: 'a-clear', key: 'O', off: !Object.keys(this.myLay()).concat(Object.keys(b || {})).some(x => x === 'pass' || x === 'dpass' || /^[cd]\d/.test(x)) || (this.cs.point == null && !Object.keys(this.myLay()).some(x => /^[cd]\d/.test(x))) },
-        ...(sh ? [{ k: 'roll', label: 'Roll', cls: 'a-deal', key: 'Space' }] : [])]);
+        ...(this.solo ? [{ k: 'roll', label: 'Roll', cls: 'a-deal', key: 'Space' }] : (() => { const rd = this.iAmReady(), wait = this.waitNames().filter(n => n !== this.name(this.me));
+          return [sh ? { k: 'roll', label: rd ? 'Rolling…' : 'Roll', cls: 'a-deal', key: 'Space', off: rd, sub: rd && wait.length ? 'waiting for ' + wait.join(', ') : '' }
+            : { k: 'ready', label: rd ? 'Ready ✓' : 'Ready', cls: 'a-deal', key: 'Space', off: rd, sub: rd ? (wait.length ? 'waiting for ' + wait.join(', ') : '') : 'for the next roll' }]; })())]);
       const cd = this.phase === 'betting' && this.deadline ? ` · rolling in <span id="cd">${this.secsLeft()}</span>s` : '';
       const hk = this.infoHover, ed = hk ? E.crapsEdges(this.r)[hk] : null, pays = hk ? E.crapsPays(hk, this.r) : 0;
       const hint = hk ? `${E.crapsName(hk)}${pays ? ` pays ${payStr(pays)}` : ''}${ed != null ? ` · house edge ${ed.toFixed(2)}%` : ''}${hk.startsWith('h') ? ' · loses on a 7 or the easy way' : ''}${this.openFor(hk) ? '' : ' · not open now'}` : '';
@@ -3619,12 +3659,22 @@ function useSave(id, quiet) {
   closeModal(true); showLobby();
   if (!quiet) toast(`Playing as ${curSave().name}.`, true);
 }
-function createSave(name, ai) {
+function createSave(name, ai, start = START_CASH) {
   const id = 's' + rhex(5);
-  saves.list.push({ id, name: Host.cleanName(name), avatar: avatarOf(ai), created: Date.now() }); raw.set('saves', saves);
-  raw.set(`s.${id}.wallet`, START_CASH);
+  saves.list.push({ id, name: Host.cleanName(name), avatar: avatarOf(ai), created: Date.now(), start }); raw.set('saves', saves);
+  raw.set(`s.${id}.wallet`, start); raw.set(`s.${id}.econ`, { v: 2, comps: 0, lastDaily: 0, lastComeback: 0, debt: start, bank: [{ t: Date.now(), amount: start, why: 'Starting cash' }] });
   useSave(id, true); Snd.cash();
-  toast(`Welcome to Altitude, ${curSave().name}. Here’s ${money(START_CASH)} in cash: make it grow.`, true);
+  toast(`Welcome to Altitude, ${curSave().name}. You took ${money(start)} out of the bank to start: make it grow.`, true);
+}
+const startOf = id => ((saves.list.find(x => x.id === id) || {}).start) || START_CASH;
+// The ATM: take cash out of your (pretend) bank account. Every withdrawal adds to your bank debt, shown in the lobby.
+// The debt is only a number for now: it never costs you anything.
+function bankWithdraw(amount, why, id = SLOT) {
+  amount = m2(amount); if (!(amount > 0)) return false;
+  const e = id === SLOT ? econ : Object.assign({}, slotGet(id, 'econ', {}));
+  e.debt = m2((e.debt || 0) + amount); e.bank = [{ t: Date.now(), amount, why }].concat(e.bank || []).slice(0, 40);
+  if (id === SLOT) { wallet = m2(wallet + amount); save(); } else { raw.set(`s.${id}.econ`, e); raw.set(`s.${id}.wallet`, m2(slotGet(id, 'wallet', 0) + amount)); }
+  return true;
 }
 function updateSave(id, name, ai) {
   const m = saves.list.find(x => x.id === id); if (!m) return;
@@ -3633,7 +3683,13 @@ function updateSave(id, name, ai) {
 }
 function wipeSave(id, what) { // 'stats', 'money' or 'all'
   if (what !== 'money') raw.set(`s.${id}.stats`, freshStats());
-  if (what !== 'stats') { raw.set(`s.${id}.wallet`, START_CASH); for (const k of ['chips', 'econ', 'escrow']) raw.del(`s.${id}.${k}`); }
+  if (what !== 'stats') { // fresh money comes out of the bank too: the debt record stays and grows
+    const old = slotGet(id, 'econ', {}) || {}, st = startOf(id);
+    for (const k of ['chips', 'escrow']) raw.del(`s.${id}.${k}`);
+    raw.set(`s.${id}.wallet`, 0); raw.set(`s.${id}.econ`, { v: 2, comps: 0, lastDaily: 0, lastComeback: 0, debt: old.debt || 0, bank: old.bank || [] });
+    if (id === SLOT) loadSlot();
+    bankWithdraw(st, 'Money reset', id);
+  }
   if (id === SLOT) loadSlot();
 }
 function deleteSave(id) {
@@ -3652,27 +3708,30 @@ function openSaveEditor(o = {}) {
   let ai = m ? m.avatar.i | 0 : Math.floor(Math.random() * AVATARS.length);
   const sum = m ? saveSummary(m.id) : null, idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   openModal(m ? 'Edit save' : first ? 'Welcome to Altitude Casino' : 'New save', [{ name: 'Save', html: () => `
-    ${m ? '' : `<p class="lead">Every new save starts with <b>${money(START_CASH)}</b> in cash. Pick the name other players see at your table and a profile picture.</p>`}
+    ${m ? '' : `<p class="lead">Pick the name other players see at your table, a profile picture, and how much cash to take out of the bank to start.</p>`}
     <div class="sv-top"><span id="sv-prev">${avatarHTML(avatarOf(ai), 'huge')}</span><label class="fld grow">Table name<input id="sv-name" maxlength="18" value="${m ? esc(m.name) : ''}" placeholder="${idea}" spellcheck="false"></label></div>
     <h4>Profile picture</h4>${avGrid(ai)}
+    ${m ? '' : `<h4>Starting cash</h4><div class="startpick" role="radiogroup" aria-label="Starting cash">${START_CHOICES.map(v => `<button type="button" class="bi${v === START_CASH ? ' on' : ''}" data-start="${v}"><b>${money(v)}</b><span>${v <= 50 ? 'Hard mode' : v <= 100 ? 'Classic' : v <= 500 ? 'Comfortable' : 'High roller'}</span></button>`).join('')}</div>
+      <p class="note">It comes out of your bank account at the ATM, so it counts toward your bank debt (just a number: it never costs you anything).</p>`}
     <div class="row end">${m || !first ? '<button class="btn-o" id="sv-cancel">Cancel</button>' : ''}<button class="btn-g" id="sv-go">${m ? 'Save changes' : `Start with ${money(START_CASH)}`}</button></div>
     ${m ? `<div class="danger"><h4>Start fresh</h4><p class="note">This save: ${money(sum.worth)} in cash and chips · ${sum.hands.toLocaleString()} hands played.</p>
-      <div class="row"><button class="btn-o sm" data-wipe="stats">Reset stats</button><button class="btn-o sm" data-wipe="money">Reset money to ${money(START_CASH)}</button><button class="btn-o sm" data-wipe="all">Reset both</button><button class="btn-o sm bad" data-wipe="delete">Delete save</button></div></div>` : ''}`,
+      <div class="row"><button class="btn-o sm" data-wipe="stats">Reset stats</button><button class="btn-o sm" data-wipe="money">Reset money to ${money(startOf(m.id))}</button><button class="btn-o sm" data-wipe="all">Reset both</button><button class="btn-o sm bad" data-wipe="delete">Delete save</button></div></div>` : ''}`,
     after: el => {
       const nm = el.querySelector('#sv-name'); nm.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.querySelector('#sv-go').click(); });
       wireAvGrid(el, i => { ai = i; el.querySelector('#sv-prev').innerHTML = avatarHTML(avatarOf(i), 'huge'); });
       const c = el.querySelector('#sv-cancel'); if (c) c.onclick = () => openSaves();
+      let start = START_CASH; el.querySelectorAll('[data-start]').forEach(b => b.onclick = () => { start = +b.dataset.start; el.querySelectorAll('[data-start]').forEach(x => x.classList.toggle('on', x === b)); el.querySelector('#sv-go').textContent = `Start with ${money(start)}`; Snd.chip(1); });
       el.querySelector('#sv-go').onclick = () => {
         const name = (nm.value.trim() || nm.placeholder).slice(0, 18);
         if (Host.cleanName(name) === 'Player' && name.toLowerCase() !== 'player') { toast('Pick a name of at least 2 letters or numbers.'); nm.focus(); return; }
-        if (m) { updateSave(m.id, name, ai); toast('Saved.', true); openSaves(); renderLobby(); } else createSave(name, ai);
+        if (m) { updateSave(m.id, name, ai); toast('Saved.', true); openSaves(); renderLobby(); } else createSave(name, ai, start);
       };
       el.querySelectorAll('[data-wipe]').forEach(b => b.onclick = () => {
         if (S.game && m.id === SLOT) { toast('Leave the table first.'); return; }
         if (!b.dataset.armed) { el.querySelectorAll('[data-wipe]').forEach(x => { delete x.dataset.armed; x.textContent = x.dataset.label || x.textContent; }); b.dataset.label = b.textContent; b.dataset.armed = 1; b.textContent = 'Click again to confirm'; b.classList.add('armed'); return; }
         const w = b.dataset.wipe;
         if (w === 'delete') { deleteSave(m.id); toast(`Deleted ${m.name}.`, true); if (saves.list.length) openSaves(); return; }
-        wipeSave(m.id, w); toast(w === 'stats' ? 'Stats reset.' : w === 'money' ? `Money reset to ${money(START_CASH)} in cash.` : `Fresh start: stats cleared and ${money(START_CASH)} in cash.`, true);
+        wipeSave(m.id, w); const st = startOf(m.id); toast(w === 'stats' ? 'Stats reset.' : w === 'money' ? `Money reset: ${money(st)} in cash, taken out of the bank.` : `Fresh start: stats cleared and ${money(st)} in cash from the bank.`, true);
         renderLobby(); openSaveEditor({ id: m.id });
       });
       if (!m) setTimeout(() => nm.focus(), 60);
@@ -3682,7 +3741,7 @@ function openSaves() {
   openModal('Saves', [{ name: 'Saves', html: () => `<p class="note">Each save keeps its own name, picture, cash, chips and stats.</p><div class="saves">${saves.list.map(m => { const x = saveSummary(m.id), on = m.id === SLOT;
       return `<div class="svcard${on ? ' on' : ''}">${avatarHTML(m.avatar, 'big')}<div class="sv-i"><b>${esc(m.name)}</b><span>${money(x.worth)} · ${x.hands.toLocaleString()} hands</span></div>
         <div class="sv-b">${on ? '<span class="pill">Playing</span>' : `<button class="btn-g sm" data-use="${m.id}">Play</button>`}<button class="btn-o sm" data-edit="${m.id}">Edit</button></div></div>`; }).join('')}
-      <button class="svcard add" id="sv-new"><span class="plus">+</span><div class="sv-i"><b>New save</b><span>Start over with ${money(START_CASH)}</span></div></button></div>`,
+      <button class="svcard add" id="sv-new"><span class="plus">+</span><div class="sv-i"><b>New save</b><span>Start with ${money(START_CHOICES[0])} to ${money(START_CHOICES[START_CHOICES.length - 1])}</span></div></button></div>`,
     after: el => {
       el.querySelectorAll('[data-use]').forEach(b => b.onclick = () => useSave(b.dataset.use));
       el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openSaveEditor({ id: b.dataset.edit }));
@@ -3785,6 +3844,23 @@ function openCashier(first) {
   openModal('Cashier', tabs, first || 0);
 }
 
+function openATM() {
+  const log = () => (econ.bank || []).slice(0, 8).map(x => `<tr><td>${new Date(x.t).toLocaleDateString()}</td><td>${esc(x.why)}</td><td class="neg">−${money(x.amount)}</td></tr>`).join('');
+  openModal('ATM', [{ name: 'Withdraw', html: () => `<div class="atm">
+      <div class="atm-screen"><span>ALTITUDE BANK</span><b>Bank debt ${money(econ.debt || 0)}</b><small>Cash in hand ${money(wallet)}</small></div>
+      <p class="note">Take cash out of your bank account. Every withdrawal adds to your bank debt. It's only a number to keep you honest: it never costs you anything.</p>
+      <div class="buyin">${START_CHOICES.map(v => `<button class="bi" data-w="${v}"><b>${money(v)}</b><span>Withdraw</span></button>`).join('')}</div>
+      <div class="row2"><label class="fld">Other amount<input id="atm-amt" type="number" min="1" max="1000000" step="1" placeholder="Any amount up to $1,000,000"></label><div class="row end"><button class="btn-g" id="atm-go" disabled>Withdraw</button></div></div>
+      ${log() ? `<h4>Recent withdrawals</h4><div class="scroll"><table class="t">${log()}</table></div>` : ''}</div>`,
+    after: el => {
+      const inp = el.querySelector('#atm-amt'), go = el.querySelector('#atm-go'); inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
+      const amt = () => { const v = Math.floor(+inp.value || 0); return v >= 1 && v <= 1e6 ? v : 0; };
+      inp.oninput = () => { go.disabled = !amt(); go.textContent = amt() ? `Withdraw ${money(amt())}` : 'Withdraw'; };
+      const take = v => { if (!bankWithdraw(v, 'ATM withdrawal')) return; Snd.cash(); toast(`${money(v)} in cash. Bank debt: ${money(econ.debt)}.`, true); openATM(); renderLobby(); };
+      el.querySelectorAll('[data-w]').forEach(b => b.onclick = () => take(+b.dataset.w));
+      go.onclick = () => { const v = amt(); if (!v) { toast('Enter an amount from $1 to $1,000,000.'); return; } take(v); };
+    } }]);
+}
 function openOptions() {
   openModal('Options', [{ name: 'Options', html: () => `<div class="rgrid">
     <div><label>Sound</label>${seg('snd', [[1, 'On'], [0, 'Off']], settings.sound ? 1 : 0)}</div>
@@ -3856,8 +3932,8 @@ function renderLobby() {
     <header class="nav">${LOGO}
       <div class="cage">
         <button class="mechip" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}<span><b>${esc(me.name)}</b><small>Switch save</small></span></button>
-        <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div></div>
-        <button class="btn-g" id="cashier">Cashier</button>
+        <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div>${escrow() ? `<div class="esc" title="Chips you left at a table. They come back when the casino server answers."><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}<div class="debt" title="Everything you've taken out of the bank at the ATM"><span>Bank debt</span><b>${money(econ.debt || 0)}</b></div></div>
+        <button class="btn-o" id="atm" title="Take cash out of your bank account">ATM</button><button class="btn-g" id="cashier">Cashier</button>
         <div class="ibtns"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></header>
     <section class="hero2"><div class="hero-c"><span class="eyebrow">Good evening, ${esc(me.name)}</span><h1 class="brand">Altitude Casino</h1>
       <p>Real casino rules and real odds, dealt from a real shoe. Play money only.</p>
@@ -3890,7 +3966,9 @@ function renderLobby() {
   L.querySelector('#lfloor').onclick = () => L.querySelector('#floor').scrollIntoView({ behavior: 'smooth', block: 'start' });
   L.querySelector('#lpromos2').onclick = () => L.querySelector('#lpromos').click();
   L.querySelector('#lme').onclick = () => openSaves();
-  L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#lstats').onclick = () => openStats('bj'); L.querySelector('#lopts').onclick = () => openOptions();
+  L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#atm').onclick = () => openATM();
+  const be = L.querySelector('#lesc'); if (be) be.onclick = () => { // the server still can't be reached: take the chips back now
+    const es = escrow(); if (!es) return; store.set('abandon', es.where); Net.dropping = es.where; setEscrow(0); creditChips(es.amount, `${money(es.amount)} in chips is back in your chip tray.`); renderLobby(); }; L.querySelector('#lstats').onclick = () => openStats('bj'); L.querySelector('#lopts').onclick = () => openOptions();
   const tc = L.querySelector('#tcash'); if (tc) tc.onclick = () => openCashier(0);
   if (econ.migrated) { delete econ.migrated; save(); }
   if (me.migrated) { delete me.migrated; raw.set('saves', saves); setTimeout(() => toast(`New: saves. Your progress is in the save “${me.name}”. Click your name to start a new save or switch.`, true), 700); }
@@ -3973,7 +4051,10 @@ if (DESKTOP) {
 }
 addEventListener('resize', () => S.fit());
 addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key === 'Escape') closeModal(); });
-addEventListener('pagehide', save);
+// Write the save straight away when the window is closed, reloaded for an update, or hidden: nothing waits on a timer.
+const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
+addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
 window.__casino = { S, get game() { return S.game; }, stats: () => stats, Net, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }

@@ -7,7 +7,7 @@ SHOTS = sys.argv[2] if len(sys.argv) > 2 else '/tmp'
 GAME, _, VARIANT = (sys.argv[1] if len(sys.argv) > 1 else 'bj').partition('-')  # e.g. bj-free, bj-match, bj-dx
 AUTO = """window.__auto && clearInterval(window.__auto); window.__auto = setInterval(() => { const g = window.__casino.game; if (!g || g.pumping || g.q.length) return;
   if (!g.inRound() && g.game === 'craps') { const L = g.myLay(); if (!g.myPending() && g.seats.includes(g.me) && Math.random() < 0.6) { g.sel = 25; if (g.cs.point == null && !L.pass) g.place('pass'); else if (g.cs.point != null) { g.maxOdds(); if (!L.p8) g.place('p8', 12); if (Math.random() < 0.3) g.place('come'); } else g.place('field'); }
-    if (g.isShooter() && !g._ready) { g._ready = 1; setTimeout(() => { g._ready = 0; }, 1500); g.press('roll'); } return; }
+    if (!g._ready && !g.iAmReady()) { g._ready = 1; setTimeout(() => { g._ready = 0; }, 1500); g.press(g.isShooter() ? 'roll' : 'ready'); } return; }
   if (!g.inRound()) { if (!g.myPending() && g.seats.includes(g.me)) { if (g.last && g.game !== 'bac') g.press('rebet'); else if (g.game === 'bac') { g.sel = 25; g.place(Math.random() < 0.5 ? 'player' : 'banker'); g.sel = 5; for (const k of g.keysOn().slice(3)) if (Math.random() < 0.4) g.place(k); } else if (g.game === 'rou') { g.sel = 25; g.place(['red', 'black', 'doz:2', 'col:1'][Math.random() * 4 | 0]); g.sel = 5; g.place('n:' + (Math.random() * 38 | 0)); g.place('c:' + [1, 5, 14, 26][Math.random() * 4 | 0]); }
     else if (g.game === 'bj') { const i = g.seats.indexOf(g.me), ks = g.sideKeys(); g.sel = 25; g.addChip(i); if (ks.length) { g.sel = 5; for (const k of ks) if (Math.random() < 0.5 && (k !== 's3' || (g.sides[i] || {}).tri)) g.addSide(i, k); } } else { g.sel = 25; g.clickBet(g.seats.indexOf(g.me), 'ante'); } }
     else if (g.myPending() && !g._ready) { g._ready = 1; g.press(g.game === 'rou' ? 'spin' : 'deal'); } return; }
@@ -80,6 +80,7 @@ async def main():
             for _ in range(60):
                 if not await pg.evaluate('!!window.__casino.game'): break
                 await pg.wait_for_timeout(1000)
+            print('   last message:', await pg.evaluate("document.querySelector('#toast').textContent"))
             w = await pg.evaluate("window.__casino.money().cash")
             es = await pg.evaluate("window.__casino.money().escrow")
             tray = await pg.evaluate("window.__casino.money().chips")

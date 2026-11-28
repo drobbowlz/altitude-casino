@@ -12,7 +12,8 @@ const LIMITS = { bj: [[5, 500], [15, 5000], [25, 10000], [100, 25000]], uth: [[5
 const GAMES = ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps'];
 const GAME_NAME = { bj: 'Blackjack', uth: "Ultimate Texas Hold'em", rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card Poker', craps: 'Craps' };
 const LAYOUT_GAMES = ['rou', 'bac', 'craps']; // bets are {key: amount} on a printed layout, one place per player
-const TIMERS = { betting: 15000, insurance: 10000, turn: 20000, reconnect: 90000 };
+// betting: once the first player is Ready, how long the others have to finish their bets and press Ready too
+const TIMERS = { betting: 30000, insurance: 10000, turn: 20000, reconnect: 90000 };
 // How long a client spends animating each event (ms); timers start after the animation so nobody loses thinking time.
 const ANIM = { shuffle: 1700, burn: 550, card: 480, peek: 1000, reveal: 800, insBet: 450, insResult: 900, split: 900, double: 500, settle: 650, clearHand: 1100, dealerDone: 500, play: 700, fold: 400, check: 250, showdown: 1000, end: 2800, result: 1200, roll: 2200, move: 300, point: 400, shooterDone: 600 };
 const animMs = evs => evs.reduce((s, e) => s + (ANIM[e.t] || 0), 0);
@@ -83,7 +84,7 @@ class Table {
     this.seq++;
     for (const p of this.players.values()) if (p.connected) this.out({ t: 'ev', seq: this.seq, at: this.clock.now(), evs: evs.map(e => this.hidden(e, p.pid)) }, p.pid);
   }
-  phaseEv(extra) { return Object.assign({ t: 'phase', phase: this.phase, deadline: this.deadline, now: this.clock.now() }, extra || {}); }
+  phaseEv(extra) { return Object.assign({ t: 'phase', phase: this.phase, deadline: this.deadline, now: this.clock.now(), ready: [...this.ready] }, extra || {}); }
   snapshot(pid) {
     const s = {
       table: Object.assign(this.summary(), { code: this.code, rules: this.rules, solo: this.solo, timers: this.tm }),
@@ -159,7 +160,7 @@ class Table {
     this.onLeft(pid, money(p.chips));
     this.broadcast(evs);
     if (!this.players.size) this.emptySince = this.clock.now();
-    if (this.phase === 'betting' && !this.bets.some(Boolean)) { this.phase = 'idle'; this.clearTimer(); this.broadcast([this.phaseEv()]); }
+    if (this.phase === 'betting' && !this.anyPending()) { this.phase = 'idle'; this.clearTimer(); this.ready.clear(); this.broadcast([this.phaseEv()]); }
     this.checkAllReady();
   }
   disconnect(pid) {
@@ -167,6 +168,7 @@ class Table {
     p.connected = false; p.discoAt = this.clock.now();
     this.broadcast([{ t: 'player', p: this.playerView(p) }]);
     if (this.solo) { this.leave(pid); return; }
+    this.checkAllReady(); // a player who drops out doesn't hold up the others
     this.clock.set(() => { const q = this.players.get(pid); if (q && !q.connected && this.clock.now() - q.discoAt >= this.tm.reconnect - 5) this.leave(pid); }, this.tm.reconnect);
   }
   // ---------- actions ----------
@@ -178,7 +180,7 @@ class Table {
       case 'bet': return this.bet(pid, m);
       case 'clear': return this.clearBets(pid);
       case 'unbet': return this.unbet(pid, m);
-      case 'deal': if (this.game === 'craps') return this.roll(pid); this.ready.add(pid); return this.checkAllReady(true);
+      case 'deal': return this.markReady(pid); // Ready (with bets), Sit out (without), or the shooter's Roll
       case 'take': return this.takeDown(pid, m);
       case 'ins': return this.decideIns(pid, !!m.take);
       case 'play': return this.play(pid, String(m.act || ''));
@@ -186,7 +188,10 @@ class Table {
         const amt = money(+m.amount || 0); if (!(amt > 0) || amt > 1e9) return 'Bad amount.';
         p.chips = money(p.chips + amt);
         const g = this.g; if (this.inRound() && g.banks && p.pid in g.banks) { g.banks[p.pid] += amt; if (g.bankStart && p.pid in g.bankStart) g.bankStart[p.pid] += amt; }
-        this.broadcast([{ t: 'player', p: this.playerView(p) }]); return null;
+        const evs = [{ t: 'player', p: this.playerView(p) }];
+        // chips bought mid-hand can be used right away: the player whose turn it is gets the moves they can now afford
+        if (this.phase === 'turn') evs.push(this.phaseEv({ turn: this.turnInfo(), refresh: true }));
+        this.broadcast(evs); return null;
       }
       default: return 'Unknown action.';
     }
@@ -253,10 +258,11 @@ class Table {
       if (b[k] + amt > this.rules.max) return `Table maximum is $${this.rules.max.toLocaleString()}.`;
       b[k] = money(b[k] + amt); this.bets[seat] = b;
     }
-    this.ready.delete(pid);
+    const was = this.ready.delete(pid); // changing your bets means you're not ready any more
     const evs = [{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice(), by: pid, seat, kind: m.kind || 'ante', key: m.key, amount: amt }];
-    if (this.phase === 'idle') { this.phase = 'betting'; if (this.tm.betting) this.setTimer(this.tm.betting, () => this.startRound()); evs.push(this.phaseEv()); }
-    this.broadcast(evs); return null;
+    if (this.phase === 'idle') this.phase = 'betting';
+    if (this.phase === 'betting') evs.push(this.phaseEv());
+    this.broadcast(evs); void was; return null;
   }
   unbet(pid, m) { // layout games: take one bet back off the layout before the spin, deal or roll
     if (this.inRound()) return 'No more bets.';
@@ -264,15 +270,19 @@ class Table {
     const b = Object.assign({}, this.bets[seat]), key = String(m.key || ''), amt = money(+m.amount || 0);
     if (!(key in b)) return null; b[key] = money(b[key] - (amt > 0 ? amt : b[key])); if (!(b[key] > 0)) delete b[key];
     this.bets[seat] = Object.keys(b).length ? b : null;
+    this.ready.delete(pid);
     const evs = [{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice(), by: pid, seat, removed: key }];
-    if (this.phase === 'betting' && !this.bets.some(Boolean)) { this.phase = 'idle'; this.clearTimer(); evs.push(this.phaseEv()); }
+    if (this.phase === 'betting' && !this.anyPending()) { this.phase = 'idle'; this.clearTimer(); this.ready.clear(); }
+    evs.push(this.phaseEv());
     this.broadcast(evs); return null;
   }
   clearBets(pid) {
     if (this.inRound()) return 'The hand is under way.';
-    this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) this.bets[i] = null; this.sides[i] = null; });
+    this.bets.forEach((b, i) => { if (this.seats[i] === pid) { this.bets[i] = null; this.sides[i] = null; } });
+    this.ready.delete(pid);
     const evs = [{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice(), by: pid, cleared: true }];
-    if (this.phase === 'betting' && !this.bets.some(Boolean)) { this.phase = 'idle'; this.clearTimer(); evs.push(this.phaseEv()); }
+    if (this.phase === 'betting' && !this.anyPending()) { this.phase = 'idle'; this.clearTimer(); this.ready.clear(); }
+    evs.push(this.phaseEv());
     this.broadcast(evs); return null;
   }
   // ---------- craps ----------
@@ -292,12 +302,23 @@ class Table {
     evs.push({ t: 'shooter', seat: this.shooter, pid: this.seats[this.shooter] || null });
     return evs;
   }
-  roll(pid) {
-    if (this.inRound()) return 'The dice are already rolling.';
-    const sh = this.shooterSeat(); if (this.seats[sh] !== pid) return 'Wait for the shooter to roll.';
-    if (!this.bets.some(Boolean) && !this.g.anyBets()) return 'Place a bet first.';
+  anyPending() { return this.bets.some(Boolean) || this.sides.some(Boolean); }
+  // Nothing is dealt (or rolled) until every seated player has said they're ready: Ready with bets, Sit out without.
+  // Once the first player is ready (at craps, the shooter), the others get tm.betting to finish; anyone still not ready
+  // then sits that hand out and gets their bets back. Solo tables have no timer.
+  markReady(pid) {
+    if (this.inRound()) return this.game === 'craps' ? 'The dice are already rolling.' : 'The hand is under way.';
+    if (!this.seats.includes(pid)) return 'Sit down first.';
+    if (!this.anyPending() && !(this.game === 'craps' && this.g.anyBets())) return 'Place a bet first.';
     if (this.phase === 'idle') this.phase = 'betting';
-    this.startRound(); return null;
+    this.ready.add(pid);
+    const starts = this.game !== 'craps' || this.seats[this.shooterSeat()] === pid;
+    if (starts && !this.timer && this.tm.betting) this.setTimer(this.tm.betting, () => this.startRound(true));
+    this.broadcast([this.phaseEv()]);
+    return this.checkAllReady();
+  }
+  waitingFor() { // seated, connected players who haven't said ready yet
+    return [...new Set(this.seats.filter(Boolean))].filter(pid => { const p = this.players.get(pid); return p && p.connected && !p.leaving && !this.ready.has(pid); });
   }
   takeDown(pid, m) {
     if (this.game !== 'craps') return null; if (this.inRound()) return 'Wait for the roll to finish.';
@@ -306,17 +327,22 @@ class Table {
     const p = this.players.get(pid); p.chips = money(p.chips + back);
     this.broadcast([{ t: 'layout', craps: this.crapsState(), by: pid, key, back }, { t: 'player', p: this.playerView(p) }]); return null;
   }
-  checkAllReady(explicit) {
-    if (this.phase !== 'betting') return explicit && this.phase === 'idle' ? 'Place a bet first.' : null;
-    const bettors = new Set(); this.bets.forEach((b, i) => { if (b && this.seats[i]) bettors.add(this.seats[i]); });
-    if (!bettors.size) return null;
-    for (const pid of bettors) { const p = this.players.get(pid); if (!this.ready.has(pid) && p && p.connected && !p.leaving) return null; }
+  checkAllReady() {
+    if (this.phase !== 'betting' || !this.ready.size) return null;
+    if (!this.anyPending() && !(this.game === 'craps' && this.g.anyBets())) return null;
+    if (this.waitingFor().length) return null;
+    if (this.game === 'craps') { const sp = this.seats[this.shooterSeat()], p = sp && this.players.get(sp); if (p && p.connected && !this.ready.has(sp)) return null; }
     this.startRound(); return null;
   }
   // ---------- the round ----------
-  startRound() {
-    this.clearTimer(); this.ready.clear();
-    if (this.phase !== 'betting') return;
+  startRound(timedOut) {
+    this.clearTimer();
+    if (this.phase !== 'betting') { this.ready.clear(); return; }
+    if (timedOut) { // the wait ran out: players who weren't ready sit this one out, and their bets go back to them
+      const late = new Set(); this.seats.forEach((pid, i) => { if (pid && !this.ready.has(pid) && (this.bets[i] || this.sides[i])) { this.bets[i] = null; this.sides[i] = null; late.add(pid); } });
+      if (late.size) this.broadcast([{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice(), returned: true }, this.phaseEv({ note: `${[...late].map(id => (this.players.get(id) || {}).name || 'A player').join(' and ')} wasn’t ready in time: sitting out this hand, bets handed back.` })]);
+    }
+    this.ready.clear();
     const g = this.g;
     g.banks = {}; // fresh ledger each hand: only players seated now take part
     for (const p of this.players.values()) g.banks[p.pid] = p.chips;

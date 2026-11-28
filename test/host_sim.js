@@ -65,7 +65,7 @@ function sim(game, rounds, rules) {
           else L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], amount: [5, 25, 25, 100][rnd(4)], kind: game === 'uth' && Math.random() < 0.2 ? 'trips' : game === 'bj' ? 'main' : 'ante' });
         }
         else if (Math.random() < 0.3) L.handle(b.pid, { t: 'act', a: 'deal' });
-        else if (Math.random() < 0.05) runUntilIdle(now + 16000); // let the betting timer fire
+        else if (Math.random() < 0.05) runUntilIdle(now + 31000); // let the wait-for-ready timer fire
       } else if (ph === 'insurance') { L.handle(b.pid, { t: 'act', a: 'ins', take: Math.random() < 0.3 }); if (Math.random() < 0.2) runUntilIdle(now + 30000); }
       else if (ph === 'turn') {
         const ti = table.turnInfo();

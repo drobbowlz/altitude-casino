@@ -11,14 +11,33 @@ const PROTOCOL = 3;
 const lobby = new Host.Lobby(Host.realClock, { maxTables: 300 });
 const started = Date.now();
 
+// The phone and browser version of the casino (built into server/public by build.py). Every page load checks with the
+// server (no-cache + ETag), so players always get the newest version; their saves stay in their own browser.
+const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
+const PUB = path.join(__dirname, 'public'), TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const FILES = new Map();
+for (const f of fs.existsSync(PUB) ? fs.readdirSync(PUB) : []) {
+  const body = fs.readFileSync(path.join(PUB, f)), type = TYPES[path.extname(f)]; if (!type) continue;
+  FILES.set('/' + f, { body, gz: /html|json|manifest/.test(type) ? zlib.gzipSync(body, { level: 9 }) : null, type, etag: '"' + crypto.createHash('sha1').update(body).digest('hex').slice(0, 16) + '"' });
+}
+let VERSION = ''; try { VERSION = JSON.parse(fs.readFileSync(path.join(PUB, 'version.json'), 'utf8')).version; } catch (e) { /* no web build */ }
+
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   const h = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
   if (url === '/health') { res.writeHead(200, { ...h, 'Content-Type': 'text/plain' }); return res.end('ok'); }
   if (url === '/tables') { res.writeHead(200, { ...h, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(lobby.list())); }
-  if (url === '/' || url === '/status') {
+  const f = FILES.get(url === '/' || url === '/play' ? '/index.html' : url);
+  if (f && (req.method === 'GET' || req.method === 'HEAD')) {
+    const hd = { 'Content-Type': f.type, 'Cache-Control': f.type.startsWith('image') ? 'public, max-age=86400' : 'no-cache', ETag: f.etag, Vary: 'Accept-Encoding' };
+    if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, hd); return res.end(); }
+    const gz = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    res.writeHead(200, Object.assign(hd, gz ? { 'Content-Encoding': 'gzip' } : {}, { 'Content-Length': (gz ? f.gz : f.body).length }));
+    return res.end(req.method === 'HEAD' ? undefined : gz ? f.gz : f.body);
+  }
+  if (url === '/status' || (url === '/' && !FILES.size)) {
     res.writeHead(200, { ...h, 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ name: 'Altitude Casino server', protocol: PROTOCOL, tables: lobby.tables.size, players: lobby.conns.size, upSeconds: Math.round((Date.now() - started) / 1000) }));
+    return res.end(JSON.stringify({ name: 'Altitude Casino server', protocol: PROTOCOL, tables: lobby.tables.size, players: lobby.conns.size, version: VERSION, upSeconds: Math.round((Date.now() - started) / 1000) }));
   }
   res.writeHead(404, h); res.end();
 });
@@ -42,7 +61,7 @@ wss.on('connection', ws => {
       if (m.v !== PROTOCOL) { send({ t: 'error', fatal: true, msg: 'Your casino is out of date. Restart it to update.' }); return ws.close(); }
       const r = lobby.hello(m, send);
       if (r.err) { send({ t: 'error', fatal: true, msg: r.err }); return ws.close(); }
-      pid = r.pid; clearTimeout(helloTimer); return;
+      pid = r.pid; clearTimeout(helloTimer); send({ t: 'server', version: VERSION }); return;
     }
     try { lobby.handle(pid, m); } catch (e) { console.error('handle', e); send({ t: 'error', msg: 'Something went wrong at the table.' }); }
   });

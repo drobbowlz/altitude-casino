@@ -12,6 +12,10 @@ const CW = 84, CH = 118;
 
 /* ---------- persistence ---------- */
 const DESKTOP = !!window.__DESKTOP;
+const WEB = !DESKTOP && !!window.__WEB && /^https?:$/.test(location.protocol); // the phone and browser version, served by the casino server
+// Ask the browser to keep this site's saves even when the phone runs low on space (Chrome and Firefox honour it;
+// on an iPhone, adding the casino to the home screen does the same).
+if (WEB && navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
 const SAVE = DESKTOP && window.__SAVE && typeof window.__SAVE === 'object' ? window.__SAVE : {};
 let saveTimer = null;
 function pushSave(now) {
@@ -436,7 +440,7 @@ function arcText(id, txt, size, fill = GOLD, extra = '') { return `<text font-fa
    ===================================================================== */
 const PROTOCOL = 3;
 const HASH_OF = { bj: 'blackjack', uth: 'holdem', rou: 'roulette', bac: 'baccarat', tcp: 'threecard', craps: 'craps' };
-const DEFAULT_SERVER = 'wss://altitude-casino.onrender.com/ws';
+const DEFAULT_SERVER = WEB ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' : 'wss://altitude-casino.onrender.com/ws';
 const rhex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
 const curSave = () => saves.list.find(x => x.id === SLOT) || null;
 function profile() {
@@ -539,6 +543,8 @@ const Net = {
       case 'left': return this.onLeft(m, conn);
       case 'kicked': toast(m.msg); return;
       case 'pong': return;
+      case 'jp': if (conn.kind === 'online' && conn === this.conn) Jackpot.onMsg(m); return;
+      case 'server': if (WEB && m.version && window.__VERSION && m.version !== window.__VERSION) showUpdateBar(m.version); return;
       case 'error':
         if (this.pending && (m.re === 'create' || m.re === 'join') && this.pending.conn === conn) {
           addChips(chips, this.pending.set); wallet = m2(wallet + this.pending.cash); setEscrow(0); save(); this.pending = null; if (conn.kind === 'solo') conn.close(); renderLobby();
@@ -560,7 +566,7 @@ const Net = {
     if (m.refund > 0) { creditChips(m.refund, `${money(m.refund)} in chips from your last table is back in your chip tray.`); if (es && es.where === where) setEscrow(0); }
     else if (es && es.where === where && !m.at && !this.pending) { creditChips(es.amount, `Your table closed while you were away. ${money(es.amount)} in chips is back in your chip tray.`); setEscrow(0); }
     if (gone) { const v = this.view; this.view = null; v.destroy(); hideTable(); showLobby(); if (!(es && es.where === where)) toast('Your table closed while the casino server restarted.'); }
-    if (conn.kind === 'online') conn.send({ t: 'list' });
+    if (conn.kind === 'online') { conn.send({ t: 'list' }); if (conn === this.conn) { Jackpot.onMsg(m.jp); Jackpot.flush(); } }
     renderOnline();
   },
   // Leave a table without the server's say-so (it can't be reached, or it closed the table): your chips come back as they
@@ -726,7 +732,7 @@ class TableView {
     if (!this.dead) this.controls();
   }
   async on(e) {
-    if (e.t === 'round') { this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(p.chips); this.roundLooks = JSON.parse(JSON.stringify(this.looks)); } // balances hold until the round settles
+    if (e.t === 'round') { this.jpStart(e); this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(p.chips); this.roundLooks = JSON.parse(JSON.stringify(this.looks)); } // balances hold until the round settles
     switch (e.t) {
       case 'player': this.players.set(e.p.pid, Object.assign(this.players.get(e.p.pid) || {}, e.p)); this.renderSeats(); if (e.p.pid === this.me) { this.reconcile(); this.trackEscrow(); } else this.updBank(); return;
       case 'seat': this.seats[e.seat] = e.pid; this.renderSeats(); this.renderBets(); this.updBank(); return;
@@ -735,9 +741,9 @@ class TableView {
       case 'gift': this.onGift(e); return;
       case 'look': if (e.pid !== this.me) { this.looks[e.pid] = e.look || {}; if (!this.inRound() || LAYOUT_LOOK.has(this.game)) this.renderBets(); } return;
       case 'phase': this.phase = e.phase; this.deadline = e.deadline; this.off = e.now - Date.now(); this.turn = e.turn || null; this.phaseExtra = e; this.readySet = e.ready || []; if (e.note) toast(e.note); this.markTurn(); this.markReady(); if (!this.inRound()) { this.trackEscrow(); this.renderBets(); this.reconcile(); } return;
-      case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.frozen = null; this.renderSeats(); this.reconcile(); this.owed = []; this.syncLook(); return;
+      case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.frozen = null; this.renderSeats(); this.reconcile(); this.owed = []; this.syncLook(); this.jpEnd(); return;
       case 'insDecided': return;
-      case 'auto': { const p = this.players.get(this.seats[e.seat]); this.say(`${p ? p.name : 'Player'} ran out of time and ${e.act === 'stand' ? 'stands' : e.act === 'fold' ? 'folds' : 'checks'}`, 1500); return; }
+      case 'auto': { const p = this.players.get(this.seats[e.seat]); this.say(`${p ? p.name : 'Player'} ran out of time and ${e.act === 'stand' ? 'stands' : e.act === 'hit' ? 'takes a card' : e.act === 'fold' ? 'folds' : 'checks'}`, 1500); return; }
       default: return this.onGame(e);
     }
   }
@@ -799,7 +805,8 @@ class TableView {
     const tabs = h('div', 'racktabs');
     const ex = h('button', 'rtab', `<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Change chips`); ex.title = 'Swap chips for bigger or smaller ones'; ex.onclick = () => openExchange(this);
     const buy = h('button', 'rtab buy', `<b>+</b>Buy chips`); buy.title = 'Ask the dealer to change cash for chips'; buy.onclick = () => openBuyChips(this);
-    tabs.append(ex, buy); wrap.append(tabs, rack); this.buyBtn = buy; this.exBtn = ex;
+    const jp = h('button', 'rtab jpbet'); jp.onclick = () => { settings.jpBet = !settings.jpBet; save(); this.jpLabel(); toast(settings.jpBet ? `Jackpot bet on: ${money(JP_BET)} in cash a hand for a Jackpot hand. A royal flush in spades wins the Altitude Jackpot.` : 'Jackpot bet off.', true); };
+    tabs.append(ex, buy, jp); wrap.append(tabs, rack); this.buyBtn = buy; this.exBtn = ex; this.jpBtn = jp; this.jpLabel();
     this.infoEl = h('div', 'info'); this.actsEl = h('div', 'acts');
     p.append(wrap, this.infoEl, this.actsEl); return p;
   }
@@ -818,6 +825,17 @@ class TableView {
     if (this.buyBtn) this.buyBtn.disabled = !(wallet > 0);
     if (this.exBtn) this.exBtn.disabled = !(total > 0);
   }
+  jpLabel() { if (!this.jpBtn) return; this.jpBtn.classList.toggle('on', !!settings.jpBet); this.jpBtn.innerHTML = `<i></i>Jackpot ${money(JP_BET)}`; this.jpBtn.title = settings.jpBet ? 'Jackpot bet is on: click to stop' : `Play the Altitude Jackpot: ${money(JP_BET)} in cash a hand`; }
+  // The Jackpot bet: taken in cash when a round you play in starts, its hand shown when the round ends.
+  jpStart(e) {
+    this.jpCards = null; if (!settings.jpBet || !e.bets || !e.seats) return;
+    const mine = e.bets.some((b, i) => b && e.seats[i] === this.me && (typeof b === 'number' ? b > 0 : Object.values(b).some(x => typeof x === 'number' && x > 0)));
+    if (!mine || (this.game === 'craps' && this.cs && this.cs.point)) return; // craps: on come-out rolls only
+    if (wallet + 1e-9 < JP_BET) { if (!this.jpWarned) toast(`The Jackpot bet needs ${money(JP_BET)} in cash.`); this.jpWarned = true; return; }
+    wallet = m2(wallet - JP_BET); econ.jpBets = (econ.jpBets || 0) + 1; econ.jpSpent = m2((econ.jpSpent || 0) + JP_BET); save(); Jackpot.add(m2(JP_BET * JP_CUT));
+    this.jpCards = jackpotHand(); this.updBank();
+  }
+  jpEnd() { const c = this.jpCards; this.jpCards = null; if (c) showJackpotHand(this, c); }
   rackPt() { const b = this.rackEl.querySelector(`.slot[data-d="${this.sel}"]`) || this.rackEl; return S.pt(b); }
   homePt() { return S.pt(this.rackEl); }
   ownerPt(pid) { if (pid === this.me) return this.homePt(); const i = this.seats.indexOf(pid); return i >= 0 && this.plates[i] ? S.pt(this.plates[i]) : this.trayPt(); }
@@ -3234,89 +3252,134 @@ function crapsStatsHTML() {
 
 /* =====================================================================
    Promotions and the Altitude Jackpot: the casino's own money, paid in cash.
-   Each save has its own jackpot. It starts at JP_SEED and grows by JP_RATE of every bet.
+   The Altitude Jackpot is ONE meter for the whole casino (the server shares it). It starts at JP_SEED and grows by
+   JP_CUT of every Jackpot bet plus JP_FEED of every bet at every table. A Jackpot bet ($5 in cash, switched on at the
+   table) gets its own five-card Jackpot hand from a fresh deck: a royal flush in spades wins the whole meter.
+   Exact odds over all 2,598,960 hands: JP_PAYS, JP_WAYS and jackpotOdds(). Lucky-hand promos pay fixed cash bonuses.
    ===================================================================== */
-const JP_SEED = 1000, JP_RATE = 0.0015, PROMO_CAP = 2500, JP_FULL = 25; // the full jackpot needs a $25+ bet; smaller bets win their share
+const JP_SEED = 2500000, JP_BET = 5, JP_CUT = 0.25, JP_FEED = 0.001, JP_MAJOR = 0.1, PROMO_CAP = 2500, GRAND_CAP = 25000;
+// Jackpot hand pays (cash, for the $5 bet) by poker category; 9 = royal flush: spades the whole meter, other suits JP_MAJOR of it.
+const JP_PAYS = { 8: 10000, 7: 1000, 6: 250, 5: 150, 4: 100, 3: 30 };
+const JP_WAYS = { 9: 4, 8: 36, 7: 624, 6: 3744, 5: 5108, 4: 10200, 3: 54912 }, JP_HANDS = 2598960;
+const JP_NAME = { 9: 'Royal Flush', 8: 'Straight Flush', 7: 'Four of a Kind', 6: 'Full House', 5: 'Flush', 4: 'Straight', 3: 'Three of a Kind' };
+// What one Jackpot bet returns at a meter value, and over the long run (in the end every contribution is paid out,
+// and the casino puts in a new seed after each top win).
+function jackpotOdds(meter = JP_SEED) {
+  let fixed = 0; for (const c in JP_PAYS) fixed += JP_WAYS[c] * JP_PAYS[c];
+  const now = (fixed + meter + meter * JP_MAJOR * 3) / JP_HANDS / JP_BET;
+  const longRun = fixed / JP_HANDS / JP_BET + JP_CUT + JP_SEED / JP_HANDS / JP_BET;
+  return { now, longRun, top: 1 / JP_HANDS, any: Object.values(JP_WAYS).reduce((a, b) => a + b, 0) / JP_HANDS };
+}
+// The shared meter. Kept outside the saves (every save sees the same casino), with what this game has added since the
+// last sync (jpq) and any win made while the server couldn't be reached (jpw).
+const Jackpot = {
+  st() { return raw.get('jpm', null) || { meter: JP_SEED, n: 0, last: null }; },
+  meter() { return m2(this.st().meter); },
+  put(st) { raw.set('jpm', st); updJackpot(); },
+  add(amount) { if (!(amount > 0)) return; const st = this.st(); st.meter = m2(st.meter + amount); this.put(st); raw.set('jpq', m2((raw.get('jpq', 0) || 0) + amount)); this.soon(); },
+  soon() { clearTimeout(this.t); this.t = setTimeout(() => this.flush(), 1500); },
+  conn() { const c = typeof Net !== 'undefined' && Net.conn; return c && c.status === 'online' ? c : null; },
+  flush() {
+    const c = this.conn(); if (!c) return; const st = this.st(), add = raw.get('jpq', 0) || 0, wins = raw.get('jpw', []) || [];
+    for (const w of wins) c.send({ t: 'jp', win: w }); raw.set('jpw', []);
+    c.send({ t: 'jp', add, known: { meter: m2(st.meter - add), n: st.n } }); raw.set('jpq', 0);
+  },
+  onMsg(m) { // the server's meter, plus anything not sent yet
+    if (!m || typeof m.meter !== 'number') return; const st = this.st(), pend = raw.get('jpq', 0) || 0, before = st.last && st.last.at;
+    if ((raw.get('jpw', []) || []).length) return; // our own win hasn't reached the server yet
+    st.meter = m2(m.meter + pend); st.n = m.n; st.last = m.last; this.put(st);
+    if (m.last && m.last.at !== before && Date.now() - m.last.at < 60000 && m.last.name !== profile().name) toast(`${m.last.name} just won ${m.last.top ? 'the Altitude Jackpot' : 'the Major Jackpot'}: ${money(m.last.amount)}!`, true);
+  },
+  win(top, game) {
+    const st = this.st(), amount = m2(top ? st.meter : st.meter * JP_MAJOR);
+    if (top) { st.meter = JP_SEED; st.n++; } else st.meter = m2(Math.max(JP_SEED, st.meter - amount));
+    st.last = { name: profile().name, amount, top, game, at: Date.now() }; this.put(st);
+    const w = raw.get('jpw', []) || []; w.push({ amount, top, game }); raw.set('jpw', w); this.flush();
+    return amount;
+  },
+};
+// A Jackpot hand: five cards from a fresh, fully shuffled deck (the browser's cryptographic random numbers).
+function jackpotHand() {
+  const d = Array.from({ length: 52 }, (_, i) => i), r = new Uint32Array(5); crypto.getRandomValues(r);
+  for (let i = 0; i < 5; i++) { const j = i + r[i] % (52 - i); [d[i], d[j]] = [d[j], d[i]]; }
+  return d.slice(0, 5);
+}
 const PROMOS = {
   bj: [
     { id: 'sbj', name: 'Suited Blackjack', pays: '+10% of your bet', odds: 'about 1 in 84 hands', note: 'Ace and a ten-value card of the same suit, as your first two cards.' },
     { id: '777', name: 'Triple Sevens', pays: '5× your bet', odds: 'about 1 in 4,600 hands', note: 'Your first three cards are 7-7-7 (not after a split).' },
-    { id: 'jp', name: 'Suited 7-7-7', pays: 'The Altitude Jackpot', odds: 'about 1 in 116,000 hands', note: 'Three sevens of the same suit as your first three cards.', jp: true },
+    { id: 'grand', name: 'Suited 7-7-7', pays: '100× your bet', odds: 'about 1 in 116,000 hands', note: 'Three sevens of the same suit as your first three cards.', grand: true },
   ],
   uth: [
     { id: 'q', name: 'Four of a Kind', pays: '3× your Ante', odds: '1 in 595 hands', note: 'Your best five cards at showdown. Folded hands don’t count.' },
     { id: 'sf', name: 'Straight Flush', pays: '15× your Ante', odds: '1 in 3,591 hands', note: 'Your best five cards at showdown.' },
-    { id: 'jp', name: 'Royal Flush', pays: 'The Altitude Jackpot', odds: '1 in 30,940 hands', note: 'Ten to Ace of one suit, made with the board.', jp: true },
+    { id: 'grand', name: 'Royal Flush', pays: '100× your Ante', odds: '1 in 30,940 hands', note: 'Ten to Ace of one suit, made with the board.', grand: true },
   ],
   rou: [
     { id: 'hot', name: 'Hot Number of the Day', pays: '10× your straight-up bet', odds: '1 in 38 spins while you’re on it', note: 'Once a day: the first time today’s hot number hits while you have it straight up.' },
     { id: 'b2b', name: 'Back to Back', pays: '5× your straight-up bet', odds: '1 in 38, after a straight-up win', note: 'Your straight-up number hits twice in a row and you had it both spins.' },
-    { id: 'jp', name: 'Green Streak', pays: 'The Altitude Jackpot', odds: '1 in 722 spins, holding the number', note: '0 and 00 back to back (either order), with a straight-up bet on the second one.', jp: true },
+    { id: 'grand', name: 'Green Streak', pays: '25× your straight-up bet', odds: '1 in 722 spins, holding the number', note: '0 and 00 back to back (either order), with a straight-up bet on the second one.', grand: true },
   ],
 };
 PROMOS.bac = [
   { id: '4k', name: 'Four of a Kind', pays: '5× your Player or Banker bet', odds: 'about 1 in 2,850 hands', note: 'The first four cards dealt (both hands’ first two) are all the same rank, nines aside.' },
-  { id: 'jp', name: 'Four Nines', pays: 'The Altitude Jackpot', odds: 'about 1 in 34,200 hands', note: 'The first four cards are all nines: two naturals of 8, a tie. Your bigger of Player and Banker qualifies.', jp: true },
+  { id: 'grand', name: 'Four Nines', pays: '100× your Player or Banker bet', odds: 'about 1 in 34,200 hands', note: 'The first four cards are all nines: two naturals of 8, a tie. Your bigger of Player and Banker qualifies.', grand: true },
 ];
 PROMOS.tcp = [
   { id: 'trips', name: 'Three of a Kind', pays: '1× your Ante', odds: '1 in 425 hands', note: 'Your three cards, when you Play.' },
-  { id: 'sf', name: 'Straight Flush', pays: '2× your Ante', odds: '1 in 502 hands', note: 'Your three cards, when you Play (the mini royal pays the jackpot instead).' },
-  { id: 'jp', name: 'Mini Royal', pays: 'The Altitude Jackpot', odds: '1 in 5,525 hands', note: 'Ace, King and Queen of the same suit, when you Play.', jp: true },
+  { id: 'sf', name: 'Straight Flush', pays: '2× your Ante', odds: '1 in 502 hands', note: 'Your three cards, when you Play (the mini royal pays the Grand Bonus instead).' },
+  { id: 'grand', name: 'Mini Royal', pays: '25× your Ante', odds: '1 in 5,525 hands', note: 'Ace, King and Queen of the same suit, when you Play.', grand: true },
 ];
 PROMOS.craps = [
   { id: 'p5', name: 'Five-Point Shooter', pays: '5× your Pass Line bet', odds: 'about 1 in 555 shooters', note: 'The shooter makes a fifth different point while you have a Pass Line bet. Standard craps.' },
-  { id: 'jp', name: 'All Six Points', pays: 'The Altitude Jackpot', odds: 'about 1 in 6,200 shooters', note: 'The shooter makes all six points (4, 5, 6, 8, 9, 10) before sevening out, with your Pass Line bet on the last one. Standard craps.', jp: true },
+  { id: 'grand', name: 'All Six Points', pays: '50× your Pass Line bet', odds: 'about 1 in 6,200 shooters', note: 'The shooter makes all six points (4, 5, 6, 8, 9, 10) before sevening out, with your Pass Line bet on the last one. Standard craps.', grand: true },
 ];
 const Promos = {
-  jackpot() { return econ.jackpot == null ? JP_SEED : econ.jackpot; },
-  feed(wagered) { if (wagered > 0) { econ.jackpot = m2(this.jackpot() + wagered * JP_RATE); updJackpot(); } },
+  jackpot() { return Jackpot.meter(); },
+  feed(wagered) { if (wagered > 0) Jackpot.add(m2(wagered * JP_FEED)); }, // every bet at every table grows the shared meter
   // The same hot number for everyone, every day (by the date in UTC); the casino server can announce another one.
   hotNumber(day = Date.now()) { if (Promos.hotOverride && Promos.hotOverride.day === utcDay(day)) return Promos.hotOverride.n; let h = 2166136261; for (const ch of 'altitude-hot-' + utcDay(day)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 38; },
   pay(view, game, id, amount, detail) {
-    const P = PROMOS[game].find(p => p.id === id); let jp = false;
-    if (id === 'jp') { // amount = the qualifying bet
-      const J = this.jackpot(), share = Math.min(1, amount / JP_FULL); jp = true;
-      amount = m2(J * share); econ.jackpot = share >= 1 ? JP_SEED : Math.max(JP_SEED, m2(J - amount));
-      if (share < 1) detail = (detail ? detail + ' · ' : '') + `${Math.round(share * 100)}% share for a ${money(share * JP_FULL)} bet`;
-    } else amount = m2(Math.min(PROMO_CAP, amount));
+    const P = PROMOS[game].find(p => p.id === id), jp = !!P.grand;
+    amount = m2(Math.min(jp ? GRAND_CAP : PROMO_CAP, amount));
     if (!(amount > 0)) return;
     wallet = m2(wallet + amount); econ.promoWon = m2((econ.promoWon || 0) + amount);
     (econ.promoLog = econ.promoLog || []).unshift({ t: Date.now(), game, name: P.name, amount, jp }); econ.promoLog.length = Math.min(econ.promoLog.length, 20);
     save(); updJackpot(); if (view) view.updBank();
-    promoBanner(jp ? 'JACKPOT!' : 'PROMO WINNER', P.name + (detail ? ' · ' + detail : ''), amount, jp);
+    promoBanner(jp ? 'GRAND BONUS!' : 'PROMO WINNER', P.name + (detail ? ' · ' + detail : ''), amount, jp);
   },
   bj(view, hands) { // hands: [{vals, bet, split}] of yours this round
     for (const hd of hands) {
       if (hd.split || hd.vals.length < 2) continue;
       const v = hd.vals, s3 = v.slice(0, 3);
       if (s3.length === 3 && s3.every(c => E.rankOf(c) === 5)) { // rank index 5 is the seven
-        if (s3.every(c => E.suitOf(c) === E.suitOf(s3[0]))) this.pay(view, 'bj', 'jp', hd.bet);
+        if (s3.every(c => E.suitOf(c) === E.suitOf(s3[0]))) this.pay(view, 'bj', 'grand', hd.bet * 100, `${money(hd.bet)} bet`);
         else this.pay(view, 'bj', '777', hd.bet * 5, `${money(hd.bet)} bet`);
       } else if (E.isBJ(v.slice(0, 2)) && E.suitOf(v[0]) === E.suitOf(v[1])) this.pay(view, 'bj', 'sbj', hd.bet * 0.1, `${money(hd.bet)} bet`);
     }
   },
   uth(view, cat, ante) {
-    if (cat === 9) this.pay(view, 'uth', 'jp', ante);
+    if (cat === 9) this.pay(view, 'uth', 'grand', ante * 100, `${money(ante)} Ante`);
     else if (cat === 8) this.pay(view, 'uth', 'sf', ante * 15, `${money(ante)} Ante`);
     else if (cat === 7) this.pay(view, 'uth', 'q', ante * 3, `${money(ante)} Ante`);
   },
   bac(view, first4, bet) { // the first four cards dealt, and your bigger main bet
     if (!(bet > 0) || first4.length < 4 || !first4.every(c => E.rankOf(c) === E.rankOf(first4[0]))) return;
-    if (E.rankOf(first4[0]) === 7) this.pay(view, 'bac', 'jp', bet, 'four nines'); else this.pay(view, 'bac', '4k', bet * 5, `${money(bet)} bet`);
+    if (E.rankOf(first4[0]) === 7) this.pay(view, 'bac', 'grand', bet * 100, `four nines · ${money(bet)} bet`); else this.pay(view, 'bac', '4k', bet * 5, `${money(bet)} bet`);
   },
   tcp(view, hd, ante) {
-    if (hd.cat === 5 && hd.ranks[0] === 12 && hd.ranks[1] === 11) this.pay(view, 'tcp', 'jp', ante, 'A-K-Q suited');
+    if (hd.cat === 5 && hd.ranks[0] === 12 && hd.ranks[1] === 11) this.pay(view, 'tcp', 'grand', ante * 25, `A-K-Q suited · ${money(ante)} Ante`);
     else if (hd.cat === 5) this.pay(view, 'tcp', 'sf', ante * 2, `${money(ante)} Ante`);
     else if (hd.cat === 4) this.pay(view, 'tcp', 'trips', ante, `${money(ante)} Ante`);
   },
   craps(view, made, pass) { // made = different points the shooter has now made; pass = your Pass Line bet that won on it
     if (!(pass > 0)) return;
-    if (made === 6) this.pay(view, 'craps', 'jp', pass, 'all six points'); else if (made === 5) this.pay(view, 'craps', 'p5', pass * 5, `${money(pass)} Pass Line`);
+    if (made === 6) this.pay(view, 'craps', 'grand', pass * 50, `all six points · ${money(pass)} Pass Line`); else if (made === 5) this.pay(view, 'craps', 'p5', pass * 5, `${money(pass)} Pass Line`);
   },
   rou(view, spin, mine) {
     const p = spin.pocket, prev = view.history.length > 1 ? view.history[view.history.length - 2] : null, st = mine['n:' + p] || 0;
     if (!st) { view.prevMine = mine; return; }
-    if ((p === 0 && prev === 37) || (p === 37 && prev === 0)) this.pay(view, 'rou', 'jp', st, '0 and 00 back to back');
+    if ((p === 0 && prev === 37) || (p === 37 && prev === 0)) this.pay(view, 'rou', 'grand', st * 25, `0 and 00 back to back · ${money(st)} straight up`);
     else {
       if (p === this.hotNumber() && econ.hotDay !== dayKey(Date.now())) { econ.hotDay = dayKey(Date.now()); this.pay(view, 'rou', 'hot', st * 10, `${R_.label(p)} straight up`); }
       if (prev === p && view.prevMine && view.prevMine['n:' + p]) this.pay(view, 'rou', 'b2b', st * 5, `${R_.label(p)} twice`);
@@ -3324,6 +3387,34 @@ const Promos = {
     view.prevMine = mine;
   },
 };
+// Show a Jackpot hand and pay it.
+function showJackpotHand(view, cards) {
+  const cat = E.catOf(E.evalHand(cards)), spades = cards.every(c => E.suitOf(c) === 0);
+  let amount = 0, name = '', big = false;
+  if (cat === 9) { big = spades; amount = Jackpot.win(spades, view.game); name = spades ? 'Royal Flush in spades' : 'Royal Flush'; }
+  else if (JP_PAYS[cat]) { amount = JP_PAYS[cat]; name = JP_NAME[cat]; }
+  const host = S.el || document.body, el = h('div', 'jphand' + (amount ? ' win' : ''));
+  el.innerHTML = `<span>Jackpot hand</span><div>${cards.map(c => cardSVG(c)).join('')}</div><b>${amount ? `${name} · +${money(amount)}` : 'No win'}</b>`;
+  host.appendChild(el); setTimeout(() => el.classList.add('show'), 20); setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }, amount ? 4200 : 2200);
+  if (!amount) return;
+  wallet = m2(wallet + amount); econ.jpWon = m2((econ.jpWon || 0) + amount); econ.promoWon = m2((econ.promoWon || 0) + amount);
+  (econ.promoLog = econ.promoLog || []).unshift({ t: Date.now(), game: view.game, name: 'Jackpot hand: ' + name, amount, jp: cat === 9 }); econ.promoLog.length = Math.min(econ.promoLog.length, 20);
+  save(); view.updBank();
+  if (cat === 9) promoBanner(spades ? 'ALTITUDE JACKPOT!' : 'MAJOR JACKPOT!', name, amount, true); else if (cat >= 7) promoBanner('JACKPOT HAND', name, amount, false); else Snd.win();
+}
+// The phone and browser version: the server has a newer version than this page. Reloading is safe at any moment:
+// saves are already written, and a seat at a table is held while the page comes back.
+function showUpdateBar(v) {
+  if (document.querySelector('.webupd')) return;
+  const b = h('button', 'webupd', `<b>Update ready</b> Version ${esc(v)} is out. Tap to refresh.`);
+  b.onclick = () => { flushNow(); location.reload(); }; document.body.appendChild(b);
+}
+// iPhone/iPad Safari keeps a website's saves safest once it's on the home screen; say so once.
+function homeScreenTip() {
+  if (!WEB || raw.get('a2hs', false)) return; const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (standalone || !(ios || /Android/.test(navigator.userAgent))) return; raw.set('a2hs', true);
+  setTimeout(() => toast(ios ? 'Tip: tap Share, then “Add to Home Screen”, to keep Altitude Casino like an app. Your saves stay on this phone.' : 'Tip: open the browser menu and choose “Add to Home screen” (or Install app) to keep Altitude Casino like an app.', true), 2500);
+}
 function updJackpot() { document.querySelectorAll('.jpv').forEach(el => { el.textContent = money(Promos.jackpot()); }); }
 function promoBanner(title, sub, amount, big) {
   const host = S.el && S.game ? S.el : document.body, b = h('div', 'promo' + (big ? ' big' : ''));
@@ -3333,9 +3424,16 @@ function promoBanner(title, sub, amount, big) {
 }
 function promosHTML() {
   const hot = Promos.hotNumber(), claimed = econ.hotDay === dayKey(Date.now());
-  const sec = (g, title) => `<h4>${title}</h4><div class="prl">${PROMOS[g].map(p => `<div class="pri${p.jp ? ' jp' : ''}"><b>${p.name}</b><span class="pp">${p.pays}</span><span class="po">${p.odds}</span><p>${p.note}</p></div>`).join('')}</div>`;
-  return `<div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>Grows with every bet you make · the full jackpot needs a ${money(JP_FULL)}+ bet, smaller bets win their share · starts again at ${money(JP_SEED)}</small></div>
-    <p class="note">Promotions pay in <b>cash</b>, on top of the normal payout, at any table limit (capped at ${money(PROMO_CAP)}). The jackpot is yours alone: each save has its own.</p>
+  const sec = (g, title) => `<h4>${title}</h4><div class="prl">${PROMOS[g].map(p => `<div class="pri${p.grand ? ' jp' : ''}"><b>${p.name}</b><span class="pp">${p.pays}</span><span class="po">${p.odds}</span><p>${p.note}</p></div>`).join('')}</div>`;
+  const o = jackpotOdds(Jackpot.meter()), L = Jackpot.st().last, one = w => `1 in ${Math.round(JP_HANDS / w).toLocaleString()}`;
+  return `<div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>One jackpot for the whole casino, shared by every player · grows with every bet at every table · starts again at ${money(JP_SEED)}${L ? ` · last won by ${esc(L.name)}: ${money(L.amount)}` : ''}</small></div>
+    <h4>The Jackpot bet</h4><p>Switch on <b>Jackpot ${money(JP_BET)}</b> beside your chips at any table. Every hand, spin or come-out roll you play then costs ${money(JP_BET)} in cash and gets you a <b>Jackpot hand</b>: five cards from a fresh deck, shown when the round ends. ${Math.round(JP_CUT * 100)}% of every Jackpot bet goes on the meter.</p>
+    <div class="scroll"><table class="t"><tr><th>Jackpot hand</th><th>Pays (cash)</th><th>Odds</th></tr>
+      <tr><td><b>Royal Flush in spades</b></td><td><b>The Altitude Jackpot</b></td><td>${one(1)}</td></tr>
+      <tr><td>Any other Royal Flush</td><td>Major: ${Math.round(JP_MAJOR * 100)}% of the jackpot</td><td>${one(3)}</td></tr>
+      ${[8, 7, 6, 5, 4, 3].map(c => `<tr><td>${JP_NAME[c]}</td><td>${money(JP_PAYS[c])}</td><td>${one(JP_WAYS[c])}</td></tr>`).join('')}</table></div>
+    <p class="note">A Jackpot hand wins something ${one(Object.values(JP_WAYS).reduce((a, b) => a + b, 0))} times. Exact odds over all 2,598,960 possible hands.</p>
+    <p class="note">Promotions pay in <b>cash</b>, on top of the normal payout, at any table limit (capped at ${money(PROMO_CAP)}; Grand Bonuses at ${money(GRAND_CAP)}).</p>
     <div class="hotnum">Today’s hot number: <span class="rn ${R_.color(hot)} big">${R_.label(hot)}</span>${claimed ? '<em>Already hit for you today</em>' : ''}</div>
     ${sec('bj', 'Blackjack')}${sec('uth', 'Ultimate Texas Hold’em')}${sec('rou', 'Roulette')}${sec('craps', 'Craps')}${sec('bac', 'Baccarat')}${sec('tcp', 'Three Card Poker')}
     ${(econ.promoLog || []).length ? `<h4>Your recent wins</h4><div class="scroll"><table class="t">${econ.promoLog.map(l => `<tr><td>${new Date(l.t).toLocaleDateString()}</td><td>${esc(l.name)}</td><td class="pos">+${money(l.amount)}</td></tr>`).join('')}</table></div>` : ''}
@@ -4070,7 +4168,7 @@ function renderOnline() {
   list.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { const t = Net.list.find(x => x.id === b.dataset.join); if (t) Net.join({ id: t.id, name: t.name, game: t.game, min: t.min, max: t.max }); });
 }
 function wireOnline(L) {
-  const ok = DESKTOP || settings.server; if (!L.querySelector('.online')) return;
+  const ok = DESKTOP || WEB || settings.server; if (!L.querySelector('.online')) return;
   L.querySelector('#chost').onclick = () => openSetup({ mode: 'host', game: 'bj' });
   const jc = L.querySelector('#jcode');
   L.querySelector('#jjoin').onclick = () => {
@@ -4109,14 +4207,14 @@ function renderLobby() {
       ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
     <h2 class="sect" id="floor">The floor</h2>
     <div class="games">
-      ${game('bj', 'Blackjack', 'Four games on the floor: classic blackjack, Free Bet, Blackjack Match and Double Exposure. Real shoes, real rules.', ['Classic · Free Bet · Blackjack Match · Double Exposure', 'Blackjack pays 3 to 2'])}
+      ${game('bj', 'Blackjack', 'Five games on the floor: classic blackjack, Free Bet, Blackjack Match, Double Exposure and Double Down Madness. Real shoes, real rules.', ['Classic · Free Bet · Match · Double Exposure · Double Down Madness', 'Blackjack pays 3 to 2'])}
       ${game('uth', 'Ultimate Texas Hold’em', 'Heads-up poker against the dealer. Raise big when your cards are strong, check when they’re not.', ['Raise 4× pre-flop', 'Trips pays up to 50 to 1'])}
       ${game('rou', 'Roulette', 'The American double-zero wheel. Bet a number, a split, a corner, a dozen or a color, and watch the ball drop.', ['Straight up pays 35 to 1', 'Neighbour bets on the racetrack'])}
       ${game('craps', 'Craps', 'The loudest table on the floor. Bet with the shooter on the Pass Line, back it with free odds, and press your luck across the numbers.', ['Craps · Crapless Craps', 'Free odds up to 100×'])}
       ${game('bac', 'Baccarat', 'Player or Banker: which hand gets closer to 9? No decisions, just the turn of the cards and the scoreboards.', ['Baccarat · EZ Baccarat', 'Dragon Bonus and Panda 8'])}
       ${game('tcp', 'Three Card Poker', 'Three cards against the dealer’s three. Play or fold, and let Pair Plus pay on your own hand.', ['Pair Plus and 6 Card Bonus', 'A royal pays 1,000 to 1'])}
     </div>
-    <section class="promos-l"><div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>Hit a suited 7-7-7 at blackjack, a royal flush at Hold’em, 0 and 00 back to back at roulette, four nines at baccarat, a mini royal at Three Card Poker, or all six points at craps</small></div>
+    <section class="promos-l"><div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>One jackpot shared by every player in the casino. Switch on the ${money(JP_BET)} Jackpot bet at any table: a royal flush in spades on your Jackpot hand wins it all.</small></div>
       <div class="pl-r"><div class="hotnum">Today’s hot number <span class="rn ${R_.color(Promos.hotNumber())} big">${R_.label(Promos.hotNumber())}</span></div><p>Lucky hands pay cash bonuses at every game: suited blackjacks, 7-7-7, four of a kind, straight flushes and more.</p><button class="btn-o" id="lpromos">See all promotions</button></div></section>
     ${onlineHTML()}
     <h2 class="sect">Your career</h2>
@@ -4220,9 +4318,10 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { S, get game() { return S.game; }, stats: () => stats, Net, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, S, get game() { return S.game; }, stats: () => stats, Net, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash) || null;
 showLobby(); if (start && SLOT) openSetup({ game: start, mode: 'solo' });
+if (WEB) { Net.online(); homeScreenTip(); } // connect at once: the shared jackpot and the tables live on the server
 }

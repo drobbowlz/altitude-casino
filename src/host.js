@@ -16,6 +16,10 @@ const GAME_NAME = { bj: 'Blackjack', uth: "Ultimate Texas Hold'em", rou: 'Roulet
 const LAYOUT_GAMES = ['rou', 'bac', 'craps']; // bets are {key: amount} on a printed layout, one place per player
 // betting: once the first player is Ready, how long the others have to finish their bets and press Ready too
 const TIMERS = { betting: 30000, insurance: 10000, turn: 20000, reconnect: 90000 };
+// The Altitude Jackpot: one meter for the whole casino. It starts at SEED; every player's game reports what it adds,
+// and a winner reports the win. The server keeps nothing on disk, so players' games also report the last meter they
+// saw (with its win count n): after a restart the meter picks up from the highest report.
+const JACKPOT = { seed: 2500000, max: 1e8, every: 2000 };
 // How long a client spends animating each event (ms); timers start after the animation so nobody loses thinking time.
 const ANIM = { shuffle: 1700, burn: 550, card: 480, peek: 1000, reveal: 800, insBet: 450, insResult: 900, split: 900, double: 500, settle: 650, clearHand: 1100, dealerDone: 500, play: 700, fold: 400, check: 250, showdown: 1000, end: 2800, result: 1200, roll: 2200, move: 300, point: 400, shooterDone: 600 };
 const animMs = evs => evs.reduce((s, e) => s + (ANIM[e.t] || 0), 0);
@@ -490,7 +494,7 @@ class Table {
     if (this.phase !== 'turn') return;
     const ti = this.turnInfo(); if (!ti) return;
     let act;
-    if (this.game === 'bj') act = 'stand';
+    if (this.game === 'bj') act = ti.acts.stand ? 'stand' : 'hit'; // Double Down Madness: a one-card hand can't stand, so it takes a card
     else act = ti.acts.fold ? 'fold' : 'check';
     this.clearTimer();
     const evs = [{ t: 'auto', seat: ti.seat, act }].concat(this.g.act(act));
@@ -502,6 +506,7 @@ class Lobby {
   constructor(clock, opts) {
     this.clock = clock; this.opts = opts || {}; this.tables = new Map(); this.byCode = new Map();
     this.conns = new Map(); this.secrets = new Map(); this.refunds = new Map(); this.where = new Map(); this.n = 0;
+    this.jp = { meter: JACKPOT.seed, n: 0, last: null }; this.jpAt = 0; this.jpT = null;
   }
   code() { let c; do { c = ''; for (let i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; } while (this.byCode.has(c)); return c; }
   hello(m, send) {
@@ -514,7 +519,7 @@ class Lobby {
     this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar) });
     const refund = this.refunds.get(pid) || 0; this.refunds.delete(pid);
     const tid = this.where.get(pid); const t = tid && this.tables.get(tid);
-    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null });
+    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, jp: this.jpView() });
     if (t) { const r = t.join({ pid }, 0); if (r.ok) send({ t: 'joined', snap: r.snap }); }
     return { ok: true, pid };
   }
@@ -544,6 +549,7 @@ class Lobby {
     switch (m.t) {
       case 'ping': return reply({ t: 'pong', now: this.clock.now() });
       case 'list': return reply({ t: 'tables', list: this.list() });
+      case 'jp': return this.jpMsg(c, m);
       case 'profile': c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); return;
       case 'create': case 'join': {
         if (cur) return err('Leave your current table first.');
@@ -576,6 +582,31 @@ class Lobby {
       default: return err('Unknown message.');
     }
   }
+  // ---------- the Altitude Jackpot ----------
+  jpView() { return { t: 'jp', meter: this.jp.meter, n: this.jp.n, last: this.jp.last }; }
+  jpMsg(c, m) {
+    const j = this.jp, now = this.clock.now();
+    if (m.known && typeof m.known === 'object') { // the meter as this player last saw it
+      const km = +m.known.meter, kn = m.known.n | 0;
+      if (km >= JACKPOT.seed && km <= JACKPOT.max && kn >= 0 && kn < 1e6 && (kn > j.n || (kn === j.n && km > j.meter))) { j.meter = money(km); j.n = kn; }
+    }
+    const add = +m.add; if (add > 0 && add <= 1e7) j.meter = money(Math.min(JACKPOT.max, j.meter + add));
+    if (m.win && typeof m.win === 'object') {
+      const amt = money(+m.win.amount || 0), top = !!m.win.top;
+      if (amt > 0 && amt <= JACKPOT.max) {
+        if (top) { j.meter = JACKPOT.seed; j.n++; } else j.meter = money(Math.max(JACKPOT.seed, j.meter - amt));
+        j.last = { name: c.name, amount: amt, top, game: String(m.win.game || '').slice(0, 8), at: now };
+        return this.jpOut(true);
+      }
+    }
+    this.jpOut(false);
+  }
+  jpOut(now) { // tell everyone, at most every couple of seconds (a win goes out at once)
+    if (this.jpT) { if (!now) return; this.clock.clear(this.jpT); this.jpT = null; }
+    const wait = now ? 0 : Math.max(0, this.jpAt + JACKPOT.every - this.clock.now());
+    const go = () => { this.jpT = null; this.jpAt = this.clock.now(); const msg = this.jpView(); for (const pid of this.conns.keys()) this.send(pid, msg); };
+    if (wait) this.jpT = this.clock.set(go, wait); else go();
+  }
   drop(t) { this.tables.delete(t.id); this.byCode.delete(t.code); t.clearTimer(); }
   sweep() { // close tables that have been empty for 2 minutes
     for (const t of [...this.tables.values()]) if (!t.players.size && t.emptySince && this.clock.now() - t.emptySince > 120000) this.drop(t);
@@ -583,6 +614,6 @@ class Lobby {
 }
 
 const realClock = { now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
-const Host = { Table, Lobby, LIMITS, SEATS, TIMERS, ANIM, GAMES, GAME_NAME, LAYOUT_GAMES, realClock, cleanName, cleanText };
+const Host = { Table, Lobby, LIMITS, SEATS, TIMERS, JACKPOT, ANIM, GAMES, GAME_NAME, LAYOUT_GAMES, realClock, cleanName, cleanText };
 if (typeof module !== 'undefined' && module.exports) module.exports = Host; else G.Host = Host;
 })(typeof window !== 'undefined' ? window : globalThis);

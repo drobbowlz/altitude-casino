@@ -45,3 +45,28 @@ lh=(s/'launcher.html').read_text().replace('/*FONTS*/', css).replace('/*LAUNCHAR
 pathlib.Path('desktop/launcher/launcher.html').write_text(lh)
 pathlib.Path('dist/launcher.html').write_text(lh)
 print('launcher page', len(lh)//1024, 'KB')
+# ---- the phone and browser version, served by the casino server itself (server/public) ----
+# Same page as the web build, plus: the server address is the page's own, an app manifest so it can be added to a
+# home screen, and the version it was built from (the server tells open pages when a newer one is live).
+ver=_j.loads(pathlib.Path('version.json').read_text())['version']
+pub=pathlib.Path('server/public'); pub.mkdir(parents=True, exist_ok=True)
+head=('<meta name="theme-color" content="#120c08"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
+      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Altitude">'
+      '<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">'
+      '<script>window.__WEB=true;window.__VERSION=%s;</script>') % _j.dumps(ver)
+phone=web.replace('<title>Altitude Casino</title>', '<title>Altitude Casino</title>\n'+head, 1)
+phone=phone.replace('content="width=device-width, initial-scale=1, maximum-scale=1"', 'content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"', 1)
+assert '__WEB' in phone
+(pub/'index.html').write_text(phone)
+(pub/'version.json').write_text(_j.dumps({'version': ver}))
+(pub/'manifest.webmanifest').write_text(_j.dumps({'name': 'Altitude Casino', 'short_name': 'Altitude', 'start_url': '/', 'scope': '/', 'display': 'standalone',
+  'orientation': 'any', 'background_color': '#120c08', 'theme_color': '#120c08', 'description': 'Real casino rules and real odds. Play money only.',
+  'icons': [{'src': '/icon-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': '/icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
+            {'src': '/icon-maskable.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]}, indent=1))
+from PIL import Image
+_ic=Image.open('desktop/launcher/icon_1024.png').convert('RGBA')
+def _icon(size, pad, name):
+    bg=Image.new('RGBA', (size, size), (18, 12, 8, 255)); inner=int(size*(1-2*pad)); im=_ic.resize((inner, inner), Image.LANCZOS)
+    bg.alpha_composite(im, ((size-inner)//2, (size-inner)//2)); bg.convert('RGB').save(pub/name, optimize=True)
+_icon(192, .06, 'icon-192.png'); _icon(512, .06, 'icon-512.png'); _icon(512, .16, 'icon-maskable.png'); _icon(180, .08, 'apple-touch-icon.png')
+print('phone page', len(phone)//1024, 'KB, version', ver)

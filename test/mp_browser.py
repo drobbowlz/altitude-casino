@@ -55,6 +55,23 @@ async def main():
         for name, ctx, pg in pages:
             info = await pg.evaluate("(() => { const g = window.__casino.game; return { chips: g.myChips(), seats: g.seats.filter(Boolean).length, players: g.players.size, phase: g.phase, rounds: window.__casino.stats()[g.game] } })()")
             print(name, 'chips', info['chips'], 'players', info['players'], 'phase', info['phase'])
+        # chip colors: what Danny has on the felt must look the same on everyone's screen
+        for name, ctx, pg in pages: await pg.evaluate('clearInterval(window.__auto)')
+        for _ in range(60):
+            if not await d.evaluate('window.__casino.game.inRound() || window.__casino.game.pumping'): break
+            await d.wait_for_timeout(500)
+        await d.evaluate("""(() => { const g = window.__casino.game; if (g.myPending()) return; if (g.game === 'craps') { g.sel = 5; g.place('field'); g.sel = 1; g.place('field'); return; }
+          if (g.game === 'bac') { g.sel = 25; g.place('player'); g.sel = 5; g.place('player'); return; } if (g.game === 'rou') { g.sel = 25; g.place('red'); g.sel = 1; g.place('red'); return; }
+          if (g.game === 'bj') { const i = g.seats.indexOf(g.me); g.sel = 25; g.addChip(i); g.sel = 5; g.addChip(i); return; } g.sel = 25; g.clickBet(g.seats.indexOf(g.me), 'ante'); g.sel = 5; g.clickBet(g.seats.indexOf(g.me), 'ante'); })()""")
+        await d.wait_for_timeout(1500)
+        mine = await d.evaluate('JSON.stringify(window.__casino.game.lookNow())'); dpid = await d.evaluate('window.__casino.game.me')
+        theirs = [await pg.evaluate(f"JSON.stringify(window.__casino.game.looks['{dpid}'] || {{}})") for _, _, pg in pages[1:]]
+        good = mine != '{}' and all(t == mine for t in theirs)
+        print(f'{"PASS" if good else "FAIL"} everyone sees the same chips on Danny\'s bets: {mine} vs {theirs}')
+        if GAME == 'bj':
+            sig = "(() => { const g = window.__casino.game, i = g.seats.indexOf('%s'); return [...g.spotSt[i].children].map(c => c.className).join('|'); })()" % dpid
+            s0 = await d.evaluate(sig); others = [await pg.evaluate(sig) for _, _, pg in pages[1:]]
+            print(f'{"PASS" if all(o == s0 for o in others) else "FAIL"} Danny\'s blackjack stack is drawn with the same chips everywhere: {s0} / {others}')
         # chips each player sees for everyone must agree
         views = [await pg.evaluate("JSON.stringify([...window.__casino.game.players.values()].map(p => [p.name, p.chips]).sort())") for _, _, pg in pages]
         print('all players agree on chip counts:', len(set(views)) == 1, views[0])
@@ -75,6 +92,7 @@ async def main():
                 await pg.wait_for_timeout(500)
             # craps: bets that can come down are handed back on leaving; contract bets are given up
             before = await pg.evaluate("(()=>{const g=window.__casino.game; if(!g) return null; if(g.game!=='craps') return g.myChips(); const L=g.myLay(); let r=0; for(const k in L) if(g.sim.removable.call({point:g.cs.point},k)) r+=L[k]; return Math.round((g.myChips()+r)*100)/100})()")
+            if GAME == 'craps': print('   ', name, 'layout', await pg.evaluate("JSON.stringify([window.__casino.game.myLay(), window.__casino.game.cs.point, window.__casino.game.myPending(), window.__casino.game.myChips()])"))
             await pg.click('[data-k="lobby"]')
             if GAME == 'craps': await pg.wait_for_timeout(300); await pg.evaluate("window.__casino.game && window.__casino.game.leave()")  # confirm giving up contract bets
             for _ in range(60):

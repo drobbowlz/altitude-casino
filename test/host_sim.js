@@ -91,7 +91,7 @@ function sim(game, rounds, rules) {
   const g = table.g; let houseWin = 0; void g;
   return { game, sidesSettled, variant: table.rules.variant, rounds: table.rounds, players_left: table.players.size, wallets, total0, events, peeks, playersNet: game === 'craps' ? -(crapsHouse + forfeits) : playersNet, layoutLeft: layoutTotal(), rolls, forfeits };
 }
-for (const [game, rules] of [['bj', {}], ['bj', { variant: 'free' }], ['bj', { variant: 'match' }], ['bj', { variant: 'dx' }], ['uth'], ['rou'], ['bac', { variant: 'pb' }], ['bac', { variant: 'ez' }], ['tcp', { variant: 'six' }], ['craps', { variant: 'std' }], ['craps', { variant: 'crapless', odds: 10 }]]) {
+for (const [game, rules] of [['bj', {}], ['bj', { variant: 'free' }], ['bj', { variant: 'match' }], ['bj', { variant: 'dx' }], ['bj', { variant: 'ddm' }], ['uth'], ['rou'], ['bac', { variant: 'pb' }], ['bac', { variant: 'ez' }], ['tcp', { variant: 'six' }], ['craps', { variant: 'std' }], ['craps', { variant: 'crapless', odds: 10 }]]) {
   const R = sim(game, 3000, rules); if (rules && rules.variant) R.game += ' ' + rules.variant;
   const lost = R.total0 - R.wallets;
   const drift = Math.abs(-lost - R.playersNet);

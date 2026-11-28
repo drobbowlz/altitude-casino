@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Altitude Casino · Developer</title>
+<style>
+:root{--bg:#0d0a08;--panel:#17110c;--panel2:#1f1710;--line:rgba(231,198,107,.18);--gold:#e7c66b;--ink:#f3e9d6;--mute:#a8987c;--good:#7fe0a0;--bad:#ff8f80;--warn:#ffd27a}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 "Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 11px;cursor:pointer}button:hover{border-color:var(--gold)}
+button.gold{background:linear-gradient(#e7c66b,#b8913c);color:#1b1208;font-weight:700;border:0}button.red{border-color:rgba(255,143,128,.5);color:var(--bad)}button.grn{border-color:rgba(127,224,160,.5);color:var(--good)}
+input{background:#0f0b08;border:1px solid var(--line);border-radius:8px;padding:6px 9px;min-width:0}input:focus{outline:none;border-color:var(--gold)}
+h1{font:700 18px/1 Georgia,serif;letter-spacing:.18em;margin:0;color:var(--gold)}h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px}
+.hidden{display:none!important}
+#login{max-width:420px;margin:12vh auto;padding:28px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+#login label{display:block;margin:14px 0 4px;color:var(--mute);font-size:12px;letter-spacing:.1em;text-transform:uppercase}#login input{width:100%}
+#login p{color:var(--mute);font-size:13px}
+#app{display:grid;grid-template-columns:300px 1fr;grid-template-rows:auto 1fr;height:100vh}
+header{grid-column:1/3;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header .sp{flex:1}.dot{width:9px;height:9px;border-radius:50%;background:var(--bad);display:inline-block;margin-right:6px}.dot.on{background:var(--good);box-shadow:0 0 8px var(--good)}
+.kv{display:flex;flex-direction:column}.kv span{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}.kv b{font-size:17px}
+aside{border-right:1px solid var(--line);overflow:auto;padding:10px}
+.tab{display:flex;gap:6px;margin-bottom:10px}.tab button.on{border-color:var(--gold);color:var(--gold)}
+.tbl{padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;background:var(--panel)}.tbl:hover,.tbl.on{border-color:var(--gold)}
+.tbl b{display:block}.tbl small{color:var(--mute)}.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);margin-left:6px;color:var(--mute)}
+.badge.l{color:var(--warn);border-color:rgba(255,210,122,.5)}.badge.s{color:#9cc7ff;border-color:rgba(156,199,255,.4)}
+main{overflow:auto;padding:16px 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row+.row{margin-top:8px}
+table{width:100%;border-collapse:collapse}td,th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);font-weight:600}
+.pos{color:var(--good)}.neg{color:var(--bad)}.mute{color:var(--mute)}
+.slider{display:flex;align-items:center;gap:10px}.slider input[type=range]{width:220px;accent-color:var(--gold)}.slider b{min-width:46px;text-align:right}
+.log{max-height:46vh;overflow:auto;font:13px/1.45 Consolas,monospace}.log div{padding:5px 2px;border-bottom:1px solid rgba(231,198,107,.08)}.log .r{color:var(--warn)}
+#toast{position:fixed;right:18px;bottom:18px;padding:10px 16px;border-radius:10px;background:#241a10;border:1px solid var(--gold);opacity:0;transition:opacity .25s;pointer-events:none}#toast.show{opacity:1}
+.help{color:var(--mute);font-size:12.5px;margin:6px 0 0}
+input.n{width:110px}
+</style>
+</head>
+<body>
+<section id="login">
+  <h1>ALTITUDE · DEV</h1>
+  <p>The developer console for Altitude Casino. Players never see it or anything it changes.</p>
+  <label for="srv">Casino server</label><input id="srv" value="wss://altitude-casino.onrender.com/ws">
+  <label for="key">Developer key</label><input id="key" type="password" autocomplete="off">
+  <div class="row" style="margin-top:12px"><label style="margin:0;text-transform:none;letter-spacing:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="remember" checked> Remember on this computer</label></div>
+  <div class="row" style="margin-top:16px"><button class="gold" id="go">Sign in</button><span id="lmsg" class="mute"></span></div>
+  <p>The free server sleeps when nobody plays: the first sign-in can take about a minute.</p>
+</section>
+<section id="app" class="hidden">
+  <header>
+    <h1>ALTITUDE · DEV</h1><span><i class="dot" id="dot"></i><span id="stat">Connecting…</span></span>
+    <div class="kv"><span>Players online</span><b id="hplayers">0</b></div>
+    <div class="kv"><span>Tables</span><b id="htables">0</b></div>
+    <div class="kv"><span>Altitude Jackpot</span><b id="hjp">–</b></div>
+    <div class="row"><input class="n" id="jpv" placeholder="New amount"><button id="jpset">Set jackpot</button></div>
+    <div class="row"><input class="n" id="hotv" placeholder="0-37 (00 = 37)" style="width:120px"><button id="hotset">Hot number</button><button id="hotclr">Daily</button></div>
+    <span class="sp"></span>
+    <div class="row"><input id="bcast" placeholder="Message to everyone" style="width:240px"><button id="bsend">Send</button></div>
+    <button id="out">Sign out</button>
+  </header>
+  <aside>
+    <div class="tab"><button data-v="tables" class="on">Tables</button><button data-v="players">Players</button><button data-v="hands">All hands</button></div>
+    <div id="tlist"></div>
+  </aside>
+  <main id="main"><p class="mute">Pick a table on the left.</p></main>
+</section>
+<div id="toast"></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const money = n => (n < 0 ? '-$' : '$') + Math.abs(+n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const GAME = { bj: 'Blackjack', uth: "Ultimate Texas Hold'em", rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card Poker', craps: 'Craps' };
+const VAR = { free: 'Free Bet', match: 'Blackjack Match', dx: 'Double Exposure', ddm: 'Double Down Madness', ez: 'EZ', pb: '', six: '', crapless: 'Crapless', std: '' };
+const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
+const st = { ws: null, state: null, view: 'tables', sel: null, busy: false, editing: false };
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('show'), 2600); }
+// ---------- connection ----------
+try { const s = JSON.parse(localStorage.getItem('altdev') || 'null'); if (s) { $('#srv').value = s.srv; $('#key').value = s.key; } } catch (e) { /* first run */ }
+$('#go').onclick = () => connect();
+$('#key').onkeydown = e => { if (e.key === 'Enter') connect(); };
+$('#out').onclick = () => { localStorage.removeItem('altdev'); location.reload(); };
+function connect() {
+  const srv = $('#srv').value.trim(), key = $('#key').value.trim(); if (!srv || !key) { $('#lmsg').textContent = 'Fill in both.'; return; }
+  $('#lmsg').textContent = 'Connecting… (a sleeping server takes about a minute)';
+  let ws; try { ws = new WebSocket(srv); } catch (e) { $('#lmsg').textContent = 'That server address does not look right.'; return; }
+  st.ws = ws;
+  ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', v: 3, pid: 'devconsole' + rnd(6), secret: rnd(16), name: 'Developer' })); ws.send(JSON.stringify({ t: 'adminAuth', key })); };
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } onMsg(m, srv, key); };
+  ws.onclose = () => { $('#dot').classList.remove('on'); $('#stat').textContent = 'Disconnected, reconnecting…'; if (st.authed) setTimeout(() => connect(), 3000); else if (!st.badKey) $('#lmsg').textContent = 'Could not reach the casino server.'; st.badKey = false; };
+}
+function onMsg(m, srv, key) {
+  if (m.t === 'adminAuth') {
+    if (!m.ok) { st.badKey = true; $('#lmsg').textContent = 'That key is not right.'; st.ws.close(); st.authed = false; return; }
+    st.authed = true; if ($('#remember').checked) localStorage.setItem('altdev', JSON.stringify({ srv, key }));
+    $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#dot').classList.add('on'); $('#stat').textContent = 'Live';
+    poll(); return;
+  }
+  if (m.t === 'adm') { if (m.state) { st.state = m.state; render(); } else if (m.err) toast(m.err); else if (m.ok && m.re !== 'state') toast('Done.'); return; }
+  if (m.t === 'error' && st.authed && m.re === 'adm') toast(m.msg);
+}
+function send(op, extra) { if (st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify(Object.assign({ t: 'adm', op }, extra || {}))); setTimeout(() => send0('state'), 150); }
+function send0(op) { if (st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'adm', op })); }
+function poll() { clearInterval(st.pt); send0('state'); st.pt = setInterval(() => { if (!document.hidden) send0('state'); }, 1500); }
+// ---------- header ----------
+$('#jpset').onclick = () => { const v = parseFloat($('#jpv').value.replace(/[$,]/g, '')); if (!(v >= 0)) return toast('Type an amount.'); send('jackpot', { value: v }); $('#jpv').value = ''; };
+$('#hotset').onclick = () => { const v = $('#hotv').value.trim(), n = v === '00' ? 37 : parseInt(v, 10); if (!(n >= 0 && n <= 37)) return toast('0 to 36, or 00.'); send('hot', { value: n }); };
+$('#hotclr').onclick = () => send('hot', { value: '' });
+$('#bsend').onclick = () => { const t = $('#bcast').value.trim(); if (t) { send('notice', { text: t }); $('#bcast').value = ''; } };
+document.querySelectorAll('.tab button').forEach(b => b.onclick = () => { st.view = b.dataset.v; document.querySelectorAll('.tab button').forEach(x => x.classList.toggle('on', x === b)); render(true); });
+// while you type in a box or drag a slider, the screen doesn't redraw under you
+document.addEventListener('focusin', e => { if (e.target.matches('main input')) st.editing = true; });
+document.addEventListener('focusout', () => { st.editing = false; });
+// ---------- drawing ----------
+function allTables() { const S = st.state; return S ? S.tables.concat(S.solo) : []; }
+function tKey(t) { return (t.solo ? 'solo:' + t.owner : 'online:') + t.id; }
+function render(force) {
+  const S = st.state; if (!S) return;
+  $('#hplayers').textContent = S.players.length; $('#htables').textContent = S.tables.length + S.solo.length; $('#hjp').textContent = money(S.jp.meter);
+  if (S.hot) $('#hotv').placeholder = 'Now ' + (S.hot.n === 37 ? '00' : S.hot.n);
+  const T = allTables();
+  $('#tlist').innerHTML = st.view !== 'tables' ? `<p class="mute">${st.view === 'players' ? 'Everyone connected, with the money in their own game.' : 'Every hand at every table, newest first.'}</p>`
+    : T.length ? T.map(t => `<div class="tbl${st.sel === tKey(t) ? ' on' : ''}" data-k="${esc(tKey(t))}"><b>${esc(t.solo ? t.ownerName + ' (solo)' : t.name)}${t.solo ? '<span class="badge s">solo</span>' : ''}${t.luck || Object.keys(t.luckP || {}).length ? `<span class="badge l">luck ${t.luck > 0 ? '+' : ''}${t.luck}${Object.keys(t.luckP || {}).length ? ' *' : ''}</span>` : ''}${t.force ? '<span class="badge l">forced</span>' : ''}</b>
+      <small>${GAME[t.game] || t.game}${VAR[t.variant] ? ' · ' + VAR[t.variant] : ''} · ${money(t.min)}–${money(t.max)} · ${t.players.length} player${t.players.length === 1 ? '' : 's'} · ${t.phase}</small></div>`).join('') : '<p class="mute">No tables right now. Solo tables show up when the player is connected to the server.</p>';
+  document.querySelectorAll('.tbl').forEach(e => e.onclick = () => { st.sel = e.dataset.k; render(true); });
+  if (st.editing && !force) return;
+  const M = $('#main');
+  if (st.view === 'players') { M.innerHTML = playersHTML(S); bindPlayers(); return; }
+  if (st.view === 'hands') { M.innerHTML = handsHTML(T); return; }
+  const t = T.find(x => tKey(x) === st.sel); if (!t) { M.innerHTML = '<p class="mute">Pick a table on the left.</p>'; return; }
+  M.innerHTML = tableHTML(t); bindTable(t);
+}
+const luckHelp = 'Above 0, a deal that would make players lose is thrown away and re-dealt that often (so players win more). Below 0, winning deals are thrown away. 100 = almost always. The deal is tried out with the coach playing, so a player who plays differently can still beat it.';
+function slider(id, v, label) { return `<div class="slider"><span>${label}</span><input type="range" min="-100" max="100" step="5" value="${v || 0}" id="${id}"><b id="${id}v">${v > 0 ? '+' : ''}${v || 0}</b></div>`; }
+function tableHTML(t) {
+  const isR = t.game === 'rou', isC = t.game === 'craps';
+  return `<div class="card"><div class="row"><h1 style="font-size:20px;letter-spacing:.06em">${esc(t.solo ? t.ownerName + '’s solo table' : t.name)}</h1>
+      <span class="badge">${GAME[t.game]}${VAR[t.variant] ? ' · ' + VAR[t.variant] : ''}</span><span class="badge">${money(t.min)}–${money(t.max)}</span>${t.solo ? '<span class="badge s">solo, in the player’s own game</span>' : `<span class="badge">${t.isPublic ? 'public' : 'private'} · code ${esc(t.code)}</span>`}<span class="badge">round ${t.rounds} · ${t.phase}</span></div>
+    <h2>House controls (secret)</h2>
+    ${slider('tl', t.luck, 'Table luck for players')}<p class="help">${luckHelp}</p>
+    <div class="row" style="margin-top:10px"><span>Next round:</span><button class="grn" data-f="win">Players win</button><button class="red" data-f="lose">Players lose</button>
+      ${isR ? '<input class="n" id="fpocket" placeholder="Number (00 = 37)"><button data-f="pocket">Land on it</button>' : ''}${isC ? '<input class="n" id="ftotal" placeholder="Dice total 2-12"><button data-f="total">Roll it</button>' : ''}
+      ${t.force ? `<span class="badge l">waiting: ${esc(t.force.kind)}${t.force.value != null ? ' ' + t.force.value : ''}</span><button data-f="off">Cancel</button>` : ''}</div>
+    <div class="row" style="margin-top:10px">${t.solo ? '' : '<input id="tmsg" placeholder="Message to this table" style="width:260px"><button id="tmsgb">Send</button>'}<span style="flex:1"></span><button class="red" id="tclose">Close table</button></div></div>
+  <div class="card"><h2 style="margin-top:0">Players</h2><table><tr><th>Player</th><th>Chips at the table</th><th>Change chips</th><th>Their luck</th><th>Next round</th><th></th></tr>
+    ${t.players.map(p => `<tr><td><b>${esc(p.name)}</b><br><small class="mute">${p.connected ? 'connected' : 'away'} · seat ${p.seats.map(x => x + 1).join(', ') || '–'}</small></td><td><b>${money(p.chips)}</b></td>
+      <td><div class="row"><input class="n" data-amt="${p.pid}" placeholder="Amount"><button data-add="${p.pid}">Add</button><button data-take="${p.pid}">Take</button><button data-set="${p.pid}">Set</button></div></td>
+      <td>${slider('pl_' + p.pid, (t.luckP || {})[p.pid] || 0, '')}</td>
+      <td><button class="grn" data-pf="win" data-pid="${p.pid}">Win</button> <button class="red" data-pf="lose" data-pid="${p.pid}">Lose</button></td>
+      <td>${t.solo ? '' : `<button class="red" data-kick="${p.pid}">Send away</button>`}</td></tr>`).join('')}</table>
+    <p class="help">Chips changed here appear in the player’s rack at once (mid-hand too: bets on the felt aren’t touched). Sending a player away colors up their chips and returns them to their lobby.</p></div>
+  <div class="card"><h2 style="margin-top:0">Hands at this table</h2><div class="log">${logLines(t.log, t)}</div></div>`;
+}
+function logLines(log, t) { return (log || []).slice().reverse().map(l => `<div${l.rigged ? ' class="r" title="Dealt with luck on"' : ''}><span class="mute">${new Date(l.at).toLocaleTimeString()} #${l.n}</span> ${t ? '' : `<b>${esc(l.table)}</b> · `}${esc(l.text)}<br><span class="mute">→</span> ${esc(l.nets).replace(/(\+\$[\d,.]+)/g, '<span class="pos">$1</span>').replace(/(-\$[\d,.]+)/g, '<span class="neg">$1</span>')}</div>`).join('') || '<div class="mute">No hands yet.</div>'; }
+function handsHTML(T) {
+  const all = []; for (const t of T) for (const l of t.log || []) all.push(Object.assign({ table: t.solo ? t.ownerName + ' (solo ' + (GAME[t.game] || t.game) + ')' : t.name }, l));
+  all.sort((a, b) => a.at - b.at); return `<div class="card"><h2 style="margin-top:0">All hands</h2><div class="log" style="max-height:80vh">${logLines(all.slice(-200))}</div></div>`;
+}
+function playersHTML(S) {
+  return `<div class="card"><h2 style="margin-top:0">Players connected</h2><table><tr><th>Player</th><th>Where</th><th>Cash</th><th>Chips</th><th>Bank debt</th><th>Savings</th><th>Change their money</th><th></th></tr>
+    ${S.players.map(p => `<tr><td><b>${esc(p.name)}</b><br><small class="mute">${esc(p.save ? 'save “' + p.save + '”' : '')}${p.jpBet ? ' · Jackpot bet on' : ''}</small></td>
+      <td>${p.tableName ? esc(p.tableName) : p.soloTable ? 'solo ' + (GAME[p.game] || '') : p.game ? GAME[p.game] : 'lobby'}</td>
+      <td>${p.at ? money(p.cash) : '<span class="mute">–</span>'}</td><td>${p.at ? money(p.chips) : '–'}</td><td>${p.at ? money(p.debt) : '–'}</td><td>${p.at ? money(p.savings) : '–'}</td>
+      <td><div class="row"><input class="n" data-amt="${p.pid}" placeholder="Amount"><select data-what="${p.pid}"><option value="cash">Cash</option><option value="debt">Bank debt</option><option value="savings">Savings</option></select><button data-padd="${p.pid}">Add</button><button data-pset="${p.pid}">Set</button></div></td>
+      <td><button data-msg="${p.pid}">Message</button></td></tr>`).join('') || '<tr><td colspan="8" class="mute">Nobody is connected.</td></tr>'}</table>
+    <p class="help">Money changes go straight into that player’s game (it keeps the money on their own computer or phone). Players who haven’t reported yet show “–”: games report every few seconds.</p></div>`;
+}
+// ---------- actions ----------
+function tcmd(t, cmd) { send('table', t.solo ? { solo: true, owner: t.owner, cmd } : { table: t.id, cmd }); }
+const amtOf = pid => { const e = document.querySelector(`[data-amt="${pid}"]`), v = parseFloat((e.value || '').replace(/[$,]/g, '')); if (!(v >= 0)) { toast('Type an amount first.'); return null; } return v; };
+function bindTable(t) {
+  const sl = (id, fn) => { const e = $('#' + id); if (!e) return; e.oninput = () => { $('#' + id + 'v').textContent = (e.value > 0 ? '+' : '') + e.value; }; e.onchange = () => { fn(+e.value); e.blur(); }; };
+  sl('tl', v => tcmd(t, { op: 'luck', value: v }));
+  for (const p of t.players) sl('pl_' + p.pid, v => tcmd(t, { op: 'luck', pid: p.pid, value: v }));
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
+    const k = b.dataset.f; if (k === 'pocket') { const v = $('#fpocket').value.trim(), n = v === '00' ? 37 : parseInt(v, 10); if (!(n >= 0 && n <= 37)) return toast('0 to 36, or 00.'); return tcmd(t, { op: 'force', kind: 'pocket', value: n }); }
+    if (k === 'total') { const n = parseInt($('#ftotal').value, 10); if (!(n >= 2 && n <= 12)) return toast('2 to 12.'); return tcmd(t, { op: 'force', kind: 'total', value: n }); }
+    tcmd(t, { op: 'force', kind: k });
+  });
+  document.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => tcmd(t, { op: 'force', kind: b.dataset.pf, pid: b.dataset.pid }));
+  document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const v = amtOf(b.dataset.add); if (v != null) tcmd(t, { op: 'chips', pid: b.dataset.add, value: v }); });
+  document.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { const v = amtOf(b.dataset.take); if (v != null) tcmd(t, { op: 'chips', pid: b.dataset.take, value: -v }); });
+  document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { const v = amtOf(b.dataset.set); if (v != null) tcmd(t, { op: 'chips', pid: b.dataset.set, value: v, set: true }); });
+  document.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => { if (confirm('Send this player away from the table? Their chips go with them.')) tcmd(t, { op: 'kick', pid: b.dataset.kick }); });
+  const c = $('#tclose'); if (c) c.onclick = () => { if (confirm('Close this table? Everyone leaves with their chips.')) tcmd(t, { op: 'close' }); };
+  const mb = $('#tmsgb'); if (mb) mb.onclick = () => { const v = $('#tmsg').value.trim(); if (v) { send('notice', { text: v, table: t.id }); $('#tmsg').value = ''; } };
+}
+function bindPlayers() {
+  const what = pid => document.querySelector(`[data-what="${pid}"]`).value;
+  document.querySelectorAll('[data-padd]').forEach(b => b.onclick = () => { const p = b.dataset.padd, v = amtOf(p); if (v != null) send(what(p), { pid: p, value: v }); });
+  document.querySelectorAll('[data-pset]').forEach(b => b.onclick = () => { const p = b.dataset.pset, v = amtOf(p); if (v != null) send(what(p), { pid: p, value: v, set: true }); });
+  document.querySelectorAll('[data-msg]').forEach(b => b.onclick = () => { const t = prompt('Message to this player:'); if (t) send('notice', { text: t, pid: b.dataset.msg }); });
+}
+if (localStorage.getItem('altdev')) connect();
+</script>
+</body>
+</html>

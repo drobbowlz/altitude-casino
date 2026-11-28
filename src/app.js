@@ -331,6 +331,17 @@ function floatTag(p, text, cls) {
   const el = h('div', 'floattag ' + (cls || ''), esc(text)); pos(el, p.x, p.y - 30); S.fx.appendChild(el);
   el.animate([{ opacity: 0, transform: 'translate(-50%,6px)' }, { opacity: 1, transform: 'translate(-50%,-6px)', offset: 0.15 }, { opacity: 1, transform: 'translate(-50%,-14px)', offset: 0.8 }, { opacity: 0, transform: 'translate(-50%,-22px)' }], { duration: 2400 }).onfinish = () => el.remove();
 }
+// Each blackjack side bet's pay table, for the card printed on the felt.
+function sideBetPays(r) {
+  const M = E.MATCH_PAYS[r.decks] || E.MATCH_PAYS[6], B = E.BJM_PAYS, D = E.MMM_PAYS, to = v => v.toLocaleString() + ' to 1';
+  return {
+    p22: [['Dealer 22 suited', to(50)], ['Dealer 22 one color', to(20)], ['Any dealer 22', to(8)]],
+    mmm: [['Suited Aces', to(D.aces)], ['Suited pair', to(D.suitedPair)], ['Pair', to(D.pair)], ['Same suit', to(D.flush)]],
+    war: [['Your card higher', '1 to 1'], ['Tie', 'Loses']],
+    bjm: [['Matching suited A-K', to(B.akMatch)], ['Matching suited BJ', to(B.match)], ['Both suited BJ', to(B.bothSuited)], ['Both blackjack', to(B.both)], ['Suited blackjack', to(B.suited)], ['Blackjack', to(B.bj)], ['Any Ace', to(B.ace)]],
+    mtd: [['Two suited matches', to(M.s2)], ['Suited + match', to(M.s1o1)], ['Two matches', to(M.o2)], ['Suited match', to(M.s1)], ['Match', to(M.o1)]].filter(x => x[1] !== '0 to 1'),
+  };
+}
 // One line describing a blackjack table's rules, for plaques and menus.
 function bjRulesLine(r) {
   const v = E.bjVariant(r), d = `${r.decks} deck${r.decks > 1 ? 's' : ''}`;
@@ -544,6 +555,9 @@ const Net = {
       case 'kicked': toast(m.msg); return;
       case 'pong': return;
       case 'jp': if (conn.kind === 'online' && conn === this.conn) Jackpot.onMsg(m); return;
+      case 'admin': if (conn === this.conn) House.apply(m); return;
+      case 'notice': if (conn === this.conn) House.notice(m.text); return;
+      case 'hot': if (conn === this.conn) House.hot(m.hot); return;
       case 'server': if (WEB && m.version && window.__VERSION && m.version !== window.__VERSION) showUpdateBar(m.version); return;
       case 'error':
         if (this.pending && (m.re === 'create' || m.re === 'join') && this.pending.conn === conn) {
@@ -566,7 +580,7 @@ const Net = {
     if (m.refund > 0) { creditChips(m.refund, `${money(m.refund)} in chips from your last table is back in your chip tray.`); if (es && es.where === where) setEscrow(0); }
     else if (es && es.where === where && !m.at && !this.pending) { creditChips(es.amount, `Your table closed while you were away. ${money(es.amount)} in chips is back in your chip tray.`); setEscrow(0); }
     if (gone) { const v = this.view; this.view = null; v.destroy(); hideTable(); showLobby(); if (!(es && es.where === where)) toast('Your table closed while the casino server restarted.'); }
-    if (conn.kind === 'online') { conn.send({ t: 'list' }); if (conn === this.conn) { Jackpot.onMsg(m.jp); Jackpot.flush(); } }
+    if (conn.kind === 'online') { conn.send({ t: 'list' }); if (conn === this.conn) { Jackpot.onMsg(m.jp); Jackpot.flush(); House.hot(m.hot); House.report(); } }
     renderOnline();
   },
   // Leave a table without the server's say-so (it can't be reached, or it closed the table): your chips come back as they
@@ -660,7 +674,7 @@ class TableView {
   lookOf(pid, id) { if (pid === this.me) return this.comp[id] || null; const L = (this.inRound() ? this.roundLooks : this.looks)[pid]; return L && L[id] || null; }
   // Which chips a payment would use, without taking them yet (the dealer takes them when the move goes through).
   // Layout games key their chips 'k:<bet>'; this gives another player's chips by bet, as sent.
-  layLook(pid, round) { const L = (round ? this.roundLooks : this.looks)[pid] || {}; const o = {}; for (const id in L) if (id.startsWith('k:')) o[id.slice(2)] = L[id]; return o; }
+  layLook(pid, round) { const L = (round ? this.roundLooks : this.looks)[pid] || {}; const o = {}; for (const id in L) if (/^[a-z]:/.test(id)) o[id.slice(2)] = L[id]; return o; } // layout bets: 'r:<bet>' roulette, 'k:<bet>' craps
   previewChips(amount) { const r = takeChips(JSON.parse(JSON.stringify(this.rack)), amount); return r ? r.taken : null; }
   where() { return Net.whereOf(this.conn); }
   // ---------- money ----------
@@ -1055,6 +1069,7 @@ class BJView extends TableView {
     this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
     S.el.append(this.clothHost, this.furniture());
     this.plaque = h('div', 'plaque'); this.furn.appendChild(this.plaque);
+    this.payEl = h('div', 'paycard'); this.furn.appendChild(this.payEl); // side-bet pay tables, printed on the felt
     this.countEl = h('div', 'count'); this.furn.appendChild(this.countEl);
     this.spotLayer = h('div', 'layer'); this.cardLayer = h('div', 'layer'); this.cardLayer.style.pointerEvents = 'none';
     S.el.append(this.spotLayer, this.cardLayer);
@@ -1105,6 +1120,8 @@ class BJView extends TableView {
     this.clothHost.innerHTML = clothSVG('bj', L, print, this.tier);
     this.placeFurniture(L);
     pos(this.plaque, L.plaque[0], L.plaque[1]);
+    const ks = this.sideKeys(), PT = sideBetPays(this.r); this.payEl.classList.toggle('hidden', !ks.length || S.orient === 'P');
+    if (ks.length) { pos(this.payEl, ks.length > 1 ? 1062 : 1090, 372); this.payEl.classList.toggle('two', ks.length > 1); this.payEl.innerHTML = ks.map(k => `<div class="pc"><b>${E.BJ_SIDES[k].name}</b>${PT[k].map(([a, b]) => `<span><i>${a}</i><em>${b}</em></span>`).join('')}</div>`).join(''); }
     // the dealer's callouts go on the open felt beside the dealer's cards, not over the printed layout
     this.sayEl.style.maxWidth = L.sayW ? L.sayW + 'px' : ''; this.sayEl.classList.toggle('wrap', !!L.sayW);
     this.plaque.innerHTML = `<small>${E.BJ_VARIANTS[v].name}</small><b>${money(r.min)} – ${money(r.max)}</b><i>${v === 'std' ? `${r.decks} decks · ${r.h17 ? 'Hits soft 17' : 'Stands on 17s'}` : v === 'free' || v === 'ddm' ? 'Dealer 22 pushes' : v === 'dx' ? 'Dealer wins ties' : 'Side bets open'}</i>`; this.plaque.title = bjRulesLine(r);
@@ -3402,6 +3419,25 @@ function showJackpotHand(view, cards) {
   save(); view.updBank();
   if (cat === 9) promoBanner(spades ? 'ALTITUDE JACKPOT!' : 'MAJOR JACKPOT!', name, amount, true); else if (cat >= 7) promoBanner('JACKPOT HAND', name, amount, false); else Snd.win();
 }
+// The casino's side of the developer console: this game reports its money and any solo table to the server every few
+// seconds, and carries out what the console asks (money changes, a solo table's settings, messages).
+const House = {
+  soloTable() { const v = S.game; if (!v || !v.solo || !v.conn.lobby) return null; return v.conn.lobby.tables.values().next().value || null; },
+  report() {
+    const c = Jackpot.conn(); if (!c) return; const v = S.game, t = this.soloTable();
+    c.send({ t: 'rep', cash: wallet, chips: m2(chipsTotal(chips) + (v ? v.myChips() : 0)), debt: econ.debt || 0, savings: econ.savings || 0, save: (curSave() || {}).name || '', jpBet: !!settings.jpBet, game: v ? v.game : '', solo: t ? t.adminView(12) : null });
+  },
+  apply(m) {
+    if (m.op === 'table') { const t = this.soloTable(); if (t) t.adminCmd(m.cmd || {}); return; }
+    const v = +m.value || 0, upd = () => { save(); if (S.game) S.game.updBank(); else renderLobby(); };
+    if (m.op === 'cash') { wallet = Math.max(0, m2(m.set ? v : wallet + v)); upd(); }
+    else if (m.op === 'debt') { econ.debt = Math.max(0, m2(m.set ? v : (econ.debt || 0) + v)); upd(); }
+    else if (m.op === 'savings') { econ.savings = Math.max(0, m2(m.set ? v : (econ.savings || 0) + v)); upd(); }
+  },
+  notice(text) { if (text) promoBanner('FROM THE CASINO', String(text), 0, false); },
+  hot(h) { Promos.hotOverride = h && h.day ? { day: h.day, n: h.n } : null; },
+};
+setInterval(() => House.report(), 5000);
 // The phone and browser version: the server has a newer version than this page. Reloading is safe at any moment:
 // saves are already written, and a seat at a table is held while the page comes back.
 function showUpdateBar(v) {
@@ -3418,7 +3454,7 @@ function homeScreenTip() {
 function updJackpot() { document.querySelectorAll('.jpv').forEach(el => { el.textContent = money(Promos.jackpot()); }); }
 function promoBanner(title, sub, amount, big) {
   const host = S.el && S.game ? S.el : document.body, b = h('div', 'promo' + (big ? ' big' : ''));
-  b.innerHTML = `<div class="pr-t">${title}</div><div class="pr-s">${esc(sub)}</div><div class="pr-a">+${money(amount)} <small>cash</small></div>${big ? Array.from({ length: 24 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 6) * 0.12}s;--r:${(i * 53) % 360}deg"></i>`).join('') : ''}`;
+  b.innerHTML = `<div class="pr-t">${title}</div><div class="pr-s">${esc(sub)}</div>${amount ? `<div class="pr-a">+${money(amount)} <small>cash</small></div>` : ''}${big ? Array.from({ length: 24 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 6) * 0.12}s;--r:${(i * 53) % 360}deg"></i>`).join('') : ''}`;
   host.appendChild(b); Snd.jackpot(big);
   setTimeout(() => b.classList.add('show'), 20); setTimeout(() => { b.classList.remove('show'); setTimeout(() => b.remove(), 500); }, big ? 6500 : 3600);
 }
@@ -3925,8 +3961,12 @@ function bankWithdraw(amount, why, id = SLOT) {
   if (id === SLOT) { wallet = m2(wallet + amount); save(); } else { raw.set(`s.${id}.econ`, e); raw.set(`s.${id}.wallet`, m2(slotGet(id, 'wallet', 0) + amount)); }
   return true;
 }
+// Deposits take cash first, then chips from your tray (the bank counts them like cash). No limit but what you hold.
+const depositable = () => m2(wallet + chipsTotal(chips));
 function bankDeposit(amount) {
-  amount = m2(Math.min(amount, wallet)); if (!(amount > 0)) return null;
+  amount = m2(Math.min(amount, depositable())); if (!(amount > 0)) return null;
+  const fromChips = m2(Math.max(0, amount - wallet));
+  if (fromChips > 0) { const r = takeChips(chips, fromChips); if (!r) return null; chips = cleanChips(chips); wallet = m2(wallet + fromChips); }
   const repaid = Math.min(econ.debt || 0, amount), saved = m2(amount - repaid);
   econ.debt = m2((econ.debt || 0) - repaid); econ.savings = m2((econ.savings || 0) + saved); wallet = m2(wallet - amount);
   econ.bank = [{ t: Date.now(), amount, why: repaid && saved ? 'Paid off the debt and saved the rest' : repaid ? 'Paid toward the debt' : 'Deposit to savings', kind: 'in' }].concat(econ.bank || []).slice(0, 40);
@@ -4105,22 +4145,24 @@ function openATM(tab = 0) {
   const log = () => (econ.bank || []).slice(0, 8).map(x => `<tr><td>${new Date(x.t).toLocaleDateString()}</td><td>${esc(x.why)}</td><td class="${x.kind === 'in' ? 'pos' : 'neg'}">${x.kind === 'in' ? '+' : '−'}${money(x.amount)}</td></tr>`).join('');
   const screen = () => `<div class="atm-screen"><span>ALTITUDE BANK</span><b>Savings ${money(econ.savings || 0)}</b><small>Bank debt ${money(econ.debt || 0)} · cash in hand ${money(wallet)}</small></div>`;
   const form = (k, verb, presets, note) => ({ name: verb, html: () => `<div class="atm">${screen()}<p class="note">${note}</p>
-      <div class="buyin">${presets.map(v => `<button class="bi" data-v="${v}" ${k === 'in' && v > wallet ? 'disabled' : ''}><b>${v === 'all' ? money(wallet) : money(v)}</b><span>${v === 'all' ? 'All my cash' : verb}</span></button>`).join('')}</div>
-      <div class="row2"><label class="fld">Other amount<input id="atm-amt" type="number" min="1" max="${k === 'in' ? Math.floor(wallet) : 1000000}" step="1" placeholder="${k === 'in' ? `Up to ${money(wallet)}` : 'Any amount up to $1,000,000'}"></label><div class="row end"><button class="btn-g" id="atm-go" disabled>${verb}</button></div></div>
+      <div class="buyin">${presets.map(v => `<button class="bi" data-v="${v}" ${k === 'in' && typeof v === 'number' && v > depositable() ? 'disabled' : ''}><b>${v === 'all' ? money(wallet) : v === 'max' ? money(depositable()) : money(v)}</b><span>${v === 'all' ? 'All my cash' : v === 'max' ? 'Max: cash and chips' : verb}</span></button>`).join('')}</div>
+      <div class="row2"><label class="fld">Other amount<input id="atm-amt" type="number" min="1" ${k === 'in' ? `max="${Math.floor(depositable())}"` : ''} step="1" placeholder="${k === 'in' ? `Up to ${money(depositable())}` : 'Any amount'}"></label><div class="row end">${k === 'in' ? '<button class="btn-o" id="atm-max">Max</button>' : ''}<button class="btn-g" id="atm-go" disabled>${verb}</button></div></div>
       ${log() ? `<h4>Recent activity</h4><div class="scroll"><table class="t">${log()}</table></div>` : ''}</div>`,
     after: el => {
       const inp = el.querySelector('#atm-amt'), go = el.querySelector('#atm-go'); inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
-      const max = k === 'in' ? wallet : 1e6, amt = () => { const v = Math.floor(+inp.value || 0); return v >= 1 && v <= max ? v : 0; };
+      const max = k === 'in' ? depositable() : 1e12, amt = () => { const v = k === 'in' && inp.dataset.max ? max : Math.floor(+inp.value || 0); return v >= 1 && v <= max + 1e-9 ? v : 0; };
+      const mx = el.querySelector('#atm-max'); if (mx) mx.onclick = () => { inp.value = max; inp.dataset.max = '1'; inp.oninput(); };
+      inp.addEventListener('input', e => { if (e.isTrusted) delete inp.dataset.max; });
       inp.oninput = () => { go.disabled = !amt(); go.textContent = amt() ? `${verb} ${money(amt())}` : verb; };
       const run = v => {
         if (k === 'out') { const fromSave = Math.min(econ.savings || 0, v); if (!bankWithdraw(v, 'ATM withdrawal')) return; Snd.cash(); toast(`${money(v)} in cash${fromSave ? `, ${money(fromSave)} of it from savings` : ''}. Bank debt: ${money(econ.debt)}.`, true); }
         else { const r = bankDeposit(v); if (!r) return; Snd.chip(2); toast(r.repaid && !econ.debt ? `Debt paid off!${r.saved ? ` ${money(r.saved)} went into savings.` : ''}` : r.repaid ? `${money(r.repaid)} paid toward your debt. ${money(econ.debt)} to go.` : `${money(r.saved)} saved. Savings: ${money(econ.savings)}.`, true); }
         openATM(k === 'in' ? 1 : 0); renderLobby(); };
-      el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => run(b.dataset.v === 'all' ? wallet : +b.dataset.v));
-      go.onclick = () => { const v = amt(); if (!v) { toast(k === 'in' ? `Enter an amount up to ${money(wallet)}.` : 'Enter an amount from $1 to $1,000,000.'); return; } run(v); };
+      el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => run(b.dataset.v === 'all' ? wallet : b.dataset.v === 'max' ? depositable() : +b.dataset.v));
+      go.onclick = () => { const v = amt(); if (!v) { toast(k === 'in' ? `Enter an amount up to ${money(depositable())}.` : 'Enter an amount of $1 or more.'); return; } run(v); };
     } });
   const tabs = [form('out', 'Withdraw', START_CHOICES, 'Cash comes out of your savings first. Anything more is borrowed and adds to your bank debt. The debt is only a number to keep you honest: it never costs you anything.'),
-    form('in', 'Deposit', START_CHOICES.filter(v => v <= wallet).concat(wallet >= 1 ? ['all'] : []), 'Deposits pay off your bank debt first. Once it’s cleared, the rest goes into savings, safe from the tables, ready to withdraw any time.')];
+    form('in', 'Deposit', START_CHOICES.filter(v => v <= depositable()).concat(wallet >= 1 ? ['all'] : [], chipsTotal(chips) > 0 ? ['max'] : []), 'Deposits pay off your bank debt first. Once it’s cleared, the rest goes into savings, safe from the tables, ready to withdraw any time. Cash goes in first, then chips from your tray.')];
   if (tab) tabs.unshift(tabs.splice(tab, 1)[0]);
   openModal('ATM', tabs);
 }

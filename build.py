@@ -72,3 +72,5 @@ if not all((pub/n).exists() for _, _, n in _icons):
         bg=Image.new('RGBA', (size, size), (18, 12, 8, 255)); inner=int(size*(1-2*pad)); im=_ic.resize((inner, inner), Image.LANCZOS)
         bg.alpha_composite(im, ((size-inner)//2, (size-inner)//2)); bg.convert('RGB').save(pub/name, optimize=True)
 print('phone page', len(phone)//1024, 'KB, version', ver)
+# ---- the developer console (Altitude Dev): the page is built into desktop/devtool/AltitudeDev.exe ----
+pathlib.Path('desktop/devtool/dev.html').write_text((s/'dev.html').read_text())

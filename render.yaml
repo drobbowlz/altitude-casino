@@ -9,3 +9,9 @@ services:
     startCommand: node server.js
     healthCheckPath: /health
     autoDeploy: true
+    # The server also runs src/host.js and src/engine.js, so a change to either redeploys it too.
+    buildFilter:
+      paths:
+        - server/**
+        - src/host.js
+        - src/engine.js

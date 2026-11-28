@@ -21,6 +21,7 @@ let rint = function (n) {
   return x % n;
 };
 function setRng(fn) { rint = fn; }
+function getRng() { return rint; }
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = rint(i + 1); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
 /* ---------- Shoe ---------- */
@@ -1694,7 +1695,7 @@ function crapsEdges(r) {
 }
 
 const Engine = {
-  RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, shuffle, setRng, Shoe,
+  RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, shuffle, setRng, getRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
   BJ_VARIANTS, BJ_SIDES, MMM_PAYS, DDM_SUITED_BJ, mmmResult, warResult, ddmAdvise, ddmEdge, bjAdvise, bjEdge, BJ_VARIANT_EDGE, bjRules, bjVariant, matchResult, sideOdds, bjSideEdge, bjSolveEdge, bjSolver, dealerDist, dealerFromUp, dealerFinal22,
   MATCH_PAYS, BJM_PAYS, BJM_MAX, PUSH22_PAYS, bjMatchResult, push22Result, push22Odds,

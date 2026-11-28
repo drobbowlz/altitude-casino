@@ -8,7 +8,10 @@ const Host = require('../src/host.js');
 
 const PORT = +process.env.PORT || 8787;
 const PROTOCOL = 3;
-const lobby = new Host.Lobby(Host.realClock, { maxTables: 300 });
+// The developer console signs in with a secret key. Only its SHA-256 fingerprint is kept here (or set ADMIN_KEY_HASH on
+// Render to use another key); the key itself lives only in Danny's developer tool.
+const ADMIN_HASH = process.env.ADMIN_KEY_HASH || '83a3bcc2da5d7a237528f57de155f4ea1a97872373debcd50fad23113b1bbe83';
+const lobby = new Host.Lobby(Host.realClock, { maxTables: 300, checkAdmin: key => require('crypto').createHash('sha256').update(key).digest('hex') === ADMIN_HASH });
 const started = Date.now();
 
 // The phone and browser version of the casino (built into server/public by build.py). Every page load checks with the

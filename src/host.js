@@ -56,6 +56,23 @@ function cleanLook(l) {
   return o;
 }
 const chipSum = c => { let t = 0; for (const d in c) t += +d * c[d]; return money(t); };
+/* ---------- the house's secret controls (the developer console) ----------
+   Table luck: -100..100. Before a round is dealt, the host plays it out in private on a copy of the table (the coach
+   makes everyone's decisions) and looks at each player's result. With luck above 0, a deal that would make a player
+   lose is thrown away (and the unseen cards reshuffled) with that chance, so players win more; below 0, the same for
+   deals that would make them win. A player can have their own luck, which beats the table's. A forced result does
+   the same until the wanted result comes up (up to 400 tries). Nobody at the table can see any of this. */
+function deepClone(v, seen = new Map()) {
+  if (v === null || typeof v !== 'object') return v; if (seen.has(v)) return seen.get(v);
+  if (Array.isArray(v)) { const a = []; seen.set(v, a); for (const x of v) a.push(deepClone(x, seen)); return a; }
+  if (v instanceof Map) { const m = new Map(); seen.set(v, m); for (const [k, x] of v) m.set(k, deepClone(x, seen)); return m; }
+  if (v instanceof Set) { const m = new Set(); seen.set(v, m); for (const x of v) m.add(deepClone(x, seen)); return m; }
+  const o = Object.create(Object.getPrototypeOf(v)); seen.set(v, o); for (const k of Object.keys(v)) o[k] = deepClone(v[k], seen); return o;
+}
+function seeded(a) { return n => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n); }; }
+const SUIT_SYM = { s: '♠', h: '♥', d: '♦', c: '♣' };
+const cardTxt = c => c == null ? '??' : (r => (r === 'T' ? '10' : r))(E.cardStr(c)[0]) + SUIT_SYM[E.cardStr(c)[1]];
+const signed$ = n => (n >= 0 ? '+$' : '-$') + Math.abs(money(n)).toLocaleString('en-US');
 
 class Table {
   constructor(opts, clock) {
@@ -71,6 +88,7 @@ class Table {
     this.players = new Map(); this.seats = Array(SEATS).fill(null);
     this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null);
     this.phase = 'idle'; this.deadline = 0; this.timer = null; this.ready = new Set(); this.looks = {};
+    this.luck = 0; this.luckP = {}; this.force = null; this.log = []; this.created = clock.now(); // the house's secret controls and the hand log
     this.tm = Object.assign({}, TIMERS, opts.timers || {});
     if (this.solo) Object.assign(this.tm, { betting: 0, insurance: 0, turn: 0, reconnect: 0 });
     this.out = () => {}; this.onLeft = () => {}; this.chat = []; this.seq = 0; this.emptySince = clock.now(); this.rounds = 0;
@@ -386,33 +404,33 @@ class Table {
         const owners = this.seats.map(s => s || '');
         if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice() }, this.phaseEv({ note: `Minimum bet is $${this.rules.min}.` })]); return; }
         const sides = this.sides.map((sd, i) => bets[i] && sd ? Object.assign({}, sd) : null);
-        evs = g.start(bets, owners, sides);
+        evs = this.deal(x => x.start(bets, owners, sides));
       } else if (this.game === 'craps') {
         const bets = this.returnBadBets(this.bets.map((b, i) => (b && this.seats[i]) ? { pid: this.seats[i], spots: Object.assign({}, b) } : null));
         if (!bets.some(Boolean) && !g.anyBets()) { this.phase = 'idle'; this.broadcast([this.phaseEv()]); return; }
         const seatOf = {}; this.seats.forEach((p, i) => { if (p) seatOf[p] = i; });
-        evs = g.start(bets, this.forceDice, seatOf); this.forceDice = undefined;
+        evs = this.deal(x => x.start(bets, this.forceDice, seatOf)); this.forceDice = undefined;
         if (evs.some(e => e.t === 'shooterDone')) evs.push(...this.passDice(false));
         evs.push({ t: 'layout', craps: this.crapsState() });
       } else if (this.game === 'bac') {
         const bets = this.returnBadBets(this.bets.map((b, i) => (b && this.seats[i]) ? { pid: this.seats[i], spots: Object.assign({}, b) } : null));
         if (!bets.some(Boolean)) { this.phase = 'idle'; this.broadcast([this.phaseEv()]); return; }
-        evs = g.start(bets, this.forceCards); this.forceCards = undefined;
+        evs = this.deal(x => x.start(bets, this.forceCards)); this.forceCards = undefined;
       } else if (this.game === 'tcp') {
         const bets = this.bets.map((b, i) => (b && this.seats[i] && ((b.ante || 0) >= this.rules.min || (!b.ante && (b.pp || 0) >= this.rules.min))) ? { pid: this.seats[i], ante: b.ante || 0, pp: b.pp || 0, six: b.six || 0 } : null);
         if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice() }, this.phaseEv({ note: `Minimum Ante is $${this.rules.min}.` })]); return; }
-        evs = g.start(bets, this.forceCards); this.forceCards = undefined;
+        evs = this.deal(x => x.start(bets, this.forceCards)); this.forceCards = undefined;
       } else if (this.game === 'rou') {
         const bets = this.returnBadBets(this.bets.map((b, i) => (b && this.seats[i]) ? { pid: this.seats[i], spots: Object.assign({}, b) } : null));
         if (!bets.some(Boolean)) { this.phase = 'idle'; this.broadcast([this.phaseEv()]); return; }
-        evs = g.start(bets, this.forcePocket); this.forcePocket = undefined;
+        evs = this.deal(x => x.start(bets, this.forcePocket)); this.forcePocket = undefined;
       } else {
         const bets = this.bets.map((b, i) => (b && this.seats[i] && b.ante >= this.rules.min) ? { pid: this.seats[i], ante: b.ante, trips: b.trips || 0 } : null);
         if (!bets.some(Boolean)) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice() }, this.phaseEv({ note: `Minimum Ante is $${this.rules.min}.` })]); return; }
-        evs = g.start(bets);
+        evs = this.deal(x => x.start(bets));
       }
     } catch (e) { this.phase = 'idle'; this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null); this.broadcast([{ t: 'bets', bets: this.bets.slice(), sides: this.sides.slice() }, this.phaseEv({ note: e.message })]); return; }
-    this.rounds++; this.phase = 'dealing';
+    this.rounds++; this.phase = 'dealing'; this.roundEvs = evs.slice();
     this.lastBets = this.bets.slice(); this.lastSides = this.sides.slice();
     this.bets = Array(SEATS).fill(null); this.sides = Array(SEATS).fill(null);
     for (const p of this.players.values()) p.chips = money(g.banks[p.pid]);
@@ -429,11 +447,11 @@ class Table {
   chipMap() { const m = {}; for (const p of this.players.values()) m[p.pid] = money(p.chips); return m; }
   shoeInfo() { const sh = this.g.shoe; return sh ? { rem: sh.remaining, size: sh.size, cut: sh.cut, pos: sh.pos, out: sh.needsShuffle } : null; }
   flow(evs) {
-    const g = this.g;
+    const g = this.g; if (this.roundEvs && this.roundEvs !== evs) this.roundEvs.push(...evs);
     for (const p of this.players.values()) if (p.pid in g.banks) p.chips = money(g.banks[p.pid]);
     const done = g.state === 'betting';
     if (done) {
-      this.clearTimer(); this.phase = 'idle';
+      this.clearTimer(); this.phase = 'idle'; this.logRound();
       evs.push({ t: 'chips', chips: this.chipMap(), shoe: this.shoeInfo() }, this.phaseEv());
       this.broadcast(evs);
       for (const p of [...this.players.values()]) if (p.leaving) this.finishLeave(p.pid);
@@ -490,6 +508,88 @@ class Table {
     this.flow(evs);
     return null;
   }
+  // ---------- secret luck and forced results ----------
+  luckOf(pid) { return this.luckP[pid] != null ? this.luckP[pid] : this.luck; }
+  worth(g, pid) { let w = (g.banks && g.banks[pid]) || 0; if (this.game === 'craps' && g.layOf) { const L = g.layOf(pid); for (const k in L) w += L[k]; } return w; }
+  // Deal a round, maybe after trying it out in private (see the note at the top).
+  deal(fn) {
+    const f = this.force, lucky = this.luck || Object.values(this.luckP).some(Boolean);
+    if (!f && !lucky) return fn(this.g);
+    const real = this.g, keep = E.getRng(), pids = Object.keys(real.banks || {}), tries = f ? 400 : 12;
+    for (let t = 0; t < tries; t++) {
+      const seed = keep(2147483647) ^ (t * 7919), sim = deepClone(real), before = {}; for (const p of pids) before[p] = this.worth(sim, p);
+      let ok = true;
+      try { E.setRng(seeded(seed)); const evs = fn(sim); this.playOut(sim, evs); } catch (e) { ok = null; } finally { E.setRng(keep); }
+      if (ok === null) break; // the try-out failed: deal normally
+      const net = {}; for (const p of pids) net[p] = money(this.worth(sim, p) - before[p]);
+      if (f) ok = this.forceMet(f, sim, net);
+      else for (const p of pids) { const L = this.luckOf(p); if (!L || !net[p]) continue; if ((L > 0 && net[p] < 0) || (L < 0 && net[p] > 0)) if (keep(1000) < Math.abs(L) * 10) { ok = false; break; } }
+      if (ok) { if (f) this.force = null; E.setRng(seeded(seed)); try { return fn(real); } finally { E.setRng(keep); } }
+      if (real.shoe && Array.isArray(real.shoe.cards)) { const c = real.shoe.cards; for (let i = c.length - 1; i > real.shoe.pos; i--) { const j = real.shoe.pos + keep(i - real.shoe.pos + 1); [c[i], c[j]] = [c[j], c[i]]; } }
+    }
+    if (f && --f.left <= 0) this.force = null; // gave up this round; a forced result is tried for a few rounds
+    return fn(real);
+  }
+  forceMet(f, g, net) {
+    if (f.kind === 'pocket') return !!g.history && g.history[g.history.length - 1] === f.value;
+    if (f.kind === 'total') { const h = g.history && g.history[g.history.length - 1]; return !!h && h.t === f.value; }
+    const n = f.pid ? net[f.pid] || 0 : Object.values(net).reduce((a, b) => a + b, 0);
+    return f.kind === 'win' ? n > 0 : n < 0;
+  }
+  // Finish a round on a private copy, with the coach playing for everyone.
+  playOut(g, evs) {
+    for (let i = 0; i < 300 && g.state !== 'betting'; i++) {
+      if (this.game === 'bj') { if (g.state === 'insurance') g.insurance({}); else { const L = g.actions(); let a = g.advice(); if (!L[a]) a = L.stand ? 'stand' : 'hit'; g.act(a); } continue; }
+      const acts = g.actions(), adv = g.advice ? g.advice(g.cur) : null; let a = adv && adv.act; if (!a || !acts[a]) a = Object.keys(acts).find(k => acts[k]); if (!a) break; g.act(a);
+    }
+  }
+  // ---------- the hand log the developer console shows ----------
+  logRound() {
+    const evs = this.roundEvs || []; this.roundEvs = null; const end = evs.find(e => e.t === 'end'); if (!end) return;
+    const nm = pid => (this.players.get(pid) || {}).name || 'Player', g = this.g, parts = [];
+    if (this.game === 'bj') {
+      const d = g.dealer || []; parts.push(`Dealer ${d.map(cardTxt).join(' ')} (${E.bjTotal(d).total})`);
+      (g.order || []).forEach(s => g.spots[s].hands.forEach(h => parts.push(`${nm(g.spots[s].pid)}: ${h.cards.map(cardTxt).join(' ')} = ${E.bjTotal(h.cards).total} ${h.result || ''} ($${h.bet})`)));
+    } else if (this.game === 'rou') { const sp = evs.find(e => e.t === 'spin'); if (sp) parts.push(`Ball: ${sp.label} ${sp.color}`); }
+    else if (this.game === 'craps') { const r = evs.find(e => e.t === 'roll'); if (r) parts.push(`Roll ${r.dice.join('-')} = ${r.total}${r.point ? ` (point ${r.point})` : ''}${end.sevenOut ? ', seven out' : ''}`); }
+    else if (this.game === 'bac') { const r = evs.find(e => e.t === 'result'); if (r) parts.push(`Player ${r.pt}, Banker ${r.bt}: ${r.win}`); }
+    else {
+      const rv = evs.find(e => e.t === 'reveal'); if (rv) parts.push(`Dealer ${rv.cards.map(cardTxt).join(' ')}${this.game === 'uth' && g.board ? ` · board ${g.board.map(cardTxt).join(' ')}` : ''}`);
+      for (const e of evs) if (e.t === 'showdown') parts.push(`${nm((g.seats[e.seat] || {}).pid)}: ${(e.hole || []).map(cardTxt).join(' ')}${e.folded ? ' folded' : ''}`);
+    }
+    const nets = Object.entries(end.nets || {}).map(([p, n]) => `${nm(p)} ${signed$(n)}`).join(', ');
+    this.log.push({ at: this.clock.now(), n: this.rounds, text: parts.join(' · '), nets, rigged: !!(this.luck || Object.values(this.luckP).some(Boolean)) });
+    if (this.log.length > 60) this.log.shift();
+  }
+  adminView(n = 40) {
+    return { id: this.id, code: this.code, game: this.game, name: this.name, variant: this.rules.variant || '', min: this.rules.min, max: this.rules.max, solo: this.solo, isPublic: this.isPublic,
+      phase: this.phase, rounds: this.rounds, luck: this.luck, luckP: Object.assign({}, this.luckP), force: this.force,
+      players: [...this.players.values()].map(p => ({ pid: p.pid, name: p.name, chips: money(p.chips), connected: p.connected, seats: this.seats.map((s, i) => s === p.pid ? i : -1).filter(i => i >= 0) })),
+      log: this.log.slice(-n) };
+  }
+  // A developer command on this table. Returns an error message or null.
+  adminCmd(c) {
+    const pid = c.pid ? String(c.pid) : null, p = pid ? this.players.get(pid) : null;
+    switch (c.op) {
+      case 'luck': { const v = Math.max(-100, Math.min(100, Math.round(+c.value || 0))); if (pid) { if (v) this.luckP[pid] = v; else delete this.luckP[pid]; } else this.luck = v; return null; }
+      case 'force': {
+        if (c.kind === 'off') { this.force = null; return null; }
+        if (!['win', 'lose', 'pocket', 'total'].includes(c.kind)) return 'Unknown result.';
+        if (c.kind === 'pocket' && this.game !== 'rou') return 'Only at roulette.'; if (c.kind === 'total' && this.game !== 'craps') return 'Only at craps.';
+        this.force = { kind: c.kind, pid, value: c.kind === 'pocket' ? Math.max(0, Math.min(37, c.value | 0)) : c.kind === 'total' ? Math.max(2, Math.min(12, c.value | 0)) : null, left: 3 }; return null;
+      }
+      case 'chips': {
+        if (!p) return 'No such player at this table.'; const amt = money(+c.value || 0); if (!(Math.abs(amt) <= 1e10)) return 'Bad amount.';
+        const g = this.g, live = this.inRound() && g.banks && pid in g.banks;
+        const was = live ? g.banks[pid] : money(p.chips - this.pendingOf(pid)), to = Math.max(0, money(c.set ? amt : was + amt)), d = money(to - was);
+        p.chips = money(p.chips + d); if (live) { g.banks[pid] = money(g.banks[pid] + d); if (g.bankStart && pid in g.bankStart) g.bankStart[pid] = money(g.bankStart[pid] + d); }
+        this.broadcast([{ t: 'player', p: this.playerView(p) }]); return null;
+      }
+      case 'kick': if (!p) return 'No such player at this table.'; this.leave(pid); return null;
+      case 'close': for (const q of [...this.players.keys()]) this.leave(q); return null;
+      default: return 'Unknown command.';
+    }
+  }
   timeoutTurn() {
     if (this.phase !== 'turn') return;
     const ti = this.turnInfo(); if (!ti) return;
@@ -507,6 +607,7 @@ class Lobby {
     this.clock = clock; this.opts = opts || {}; this.tables = new Map(); this.byCode = new Map();
     this.conns = new Map(); this.secrets = new Map(); this.refunds = new Map(); this.where = new Map(); this.n = 0;
     this.jp = { meter: JACKPOT.seed, n: 0, last: null }; this.jpAt = 0; this.jpT = null;
+    this.reps = new Map(); this.adminFails = 0; this.hot = null; // players' reports to the developer console; today's hot number override
   }
   code() { let c; do { c = ''; for (let i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; } while (this.byCode.has(c)); return c; }
   hello(m, send) {
@@ -519,7 +620,7 @@ class Lobby {
     this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar) });
     const refund = this.refunds.get(pid) || 0; this.refunds.delete(pid);
     const tid = this.where.get(pid); const t = tid && this.tables.get(tid);
-    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, jp: this.jpView() });
+    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, jp: this.jpView(), hot: this.hot });
     if (t) { const r = t.join({ pid }, 0); if (r.ok) send({ t: 'joined', snap: r.snap }); }
     return { ok: true, pid };
   }
@@ -550,6 +651,17 @@ class Lobby {
       case 'ping': return reply({ t: 'pong', now: this.clock.now() });
       case 'list': return reply({ t: 'tables', list: this.list() });
       case 'jp': return this.jpMsg(c, m);
+      case 'rep': { // what a player's game reports for the developer console: money, where they are, their solo table
+        const r = m && typeof m === 'object' ? m : {}; const num = x => (typeof x === 'number' && isFinite(x) ? money(x) : 0);
+        this.reps.set(pid, { at: this.clock.now(), cash: num(r.cash), chips: num(r.chips), debt: num(r.debt), savings: num(r.savings), save: cleanText(r.save).slice(0, 32), jpBet: !!r.jpBet, game: cleanText(r.game).slice(0, 8), solo: r.solo && typeof r.solo === 'object' ? r.solo : null });
+        return;
+      }
+      case 'adminAuth': {
+        if (!this.opts.checkAdmin || this.adminFails > 20) return reply({ t: 'adminAuth', ok: false });
+        const ok = !!this.opts.checkAdmin(String(m.key || '')); if (!ok) this.adminFails++; else c.admin = true;
+        return reply({ t: 'adminAuth', ok });
+      }
+      case 'adm': if (!c.admin) return err('Not allowed.'); return reply(Object.assign({ t: 'adm', re: m.op }, this.adminCmd(pid, m)));
       case 'profile': c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); return;
       case 'create': case 'join': {
         if (cur) return err('Leave your current table first.');
@@ -580,6 +692,31 @@ class Lobby {
         return;
       }
       default: return err('Unknown message.');
+    }
+  }
+  // ---------- the developer console ----------
+  adminState() {
+    const now = this.clock.now(), players = [];
+    for (const [pid, c] of this.conns) { if (c.admin) continue; const r = this.reps.get(pid) || {}, t = this.tables.get(this.where.get(pid)); players.push(Object.assign({ pid, name: c.name, table: t ? t.id : null, tableName: t ? t.name : null }, r, { solo: undefined, soloTable: r.solo ? r.solo.id : null })); }
+    const solo = []; for (const [pid, r] of this.reps) if (r.solo && this.conns.has(pid) && now - r.at < 20000) solo.push(Object.assign({}, r.solo, { owner: pid, ownerName: (this.conns.get(pid) || {}).name, solo: true, reported: r.at }));
+    return { now, tables: [...this.tables.values()].filter(t => !t.solo).map(t => t.adminView()), solo, players, jp: this.jpView(), hot: this.hot };
+  }
+  // A developer command. Online tables are changed here; a solo table (and money in a player's own game) is changed by
+  // that player's game, so the command is passed on to it.
+  adminCmd(admin, m) {
+    const op = String(m.op || ''), relay = (pid, cmd) => { if (!this.conns.has(pid)) return { err: 'That player is not connected.' }; this.send(pid, Object.assign({ t: 'admin' }, cmd)); return { ok: true }; };
+    switch (op) {
+      case 'state': return { state: this.adminState() };
+      case 'jackpot': { const v = money(+m.value || 0); if (!(v >= 0 && v <= JACKPOT.max)) return { err: 'Bad amount.' }; this.jp.meter = Math.max(v, 0); this.jpOut(true); return { ok: true }; }
+      case 'hot': { const n = m.value == null || m.value === '' ? null : Math.max(0, Math.min(37, m.value | 0)); this.hot = n == null ? null : { n, day: new Date(this.clock.now()).toISOString().slice(0, 10) }; for (const pid of this.conns.keys()) this.send(pid, { t: 'hot', hot: this.hot }); return { ok: true }; }
+      case 'notice': { const text = cleanText(m.text).slice(0, 200); if (!text) return { err: 'Write a message.' }; const to = m.pid ? [String(m.pid)] : m.table ? [...((this.tables.get(m.table) || {}).players || new Map()).keys()] : [...this.conns.keys()]; for (const pid of to) this.send(pid, { t: 'notice', text }); return { ok: true }; }
+      case 'cash': case 'debt': case 'savings': return relay(String(m.pid), { op, value: +m.value || 0, set: !!m.set });
+      case 'table': {
+        if (m.solo) return relay(String(m.owner), { op: 'table', cmd: m.cmd });
+        const t = this.tables.get(m.table); if (!t) return { err: 'That table has closed.' };
+        const e = t.adminCmd(m.cmd || {}); return e ? { err: e } : { ok: true };
+      }
+      default: return { err: 'Unknown command.' };
     }
   }
   // ---------- the Altitude Jackpot ----------

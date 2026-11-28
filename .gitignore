@@ -7,3 +7,5 @@ desktop/launcher/casino.html
 __pycache__/
 
 server/node_modules/
+desktop/devtool/dev.html
+desktop/devtool/*.exe

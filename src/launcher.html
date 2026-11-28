@@ -142,6 +142,9 @@ h3{font:700 17px Barlow,sans-serif;margin:30px 0 12px}
     <button class="mini" data-go="blackjack"><i id="q1"></i><span>Blackjack</span></button>
     <button class="mini" data-go="holdem"><i id="q2"></i><span>Hold’em</span></button>
     <button class="mini" data-go="roulette"><i id="q3"></i><span>Roulette</span></button>
+    <button class="mini" data-go="craps"><i id="q4"></i><span>Craps</span></button>
+    <button class="mini" data-go="baccarat"><i id="q5"></i><span>Baccarat</span></button>
+    <button class="mini" data-go="threecard"><i id="q6"></i><span>3 Card Poker</span></button>
     <div class="me"><div class="av" id="meav">?</div><div><b id="mename">No save yet</b><small id="mesub">Create one in the game</small></div></div>
     <div class="ver" id="ver"></div>
   </aside>
@@ -153,7 +156,7 @@ h3{font:700 17px Barlow,sans-serif;margin:30px 0 12px}
         <div class="hero-c">
           <div class="kick"><i></i>Installed · <span id="kver"></span></div>
           <h1>Altitude Casino</h1>
-          <p>Blackjack, Ultimate Texas Hold’em and Roulette with real casino rules and odds. Play solo or with friends.</p>
+          <p>Blackjack, Ultimate Texas Hold’em, Roulette, Craps, Baccarat and Three Card Poker with real casino rules and odds. Play solo or with friends.</p>
           <div class="cta">
             <button class="big" id="main"><i class="fill"></i><span id="mainl">Launch</span></button>
             <button class="ghost hidden" id="alt">Play this version</button>
@@ -163,7 +166,7 @@ h3{font:700 17px Barlow,sans-serif;margin:30px 0 12px}
         </div>
       </div>
       <div class="cols">
-        <div class="card"><h4 id="wnh">What’s new</h4><div class="sub" id="wns"></div><div class="notes" id="wnt"></div><div class="chips"><span class="chip">Blackjack</span><span class="chip">Ultimate Texas Hold’em</span><span class="chip">Roulette</span><span class="chip">Multiplayer</span><span class="chip">Real odds</span></div></div>
+        <div class="card"><h4 id="wnh">What’s new</h4><div class="sub" id="wns"></div><div class="notes" id="wnt"></div><div class="chips"><span class="chip">Blackjack</span><span class="chip">Ultimate Texas Hold’em</span><span class="chip">Roulette</span><span class="chip">Craps</span><span class="chip">Baccarat</span><span class="chip">Three Card Poker</span><span class="chip">Multiplayer</span><span class="chip">Real odds</span></div></div>
         <div class="card"><h4>Your career</h4><div class="sub" id="cs">Your active save</div><div class="kv" id="career"></div><div class="jp"><span>ALTITUDE JACKPOT</span><b id="jp">$1,000</b></div></div>
       </div>
       <h3>Tables</h3>
@@ -171,6 +174,9 @@ h3{font:700 17px Barlow,sans-serif;margin:30px 0 12px}
         <button class="tile" data-go="blackjack"><svg id="t1" viewBox="0 0 320 180"></svg><div class="tb"><div><b>Blackjack</b><small>$5 – $25,000 · you pick the rules</small></div><span class="go">Play</span></div></button>
         <button class="tile" data-go="holdem"><svg id="t2" viewBox="0 0 320 180"></svg><div class="tb"><div><b>Ultimate Texas Hold’em</b><small>$5 – $10,000 · 2.19% edge</small></div><span class="go">Play</span></div></button>
         <button class="tile" data-go="roulette"><svg id="t3" viewBox="0 0 320 180"></svg><div class="tb"><div><b>Roulette</b><small>$10 – $10,000 · double zero</small></div><span class="go">Play</span></div></button>
+        <button class="tile" data-go="craps"><svg id="t4" viewBox="0 0 320 180"></svg><div class="tb"><div><b>Craps</b><small>$5 – $10,000 · up to 100× odds</small></div><span class="go">Play</span></div></button>
+        <button class="tile" data-go="baccarat"><svg id="t5" viewBox="0 0 320 180"></svg><div class="tb"><div><b>Baccarat</b><small>$10 – $50,000 · Banker 1.06%</small></div><span class="go">Play</span></div></button>
+        <button class="tile" data-go="threecard"><svg id="t6" viewBox="0 0 320 180"></svg><div class="tb"><div><b>Three Card Poker</b><small>$5 – $5,000 · Pair Plus and 6 Card Bonus</small></div><span class="go">Play</span></div></button>
       </div>
     </section>
     <section class="view" id="v-dl">
@@ -209,8 +215,8 @@ const LART = /*LAUNCHART*/{};
 function drawArt() {
   const img = (src, w, h) => src ? `<image href="${src}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>` : `<rect width="${w}" height="${h}" fill="#0b3a22"/>`;
   $('#heroart').innerHTML = img(LART.hero, 1400, 440);
-  $('#t1').innerHTML = img(LART.bj, 320, 180); $('#t2').innerHTML = img(LART.uth, 320, 180); $('#t3').innerHTML = img(LART.rou, 320, 180);
-  for (const [id, k] of [['#q1', 'bj'], ['#q2', 'uth'], ['#q3', 'rou']]) if (LART[k]) { const e = $(id); e.style.backgroundImage = `url(${LART[k]})`; e.style.backgroundSize = 'cover'; e.style.backgroundPosition = 'center'; }
+  [['#t1', 'bj'], ['#t2', 'uth'], ['#t3', 'rou'], ['#t4', 'craps'], ['#t5', 'bac'], ['#t6', 'tcp']].forEach(([id, k]) => { $(id).innerHTML = img(LART[k], 320, 180); });
+  for (const [id, k] of [['#q1', 'bj'], ['#q2', 'uth'], ['#q3', 'rou'], ['#q4', 'craps'], ['#q5', 'bac'], ['#q6', 'tcp']]) if (LART[k]) { const e = $(id); e.style.backgroundImage = `url(${LART[k]})`; e.style.backgroundSize = 'cover'; e.style.backgroundPosition = 'center'; }
 }
 
 /* ---------- state ---------- */
@@ -263,7 +269,7 @@ function render() {
   $('#dlbadge').classList.toggle('hidden', !(mode === 'update' || mode === 'busy' || mode === 'restart'));
   $('#wnh').textContent = s.notes && s.available && (mode !== 'launch' || s.available === inst) ? `What’s new in ${s.available}` : 'What’s new';
   $('#wns').textContent = s.available && mode === 'update' ? 'Available now' : `Installed · version ${inst}`;
-  $('#wnt').textContent = s.notes || lastNotes || 'Real casino rules and odds for blackjack, Ultimate Texas Hold’em and roulette, with saves, promotions and multiplayer.';
+  $('#wnt').textContent = s.notes || lastNotes || 'Real casino rules and odds for blackjack, Ultimate Texas Hold’em, roulette, craps, baccarat and Three Card Poker, with saves, promotions and multiplayer.';
   renderDownloads(s, inst, mode);
 }
 let lastNotes = '', history = [];
@@ -285,7 +291,8 @@ async function loadProfile() {
   const saves = sv.saves, id = saves && saves.active, meta = saves && saves.list && saves.list.find(x => x.id === id);
   const g = k => id ? sv[`s.${id}.${k}`] : sv[k];
   const wallet = g('wallet') ?? (meta ? 100 : 0), chips = Object.entries(g('chips') || {}).reduce((t, [d, n]) => t + d * n, 0), st = g('stats') || {}, econ = g('econ') || {};
-  const hands = ((st.bj || {}).rounds || 0) + ((st.uth || {}).hands || 0) + ((st.rou || {}).spins || 0), net = ((st.bj || {}).net || 0) + ((st.uth || {}).net || 0) + ((st.rou || {}).net || 0);
+  const hands = ((st.bj || {}).rounds || 0) + ((st.uth || {}).hands || 0) + ((st.rou || {}).spins || 0) + ((st.bac || {}).hands || 0) + ((st.tcp || {}).hands || 0) + ((st.craps || {}).rolls || 0),
+    net = ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps'].reduce((t, k) => t + ((st[k] || {}).net || 0), 0);
   if (meta) { $('#mename').textContent = meta.name; $('#mesub').textContent = `${saves.list.length} save${saves.list.length > 1 ? 's' : ''}`; $('#meav').textContent = meta.name.trim().slice(0, 1).toUpperCase(); $('#cs').textContent = `Playing as ${meta.name}`; }
   $('#career').innerHTML = `<div><b>${money(wallet)}</b><span>Cash</span></div><div><b>${money(chips)}</b><span>Chips</span></div><div><b>${hands.toLocaleString()}</b><span>Hands and spins</span></div><div><b class="${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}">${net < 0 ? '−' : net > 0 ? '+' : ''}${money(Math.abs(net))}</b><span>All-time result</span></div>`;
   $('#jp').textContent = money(econ.jackpot == null ? 1000 : econ.jackpot);

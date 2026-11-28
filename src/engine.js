@@ -1079,6 +1079,517 @@ const ROU = { WHEEL: ROU_WHEEL, RED: ROU_RED, DEFAULT: ROU_DEFAULT, label: rouLa
 function pBlackjack(decks) { const n = 52 * decks; return 2 * (4 * decks / n) * (16 * decks / (n - 1)); }
 function insuranceEdge(decks) { const n = 52 * decks - 1; const pT = 16 * decks / n; return -(pT * 2 - (1 - pT)); }
 
+
+/* ---------- Baccarat (punto banco) ----------
+   Card values: Ace 1, 2-9 face value, tens and pictures 0; a hand is worth the last digit of its total. Both hands
+   draw by the fixed tableau (no player decisions). Dealt from an 8-deck shoe with a burn and a cut card.
+   pb  Baccarat: Banker pays 19 to 20 (5% commission, rounded down to the nearest 50¢), Tie 8 to 1, Player/Banker Pair
+       11 to 1, Dragon Bonus 30/10/6/4/2/1 for winning by 9-4 points, even money on a natural win, natural ties push
+       (Caesars and Hard Rock Atlantic City posted pay tables).
+   ez  EZ Baccarat (DEQ): no commission, but a Banker win with a three-card 7 pushes the Banker bet. Dragon 7 pays
+       40 to 1, Panda 8 (Player wins with a three-card 8) 25 to 1 (Nevada EZ Baccarat rules of play). */
+const BAC_VARIANTS = {
+  pb: { name: 'Baccarat', sides: ['pp', 'bp', 'dp', 'db'] },
+  ez: { name: 'EZ Baccarat', sides: ['d7', 'p8'] },
+};
+const BAC_DEFAULT = { min: 25, max: 5000, variant: 'pb', decks: 8 };
+const BAC_KEYS = ['player', 'banker', 'tie', 'pp', 'bp', 'dp', 'db', 'd7', 'p8'];
+const BAC_NAME = { player: 'Player', banker: 'Banker', tie: 'Tie', pp: 'Player Pair', bp: 'Banker Pair', dp: 'Dragon Bonus · Player', db: 'Dragon Bonus · Banker', d7: 'Dragon 7', p8: 'Panda 8' };
+const DRAGON_PAYS = { 9: 30, 8: 10, 7: 6, 6: 4, 5: 2, 4: 1 };
+const halfDown = x => Math.floor(x * 2 + 1e-9) / 2;
+const bacVal = c => { const r = rankOf(c); return r === 12 ? 1 : r >= 8 ? 0 : r + 2; };
+const bacTot = cs => cs.reduce((s, c) => s + bacVal(c), 0) % 10;
+// The tableau: does the Banker draw, given its total and the value of the Player's third card (null if the Player stood)?
+function bankerDraws(bt, p3) {
+  if (p3 == null) return bt <= 5;
+  if (bt <= 2) return true;
+  if (bt === 3) return p3 !== 8;
+  if (bt === 4) return p3 >= 2 && p3 <= 7;
+  if (bt === 5) return p3 >= 4 && p3 <= 7;
+  if (bt === 6) return p3 === 6 || p3 === 7;
+  return false;
+}
+function bacResult(p, b) {
+  const pt = bacTot(p), bt = bacTot(b);
+  return { p, b, pt, bt, win: pt > bt ? 'player' : bt > pt ? 'banker' : 'tie', pNat: p.length === 2 && pt >= 8, bNat: b.length === 2 && bt >= 8 };
+}
+// Deal one coup in casino order (Player, Banker, Player, Banker), then the third cards by the tableau.
+function bacCoup(draw, ev) {
+  const p = [], b = [], give = (h, to) => { const c = draw(); h.push(c); if (ev) ev.push({ t: 'card', to, i: h.length - 1, card: c }); };
+  give(p, 'player'); give(b, 'banker'); give(p, 'player'); give(b, 'banker');
+  let pt = bacTot(p), bt = bacTot(b);
+  if (pt < 8 && bt < 8) {
+    let p3 = null;
+    if (pt <= 5) { give(p, 'player'); p3 = bacVal(p[2]); }
+    if (bankerDraws(bt, p3)) give(b, 'banker');
+  }
+  return bacResult(p, b);
+}
+// Total returned for a bet (stake included); 0 means it lost.
+function bacSettle(key, stake, R, variant) {
+  const w = R.win, threeSeven = R.b.length === 3 && R.bt === 7;
+  switch (key) {
+    case 'player': return w === 'player' ? stake * 2 : w === 'tie' ? stake : 0;
+    case 'banker': if (w === 'tie') return stake; if (w !== 'banker') return 0;
+      if (variant === 'ez') return threeSeven ? stake : stake * 2;
+      return stake + halfDown(stake * 0.95);
+    case 'tie': return w === 'tie' ? stake * 9 : 0;
+    case 'pp': return rankOf(R.p[0]) === rankOf(R.p[1]) ? stake * 12 : 0;
+    case 'bp': return rankOf(R.b[0]) === rankOf(R.b[1]) ? stake * 12 : 0;
+    case 'dp': case 'db': {
+      const side = key === 'dp' ? 'player' : 'banker', nat = side === 'player' ? R.pNat : R.bNat;
+      if (w === 'tie') return R.pNat && R.bNat ? stake : 0;
+      if (w !== side) return 0;
+      if (nat) return stake * 2;
+      const m = Math.abs(R.pt - R.bt); return DRAGON_PAYS[m] ? stake * (DRAGON_PAYS[m] + 1) : 0;
+    }
+    case 'd7': return w === 'banker' && threeSeven ? stake * 41 : 0;
+    case 'p8': return w === 'player' && R.p.length === 3 && R.pt === 8 ? stake * 26 : 0;
+  }
+  return 0;
+}
+// Exact odds of every bet: every possible coup dealt without replacement from the shoe (card values only, then pairs by rank).
+const BAC_ODDS = {};
+function bacOdds(decks = 8) {
+  if (BAC_ODDS[decks]) return BAC_ODDS[decks];
+  const cnt = Array(10).fill(4 * decks); cnt[0] = 16 * decks; let N = 52 * decks;
+  const D = new Map();
+  const add = (p, pt, bt, pl, bl) => { const k = pt * 1000 + bt * 100 + pl * 10 + bl; D.set(k, (D.get(k) || 0) + p); };
+  const pick = f => { for (let v = 0; v < 10; v++) { if (!cnt[v]) continue; const p = cnt[v] / N; cnt[v]--; N--; f(v, p); cnt[v]++; N++; } };
+  pick((a, pa) => pick((b, pb) => pick((c, pc) => pick((d, pd) => {
+    const P0 = pa * pb * pc * pd, pt = (a + c) % 10, bt = (b + d) % 10;
+    if (pt >= 8 || bt >= 8) return add(P0, pt, bt, 2, 2);
+    if (pt <= 5) pick((e, pe) => { const p3 = (pt + e) % 10; if (bankerDraws(bt, e)) pick((f, pf) => add(P0 * pe * pf, p3, (bt + f) % 10, 3, 3)); else add(P0 * pe, p3, bt, 3, 2); });
+    else if (bt <= 5) pick((f, pf) => add(P0 * pf, pt, (bt + f) % 10, 2, 3));
+    else add(P0, pt, bt, 2, 2);
+  }))));
+  const C = c => [...Array(c)].map(() => 0); // build pretend hands so bacSettle can be reused
+  const ev = {}, hit = {}, freq = { player: 0, banker: 0, tie: 0 };
+  for (const k of ['player', 'banker', 'tie', 'dp', 'db', 'd7', 'p8', 'ezb']) { ev[k] = 0; hit[k] = 0; }
+  for (const [k, p] of D) {
+    const pt = (k / 1000 | 0), bt = (k / 100 | 0) % 10, pl = (k / 10 | 0) % 10, bl = k % 10;
+    const R = { p: C(pl), b: C(bl), pt, bt, win: pt > bt ? 'player' : bt > pt ? 'banker' : 'tie', pNat: pl === 2 && pt >= 8, bNat: bl === 2 && bt >= 8 };
+    freq[R.win] += p;
+    for (const key of ['player', 'banker', 'tie', 'dp', 'db', 'd7', 'p8']) { const r = bacSettle(key, 1, R, 'pb'); ev[key] += p * (key === 'banker' && r > 1 ? 0.95 : r - 1); if (r > 1) hit[key] += p; }
+    const rz = bacSettle('banker', 1, R, 'ez'); ev.ezb += p * (rz - 1); if (rz > 1) hit.ezb += p;
+  }
+  const pair = (4 * decks - 1) / (52 * decks - 1); ev.pp = ev.bp = pair * 11 - (1 - pair); hit.pp = hit.bp = pair;
+  const edge = {}; for (const k in ev) edge[k] = -ev[k] * 100;
+  // Player and Banker push on a tie, so their edge is often quoted per resolved bet too
+  return (BAC_ODDS[decks] = { edge, hit, freq });
+}
+class Baccarat {
+  constructor(rules) {
+    this.r = Object.assign({}, BAC_DEFAULT, rules || {}); if (!BAC_VARIANTS[this.r.variant]) this.r.variant = 'pb'; this.r.decks = 8;
+    this.banks = {}; this.state = 'betting'; this.history = []; this.shoe = new Shoe(this.r.decks); this.shoe.cut = this.shoe.size - 16; this.freshShoe = true;
+  }
+  setRules(r) { Object.assign(this.r, r); return true; }
+  keys() { return ['player', 'banker', 'tie'].concat(BAC_VARIANTS[this.r.variant].sides); }
+  sideMax() { return Math.max(25, Math.round(this.r.max / 10)); }
+  // A problem with one seat's bets, or null. b = {key: amount}.
+  betError(b, partial) { // partial: chips still going down, so table minimums are checked when the cards are dealt
+    const main = (b.player || 0) + (b.banker || 0);
+    for (const k in b) {
+      const a = b[k]; if (!a) continue;
+      if (!this.keys().includes(k)) return 'That bet isn’t offered at this table.';
+      if (k === 'player' || k === 'banker') { if (a < this.r.min && !partial) return `${BAC_NAME[k]} needs at least $${this.r.min}.`; if (a > this.r.max) return `${BAC_NAME[k]}: the table maximum is $${this.r.max.toLocaleString()}.`; }
+      else if (k === 'tie') { if (a > Math.round(this.r.max / 5)) return `Tie bets are limited to $${Math.round(this.r.max / 5).toLocaleString()}.`; if (!main && a < this.r.min && !partial) return `A Tie bet on its own needs at least $${this.r.min}.`; }
+      else { if (!main) return `${BAC_NAME[k]} needs a Player or Banker bet.`; if (a > this.sideMax()) return `${BAC_NAME[k]} is limited to $${this.sideMax()}.`; }
+    }
+    return null;
+  }
+  validate(bets) {
+    const per = {}; let any = false;
+    for (const b of bets) { if (!b) continue; const e = this.betError(b.spots); if (e) return e; for (const k in b.spots) if (b.spots[k]) { any = true; per[b.pid] = (per[b.pid] || 0) + b.spots[k]; } }
+    if (!any) return 'Place a bet first.';
+    for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips for those bets.';
+    return null;
+  }
+  start(bets, forced) { // bets[seat] = {pid, spots: {key: amount}} | null; forced = [cards] for tests
+    const err = this.validate(bets); if (err) throw new Error(err);
+    const ev = [];
+    if (this.shoe.needsShuffle || this.freshShoe) {
+      if (this.shoe.needsShuffle) { this.shoe.shuffle(); this.shoe.cut = this.shoe.size - 16; }
+      this.freshShoe = false; this.history = []; // the scoreboards start again with every shoe
+      // the burn: turn the first card, then burn that many more (tens and pictures count 10)
+      const first = this.shoe.draw(), n = bacVal(first) || 10; for (let i = 0; i < n; i++) this.shoe.draw();
+      ev.push({ t: 'shuffle' }, { t: 'burn', card: first, n });
+    }
+    this.bankStart = Object.assign({}, this.banks); this.wageredBy = {}; this.wagered = 0;
+    const order = bets.map((b, i) => b ? i : -1).filter(i => i >= 0);
+    for (const i of order) for (const k in bets[i].spots) { const a = bets[i].spots[k]; if (!a) continue; const pid = bets[i].pid; this.banks[pid] -= a; this.wageredBy[pid] = (this.wageredBy[pid] || 0) + a; this.wagered += a; }
+    const q = forced ? forced.slice() : null, R = bacCoup(() => q && q.length ? q.shift() : this.shoe.draw(), ev);
+    ev.push({ t: 'result', win: R.win, pt: R.pt, bt: R.bt, pNat: R.pNat, bNat: R.bNat, pPair: rankOf(R.p[0]) === rankOf(R.p[1]), bPair: rankOf(R.b[0]) === rankOf(R.b[1]), d7: R.win === 'banker' && R.b.length === 3 && R.bt === 7, p8: R.win === 'player' && R.p.length === 3 && R.pt === 8 });
+    for (const i of order) for (const key of BAC_KEYS) {
+      const b = bets[i], stake = b.spots[key]; if (!stake) continue;
+      const ret = bacSettle(key, stake, R, this.r.variant); this.banks[b.pid] += ret;
+      ev.push({ t: 'settle', seat: i, pid: b.pid, key, stake, ret, result: ret > stake + 1e-9 ? 'win' : Math.abs(ret - stake) < 1e-9 ? 'push' : 'lose' });
+    }
+    this.history.push({ w: R.win[0], pt: R.pt, bt: R.bt, pp: rankOf(R.p[0]) === rankOf(R.p[1]), bp: rankOf(R.b[0]) === rankOf(R.b[1]), nat: R.pNat || R.bNat });
+    if (this.history.length > 120) this.history.shift();
+    const nets = {}; for (const p in this.banks) if (p in this.bankStart) nets[p] = this.banks[p] - this.bankStart[p];
+    ev.push({ t: 'end', nets, wageredBy: this.wageredBy, wagered: this.wagered, win: R.win, cutCard: this.shoe.needsShuffle });
+    this.state = 'betting';
+    return ev;
+  }
+}
+
+/* ---------- Three Card Poker ----------
+   Ante against the dealer: see your three cards, then Play (bet the Ante again) or fold. The dealer needs Queen high to
+   qualify; if not, the Ante pays even money and Play pushes. Ante Bonus (5/4/1 for straight flush/trips/straight) pays
+   whenever you Play. Pair Plus pays on your own hand: 40-30-6-3-1 (or 4 on a flush at the best tables). The 6 Card Bonus
+   uses the best five of your three and the dealer's three: 1000/200/50/25/15/10/5 (Hard Rock Atlantic City).
+   Hands rank: straight flush, three of a kind, straight, flush, pair, high card. A-2-3 is the lowest straight. */
+const TCP_VARIANTS = { std: { name: 'Three Card Poker', sides: ['pp'] }, six: { name: 'Three Card Poker 6 Card Bonus', sides: ['pp', 'six'] } };
+const TCP_DEFAULT = { min: 10, max: 1000, variant: 'std', pp: 'A', six: 'A' };
+const TCP_CAT = ['High card', 'Pair', 'Flush', 'Straight', 'Three of a kind', 'Straight flush'];
+const PP_TABLES = { A: { name: '40 · 30 · 6 · 3 · 1', pays: { 5: 40, 4: 30, 3: 6, 2: 3, 1: 1 } }, B: { name: '40 · 30 · 6 · 4 · 1', pays: { 5: 40, 4: 30, 3: 6, 2: 4, 1: 1 } } };
+const ANTE_BONUS = { 5: 5, 4: 4, 3: 1 };
+// 6 Card Bonus pay tables, by five-card category (CAT_NAME). A: Hard Rock Atlantic City and Pennsylvania (house edge 15.28%);
+// B: 100 for quads and 7 for trips, Wizard of Odds pay table 1 (8.56%). Exact edges are checked in test/newgames.js.
+const SIX_TABLES = { A: { name: '1,000 · 200 · 50 · 25 · 15 · 10 · 5', pays: { 9: 1000, 8: 200, 7: 50, 6: 25, 5: 15, 4: 10, 3: 5 } }, B: { name: '1,000 · 200 · 100 · 20 · 15 · 10 · 7', pays: { 9: 1000, 8: 200, 7: 100, 6: 20, 5: 15, 4: 10, 3: 7 } } };
+const SIX_PAYS = SIX_TABLES.A.pays;
+const SIX_MAX = 100;
+function tcpEval(cards) {
+  const r = cards.map(rankOf).sort((a, b) => b - a), su = cards.map(suitOf);
+  const flush = su[0] === su[1] && su[1] === su[2], trips = r[0] === r[2];
+  const pair = !trips && (r[0] === r[1] || r[1] === r[2]) ? r[1] : -1;
+  let top = -1; if (!trips && pair < 0) { if (r[0] - r[2] === 2) top = r[0]; else if (r[0] === 12 && r[1] === 1 && r[2] === 0) top = 1; }
+  let cat, ks;
+  if (top >= 0 && flush) { cat = 5; ks = [top]; } else if (trips) { cat = 4; ks = [r[0]]; } else if (top >= 0) { cat = 3; ks = [top]; }
+  else if (flush) { cat = 2; ks = r; } else if (pair >= 0) { cat = 1; ks = [pair, r[0] === pair ? r[2] : r[0]]; } else { cat = 0; ks = r; }
+  let score = cat; for (let i = 0; i < 3; i++) score = score * 16 + (ks[i] !== undefined ? ks[i] + 1 : 0);
+  return { cat, score, high: r[0], ranks: r, name: TCP_CAT[cat] };
+}
+const tcpQualifies = h => h.cat > 0 || h.high >= 10; // Queen high or better
+// Optimal play: Q-6-4 or better.
+function tcpShouldPlay(h) { if (h.cat > 0) return true; const [a, b, c] = h.ranks; return a > 10 || (a === 10 && (b > 4 || (b === 4 && c >= 2))); }
+function tcpSettle(s, ps, ds, ppPays, sixCat, sixPays = SIX_PAYS) {
+  const out = { ante: 0, play: 0, bonus: 0, pp: 0, six: 0 }, qual = tcpQualifies(ds), cmp = ps.score > ds.score ? 1 : ps.score < ds.score ? -1 : 0;
+  if (!s.folded && s.ante) {
+    if (!qual) { out.ante = s.ante * 2; out.play = s.play; }
+    else if (cmp > 0) { out.ante = s.ante * 2; out.play = s.play * 2; }
+    else if (cmp === 0) { out.ante = s.ante; out.play = s.play; }
+    if (s.play && ANTE_BONUS[ps.cat]) out.bonus = s.ante * ANTE_BONUS[ps.cat];
+  }
+  if (s.pp) out.pp = ppPays[ps.cat] ? s.pp * (ppPays[ps.cat] + 1) : 0;
+  if (s.six) out.six = sixPays[sixCat] ? s.six * (sixPays[sixCat] + 1) : 0;
+  return { out, qual, cmp };
+}
+class TCPTable {
+  constructor(rules) { this.r = Object.assign({}, TCP_DEFAULT, rules || {}); if (!TCP_VARIANTS[this.r.variant]) this.r.variant = 'std'; if (!PP_TABLES[this.r.pp]) this.r.pp = 'A'; if (!SIX_TABLES[this.r.six]) this.r.six = 'A'; this.banks = {}; this.state = 'betting'; }
+  get ppPays() { return PP_TABLES[this.r.pp].pays; }
+  get sixPays() { return SIX_TABLES[this.r.six].pays; }
+  setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
+  sides() { return TCP_VARIANTS[this.r.variant].sides; }
+  betError(b) { // b = {ante, pp, six}
+    if (b.ante && (b.ante < this.r.min || b.ante > this.r.max)) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
+    if (b.pp && !this.sides().includes('pp')) return 'Pair Plus isn’t offered here.';
+    if (b.pp && (b.pp < (b.ante ? 1 : this.r.min) || b.pp > this.r.max)) return b.ante ? `Pair Plus: up to $${this.r.max.toLocaleString()}.` : `Pair Plus on its own needs at least $${this.r.min}.`;
+    if (b.six && !this.sides().includes('six')) return 'The 6 Card Bonus isn’t offered here.';
+    if (b.six && !b.ante) return 'The 6 Card Bonus needs an Ante bet.';
+    if (b.six && b.six > SIX_MAX) return `The 6 Card Bonus is limited to $${SIX_MAX}.`;
+    if (!b.ante && !b.pp) return 'Place an Ante or a Pair Plus bet.';
+    return null;
+  }
+  validate(bets) {
+    const per = {}; let any = false;
+    for (const b of bets) { if (!b) continue; const e = this.betError(b); if (e) return e; any = true; per[b.pid] = (per[b.pid] || 0) + (b.ante || 0) * 2 + (b.pp || 0) + (b.six || 0); }
+    if (!any) return 'Place an Ante first.';
+    for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips: Play needs as much again as the Ante.';
+    return null;
+  }
+  draw() { return this.deck[this.pos++]; }
+  start(bets, forced) { // bets[seat] = {pid, ante, pp, six} | null
+    const err = this.validate(bets); if (err) throw new Error(err);
+    const ev = [{ t: 'shuffle' }];
+    this.deck = forced ? forced.slice() : shuffle(Array.from({ length: 52 }, (_, i) => i)); this.pos = 0;
+    this.bankStart = Object.assign({}, this.banks); this.wageredBy = {}; this.wagered = 0;
+    this.seats = bets.map(b => b ? { pid: b.pid, ante: b.ante || 0, play: 0, pp: b.pp || 0, six: b.six || 0, hole: [], folded: false, decided: !b.ante } : null);
+    this.order = this.seats.map((s, i) => s ? i : -1).filter(i => i >= 0);
+    for (const i of this.order) { const s = this.seats[i], amt = s.ante + s.pp + s.six; this.banks[s.pid] -= amt; this.wageredBy[s.pid] = (this.wageredBy[s.pid] || 0) + amt; this.wagered += amt; }
+    this.dealer = [];
+    for (let k = 0; k < 3; k++) { // three cards each, one at a time, dealer last
+      for (const i of this.order) { const c = this.draw(); this.seats[i].hole.push(c); ev.push({ t: 'card', to: 'seat', seat: i, i: k, card: c }); }
+      const c = this.draw(); this.dealer.push(c); ev.push({ t: 'card', to: 'dealer', i: k, card: c, down: true });
+    }
+    this.state = 'deciding'; this.cur = -1; this.nextTurn(ev);
+    return ev;
+  }
+  nextTurn(ev) {
+    const after = this.order.filter(i => i > this.cur && !this.seats[i].decided);
+    if (after.length) { this.cur = after[0]; ev.push({ t: 'turn', seat: this.cur, stage: this.state, acts: this.actions() }); return; }
+    this.showdown(ev);
+  }
+  actions() {
+    if (this.cur < 0 || this.state !== 'deciding') return {};
+    const s = this.seats[this.cur]; return { play: (this.banks[s.pid] || 0) + 1e-9 >= s.ante, fold: true };
+  }
+  advice(seat) { const s = this.seats[seat]; if (!s) return null; const h = tcpEval(s.hole), ok = tcpShouldPlay(h); return { act: ok ? 'play' : 'fold', why: ok ? (h.cat ? `Always play a ${h.name.toLowerCase()}` : 'Queen-6-4 or better: play') : 'Below Queen-6-4: fold' }; }
+  act(a) {
+    const L = this.actions(); if (!L[a]) throw new Error('Action not allowed: ' + a);
+    const ev = [], seat = this.cur, s = this.seats[seat]; s.decided = true;
+    if (a === 'play') { s.play = s.ante; this.banks[s.pid] -= s.play; this.wageredBy[s.pid] += s.play; this.wagered += s.play; ev.push({ t: 'play', seat, amount: s.play }); }
+    else { s.folded = true; ev.push({ t: 'fold', seat }); }
+    this.nextTurn(ev);
+    return ev;
+  }
+  showdown(ev) {
+    this.state = 'showdown'; this.cur = -1;
+    const ds = tcpEval(this.dealer), qual = tcpQualifies(ds);
+    ev.push({ t: 'reveal', cards: this.dealer.slice(), ds, qual });
+    for (const i of this.order) {
+      const s = this.seats[i], ps = tcpEval(s.hole), six = s.six ? evalHand(s.hole.concat(this.dealer)) : 0, sixCat = s.six ? catOf(six) : -1;
+      const { out, cmp } = tcpSettle(s, ps, ds, this.ppPays, sixCat, this.sixPays); s.ps = ps;
+      ev.push({ t: 'showdown', seat: i, ps, ds, qual, cmp, folded: s.folded, hole: s.hole.slice(), sixCat, sixBest: s.six ? bestFive(s.hole.concat(this.dealer)) : null });
+      for (const k of ['six', 'pp', 'ante', 'play', 'bonus']) {
+        const stake = k === 'bonus' ? 0 : s[k]; if (!stake && !(k === 'bonus' && out.bonus)) continue; const ret = out[k];
+        this.banks[s.pid] += ret;
+        ev.push({ t: 'settle', seat: i, bet: k, stake, ret, result: ret > stake + 1e-9 ? 'win' : Math.abs(ret - stake) < 1e-9 ? 'push' : 'lose' });
+      }
+    }
+    this.state = 'betting';
+    const nets = {}; for (const p in this.banks) if (p in this.bankStart) nets[p] = this.banks[p] - this.bankStart[p];
+    const pcats = {}; for (const i of this.order) pcats[i] = this.seats[i].ps.cat;
+    ev.push({ t: 'end', nets, wageredBy: this.wageredBy, wagered: this.wagered, pcats, qual });
+  }
+}
+
+/* ---------- Craps ----------
+   One shooter rolls two dice; every bet is settled by the total. Bets stay on the layout between rolls.
+   std       Pass/Don't Pass, Come/Don't Come with free odds (3-4-5×, 10× or 100× by table), Place 4-10 (9:5, 7:5, 7:6),
+             Field (2 pays double, 12 triple), Big 6/8, hardways (7:1, 9:1), one-roll bets (Any 7 4:1, Any Craps 7:1,
+             2 and 12 30:1, 3 and 11 15:1), Fire Bet (4/5/6 different points made: 24, 249, 999 to 1) and Bonus Craps
+             (All Small / All Tall 34:1, Make 'Em All 175:1). Pay schedules as posted in Virginia/Pittsburgh craps guides,
+             the Venetian (field) and the Ocean (Bonus Craps).
+   crapless  Crapless Craps: on the come-out only 7 wins; 2, 3, 11 and 12 become points too. No Don't bets.
+             Odds pay 6:1 on 2/12 and 3:1 on 3/11; Place 2/12 pays 11:2 and 3/11 pays 11:4.
+   Payouts that are not whole half-dollars are rounded down to the nearest 50¢, as dealers do with odd chip amounts. */
+const CRAPS_VARIANTS = { std: { name: 'Craps' }, crapless: { name: 'Crapless Craps' } };
+const CRAPS_DEFAULT = { min: 10, max: 2000, variant: 'std', odds: 3 };
+const WAYS = [0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1];
+const CRAPS_POINTS = { std: [4, 5, 6, 8, 9, 10], crapless: [2, 3, 4, 5, 6, 8, 9, 10, 11, 12] };
+// Free odds allowed, as a multiple of the line bet: 3-4-5× (3), or flat 10× / 100×.
+const oddsMult = (r, n) => r.odds === 3 ? ({ 4: 3, 10: 3, 5: 4, 9: 4, 6: 5, 8: 5 })[n] || 3 : r.odds;
+const PLACE_PAYS = { 4: [9, 5], 10: [9, 5], 5: [7, 5], 9: [7, 5], 6: [7, 6], 8: [7, 6], 2: [11, 2], 12: [11, 2], 3: [11, 4], 11: [11, 4] };
+const HARD_PAYS = { 4: 7, 10: 7, 6: 9, 8: 9 };
+const PROP_PAYS = { any7: 4, anyc: 7, r2: 30, r3: 15, r11: 15, r12: 30 };
+const FIRE_PAYS = { 4: 24, 5: 249, 6: 999 };
+const BONUS_PAYS = { small: 34, tall: 34, all: 175 };
+const BONUS_NUMS = { small: [2, 3, 4, 5, 6], tall: [8, 9, 10, 11, 12], all: [2, 3, 4, 5, 6, 8, 9, 10, 11, 12] };
+const FIRE_MAX = 5, BONUS_MAX = 25;
+function crapsName(k) {
+  const n = +k.replace(/\D/g, '');
+  if (/^p\d/.test(k)) return `Place ${n}`; if (/^h\d/.test(k)) return `Hard ${n}`; if (/^c\d/.test(k)) return `Come ${n}`; if (/^d\d/.test(k)) return `Don’t Come ${n}`;
+  if (/^cx\d/.test(k)) return `Odds on Come ${n}`; if (/^dx\d/.test(k)) return `Lay odds on Don’t Come ${n}`;
+  return ({ pass: 'Pass Line', dpass: 'Don’t Pass', come: 'Come', dcome: 'Don’t Come', po: 'Pass Line odds', dpo: 'Don’t Pass odds', field: 'Field', big6: 'Big 6', big8: 'Big 8',
+    any7: 'Any 7', anyc: 'Any Craps', r2: 'Two', r3: 'Three', r11: 'Eleven', r12: 'Twelve', fire: 'Fire Bet', small: 'All Small', tall: 'All Tall', all: 'Make ’Em All' })[k] || k;
+}
+// What a win pays per 1 bet (the profit), for the bet as it stands on a given point.
+function crapsPays(k, r) {
+  const n = +k.replace(/\D/g, '');
+  if (k === 'pass' || k === 'dpass' || k === 'come' || k === 'dcome' || /^[cd]\d/.test(k) || k === 'big6' || k === 'big8') return 1;
+  if (/^cx\d/.test(k)) return 6 / WAYS[n]; if (/^dx\d/.test(k)) return WAYS[n] / 6;
+  if (/^p\d/.test(k)) return PLACE_PAYS[n][0] / PLACE_PAYS[n][1]; if (/^h\d/.test(k)) return HARD_PAYS[n];
+  if (PROP_PAYS[k]) return PROP_PAYS[k]; if (BONUS_PAYS[k]) return BONUS_PAYS[k];
+  return 0;
+}
+class Craps {
+  constructor(rules) {
+    this.r = Object.assign({}, CRAPS_DEFAULT, rules || {}); if (!CRAPS_VARIANTS[this.r.variant]) this.r.variant = 'std'; if (![3, 10, 100].includes(this.r.odds)) this.r.odds = 3;
+    this.banks = {}; this.state = 'betting'; this.lay = {}; this.point = null; this.history = [];
+    this.made = []; this.fireOpen = true; this.bonusHit = []; this.bonusFresh = true; this.rolls = 0; this.shooterRolls = 0;
+  }
+  setRules(r) { Object.assign(this.r, r); return true; }
+  get crapless() { return this.r.variant === 'crapless'; }
+  points() { return CRAPS_POINTS[this.r.variant]; }
+  layOf(pid) { return this.lay[pid] || (this.lay[pid] = {}); }
+  onTable(pid) { const L = this.lay[pid] || {}; return Object.values(L).reduce((s, v) => s + v, 0); }
+  anyBets() { return Object.values(this.lay).some(L => Object.values(L).some(v => v > 0)); }
+  // Can `pid` make `key` add up to `total` right now? have = their layout merged with bets waiting for this roll.
+  betError(pid, key, total, have, partial) {
+    const r = this.r, P = this.point, n = +key.replace(/\D/g, ''), cl = this.crapless, H = have || this.layOf(pid);
+    if (!(total > 0)) return null;
+    const need = m => total < m - 1e-9 && !partial ? `${crapsName(key)} needs at least $${m}.` : null, cap = m => total > m + 1e-9 ? `${crapsName(key)}: the limit is $${m.toLocaleString()}.` : null;
+    switch (true) {
+      case key === 'pass': return P != null ? 'Pass Line bets go down before the come-out roll.' : need(r.min) || cap(r.max);
+      case key === 'dpass': return cl ? 'There are no Don’t bets at Crapless Craps.' : P != null ? 'Don’t Pass bets go down before the come-out roll.' : need(r.min) || cap(r.max);
+      case key === 'come': return P == null ? 'Come bets are made once a point is set. On the come-out, bet the Pass Line.' : need(r.min) || cap(r.max);
+      case key === 'dcome': return cl ? 'There are no Don’t bets at Crapless Craps.' : P == null ? 'Don’t Come bets are made once a point is set.' : need(r.min) || cap(r.max);
+      case key === 'po': return P == null || !H.pass ? 'Take odds once a point is set and you have a Pass Line bet.' : cap(halfDown(H.pass * oddsMult(r, P)));
+      case key === 'dpo': return P == null || !H.dpass ? 'Lay odds once a point is set and you have a Don’t Pass bet.' : cap(halfDown(H.dpass * oddsMult(r, P) * 6 / WAYS[P]));
+      case /^cx\d+$/.test(key): return !H['c' + n] ? `You need a Come bet on the ${n} first.` : cap(halfDown(H['c' + n] * oddsMult(r, n)));
+      case /^dx\d+$/.test(key): return !H['d' + n] ? `You need a Don’t Come bet on the ${n} first.` : cap(halfDown(H['d' + n] * oddsMult(r, n) * 6 / WAYS[n]));
+      case /^p\d+$/.test(key): return !this.points().includes(n) ? 'There is no Place bet on that number.' : need(r.min) || cap(r.max);
+      case /^h\d+$/.test(key): return !HARD_PAYS[n] ? 'Unknown bet.' : need(1) || cap(Math.round(r.max / 4));
+      case key === 'field' || key === 'big6' || key === 'big8': return need(r.min) || cap(r.max);
+      case !!PROP_PAYS[key]: return need(1) || cap(Math.round(r.max / 10));
+      case key === 'fire': return cl ? 'The Fire Bet isn’t offered at Crapless Craps.' : !this.fireOpen ? 'The Fire Bet goes down before a new shooter’s first roll.' : cap(FIRE_MAX);
+      case !!BONUS_PAYS[key]: return !this.bonusFresh || P != null ? 'Bonus Craps bets go down on a come-out roll, after a 7.' : cap(BONUS_MAX);
+    }
+    return 'Unknown bet.';
+  }
+  // Bets that can be taken back between rolls (never a contract bet: a Pass or Come bet with its point set).
+  removable(key) { return ['po', 'dpo', 'big6', 'big8', 'dpass'].includes(key) || /^(p|h|cx|dx|d)\d+$/.test(key) || (key === 'pass' && this.point == null); }
+  takeDown(pid, key, amt) {
+    const L = this.layOf(pid); if (!L[key] || !this.removable(key)) return 0;
+    if (key === 'dpass' && L.dpo) { amt = L[key]; } // the odds come down with it
+    const a = Math.min(amt > 0 ? amt : L[key], L[key]); L[key] = halfDown(L[key] - a); if (!(L[key] > 0)) delete L[key];
+    let back = a; if (key === 'dpass' && !L.dpass && L.dpo) { back += L.dpo; delete L.dpo; }
+    if (key === 'pass' && !L.pass && L.po) { back += L.po; delete L.po; }
+    if (/^d\d+$/.test(key) && !L[key] && L['dx' + key.slice(1)]) { back += L['dx' + key.slice(1)]; delete L['dx' + key.slice(1)]; }
+    if (!Object.keys(L).length) delete this.lay[pid];
+    return back;
+  }
+  // A player leaving: everything that can come down comes back; contract bets, Fire and Bonus bets stay with the house.
+  leave(pid) { const L = this.lay[pid] || {}; let back = 0; for (const k of Object.keys(L)) if (this.removable(k)) back += this.takeDown(pid, k); delete this.lay[pid]; return halfDown(back); }
+  validate(bets) {
+    const per = {};
+    for (const b of bets) { if (!b) continue; const H = Object.assign({}, this.layOf(b.pid));
+      for (const k in b.spots) { const a = b.spots[k]; if (!a) continue; const tot = halfDown((H[k] || 0) + a), e = this.betError(b.pid, k, tot, H); if (e) return e; H[k] = tot; per[b.pid] = (per[b.pid] || 0) + a; } }
+    if (!Object.keys(per).length && !this.anyBets()) return 'Place a bet first.';
+    for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips for those bets.';
+    return null;
+  }
+  // One roll. bets[seat] = {pid, spots} for chips put down since the last roll; seatOf maps players to seats for events.
+  start(bets, forced, seatOf) {
+    const err = this.validate(bets); if (err) throw new Error(err);
+    seatOf = seatOf || {}; for (let i = 0; i < bets.length; i++) if (bets[i]) seatOf[bets[i].pid] = i;
+    this.bankStart = Object.assign({}, this.banks); this.wageredBy = {}; this.wagered = 0;
+    for (const b of bets) { if (!b) continue; const L = this.layOf(b.pid);
+      for (const k in b.spots) { const a = b.spots[k]; if (!a) continue; this.banks[b.pid] -= a; L[k] = halfDown((L[k] || 0) + a); this.wageredBy[b.pid] = (this.wageredBy[b.pid] || 0) + a; this.wagered += a; } }
+    const d = forced ? forced.slice(0, 2) : [rint(6) + 1, rint(6) + 1], t = d[0] + d[1], hard = d[0] === d[1], P = this.point, cl = this.crapless;
+    this.rolls++; this.shooterRolls++; this.fireOpen = false;
+    const ev = [{ t: 'roll', dice: d, total: t, point: P, hard }];
+    const pay = (pid, k, profit, stays, result) => {
+      const L = this.layOf(pid), stake = L[k] || 0, win = halfDown(profit);
+      const ret = result === 'win' ? (stays ? win : stake + win) : result === 'push' ? (stays ? 0 : stake) : 0;
+      this.banks[pid] += ret; if (!stays || result === 'lose') delete L[k];
+      ev.push({ t: 'settle', pid, seat: seatOf[pid], key: k, stake, ret, result, stays: !!stays && result !== 'lose' });
+    };
+    const moves = [];
+    for (const pid of Object.keys(this.lay)) {
+      const L = this.lay[pid];
+      for (const k of Object.keys(L)) {
+        const a = L[k]; if (!a) continue; const n = +k.replace(/\D/g, '');
+        // one-roll bets
+        if (k === 'field') { pay(pid, k, [2, 3, 4, 9, 10, 11, 12].includes(t) ? a * (t === 2 ? 2 : t === 12 ? 3 : 1) : 0, false, [2, 3, 4, 9, 10, 11, 12].includes(t) ? 'win' : 'lose'); continue; }
+        if (PROP_PAYS[k]) { const w = k === 'any7' ? t === 7 : k === 'anyc' ? [2, 3, 12].includes(t) : t === n; pay(pid, k, w ? a * PROP_PAYS[k] : 0, false, w ? 'win' : 'lose'); continue; }
+        if (k === 'big6' || k === 'big8') { if (t === n) pay(pid, k, a, true, 'win'); else if (t === 7) pay(pid, k, 0, false, 'lose'); continue; }
+        if (/^h\d+$/.test(k)) { if (P == null) continue; if (t === n && hard) pay(pid, k, a * HARD_PAYS[n], true, 'win'); else if (t === 7 || t === n) pay(pid, k, 0, false, 'lose'); continue; }
+        if (/^p\d+$/.test(k)) { if (P == null) continue; if (t === n) pay(pid, k, a * PLACE_PAYS[n][0] / PLACE_PAYS[n][1], true, 'win'); else if (t === 7) pay(pid, k, 0, false, 'lose'); continue; }
+        // line bets
+        if (k === 'pass') {
+          if (P == null) { const w = cl ? t === 7 : t === 7 || t === 11, l = !cl && [2, 3, 12].includes(t); if (w) pay(pid, k, a, true, 'win'); else if (l) pay(pid, k, 0, false, 'lose'); }
+          else if (t === P) pay(pid, k, a, true, 'win'); else if (t === 7) pay(pid, k, 0, false, 'lose');
+          continue;
+        }
+        if (k === 'po') { if (t === P) pay(pid, k, a * 6 / WAYS[P], false, 'win'); else if (t === 7) pay(pid, k, 0, false, 'lose'); continue; }
+        if (k === 'dpass') {
+          if (P == null) { if (t === 2 || t === 3) pay(pid, k, a, true, 'win'); else if (t === 12) pay(pid, k, 0, true, 'push'); else if (t === 7 || t === 11) pay(pid, k, 0, false, 'lose'); }
+          else if (t === 7) pay(pid, k, a, true, 'win'); else if (t === P) pay(pid, k, 0, false, 'lose');
+          continue;
+        }
+        if (k === 'dpo') { if (t === 7) pay(pid, k, a * WAYS[P] / 6, false, 'win'); else if (t === P) pay(pid, k, 0, false, 'lose'); continue; }
+        if (k === 'come' || k === 'dcome') { moves.push([pid, k, a]); continue; } // settled after the numbers they might move to
+        if (/^c\d+$/.test(k)) { if (t === n) pay(pid, k, a, false, 'win'); else if (t === 7) pay(pid, k, 0, false, 'lose'); continue; }
+        if (/^cx\d+$/.test(k)) { // come odds are off on the come-out roll: returned if the come bet is decided then
+          if (t === n) pay(pid, k, P == null ? 0 : a * 6 / WAYS[n], false, P == null ? 'push' : 'win');
+          else if (t === 7) pay(pid, k, 0, false, P == null ? 'push' : 'lose');
+          continue;
+        }
+        if (/^d\d+$/.test(k)) { if (t === 7) pay(pid, k, a, false, 'win'); else if (t === n) pay(pid, k, 0, false, 'lose'); continue; }
+        if (/^dx\d+$/.test(k)) { if (t === 7) pay(pid, k, a * WAYS[n] / 6, false, 'win'); else if (t === n) pay(pid, k, 0, false, 'lose'); continue; }
+      }
+    }
+    // Come and Don't Come bets made for this roll: win, lose, or travel to the number
+    for (const [pid, k, a] of moves) {
+      const L = this.layOf(pid);
+      if (k === 'come') {
+        if (cl ? t === 7 : t === 7 || t === 11) pay(pid, k, a, false, 'win');
+        else if (!cl && [2, 3, 12].includes(t)) pay(pid, k, 0, false, 'lose');
+        else { delete L.come; L['c' + t] = halfDown((L['c' + t] || 0) + a); ev.push({ t: 'move', pid, seat: seatOf[pid], from: 'come', to: 'c' + t, amount: a }); }
+      } else {
+        if (t === 2 || t === 3) pay(pid, k, a, false, 'win'); else if (t === 12) pay(pid, k, 0, false, 'push');
+        else if (t === 7 || t === 11) pay(pid, k, 0, false, 'lose');
+        else { delete L.dcome; L['d' + t] = halfDown((L['d' + t] || 0) + a); ev.push({ t: 'move', pid, seat: seatOf[pid], from: 'dcome', to: 'd' + t, amount: a }); }
+      }
+    }
+    // Bonus Craps: every number counts until a 7
+    if (t === 7) {
+      for (const pid of Object.keys(this.lay)) for (const k of ['small', 'tall', 'all']) if (this.lay[pid][k]) pay(pid, k, 0, false, 'lose');
+      this.bonusHit = []; this.bonusFresh = true;
+    } else {
+      if (!this.bonusHit.includes(t)) this.bonusHit.push(t);
+      this.bonusFresh = false;
+      for (const k of ['small', 'tall', 'all']) if (BONUS_NUMS[k].every(x => this.bonusHit.includes(x)))
+        for (const pid of Object.keys(this.lay)) if (this.lay[pid][k]) pay(pid, k, this.lay[pid][k] * BONUS_PAYS[k], false, 'win');
+    }
+    // the point
+    let sevenOut = false;
+    if (P == null) { if (this.points().includes(t) && !(t === 7)) { this.point = t; ev.push({ t: 'point', point: t }); } }
+    else if (t === P) { if (!this.made.includes(t)) this.made.push(t); this.point = null; ev.push({ t: 'point', point: null, made: t, made_n: this.made.length }); }
+    else if (t === 7) { this.point = null; sevenOut = true; ev.push({ t: 'point', point: null, sevenOut: true }); }
+    if (sevenOut) this.endShooter(ev, pay);
+    this.history.push({ d, t, p: P, so: sevenOut }); if (this.history.length > 120) this.history.shift();
+    for (const pid of Object.keys(this.lay)) if (!Object.keys(this.lay[pid]).length) delete this.lay[pid];
+    const nets = {}; for (const p in this.banks) if (p in this.bankStart) nets[p] = this.banks[p] - this.bankStart[p];
+    ev.push({ t: 'end', nets, wageredBy: this.wageredBy, wagered: this.wagered, total: t, point: this.point, sevenOut, made: this.made.slice() });
+    this.state = 'betting';
+    return ev;
+  }
+  // The shooter's turn ends (seven-out, or the shooter left): Fire Bets are settled and the next shooter starts fresh.
+  endShooter(ev, pay) {
+    const n = this.made.length, rolls = this.shooterRolls;
+    if (!pay) { // called from outside a roll: settle straight into the banks
+      pay = (pid, k, profit, stays, result) => { const L = this.layOf(pid), stake = L[k] || 0, ret = result === 'win' ? stake + halfDown(profit) : 0; this.banks[pid] = (this.banks[pid] || 0) + ret; delete L[k]; ev.push({ t: 'settle', pid, key: k, stake, ret, result }); };
+    }
+    for (const pid of Object.keys(this.lay)) if (this.lay[pid].fire) { const p = FIRE_PAYS[Math.min(n, 6)]; pay(pid, 'fire', p ? this.lay[pid].fire * p : 0, false, p ? 'win' : 'lose'); }
+    ev.push({ t: 'shooterDone', made: this.made.slice(), rolls });
+    this.made = []; this.fireOpen = true; this.shooterRolls = 0;
+  }
+}
+// Exact odds. Line bets by first-step analysis; Fire and Bonus by solving the dice as a Markov chain.
+function crapsEdges(r) {
+  const P = t => WAYS[t] / 36, cl = r.variant === 'crapless', pts = CRAPS_POINTS[r.variant], e = {};
+  const win = n => WAYS[n] / (WAYS[n] + 6); // point n made before a 7
+  let pass = cl ? P(7) : P(7) + P(11); if (!cl) pass -= P(2) + P(3) + P(12);
+  for (const n of pts) pass += P(n) * (2 * win(n) - 1);
+  e.pass = -pass * 100;
+  if (!cl) { let dp = P(2) + P(3) - P(7) - P(11); for (const n of pts) dp += P(n) * (1 - 2 * win(n)); e.dpass = -dp * 100; e.dpassResolved = -dp * 100 / (1 - P(12)); }
+  for (const n of pts) { const [a, b] = PLACE_PAYS[n], w = win(n); e['p' + n] = -(w * a / b - (1 - w)) * 100; }
+  e.field = -((P(2) * 2 + P(12) * 3 + P(3) + P(4) + P(9) + P(10) + P(11)) - (P(5) + P(6) + P(7) + P(8))) * 100;
+  e.big6 = e.big8 = -(win(6) - (1 - win(6))) * 100;
+  for (const n of [4, 6, 8, 10]) { const ph = 1 / 36, pe = P(n) - ph, pw = ph / (ph + pe + P(7)); e['h' + n] = -(pw * HARD_PAYS[n] - (1 - pw)) * 100; }
+  e.any7 = -(P(7) * 4 - (1 - P(7))) * 100; const pc = P(2) + P(3) + P(12); e.anyc = -(pc * 7 - (1 - pc)) * 100;
+  e.r2 = -(P(2) * 30 - (1 - P(2))) * 100; e.r12 = e.r2; e.r3 = -(P(3) * 15 - (1 - P(3))) * 100; e.r11 = e.r3;
+  // Bonus Craps: probability that every number in a set rolls before a 7 (inclusion-exclusion over which numbers are missed)
+  const bonus = nums => { let s = 0; const m = nums.length; for (let mask = 0; mask < 1 << m; mask++) { let w = 6, bits = 0; for (let i = 0; i < m; i++) if (mask >> i & 1) { w += WAYS[nums[i]]; bits++; } s += (bits % 2 ? -1 : 1) * 6 / w; } return s; };
+  // ^ P(all of nums before 7) = sum over subsets S of (-1)^|S| * P(7 comes before every number in S) = sum (-1)^|S| 6/(6+ways(S))
+  for (const k of ['small', 'tall', 'all']) { const p = bonus(BONUS_NUMS[k]); e[k] = -(p * BONUS_PAYS[k] - (1 - p)) * 100; e[k + 'P'] = p; }
+  if (!cl) { // Fire Bet: count different points made before a seven-out
+    const memo = new Map();
+    const dist = made => { // made = bitmask of points made; returns distribution of the final count of made points
+      if (memo.has(made)) return memo.get(made);
+      // from a come-out roll: 7/11/2/3/12 keep us on the come-out (no change); a point n is set then made with win(n)
+      const out = Array(7).fill(0); let stay = 0;
+      for (let t = 2; t <= 12; t++) if (!pts.includes(t)) stay += P(t);
+      const cnt = m => { let c = 0; for (let i = 0; i < 6; i++) if (m >> i & 1) c++; return c; };
+      for (let i = 0; i < 6; i++) { const n = pts[i], pn = P(n) / (1 - stay);
+        out[cnt(made)] += pn * (1 - win(n)); // seven-out
+        const nm = made | (1 << i); if (nm === made) { /* repeat point: same state */ } else { const sub = dist(nm); for (let c = 0; c < 7; c++) out[c] += pn * win(n) * sub[c]; } }
+      // repeated points loop back to the same state: solve x = a + q x
+      let q = 0; for (let i = 0; i < 6; i++) if (made >> i & 1) q += P(pts[i]) / (1 - stay) * win(pts[i]);
+      for (let c = 0; c < 7; c++) out[c] /= (1 - q);
+      memo.set(made, out); return out;
+    };
+    const D = dist(0); let ev = -1; for (const c of [4, 5, 6]) ev += D[c] * (FIRE_PAYS[c] + 1);
+    e.fire = -ev * 100; e.fireDist = D;
+  }
+  for (const n of pts) { e['cx' + n] = 0; e['dx' + n] = 0; } e.po = 0; e.dpo = 0; e.come = e.pass; if (!cl) e.dcome = e.dpass;
+  return e;
+}
+
 const Engine = {
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, shuffle, setRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
@@ -1086,6 +1597,9 @@ const Engine = {
   MATCH_PAYS, BJM_PAYS, BJM_MAX, PUSH22_PAYS, bjMatchResult, push22Result, push22Odds,
   evalHand, catOf, describe, bestFive, CAT_NAME, SEVEN_FREQ, SEVEN_TOTAL, BLIND_PAY, TRIPS_TABLES, tripsEdge,
   uthSettle, uthPreflop, uthFlop, uthRiver, UTH, UTHTable, UTH_DEFAULT, pBlackjack, insuranceEdge, ROU, Roulette,
+  BAC_VARIANTS, BAC_DEFAULT, BAC_KEYS, BAC_NAME, DRAGON_PAYS, bacVal, bacTot, bankerDraws, bacResult, bacCoup, bacSettle, bacOdds, Baccarat,
+  TCP_VARIANTS, TCP_DEFAULT, TCP_CAT, PP_TABLES, ANTE_BONUS, SIX_PAYS, SIX_TABLES, SIX_MAX, tcpEval, tcpQualifies, tcpShouldPlay, tcpSettle, TCPTable,
+  CRAPS_VARIANTS, CRAPS_DEFAULT, CRAPS_POINTS, WAYS, oddsMult, PLACE_PAYS, HARD_PAYS, PROP_PAYS, FIRE_PAYS, BONUS_PAYS, BONUS_NUMS, FIRE_MAX, BONUS_MAX, crapsName, crapsPays, crapsEdges, Craps, halfDown,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = Engine; else G.Engine = Engine;
 })(typeof window !== 'undefined' ? window : globalThis);

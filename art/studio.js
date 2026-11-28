@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const TAU = Math.PI * 2;
 let rng = 1; const rnd = () => (rng = (rng * 16807) % 2147483647) / 2147483647; // repeatable randomness
@@ -148,6 +149,40 @@ function rail(radius, arc = Math.PI, color = '#2a1408') {
   const lt = tex(leatherCanvas(1024, 1024, color), true); lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.repeat.set(30, 2);
   const m = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ map: lt, roughness: .55, clearcoat: .35, clearcoatRoughness: .45, sheen: .3 }));
   m.position.y = .45; m.scale.y = .62; m.castShadow = m.receiveShadow = true; return m;
+}
+
+
+/* ---------------- casino dice and the ON/OFF puck ---------------- */
+// Precision casino dice: translucent-looking red with flush white pips. Box faces: +x 2, -x 5, +y 1, -y 6, +z 3, -z 4 (opposite faces add to 7).
+const PIPS = { 1: [[.5, .5]], 2: [[.25, .25], [.75, .75]], 3: [[.25, .25], [.5, .5], [.75, .75]], 4: [[.25, .25], [.75, .25], [.25, .75], [.75, .75]], 5: [[.25, .25], [.75, .25], [.5, .5], [.25, .75], [.75, .75]], 6: [[.27, .22], [.73, .22], [.27, .5], [.73, .5], [.27, .78], [.73, .78]] };
+function dieFaceCanvas(v, S = 512) {
+  const [c, g] = cv(S, S), gr = g.createRadialGradient(S * .4, S * .35, S * .05, S * .5, S * .5, S * .75);
+  gr.addColorStop(0, '#e8283f'); gr.addColorStop(.6, '#c10f28'); gr.addColorStop(1, '#8a0718'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  for (const [x, y] of PIPS[v]) {
+    const r = S * (v === 1 ? .1 : .085), sh = g.createRadialGradient(x * S - r * .25, y * S - r * .3, r * .1, x * S, y * S, r);
+    sh.addColorStop(0, '#ffffff'); sh.addColorStop(.8, '#efece6'); sh.addColorStop(1, '#bdb6aa');
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(x * S + r * .06, y * S + r * .1, r * 1.04, 0, TAU); g.fill();
+    g.fillStyle = sh; g.beginPath(); g.arc(x * S, y * S, r, 0, TAU); g.fill();
+  }
+  grain(g, S, S, 6); return c;
+}
+const DIE_MATS = {};
+function die() {
+  const faces = [2, 5, 1, 6, 3, 4].map(v => DIE_MATS[v] || (DIE_MATS[v] = new THREE.MeshPhysicalMaterial({ map: tex(dieFaceCanvas(v)), roughness: .18, clearcoat: 1, clearcoatRoughness: .08, sheen: .2, sheenColor: new THREE.Color('#ff4a5a') })));
+  const m = new THREE.Mesh(new RoundedBoxGeometry(1, 1, 1, 5, .07), faces); m.castShadow = m.receiveShadow = true; return m;
+}
+// Turn a die so face v points up (+y), then spin it about the vertical axis.
+function dieUp(m, v, spin = 0) { const R = { 1: [0, 0], 6: [Math.PI, 0], 2: [0, Math.PI / 2], 5: [0, -Math.PI / 2], 3: [-Math.PI / 2, 0], 4: [Math.PI / 2, 0] }[v]; m.rotation.set(R[0], spin, R[1], 'YXZ'); return m; }
+function puckCanvas(on, S = 512) {
+  const [c, g] = cv(S, S); g.fillStyle = on ? '#f4f1ea' : '#121214'; g.fillRect(0, 0, S, S);
+  g.strokeStyle = on ? '#1a1a1a' : '#f4f1ea'; g.lineWidth = S * .025; g.beginPath(); g.arc(S / 2, S / 2, S * .4, 0, TAU); g.stroke();
+  g.fillStyle = on ? '#111' : '#f4f1ea'; g.font = `700 ${S * .3}px "Barlow Condensed", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(on ? 'ON' : 'OFF', S / 2, S * .53);
+  grain(g, S, S, 8); return c;
+}
+function puck(on) {
+  const g = new THREE.Group(), side = new THREE.MeshPhysicalMaterial({ color: on ? '#e9e5dc' : '#141416', roughness: .35, clearcoat: .6 });
+  const top = new THREE.MeshPhysicalMaterial({ map: tex(puckCanvas(on)), roughness: .4, clearcoat: .5 });
+  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .32, 96), [side, top, side]); cyl.rotation.y = Math.PI / 2; cyl.castShadow = cyl.receiveShadow = true; g.add(cyl); return g;
 }
 
 /* ---------------- the roulette wheel ---------------- */
@@ -310,6 +345,65 @@ const SCENES = {
     lamp(scene, 1.5, 13, 4, 0, 0, 800, .42); scene.add(new THREE.HemisphereLight('#ffe9c9', '#04110a', .06));
     const cam = new THREE.PerspectiveCamera(30, w / h, .1, 200); cam.position.set(0, 6.8, 7.4); cam.lookAt(0, 0, .2);
     return finish(r, scene, cam, w, h, 9.6, .00016);
+  },
+  async craps(w, h) {
+    rng = 41; const { r, scene } = stage(w, h);
+    // canvas y → table z: z = (y/H - .5) * 34, so the print sits between z -6 and z +3
+    scene.add(felt('#0b5f33', 34, (g, W, H) => {
+      const Y = z => (z / 34 + .5) * H, X = x => (x / 34 + .5) * W;
+      g.strokeStyle = '#f3ecd6'; g.fillStyle = '#f3ecd6'; g.lineWidth = W * .0035; g.textAlign = 'center'; g.textBaseline = 'middle';
+      [4, 5, 6, 8, 9, 10].forEach((n, i) => { const x0 = X(-8 + i * 2.67); g.strokeRect(x0, Y(-6.4), X(2.67) - X(0), Y(-3.6) - Y(-6.4)); g.font = `700 ${W * (n === 6 || n === 9 ? .03 : .04)}px Cinzel, serif`; g.fillText(n === 6 ? 'SIX' : n === 9 ? 'NINE' : n, x0 + (X(2.67) - X(0)) / 2, Y(-4.9)); });
+      g.strokeRect(X(-8), Y(-3.3), X(16) - X(0), Y(-.3) - Y(-3.3)); g.font = `700 ${W * .03}px Cinzel, serif`; g.fillText('FIELD', X(-5), Y(-2.65));
+      g.font = `700 ${W * .026}px Cinzel, serif`; [2, 3, 4, 9, 10, 11, 12].forEach((n, i) => { const x = X(-6.3 + i * 2.1); g.fillText(n, x, Y(-1.35)); if (n === 2 || n === 12) { g.beginPath(); g.arc(x, Y(-1.35), W * .022, 0, TAU); g.stroke(); } });
+      g.strokeRect(X(-8), Y(0), X(16) - X(0), Y(2.6) - Y(0)); g.font = `700 ${W * .045}px Cinzel, serif`; g.fillText('PASS LINE', X(-1.5), Y(1.3));
+    }));
+    const d1 = dieUp(die(), 6, .6); d1.position.set(1.1, .5, -2.35); scene.add(d1);
+    const d2 = dieUp(die(), 1, -.5); d2.position.set(2.6, .5, -1.8); scene.add(d2);
+    const pk = puck(true); pk.position.set(-1.32, .16, -5.7); scene.add(pk);
+    scene.add(stack([25, 25, 25], 3.6, 1.3), stack([100, 100, 25, 25, 25], 5.2, 1.4), stack([5, 5, 5, 5, 5, 5], 1.35, -4.4), stack([100, 100, 100, 100], 6.6, 4.8), stack([25, 25, 25, 25, 25, 25], -6.2, 4.6));
+    lamp(scene, 0, 16, 6, 0, -.5, 900, .45); scene.add(new THREE.HemisphereLight('#ffe9c9', '#04110a', .06));
+    const cam = new THREE.PerspectiveCamera(34, w / h, .1, 200); cam.position.set(0, 10.5, 10.5); cam.lookAt(0, 0, -.8);
+    return finish(r, scene, cam, w, h, 12.6, .0002);
+  },
+  async bac(w, h) {
+    rng = 43; const { r, scene } = stage(w, h);
+    scene.add(felt('#6e1424', 34, (g, W, H) => { arcText(g, 'BANKER PAYS 19 TO 20', W / 2, H * .1, W * .3, W * .024, '#e9cf86', Math.PI / 2, .9); arcText(g, 'TIE PAYS 8 TO 1', W / 2, H * .1, W * .245, W * .02, '#e9cf86', Math.PI / 2, .7);
+      g.fillStyle = '#e9cf86'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${W * .026}px Cinzel, serif`; g.fillText('PLAYER', W * .405, H * .448); g.fillText('BANKER', W * .595, H * .448); }));
+    const pl = [C('K', 's'), C('9', 'h')], bk = [C('7', 'd'), C('Q', 'c')];
+    for (let i = 0; i < 2; i++) { const c = await card(pl[i]); c.position.set(-4.3 + i * 2.2, .02 + i * .001, .6); c.rotation.z = (rnd() - .5) * .05; scene.add(c); }
+    for (let i = 0; i < 2; i++) { const c = await card(bk[i]); c.position.set(2.1 + i * 2.2, .02 + i * .001, .6); c.rotation.z = (rnd() - .5) * .05; scene.add(c); }
+    scene.add(stack([100, 100, 100, 100, 25], -3.2, 3.9), stack([500, 500, 500], 3.3, 4.1), stack([1000, 1000], 6.4, 2.4), stack([25, 25, 25, 25], -6.6, 2.6));
+    lamp(scene, 0, 16, 6, 0, .5, 900, .45); scene.add(new THREE.HemisphereLight('#ffe9c9', '#1a0408', .06));
+    const cam = new THREE.PerspectiveCamera(32, w / h, .1, 200); cam.position.set(0, 10, 11.5); cam.lookAt(0, 0, .2);
+    return finish(r, scene, cam, w, h, 12.6, .00018);
+  },
+  async tcp(w, h) {
+    rng = 47; const { r, scene } = stage(w, h);
+    scene.add(felt('#2b1f6e', 34, (g, W, H) => { arcText(g, 'THREE CARD POKER', W / 2, H * .1, W * .32, W * .028, '#e9cf86', Math.PI / 2, .9); arcText(g, 'DEALER PLAYS WITH QUEEN HIGH OR BETTER', W / 2, H * .1, W * .365, W * .014, '#e9cf86', Math.PI / 2, 1.0);
+      g.strokeStyle = '#e9cf86'; g.lineWidth = W * .003; g.fillStyle = '#e9cf86'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${W * .011}px Cinzel, serif`;
+      [['PAIR PLUS', 2.7], ['ANTE', 4.4], ['PLAY', 6.1]].forEach(([t, z]) => { const y = (z / 34 + .5) * H; g.beginPath(); g.arc(W / 2, y, W * .023, 0, TAU); g.stroke(); g.fillText(t, W / 2, y); }); }));
+    const hand = [C('Q', 'h'), C('K', 'h'), C('A', 'h')];
+    for (let i = 0; i < 3; i++) { const c = await card(hand[i]); c.position.set(-1.5 + i * 1.5, .02 + i * .002, .5 - Math.abs(i - 1) * .12); c.rotation.z = (1 - i) * .14; scene.add(c); }
+    for (let i = 0; i < 3; i++) { const c = await card(null); c.position.set(-2.3 + i * 2.3, .02, -6.6); c.rotation.z = (rnd() - .5) * .05; scene.add(c); }
+    scene.add(stack([25, 25, 25], 0, 4.4), stack([5, 5], .05, 2.7), stack([100, 100, 100, 100], 5.4, 3.6), stack([25, 25, 25, 25, 25], -5.4, 3.4));
+    lamp(scene, 0, 16, 6, 0, .5, 900, .45); scene.add(new THREE.HemisphereLight('#ffe9c9', '#06041a', .06));
+    const cam = new THREE.PerspectiveCamera(32, w / h, .1, 200); cam.position.set(0, 10.5, 11); cam.lookAt(0, 0, .2);
+    return finish(r, scene, cam, w, h, 12.6, .00018);
+  },
+  // One die face seen straight down, for the 3D dice on the craps table (each face of a CSS cube).
+  async dieface(w, h, v) {
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .72; scene.environmentIntensity = .05;
+    const d = dieUp(die(), v); scene.add(d);
+    lamp(scene, -5, 11, 7, 0, 0, 230, .45); scene.add(new THREE.HemisphereLight('#fff3e0', '#331', .22));
+    const cam = new THREE.OrthographicCamera(-.5, .5, .5, -.5, .1, 50); cam.position.set(0, 10, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  },
+  async puck(w, h, on) {
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .9;
+    const p = puck(on === 'on'); scene.add(p);
+    lamp(scene, -3, 12, 5, 0, 0, 500, .5); scene.add(new THREE.HemisphereLight('#fff3e0', '#222', .45));
+    const cam = new THREE.OrthographicCamera(-1.08, 1.08, 1.08, -1.08, .1, 50); cam.position.set(0, 10, 2.2); cam.lookAt(0, 0, 0);
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
   },
   // The dealer's chip rack: ten tubes of chips lying on edge, seen from the player's side.
   async tray(w, h) {

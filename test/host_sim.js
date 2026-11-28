@@ -14,7 +14,7 @@ function sim(game, rounds, rules) {
       if (m.t === 'ev') { events += m.evs.length; for (const e of m.evs) {
         if (e.t === 'card' && e.card !== null) {
           if (game === 'bj' && e.spot === -1 && e.down) peeks++;
-          if (game === 'uth' && (e.to === 'dealer' || (e.to === 'seat' && b.seats && b.seats[e.seat] !== b.pid))) peeks++;
+          if ((game === 'uth' || game === 'tcp') && (e.to === 'dealer' || (e.to === 'seat' && b.seats && b.seats[e.seat] !== b.pid))) peeks++;
         }
         if (e.t === 'end') house -= Object.values(e.nets).reduce((a, c) => a + c, 0) / 1;  // counted once per bot; divided below
         if (e.t === 'phase') b.phase = e;
@@ -29,7 +29,12 @@ function sim(game, rounds, rules) {
   L.handle(bots[0].pid, { t: 'create', game, isPublic: true, limitIdx: 1, buyIn: 2000, rules }); bots[0].wallet -= 2000;
   const table = [...L.tables.values()][0];
   let playersNet = 0; const bc = table.broadcast.bind(table);
-  let sidesSettled = 0; table.broadcast = evs => { for (const e of evs) if (e.t === 'side') sidesSettled++; for (const e of evs) if (e.t === 'end') playersNet += Object.values(e.nets).reduce((a, c) => a + c, 0); bc(evs); };
+  let sidesSettled = 0, crapsHouse = 0, forfeits = 0, rolls = 0;
+  table.broadcast = evs => { for (const e of evs) if (e.t === 'side') sidesSettled++; for (const e of evs) if (e.t === 'end') playersNet += Object.values(e.nets).reduce((a, c) => a + c, 0);
+    if (game === 'craps') for (const e of evs) { if (e.t === 'roll') rolls++; if (e.t === 'settle') crapsHouse += e.result === 'lose' ? e.stake : e.result === 'win' ? -(e.stays ? e.ret : e.ret - e.stake) : 0; }
+    bc(evs); };
+  if (game === 'craps') { const g = table.g, ol = g.leave.bind(g); g.leave = pid => { const before = g.onTable(pid), back = ol(pid); forfeits += before - back; return back; }; }
+  const layoutTotal = () => game === 'craps' ? Object.keys(table.g.lay).reduce((a, pid) => a + table.g.onTable(pid), 0) : 0;
   const total0 = 6 * 1000000;
   let r = 0, stall = 0;
   while (table.rounds < rounds) {
@@ -47,7 +52,15 @@ function sim(game, rounds, rules) {
       if (ph === 'idle' || ph === 'betting') {
         const mine = table.seats.map((p, i) => p === b.pid ? i : -1).filter(i => i >= 0);
         if (mine.length && Math.random() < 0.5) {
-          if (game === 'rou') { const ks = ['n:' + rnd(38), 's:5-8', 'c:11', 'red', 'black', 'doz:' + (1 + rnd(3)), 'col:2', 'top', 'st:7', 'l:4']; const k = ks[rnd(ks.length)]; L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], key: k, amount: E.ROU.outside(k) ? 25 : [5, 10, 25][rnd(3)] }); if (Math.random() < 0.1) L.handle(b.pid, { t: 'act', a: 'unbet', seat: mine[0], key: k }); }
+          if (game === 'bac') { const ks = table.g.keys(), k = ks[rnd(ks.length)]; L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], key: Math.random() < 0.5 ? (Math.random() < 0.5 ? 'player' : 'banker') : k, amount: [5, 25, 25, 100][rnd(4)] }); if (Math.random() < 0.1) L.handle(b.pid, { t: 'act', a: 'unbet', seat: mine[0], key: k }); }
+          else if (game === 'tcp') L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], kind: ['ante', 'ante', 'pp', 'six'][rnd(4)], amount: [5, 10, 25][rnd(3)] });
+          else if (game === 'craps') {
+            const pts = E.CRAPS_POINTS[table.rules.variant], n = pts[rnd(pts.length)], ks = ['pass', 'dpass', 'come', 'dcome', 'po', 'dpo', 'cx' + n, 'dx' + n, 'p' + n, 'field', 'big6', 'h8', 'any7', 'r11', 'fire', 'small', 'all'];
+            const k = ks[rnd(ks.length)]; L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], key: k, amount: [5, 10, 25][rnd(3)] });
+            if (Math.random() < 0.08) L.handle(b.pid, { t: 'act', a: 'take', key: ['p' + n, 'po', 'dpass', 'cx' + n, 'h8', 'pass'][rnd(6)] });
+            if (Math.random() < 0.05) L.handle(b.pid, { t: 'act', a: 'unbet', seat: mine[0], key: k });
+          }
+          else if (game === 'rou') { const ks = ['n:' + rnd(38), 's:5-8', 'c:11', 'red', 'black', 'doz:' + (1 + rnd(3)), 'col:2', 'top', 'st:7', 'l:4']; const k = ks[rnd(ks.length)]; L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], key: k, amount: E.ROU.outside(k) ? 25 : [5, 10, 25][rnd(3)] }); if (Math.random() < 0.1) L.handle(b.pid, { t: 'act', a: 'unbet', seat: mine[0], key: k }); }
           else if (game === 'bj' && table.bets[mine[0]] && Math.random() < 0.4) { const ks = E.BJ_VARIANTS[table.rules.variant].sides; if (ks.length) L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], amount: [1, 5, 10][rnd(3)], kind: ks[rnd(ks.length)] }); }
           else L.handle(b.pid, { t: 'act', a: 'bet', seat: mine[0], amount: [5, 25, 25, 100][rnd(4)], kind: game === 'uth' && Math.random() < 0.2 ? 'trips' : game === 'bj' ? 'main' : 'ante' });
         }
@@ -64,7 +77,7 @@ function sim(game, rounds, rules) {
     const atTable = [...table.players.values()].reduce((a, p) => a + p.chips, 0);
     if (!table.inRound()) {
       const refunds = [...L.refunds.values()].reduce((a, c) => a + c, 0);
-      const lhs = bots.reduce((a, x) => a + x.wallet, 0) + atTable + refunds, rhs = total0 + playersNet;
+      const lhs = bots.reduce((a, x) => a + x.wallet, 0) + atTable + refunds + layoutTotal() + (game === 'craps' ? crapsHouse + forfeits : 0), rhs = game === 'craps' ? total0 : total0 + playersNet;
       if (Math.abs(lhs - rhs) > 0.01) { console.log('VIOLATION', game, 'after', JSON.stringify(lastAct), 'diff', lhs - rhs, 'bot', b.pid, 'online', b.online, 'at', b.at); process.exit(1); }
     }
     const inRoundStake = table.inRound() ? (game === 'bj' ? (table.g.spots || []).reduce((a, sp) => a + (sp ? sp.hands.reduce((x, h) => x + (h.result ? 0 : h.bet), 0) + 0 : 0), 0) : 0) : 0;
@@ -76,9 +89,9 @@ function sim(game, rounds, rules) {
   const wallets = bots.reduce((a, b) => a + b.wallet, 0);
   // house result straight from the engine ledger
   const g = table.g; let houseWin = 0; void g;
-  return { game, sidesSettled, variant: table.rules.variant, rounds: table.rounds, players_left: table.players.size, wallets, total0, events, peeks, playersNet };
+  return { game, sidesSettled, variant: table.rules.variant, rounds: table.rounds, players_left: table.players.size, wallets, total0, events, peeks, playersNet: game === 'craps' ? -(crapsHouse + forfeits) : playersNet, layoutLeft: layoutTotal(), rolls, forfeits };
 }
-for (const [game, rules] of [['bj', {}], ['bj', { variant: 'free' }], ['bj', { variant: 'match' }], ['bj', { variant: 'dx' }], ['uth'], ['rou']]) {
+for (const [game, rules] of [['bj', {}], ['bj', { variant: 'free' }], ['bj', { variant: 'match' }], ['bj', { variant: 'dx' }], ['uth'], ['rou'], ['bac', { variant: 'pb' }], ['bac', { variant: 'ez' }], ['tcp', { variant: 'six' }], ['craps', { variant: 'std' }], ['craps', { variant: 'crapless', odds: 10 }]]) {
   const R = sim(game, 3000, rules); if (rules && rules.variant) R.game += ' ' + rules.variant;
   const lost = R.total0 - R.wallets;
   const drift = Math.abs(-lost - R.playersNet);
@@ -86,4 +99,6 @@ for (const [game, rules] of [['bj', {}], ['bj', { variant: 'free' }], ['bj', { v
   if (drift > 0.01) throw new Error('chips not conserved');
   if (R.peeks) throw new Error('hidden card leaked');
   if (R.players_left) throw new Error('players stuck at table');
+  if (R.layoutLeft) throw new Error('chips left on the craps layout after everyone left: ' + R.layoutLeft);
+  if (R.game.startsWith('craps')) console.log(`   ${R.rolls} rolls, $${R.forfeits.toFixed(2)} in contract bets forfeited by players who walked away`);
 }

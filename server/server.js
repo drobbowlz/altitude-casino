@@ -7,7 +7,7 @@ const { WebSocketServer } = require('ws');
 const Host = require('../src/host.js');
 
 const PORT = +process.env.PORT || 8787;
-const PROTOCOL = 2;
+const PROTOCOL = 3;
 const lobby = new Host.Lobby(Host.realClock, { maxTables: 300 });
 const started = Date.now();
 

@@ -97,7 +97,7 @@ async def main():
         await pg.wait_for_timeout(800)
         await pg.click('[data-go="roulette"]'); await pg.wait_for_timeout(2500)
         title = await pg.evaluate("(document.querySelector('.sh-h h3')||{}).textContent")
-        ok(await pg.evaluate('window.__APP.version') == '1.1.1' and title == 'Roulette', f"quick launch opens the roulette table setup on 1.1.1 ({title})")
+        ok(await pg.evaluate('window.__APP.version') == '1.1.1' and title == 'Roulette tables', f"quick launch opens the roulette table setup on 1.1.1 ({title})")
         ok('1.1.0' in version_of(exe), 'exe untouched for content-only update')
 
         # automatic updates: on, and 1.1.2 installs by itself

@@ -40,7 +40,7 @@ pathlib.Path('desktop/launcher').mkdir(parents=True,exist_ok=True)
 pathlib.Path('desktop/launcher/casino.html').write_text(d)
 print('desktop page', len(d)//1024, 'KB')
 # ---- the launcher window (library, downloads, settings) ----
-_la={k:'data:image/webp;base64,'+_art[f] for k,f in [('hero','hero-wide'),('bj','cover-bj'),('uth','cover-uth'),('rou','cover-rou')]}
+_la={k:'data:image/webp;base64,'+_art[f] for k,f in [('hero','hero-wide'),('bj','cover-bj'),('uth','cover-uth'),('rou','cover-rou'),('craps','cover-craps'),('bac','cover-bac'),('tcp','cover-tcp')]}
 lh=(s/'launcher.html').read_text().replace('/*FONTS*/', css).replace('/*LAUNCHART*/{}', _j.dumps(_la))
 pathlib.Path('desktop/launcher/launcher.html').write_text(lh)
 pathlib.Path('dist/launcher.html').write_text(lh)

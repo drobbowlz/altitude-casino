@@ -9,6 +9,8 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     'tray': ('tray', 1200, 216, None, 82), 'wheel-bowl': ('wheelBowl', 1024, 1024, None, 84), 'wheel-rotor': ('wheelRotor', 1024, 1024, None, 86), **{f'room-{t}': ('room', 1920, 1080, t, 72) for t in ('low', 'main', 'high', 'salon')},
     **{f'chipv-{v}': ('chipview', 256, 236, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000)}, 'shuffler': ('shuffler', 440, 330, None, 86),
     **{f'chip-{v}': ('chiptop', 256, 256, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000)},
+    'cover-craps': ('craps', 1600, 900, None, 80), 'cover-bac': ('bac', 1600, 900, None, 80), 'cover-tcp': ('tcp', 1600, 900, None, 80),
+    **{f'die-{v}': ('dieface', 160, 160, v, 90) for v in range(1, 7)}, 'puck-on': ('puck', 128, 128, 'on', 90), 'puck-off': ('puck', 128, 128, 'off', 90),
 }
 def fonts_css():
     import re

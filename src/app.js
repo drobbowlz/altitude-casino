@@ -109,6 +109,9 @@ function freshStats() {
     bj: { rounds: 0, hands: 0, wagered: 0, net: 0, win: 0, lose: 0, push: 0, bj: 0, bust: 0, dbl: 0, split: 0, sur: 0, ins: 0, dealerBust: 0, coachN: 0, coachOK: 0, best: 0, worst: 0, expLoss: 0 },
     uth: { hands: 0, wagered: 0, net: 0, win: 0, lose: 0, push: 0, fold: 0, noQual: 0, cats: Array(10).fill(0), tripsWon: 0, best: 0, worst: 0, coachN: 0, coachOK: 0, expLoss: 0, bestHand: -1 },
     rou: { spins: 0, wagered: 0, net: 0, wins: 0, best: 0, worst: 0, expLoss: 0, bigWin: 0, straight: 0, red: 0, black: 0, green: 0, hits: Array(38).fill(0) },
+    bac: { hands: 0, wagered: 0, net: 0, wins: 0, best: 0, worst: 0, expLoss: 0, player: 0, banker: 0, tie: 0, naturals: 0, pairs: 0, d7: 0, p8: 0 },
+    tcp: { hands: 0, wagered: 0, net: 0, win: 0, lose: 0, push: 0, fold: 0, noQual: 0, cats: Array(6).fill(0), ppWon: 0, sixWon: 0, bonusWon: 0, best: 0, worst: 0, coachN: 0, coachOK: 0, expLoss: 0, bestHand: -1 },
+    craps: { rolls: 0, wagered: 0, net: 0, wins: 0, best: 0, worst: 0, expLoss: 0, sevens: 0, points: 0, longest: 0, fire: 0, totals: Array(13).fill(0) },
     history: [],
   };
 }
@@ -117,7 +120,7 @@ function loadSlot() {
   wallet = store.get('wallet', START_CASH); chips = cleanChips(store.get('chips', {}));
   if (econ.v < 2) { econ.v = 2; econ.migrated = true; } // before 1.3 the wallet held chips; it now counts as cash
   const s = store.get('stats', null), f = freshStats();
-  stats = !s ? f : { bj: Object.assign(f.bj, s.bj), uth: Object.assign(f.uth, s.uth), rou: Object.assign(f.rou, s.rou), history: s.history || [] };
+  stats = !s ? f : { bj: Object.assign(f.bj, s.bj), uth: Object.assign(f.uth, s.uth), rou: Object.assign(f.rou, s.rou), bac: Object.assign(f.bac, s.bac), tcp: Object.assign(f.tcp, s.tcp), craps: Object.assign(f.craps, s.craps), history: s.history || [] };
 }
 function save() { raw.set('settings', settings); if (!SLOT) return; store.set('wallet', m2(wallet)); store.set('chips', cleanChips(chips)); store.set('econ', econ); store.set('stats', stats); }
 const sleep = ms => new Promise(r => setTimeout(r, ms * settings.speed));
@@ -366,13 +369,13 @@ const IC = {
 
 /* ---------- felt cloth ---------- */
 // Every stakes level has its own table and room: the higher the limit, the richer the felt, rail and trim.
-const TIER_OF = { bj: ['low', 'main', 'high', 'salon'], uth: ['low', 'main', 'high', 'salon'], rou: ['main', 'high', 'salon'] };
+const TIER_OF = { bj: ['low', 'main', 'high', 'salon'], uth: ['low', 'main', 'high', 'salon'], rou: ['main', 'high', 'salon'], bac: ['low', 'main', 'high', 'salon'], tcp: ['low', 'main', 'high', 'salon'], craps: ['low', 'main', 'high', 'salon'] };
 function tierOf(game, r) { const L = (typeof LIMITS !== 'undefined' && LIMITS[game]) || [], i = L.findIndex(([a, b]) => a === r.min && b === r.max); return (TIER_OF[game] || TIER_OF.bj)[i < 0 ? 0 : i]; }
 const TIERS = {
-  low: { label: 'Low stakes', rail: ['#6b3320', '#3a160c', '#1c0905'], trim: 'rgba(255,214,170,.22)', felt: { bj: ['#16904f', '#0b6234', '#053a1d'], uth: ['#2366b8', '#13458a', '#08214a'], rou: ['#16904f', '#0b6234', '#053a1d'] } },
-  main: { label: 'Main floor', rail: ['#5b2c16', '#2e1208', '#120602'], trim: '#b98a3a', leather: true, felt: { bj: ['#0f8f6a', '#07604a', '#02362a'], uth: ['#1b7590', '#0f4d68', '#05263a'], rou: ['#13814a', '#0a5a32', '#03321b'] } },
-  high: { label: 'High limit', rail: ['#34343a', '#16161a', '#060607'], trim: '#d4af37', leather: true, double: true, plaque: 'HIGH LIMIT', felt: { bj: ['#a3243a', '#681327', '#33060f'], uth: ['#22356f', '#121f48', '#070d24'], rou: ['#1b4a85', '#0e2a52', '#06152d'] } },
-  salon: { label: 'High roller salon', rail: ['#221c14', '#0d0b08', '#030302'], trim: '#f3d27a', leather: true, double: true, gilt: true, damask: true, plaque: 'SALON PRIVÉ', felt: { bj: ['#34343a', '#1a1a1e', '#08080a'], uth: ['#40205f', '#24113d', '#0e061a'], rou: ['#2c2c31', '#151518', '#070708'] } },
+  low: { label: 'Low stakes', rail: ['#6b3320', '#3a160c', '#1c0905'], trim: 'rgba(255,214,170,.22)', felt: { bj: ['#16904f', '#0b6234', '#053a1d'], uth: ['#2366b8', '#13458a', '#08214a'], rou: ['#16904f', '#0b6234', '#053a1d'], bac: ['#1b8a5a', '#0d5e3b', '#04341f'], tcp: ['#1f5fa8', '#103f7a', '#061f42'], craps: ['#178a45', '#0c5f2e', '#043418'] } },
+  main: { label: 'Main floor', rail: ['#5b2c16', '#2e1208', '#120602'], trim: '#b98a3a', leather: true, felt: { bj: ['#0f8f6a', '#07604a', '#02362a'], uth: ['#1b7590', '#0f4d68', '#05263a'], rou: ['#13814a', '#0a5a32', '#03321b'], bac: ['#8a1f2e', '#5a0f1c', '#2a050b'], tcp: ['#5b2a86', '#3b175c', '#1b0830'], craps: ['#0f7d52', '#085a3a', '#023220'] } },
+  high: { label: 'High limit', rail: ['#34343a', '#16161a', '#060607'], trim: '#d4af37', leather: true, double: true, plaque: 'HIGH LIMIT', felt: { bj: ['#a3243a', '#681327', '#33060f'], uth: ['#22356f', '#121f48', '#070d24'], rou: ['#1b4a85', '#0e2a52', '#06152d'], bac: ['#16315f', '#0c1d3d', '#050c1f'], tcp: ['#1a6a4a', '#0d4a31', '#042617'], craps: ['#1d4f8a', '#0f2f57', '#06172e'] } },
+  salon: { label: 'High roller salon', rail: ['#221c14', '#0d0b08', '#030302'], trim: '#f3d27a', leather: true, double: true, gilt: true, damask: true, plaque: 'SALON PRIVÉ', felt: { bj: ['#34343a', '#1a1a1e', '#08080a'], uth: ['#40205f', '#24113d', '#0e061a'], rou: ['#2c2c31', '#151518', '#070708'], bac: ['#2b2b30', '#141417', '#060607'], tcp: ['#3a1622', '#250b14', '#0f0408'], craps: ['#5a1018', '#3a0910', '#1a0306'] } },
 };
 // The rail and felt for any table outline (path builder P(offset)).
 function tierCloth(kind, tier, P, W, H, x0, y0, x1) {
@@ -424,7 +427,8 @@ function arcText(id, txt, size, fill = GOLD, extra = '') { return `<text font-fa
    Connections: solo (a lobby running inside this page) and online (WebSocket)
    Both speak the same messages, so every table works the same way.
    ===================================================================== */
-const PROTOCOL = 2;
+const PROTOCOL = 3;
+const HASH_OF = { bj: 'blackjack', uth: 'holdem', rou: 'roulette', bac: 'baccarat', tcp: 'threecard', craps: 'craps' };
 const DEFAULT_SERVER = 'wss://altitude-casino.onrender.com/ws';
 const rhex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
 const curSave = () => saves.list.find(x => x.id === SLOT) || null;
@@ -552,12 +556,12 @@ const Net = {
   openTable(snap, conn, pd) {
     if (this.view) this.view.destroy();
     $('#lobby').classList.add('hidden'); closeModal();
-    const V = { bj: BJView, uth: UTHView, rou: RouView }[snap.table.game]; this.view = new V(conn, snap);
+    const V = { bj: BJView, uth: UTHView, rou: RouView, bac: BacView, tcp: TCPView, craps: CrapsView }[snap.table.game]; this.view = new V(conn, snap);
     if (pd) this.view.rack = addChips(Object.assign({}, pd.set), tableMix(pd.cash, snap.table.rules.min));
     this.view.mount();
     if (pd && pd.cash) toast(`The dealer changes your ${money(pd.cash)} in cash for chips.`, true);
     const v = this.view; if (!(chipsTotal(v.rack) > 0) && !(v.myChips() > 0)) setTimeout(() => { if (S.game === v && !(v.myChips() > 0)) openBuyChips(v, true); }, 700); // no chips yet: the dealer asks for your buy-in
-    try { history.replaceState(null, '', '#' + (snap.table.solo ? ({ bj: 'blackjack', uth: 'holdem', rou: 'roulette' })[snap.table.game] : 'online')); } catch (e) { /* ignore */ }
+    try { history.replaceState(null, '', '#' + (snap.table.solo ? HASH_OF[snap.table.game] : 'online')); } catch (e) { /* ignore */ }
   },
   // Sit down with a set of chips from your tray plus cash for the dealer to change.
   seat(pick, conn, msg) {
@@ -1614,6 +1618,8 @@ class UTHView extends TableView {
    Roulette (American double zero): wheel, layout, results board
    ===================================================================== */
 const R_ = E.ROU, ROU_EDGE = 2 / 38;
+// A pocket and the two either side of it on the wheel, in wheel order.
+function rouNeighbours(n) { const W = R_.WHEEL, i = W.indexOf(n); return [-2, -1, 0, 1, 2].map(d => W[(i + d + 38) % 38]); }
 // The layout is drawn in "units" along its long side (a) and across it (b), then turned for phones.
 function rouGeo(o) {
   const P = o === 'P', Z = 1.1, CW = 1.1, DH = 0.8, EH = 0.8, BT = 3 + DH + EH, AT = Z + 12 + CW;
@@ -1668,7 +1674,7 @@ class RouView extends TableView {
     super(conn, snap); this.game = 'rou'; this.spotEls = []; this.hist = []; this.history = (snap.history || []).slice();
     this.wAng = Math.random() * 360; this.ballAt = null; this.spinA = null; this.roundBets = null; this.dolly = null;
     this.LAY = {
-      L: { W: 1280, H: 975, wheel: [254, 332, 206], board: [54, 566, 400, 250], tray: [860, 130, 300], say: [254, 332], plates: [1160, 1010, 860, 710, 560].map(x => [x, 590]) },
+      L: { W: 1280, H: 975, wheel: [254, 332, 206], board: [54, 566, 400, 250], tray: [860, 130, 300], say: [254, 332], track: [482, 578, 740, 176], plates: [1130, 990, 850, 710, 570].map(x => [x, 790]) },
       P: { W: 600, H: 1300, wheel: [300, 230, 146], board: [24, 392, 552, 50], tray: [470, 96, 130], say: [300, 418], plates: [0, 1, 2, 3, 4].map(i => [530, 120 + i * 52]) },
     };
   }
@@ -1685,9 +1691,9 @@ class RouView extends TableView {
     S.el.append(this.clothHost, this.trayEl, this.wheelEl, this.boardEl, this.layHost);
     this.spotLayer = null; const pl = h('div', 'layer'); pl.style.pointerEvents = 'none'; S.el.appendChild(pl); this.makeSeats(pl); this.plates.forEach(p => p.style.pointerEvents = 'auto');
     S.fx = h('div', 'fx'); S.el.append(this.sayEl, S.fx, this.hud(this.solo ? 'Roulette' : this.t.name), this.panel());
-    this.layHost.addEventListener('click', e => { const z = e.target.closest('[data-k]'); if (z) this.place(z.dataset.k); });
+    this.layHost.addEventListener('click', e => { const t = e.target.closest('[data-nb]'); if (t) return this.neighbours(+t.dataset.nb); const z = e.target.closest('[data-k]'); if (z) this.place(z.dataset.k); });
     this.layHost.addEventListener('contextmenu', e => { const z = e.target.closest('[data-k]'); if (z) { e.preventDefault(); this.takeBack(z.dataset.k); } });
-    this.layHost.addEventListener('pointerover', e => { const z = e.target.closest('[data-k]'); this.hover(z ? z.dataset.k : null); });
+    this.layHost.addEventListener('pointerover', e => { const t = e.target.closest('[data-nb]'); if (t) return this.hover('nb:' + t.dataset.nb); const z = e.target.closest('[data-k]'); this.hover(z ? z.dataset.k : null); });
     this.layHost.addEventListener('pointerleave', () => this.hover(null));
     let last = performance.now(); const frame = now => { if (this.dead) return; const dt = Math.min(64, now - last); last = now; this.frame(now, dt); requestAnimationFrame(frame); }; requestAnimationFrame(frame);
   }
@@ -1718,7 +1724,9 @@ class RouView extends TableView {
     const t = u * 0.32, ln = u * 0.6, pt = u * 0.36;
     const zones = G.zones.map(z => { const w = z.kind === 'p' ? pt : (P ? (z.kind === 'v' ? ln : t) : (z.kind === 'v' ? t : ln)), hh = z.kind === 'p' ? pt : (P ? (z.kind === 'v' ? t : ln) : (z.kind === 'v' ? ln : t));
       return `<rect class="rz${z.kind === 'p' ? ' pt' : ''}" data-k="${z.key}" x="${z.x - w / 2}" y="${z.y - hh / 2}" width="${w}" height="${hh}" rx="${Math.min(w, hh) / 2}"/>`; }).join('');
-    this.layHost.innerHTML = `<svg viewBox="0 0 ${L.W} ${L.H}" class="rsvg"><g class="cells">${cells}</g><g class="zones">${zones}</g><g class="chips"></g><g class="dolly"></g></svg>`;
+    const hot = Promos.hotNumber(), hc = G.cells.find(c => c.key === 'n:' + hot), hotMark = hc ? `<g class="hotmark" transform="translate(${hc.r.x + hc.r.w - 9} ${hc.r.y + 9})"><circle r="7" fill="#1b1206" stroke="${GOLD}" stroke-width="1.2"/><path d="M0 -4.2l1.25 2.6 2.85.4-2.07 2 .5 2.83L0 2.5l-2.53 1.33.5-2.83-2.07-2 2.85-.4z" fill="${GOLD}"/><title>Today’s hot number</title></g>` : '';
+    this.layHost.innerHTML = `<svg viewBox="0 0 ${L.W} ${L.H}" class="rsvg"><g class="cells">${cells}</g>${hotMark}<g class="zones">${zones}</g>${P ? '' : this.trackSVG(L.track)}<g class="chips"></g><g class="dolly"></g></svg>`;
+    this.trackEls = {}; this.layHost.querySelectorAll('[data-nb]').forEach(g => { this.trackEls[g.dataset.nb] = g; });
     this.cellEls = {}; this.layHost.querySelectorAll('.rc').forEach(g => { this.cellEls[g.dataset.k] = g; });
     this.chipsG = this.layHost.querySelector('.chips'); this.dollyG = this.layHost.querySelector('.dolly');
     this.renderBets(); this.drawDolly();
@@ -1726,7 +1734,10 @@ class RouView extends TableView {
   hover(key) {
     if (this.hoverKey === key) return; this.hoverKey = key;
     for (const k in this.cellEls) this.cellEls[k].classList.remove('hl');
+    for (const k in this.trackEls || {}) this.trackEls[k].classList.remove('hl');
     if (!key || !this.canBet() || this.spinA) return;
+    if (key.startsWith('nb:')) { const ns = rouNeighbours(+key.slice(3)); ns.forEach(n => { const el = this.cellEls['n:' + n]; if (el) el.classList.add('hl'); const t = this.trackEls[n]; if (t) t.classList.add('hl'); });
+      this.infoHover = key; this.controls(); return; }
     const c = R_.cover(key); if (!c) return;
     if (key.startsWith('n:') || key.startsWith('s:') || key.startsWith('c:') || key.startsWith('st:') || key.startsWith('l:') || key.startsWith('tr:') || key === 'top' || /^(col|doz):|^(red|black|odd|even|low|high)$/.test(key)) {
       c.forEach(n => { const el = this.cellEls['n:' + n]; if (el) el.classList.add('hl'); });
@@ -1768,6 +1779,31 @@ class RouView extends TableView {
     this.bets[seat] = cur; this.updBank(); this.renderBets(); Snd.chip(3); this.controls(); return true;
   }
   myBets() { return this.bets[this.mySeat()] || null; }
+  // A call bet from the racetrack: a number and the two pockets either side of it on the wheel, one chip each.
+  neighbours(n) {
+    if (this.mySeat() < 0 || !this.canBet()) return;
+    const ns = rouNeighbours(n), spots = {}; for (const x of ns) spots['n:' + x] = this.sel;
+    if (this.sel * 5 > this.avail() + 1e-9) { toast(`Neighbours of ${R_.label(n)} takes five ${money(this.sel)} chips (${money(this.sel * 5)}).`); return; }
+    if (this.addBets(spots)) { this.say(`${R_.label(n)} and the neighbours`, 1100); const t = this.trackEls[n]; if (t) { t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 500); } }
+  }
+  // The racetrack: the 38 pockets in wheel order around a stadium, for neighbour bets.
+  trackSVG([x0, y0, w, h0]) {
+    const tw = 34, r = h0 / 2 - tw / 2, Ls = w - h0, cx = x0 + w / 2, cy = y0 + h0 / 2, Pm = 2 * Ls + 2 * Math.PI * r, seg = Pm / 38;
+    const at = (s, off) => { s = ((s % Pm) + Pm) % Pm; let x, y, nx, ny;
+      if (s < Ls) { x = cx - Ls / 2 + s; y = cy - r; nx = 0; ny = -1; }
+      else if (s < Ls + Math.PI * r) { const t = -Math.PI / 2 + (s - Ls) / r; nx = Math.cos(t); ny = Math.sin(t); x = cx + Ls / 2 + r * nx; y = cy + r * ny; }
+      else if (s < 2 * Ls + Math.PI * r) { x = cx + Ls / 2 - (s - Ls - Math.PI * r); y = cy + r; nx = 0; ny = 1; }
+      else { const t = Math.PI / 2 + (s - 2 * Ls - Math.PI * r) / r; nx = Math.cos(t); ny = Math.sin(t); x = cx - Ls / 2 + r * nx; y = cy + r * ny; }
+      return [x + nx * off, y + ny * off]; };
+    const s0 = Ls + Math.PI * r / 2; // 0 sits at the right-hand end, then the wheel order runs clockwise round the track
+    const cellsT = R_.WHEEL.map((n, i) => { const a = s0 + (i - 0.5) * seg, b = s0 + (i + 0.5) * seg, out = [], inn = [];
+      for (let k = 0; k <= 4; k++) { out.push(at(a + (b - a) * k / 4, tw / 2)); inn.push(at(b - (b - a) * k / 4, -tw / 2)); }
+      const [tx, ty] = at(s0 + i * seg, 0), fill = R_.color(n) === 'red' ? '#a8111c' : R_.color(n) === 'black' ? '#141414' : '#0d6e36';
+      return `<g class="tk" data-nb="${n}"><path d="M${out.concat(inn).map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L')}Z" fill="${fill}" stroke="rgba(255,250,235,.8)" stroke-width="1.2"/><text x="${tx.toFixed(1)}" y="${(ty + 5).toFixed(1)}" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="14" fill="#fff">${R_.label(n)}</text></g>`; }).join('');
+    return `<g class="track"><rect x="${x0 + tw}" y="${y0 + tw}" width="${w - 2 * tw}" height="${h0 - 2 * tw}" rx="${r - tw / 2}" fill="rgba(0,0,0,.14)" stroke="rgba(255,250,235,.5)"/>
+      <text x="${cx}" y="${cy - 6}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="17" letter-spacing="4" fill="${GOLD}">NEIGHBOURS</text>
+      <text x="${cx}" y="${cy + 16}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="13" fill="rgba(255,248,225,.75)">Click a number: it and the two pockets either side on the wheel, one chip each</text>${cellsT}</g>`;
+  }
   problems(b) {
     if (!b) return []; let inside = 0; const out = [];
     for (const k in b) { if (R_.outside(k)) { if (b[k] < this.r.min) out.push(`${R_.name(k)} needs at least ${money(this.r.min)}`); } else inside += b[k]; }
@@ -1798,7 +1834,8 @@ class RouView extends TableView {
         tot ? { k: 'double', label: 'Double', cls: 'a-clear', key: 'D', sub: money(tot * 2) } : { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot, key: 'B', sub: lastTot ? money(lastTot) : '' },
         { k: 'spin', label: this.solo ? 'Spin' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
       const cd = this.phase === 'betting' && this.deadline ? ` · spinning in <span id="cd">${this.secsLeft()}</span>s` : '';
-      const hk = this.infoHover && R_.cover(this.infoHover) ? `${R_.name(this.infoHover)} pays ${R_.pays(this.infoHover)} to 1 · wins ${R_.cover(this.infoHover).length} in 38 (${pct(R_.cover(this.infoHover).length / 38, 1)})` : '';
+      const nbk = this.infoHover && this.infoHover.startsWith('nb:') ? rouNeighbours(+this.infoHover.slice(3)) : null;
+      const hk = nbk ? `Neighbours of ${R_.label(nbk[2])}: ${nbk.map(R_.label).join(' · ')}, one ${money(this.sel)} chip on each (${money(this.sel * 5)})` : this.infoHover && R_.cover(this.infoHover) ? `${R_.name(this.infoHover)} pays ${R_.pays(this.infoHover)} to 1 · wins ${R_.cover(this.infoHover).length} in 38 (${pct(R_.cover(this.infoHover).length / 38, 1)})` : '';
       this.infoEl.innerHTML = seat < 0 ? '<b>Take a place</b>Click a seat to join the table'
         : tot ? `<b>Your bets: ${money(tot)}${cd}</b>${pr.length ? `<span class="warn">Table minimum: ${pr[0]}</span>` : hk || 'Right-click a bet to take it back'}`
         : `<b>Place your bets${cd}</b>${hk || 'Pick a chip, then click the layout · lines and corners cover more numbers'}`;
@@ -1919,6 +1956,1129 @@ class RouView extends TableView {
 }
 
 /* =====================================================================
+   Baccarat: a mini-baccarat table. The dealer deals Player and Banker by the tableau; players bet on a shared layout.
+   ===================================================================== */
+const BAC_GAMES = [
+  { v: 'pb', name: 'Baccarat', blurb: 'Bet Player, Banker or Tie. Banker pays 19 to 20. Pairs and Dragon Bonus side bets.' },
+  { v: 'ez', name: 'EZ Baccarat', blurb: 'No commission: Banker pays even money, but a Banker win with a three-card 7 pushes. Dragon 7 and Panda 8.' },
+];
+// Bead plate and big road, the scoreboards every baccarat table keeps. h = history [{w:'p'|'b'|'t', pt, bt, pp, bp}]
+function bacRoadsHTML(h, compact) {
+  const dot = x => `<i class="bd ${x.w}${x.pp ? ' pp' : ''}${x.bp ? ' bp' : ''}">${x.w === 't' ? x.pt : x.w === 'p' ? x.pt : x.bt}</i>`;
+  const bead = h.slice(compact ? -36 : -48);
+  // big road: a new column each time the winner changes; ties are a slash on the last mark
+  const cols = []; let cur = null;
+  for (const x of h) {
+    if (x.w === 't') { if (cur) { const l = cur[cur.length - 1]; l.ties = (l.ties || 0) + 1; } continue; }
+    if (!cur || cur.w !== x.w) { cur = []; cur.w = x.w; cols.push(cur); }
+    cur.push({ w: x.w, ties: 0, nat: x.nat });
+  }
+  const show = cols.slice(compact ? -12 : -16);
+  const n = { p: h.filter(x => x.w === 'p').length, b: h.filter(x => x.w === 'b').length, t: h.filter(x => x.w === 't').length };
+  return `<div class="road-h"><span class="rp">P ${n.p}</span><span class="rbk">B ${n.b}</span><span class="rt">T ${n.t}</span><em>${h.length} hand${h.length === 1 ? '' : 's'} this shoe</em></div>
+    <div class="roads"><div class="bead">${bead.map(dot).join('') || '<em>New shoe</em>'}</div>
+    <div class="big">${show.map(c => `<div class="col">${c.slice(0, 6).map(m => `<i class="${m.w}${m.ties ? ' tie' : ''}">${m.ties > 1 ? m.ties : ''}</i>`).join('')}</div>`).join('') || ''}</div></div>`;
+}
+class BacView extends TableView {
+  constructor(conn, snap) {
+    super(conn, snap); this.game = 'bac'; this.backCol = '#7d1626'; this.hist = []; this.history = (snap.history || []).slice();
+    this.hands = { player: [], banker: [] }; this.roundBets = null; this.results = [];
+    this.LAY = {
+      L: { W: 1280, H: 860, felt: [40, 66, 1240, 300, 440], shoe: [1130, 138], disc: [150, 138], tray: [640, 92, 300], say: [640, 300],
+        player: [551, 214], banker: [729, 214], road: [52, 216, 296, 126], plates: [[1105, 585], [880, 652], [640, 680], [400, 652], [175, 585]], k: 1 },
+      P: { W: 600, H: 1180, felt: [16, 66, 584, 540, 420], shoe: [488, 138], disc: [92, 138], tray: [300, 92, 190], say: [300, 300],
+        player: [227, 240], banker: [373, 240], road: [20, 322, 560, 112], plates: [[520, 905], [410, 945], [300, 960], [190, 945], [80, 905]], k: 0.8 },
+    };
+  }
+  get variant() { return this.r.variant === 'ez' ? 'ez' : 'pb'; }
+  keysOn() { return ['player', 'banker', 'tie'].concat(E.BAC_VARIANTS[this.variant].sides); }
+  betCost(b) { return !b ? 0 : Object.values(b).reduce((s, v) => s + v, 0); }
+  inThisHand() { return false; }
+  keys() { return { space: 'deal', enter: 'deal', c: 'clear', u: 'undo', backspace: 'undo', d: 'double', b: 'rebet' }; }
+  mySeat() { return this.seats.indexOf(this.me); }
+  build() {
+    document.title = (this.solo ? E.BAC_VARIANTS[this.variant].name : this.t.name) + ' · Altitude Casino';
+    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
+    S.el.append(this.clothHost, this.furniture());
+    this.layHost = h('div', 'layer rlay'); this.cardLayer = h('div', 'layer'); this.cardLayer.style.pointerEvents = 'none';
+    this.roadEl = h('div', 'bacroad'); this.ptot = h('div', 'tot btot p'); this.btot = h('div', 'tot btot b');
+    S.el.append(this.layHost, this.roadEl, this.cardLayer); this.cardLayer.append(this.ptot, this.btot);
+    const pl = h('div', 'layer'); pl.style.pointerEvents = 'none'; S.el.appendChild(pl); this.makeSeats(pl); this.plates.forEach(p => p.style.pointerEvents = 'auto');
+    S.fx = h('div', 'fx'); S.el.append(this.sayEl, S.fx, this.hud(this.solo ? E.BAC_VARIANTS[this.variant].name : this.t.name), this.panel());
+    this.layHost.addEventListener('click', e => { const z = e.target.closest('[data-k]'); if (z) this.place(z.dataset.k); });
+    this.layHost.addEventListener('contextmenu', e => { const z = e.target.closest('[data-k]'); if (z) { e.preventDefault(); this.takeBack(z.dataset.k); } });
+    this.layHost.addEventListener('pointerover', e => { const z = e.target.closest('[data-k]'); this.infoHover = z ? z.dataset.k : null; if (!this.inRound()) this.controls(); });
+  }
+  seatEls(i) { return [this.plates[i]]; }
+  seatXY(i) { return this.L().plates[i]; }
+  placeSpot() {}
+  // The printed layout: Tie on top, Banker, then Player nearest the players, with the side bets to each side.
+  zones() {
+    const P = S.orient === 'P', ez = this.variant === 'ez';
+    if (P) return {
+      tie: [150, 446, 300, 54], banker: [60, 508, 480, 70], player: [60, 586, 480, 70],
+      ...(ez ? { p8: [60, 664, 236, 58], d7: [304, 664, 236, 58] } : { pp: [60, 664, 116, 58], dp: [182, 664, 116, 58], db: [304, 664, 116, 58], bp: [424, 664, 116, 58] }) };
+    return {
+      tie: [470, 350, 340, 60], banker: [400, 420, 480, 88], player: [400, 516, 480, 88],
+      ...(ez ? { p8: [226, 420, 164, 184], d7: [890, 420, 164, 184] } : { pp: [226, 420, 164, 88], dp: [226, 516, 164, 88], bp: [890, 420, 164, 88], db: [890, 516, 164, 88] }) };
+  }
+  zoneLabel(k) {
+    const v = this.variant;
+    return { tie: ['TIE', 'PAYS 8 TO 1'], banker: ['BANKER', v === 'ez' ? 'PAYS 1 TO 1 · DRAGON 7 PUSHES' : 'PAYS 19 TO 20'], player: ['PLAYER', 'PAYS 1 TO 1'],
+      pp: ['P PAIR', '11 TO 1'], bp: ['B PAIR', '11 TO 1'], dp: ['DRAGON', 'BONUS · PLAYER'], db: ['DRAGON', 'BONUS · BANKER'], d7: ['DRAGON 7', '40 TO 1'], p8: ['PANDA 8', '25 TO 1'] }[k];
+  }
+  relayout() {
+    const L = this.L(), P = S.orient === 'P', Z = this.zones(); this.anchors = {};
+    const col = { player: '#1d4fa8', banker: '#a8121f', tie: '#0d7a3b', pp: '#1d4fa8', dp: '#1d4fa8', p8: '#1d4fa8', bp: '#a8121f', db: '#a8121f', d7: '#a8121f' };
+    let zones = '';
+    for (const k in Z) {
+      const [x, y, w, hh] = Z[k], [a, b] = this.zoneLabel(k), big = ['player', 'banker'].includes(k);
+      this.anchors[k] = [x + w / 2 + (big ? w * 0.28 : 0), y + hh / 2 + (big ? 0 : hh * 0.18)];
+      zones += `<g class="bz" data-k="${k}"><rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="${big ? 18 : 12}" fill="${col[k]}" fill-opacity="${big ? .22 : .16}" stroke="${GOLD}" stroke-opacity=".8" stroke-width="1.6"/>
+        <text x="${x + (big ? w * 0.34 : w / 2)}" y="${y + hh / 2 - (big ? 2 : hh > 100 ? 20 : 4)}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${big ? (P ? 24 : 30) : P ? 12 : 16}" fill="#fff6df" letter-spacing="2">${a}</text>
+        <text x="${x + (big ? w * 0.34 : w / 2)}" y="${y + hh / 2 + (big ? 20 : hh > 100 ? 2 : 14)}" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="600" font-size="${big ? 15 : P ? 10 : 12}" fill="${GOLD}" letter-spacing="1">${b}</text></g>`;
+    }
+    // card boxes: two cards side by side, the third card turned sideways on the outer side
+    const ck = L.k * 0.86, box = (c, t, pl) => { const x0 = pl ? c[0] - 218 * ck : c[0] - 92 * ck, w = 310 * ck;
+      return `<rect x="${x0}" y="${c[1] - 76 * ck}" width="${w}" height="${152 * ck}" rx="14" fill="rgba(0,0,0,.14)" stroke="${GOLD}" stroke-opacity=".55" stroke-width="1.2"/><rect x="${x0 + 5}" y="${c[1] - 71 * ck}" width="${w - 10}" height="${142 * ck}" rx="10" fill="none" stroke="${GOLD}" stroke-opacity=".22" stroke-width=".8"/>
+        <text x="${x0 + w / 2}" y="${c[1] + 100 * ck}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${19 * L.k}" letter-spacing="5" fill="${pl ? '#9cc0ff' : '#ff9ea6'}" opacity=".9">${t}</text>`; };
+    const sub = this.variant === 'ez' ? 'EZ BACCARAT · NO COMMISSION' : 'BACCARAT · BANKER PAYS 19 TO 20';
+    const print = `${box(L.player, 'PLAYER', true)}${box(L.banker, 'BANKER', false)}${P ? '' : `<text x="${L.W / 2}" y="${326}" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="600" font-size="${P ? 13 : 15}" letter-spacing="3" fill="rgba(255,248,225,.7)">${sub} · ${money(this.r.min)}–${money(this.r.max)}</text>`}`;
+    this.clothHost.innerHTML = clothSVG('bac', L, print, this.tier); this.placeFurniture(L);
+    this.layHost.innerHTML = `<svg viewBox="0 0 ${L.W} ${L.H}" class="rsvg">${zones}<g class="chips"></g></svg>`;
+    this.chipsG = this.layHost.querySelector('.chips'); this.zoneEls = {}; this.layHost.querySelectorAll('.bz').forEach(g => { this.zoneEls[g.dataset.k] = g; });
+    const [rx, ry, rw, rh] = L.road; Object.assign(this.roadEl.style, { left: rx + 'px', top: ry + 'px', width: rw + 'px', height: rh + 'px' }); this.roadEl.classList.toggle('compact', P);
+    this.plates.forEach((p, i) => { pos(p, L.plates[i][0], L.plates[i][1]); p.classList.toggle('mini', P); });
+    pos(this.sayEl, L.say[0], L.say[1]);
+    for (const side of ['player', 'banker']) this.hands[side].forEach((el, i) => el && this.placeCard(el, side, i));
+    this.placeTots(); this.renderRoads(); this.renderBets();
+  }
+  cardXY(side, i) {
+    const L = this.L(), [cx, cy] = L[side], k = L.k * 0.86;
+    if (i < 2) return { x: cx + (i - 0.5) * 80 * k, y: cy, rot: 0, sc: k };
+    return { x: cx + (side === 'player' ? -1 : 1) * 149 * k, y: cy, rot: 90, sc: k }; // the third card goes sideways, as dealers place it
+  }
+  placeCard(el, side, i) { const p = this.cardXY(side, i); pos(el, p.x - CW / 2, p.y - CH / 2); el.style.transform = `rotate(${p.rot}deg) scale(${p.sc})`; el._sc = p.sc; el._rot = p.rot; }
+  placeTots() { const L = this.L(), k = L.k * 0.86; pos(this.ptot, L.player[0], L.player[1] - 98 * k); pos(this.btot, L.banker[0], L.banker[1] - 98 * k); }
+  renderRoads() { this.roadEl.innerHTML = bacRoadsHTML(this.history, S.orient === 'P'); }
+  // ---------- betting ----------
+  canBet() { return !this.inRound() && this.seats.includes(this.me); }
+  capFor(k) { return ['player', 'banker'].includes(k) ? this.r.max : k === 'tie' ? Math.round(this.r.max / 5) : Math.max(25, Math.round(this.r.max / 10)); }
+  place(key) {
+    const seat = this.mySeat(); if (seat < 0) { toast('Click a seat to sit down first.'); return; } if (!this.canBet() || !this.keysOn().includes(key)) return;
+    const v = this.sel, cur = ((this.bets[seat] || {})[key]) || 0, b0 = this.bets[seat] || {};
+    if (v > this.avail() + 1e-9) { toast('Not enough chips. Buy chips with cash, or pick a smaller chip.'); return; }
+    if (cur + v > this.capFor(key) + 1e-9) { toast(`${E.BAC_NAME[key]}: the limit is ${money(this.capFor(key))}.`); return; }
+    if (!['player', 'banker', 'tie'].includes(key) && !(b0.player || b0.banker)) { toast(`${E.BAC_NAME[key]} needs a Player or Banker bet first.`); return; }
+    if (!this.takeDenom(v, 'k:' + key)) return;
+    if (settings.coach && key === 'tie' && !this.warnedTie) { this.warnedTie = true; toast('Coach: the Tie pays 8 to 1 but wins only 9.5% of the time: a 14.4% house edge. Banker (1.06%) is the best bet on the table.'); }
+    this.clearResult();
+    const b = Object.assign({}, this.bets[seat]); b[key] = m2(cur + v); this.bets[seat] = b; this.hist.push([key, v]); this.updBank();
+    const [x, y] = this.anchors[key]; flyStack(v, this.rackPt(), { x, y }, 260).then(() => this.renderBets());
+    this.act('bet', { seat, key, amount: v }); this.controls();
+  }
+  takeBack(key, amount) {
+    const seat = this.mySeat(); if (seat < 0 || !this.canBet()) return;
+    const b = Object.assign({}, this.bets[seat]); if (!b[key]) return;
+    const amt = amount ? Math.min(amount, b[key]) : b[key]; b[key] = m2(b[key] - amt); if (!(b[key] > 0)) delete b[key];
+    this.bets[seat] = Object.keys(b).length ? b : null; this.act('unbet', { seat, key, amount: amt });
+    const rc = this.comp['k:' + key]; if (rc) { const res = takeChips(rc, amt); if (res) this.owed.push(res.taken); if (!chipsTotal(rc)) delete this.comp['k:' + key]; }
+    const [x, y] = this.anchors[key]; flyStack(amt, { x, y }, this.rackPt(), 240);
+    this.renderBets(); this.reconcile(); Snd.chip(1); this.controls();
+  }
+  addBets(spots, comps = {}) {
+    const seat = this.mySeat(); if (seat < 0) return false;
+    const tot = Object.values(spots).reduce((s, v) => s + v, 0), cur = Object.assign({}, this.bets[seat]);
+    for (const k in spots) if ((cur[k] || 0) + spots[k] > this.capFor(k) + 1e-9) { toast(`${E.BAC_NAME[k]}: the limit is ${money(this.capFor(k))}.`); return false; }
+    if (tot > this.avail() + 1e-9) { toast('Not enough chips for that.'); return false; }
+    this.clearResult();
+    const order = Object.keys(spots).sort((a, b) => (['player', 'banker', 'tie'].includes(b) ? 1 : 0) - (['player', 'banker', 'tie'].includes(a) ? 1 : 0)); // main bets first
+    for (const k of order) { if (!this.takeComp(comps[k], spots[k], 'k:' + k)) continue; cur[k] = m2((cur[k] || 0) + spots[k]); this.hist.push([k, spots[k]]); this.act('bet', { seat, key: k, amount: spots[k] }); }
+    this.bets[seat] = cur; this.updBank(); this.renderBets(); Snd.chip(3); this.controls(); return true;
+  }
+  myBets() { return this.bets[this.mySeat()] || null; }
+  problems(b) {
+    if (!b) return []; const out = [], main = (b.player || 0) + (b.banker || 0);
+    for (const k of ['player', 'banker']) if (b[k] && b[k] < this.r.min) out.push(`${E.BAC_NAME[k]} needs at least ${money(this.r.min)}`);
+    if (b.tie && !main && b.tie < this.r.min) out.push(`a Tie bet on its own needs ${money(this.r.min)}`);
+    if (!main && Object.keys(b).some(k => !['player', 'banker', 'tie'].includes(k) && b[k])) out.push('side bets need a Player or Banker bet');
+    return out;
+  }
+  async press(k) {
+    const seat = this.mySeat();
+    if (k.startsWith('k:')) return this.place(k.slice(2));
+    if (k === 'clear') { if (!this.canBet()) return; this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.hist = []; this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
+    if (k === 'undo') { if (!this.canBet()) return; let h0; while ((h0 = this.hist.pop())) { const b = this.myBets(); if (b && b[h0[0]]) { this.takeBack(h0[0], h0[1]); return; } } return; }
+    const myComps = () => { const o = {}; for (const id in this.comp) o[id.slice(2)] = Object.assign({}, this.comp[id]); return o; };
+    if (k === 'double') { const b = this.myBets(); if (b && this.canBet()) this.addBets(Object.assign({}, b), myComps()); return; }
+    if (k === 'rebet') { if (this.last && this.canBet() && !this.myPending()) this.addBets(Object.assign({}, this.last), this.lastComp || {}); return; }
+    if (k === 'deal') {
+      if (!this.canBet()) return;
+      if (!this.myPending() && this.last && !this.addBets(Object.assign({}, this.last), this.lastComp || {})) return;
+      if (!this.myPending()) { toast('Place a bet first.'); return; }
+      const pr = this.problems(this.myBets()); if (pr.length) { toast('Table rule: ' + pr[0] + '.'); return; }
+      this.act('deal'); this.setActs([]); this.infoEl.innerHTML = this.solo ? '<b>No more bets</b>' : '<b>Ready</b>Waiting for the other players'; return;
+    }
+  }
+  controls() {
+    if (this.dead || !this.actsEl) return;
+    const seat = this.mySeat();
+    if (this.canBet()) {
+      const b = this.myBets(), tot = this.betCost(b), lastTot = this.last ? this.betCost(this.last) : 0, pr = this.problems(b);
+      this.setActs([{ k: 'undo', label: 'Undo', cls: 'a-clear', off: !tot, key: 'U' }, { k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' },
+        tot ? { k: 'double', label: 'Double', cls: 'a-clear', key: 'D', sub: money(tot * 2) } : { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot, key: 'B', sub: lastTot ? money(lastTot) : '' },
+        { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
+      const cd = this.phase === 'betting' && this.deadline ? ` · dealing in <span id="cd">${this.secsLeft()}</span>s` : '';
+      const o = E.bacOdds(8), hk = this.infoHover, he = hk ? (hk === 'banker' ? (this.variant === 'ez' ? o.edge.ezb : o.edge.banker) : o.edge[hk]) : null;
+      const hint = hk && he != null ? `${E.BAC_NAME[hk]}: house edge ${he.toFixed(2)}%${hk === 'tie' ? ' · ties come up 9.5% of the time' : hk === 'banker' ? ' · the best bet on the table' : ''}` : '';
+      this.infoEl.innerHTML = seat < 0 ? '<b>Take a seat</b>Click a seat to join the table'
+        : tot ? `<b>Your bets: ${money(tot)}${cd}</b>${pr.length ? `<span class="warn">Table rule: ${pr[0]}</span>` : hint || 'Right-click a bet to take it back'}`
+        : `<b>Place your bets${cd}</b>${hint || 'Player or Banker, then any side bets'}`;
+      this.tip(null); this.markRack(); return;
+    }
+    this.setActs([]); this.infoEl.innerHTML = this.inRound() ? '<b>No more bets</b>The dealer deals Player and Banker' : this.waitingInfo(); this.tip(null); this.markRack();
+  }
+  renderBets() {
+    if (!this.chipsG) return; let s = '';
+    const src = this.roundBets || this.bets, mine = this.mySeat();
+    src.forEach((b, i) => { if (!b) return; const p = this.players.get(this.seats[i]), ring = i === mine ? null : AV_COLORS[(p && p.avatar && p.avatar.c) | 0], off = i === mine ? 0 : (i - 2) * 14;
+      const cm = i !== mine ? {} : this.roundBets ? (this.roundComp || {}) : Object.fromEntries(Object.entries(this.comp).map(([id, c]) => [id.slice(2), c]));
+      for (const k in b) { const a = this.anchors && this.anchors[k]; if (a && b[k]) s += `<g data-bet="${i}:${k}">${layChip(a[0] + off, a[1] - Math.abs(off) / 3, b[k], ring, S.orient === 'P' ? 0.9 : 1.15, cm[k])}</g>`; } });
+    this.chipsG.innerHTML = s;
+  }
+  clearResult() { if (!this.lastWin) return; this.lastWin = null; for (const k in this.zoneEls) this.zoneEls[k].classList.remove('win'); }
+  renderAll() { this.renderSeats(); this.renderBets(); this.updBank(); this.markTurn(); }
+  async onBets(e) {
+    this.srvBets = e.bets.slice();
+    if (e.by && e.by !== this.me && e.amount && !e.cleared && e.key && this.anchors && this.anchors[e.key]) { const np = this.plates[e.seat], [x, y] = this.anchors[e.key]; if (np) await flyStack(e.amount, S.pt(np), { x, y }, 300); }
+    if (e.returned && e.bets[this.mySeat()] == null && this.bets[this.mySeat()]) { this.owed.push(...Object.values(this.comp)); this.comp = {}; }
+    this.bets = e.bets.slice(); this.renderBets(); this.updBank(); this.reconcile(); this.controls();
+  }
+  async sweep() {
+    const all = [...this.hands.player, ...this.hands.banker].filter(Boolean); if (!all.length) return;
+    this.setDiscard(this.disc + all.length, 416); await sweepCards(all, this.discPt()); this.hands = { player: [], banker: [] };
+    this.ptot.style.display = this.btot.style.display = 'none';
+  }
+  async onGame(e) {
+    switch (e.t) {
+      case 'round': {
+        for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; }
+        this.phase = 'dealing'; this.clearResult(); this.roundBets = e.bets.slice(); this.results = []; this.dealt = [];
+        const mine = e.bets[e.seats.indexOf(this.me)]; this.roundMine = mine ? Object.assign({}, mine) : null; if (mine) this.last = Object.assign({}, mine);
+        this.roundComp = {}; for (const id in this.comp) this.roundComp[id.slice(2)] = this.comp[id]; if (mine) this.lastComp = JSON.parse(JSON.stringify(this.roundComp)); this.comp = {};
+        this.bets = Array(Host.SEATS).fill(null); this.srvBets = this.bets.slice(); this.hist = [];
+        await this.sweep(); this.renderBets(); this.renderSeats(); this.updBank(); this.say('No more bets', 1000); this.controls(); return;
+      }
+      case 'shuffle': this.shoeEl.classList.add('busy'); Snd.shuffle(); this.say('New shoe', 1400); this.history = []; this.renderRoads(); await sleep(900); this.shoeEl.classList.remove('busy'); this.setDiscard(0, 416); return;
+      case 'burn': {
+        const el = makeCard(e.card, false, this.backCol); el._c = e.card; const L = this.L(); pos(el, L.tray[0] - CW / 2, L.tray[1] + 140); S.fx.appendChild(el);
+        await flyCard(el, this.shoePt(), { up: true, dur: 420 }); this.say(`The first card counts ${e.n}: the dealer burns ${e.n} more`, 1600); await sleep(900);
+        await sweepCards([el], this.discPt()); this.setDiscard(e.n + 1, 416); return;
+      }
+      case 'card': {
+        const side = e.to, el = makeCard(e.card, false, this.backCol); el._c = e.card; this.hands[side][e.i] = el; (this.dealt = this.dealt || []).push(e.card);
+        this.cardLayer.appendChild(el); this.placeCard(el, side, e.i);
+        await flyCard(el, this.shoePt(), { up: true, dur: 380, rot: el._rot || 0, scale: el._sc });
+        const vals = this.hands[side].map(c => c && c._c).filter(c => c != null), tot = E.bacTot(vals), t = side === 'player' ? this.ptot : this.btot;
+        t.textContent = tot; t.style.display = '';
+        if (e.i === 2) this.say(`${side === 'player' ? 'Player' : 'Banker'} draws`, 900);
+        await sleep(e.i === 1 && side === 'banker' ? 500 : 140); return;
+      }
+      case 'result': {
+        const w = e.win, name = { player: 'Player', banker: 'Banker', tie: 'Tie' }[w];
+        const z = this.zoneEls[w]; if (z) z.classList.add('win'); this.lastWin = w;
+        if (e.pPair && this.zoneEls.pp) this.zoneEls.pp.classList.add('win'); if (e.bPair && this.zoneEls.bp) this.zoneEls.bp.classList.add('win');
+        if (e.d7 && this.zoneEls.d7) this.zoneEls.d7.classList.add('win'); if (e.p8 && this.zoneEls.p8) this.zoneEls.p8.classList.add('win');
+        (w === 'player' ? this.ptot : w === 'banker' ? this.btot : null)?.classList.add('hi');
+        this.say(w === 'tie' ? `Tie, ${e.pt} to ${e.bt}` : `${name} wins, ${w === 'player' ? e.pt : e.bt} over ${w === 'player' ? e.bt : e.pt}${(w === 'player' ? e.pNat : e.bNat) ? ' · a natural' : ''}${e.d7 ? ' · Dragon 7!' : e.p8 ? ' · Panda 8!' : ''}`, 2600);
+        this.history.push({ w: w[0], pt: e.pt, bt: e.bt, pp: e.pPair, bp: e.bPair, nat: e.pNat || e.bNat }); this.renderRoads();
+        if (this.roundMine) { const st = stats.bac; st.hands++; st[w]++; if (e.pNat || e.bNat) st.naturals++; if (e.pPair || e.bPair) st.pairs++; if (e.d7) st.d7++; if (e.p8) st.p8++; }
+        await sleep(900); return;
+      }
+      case 'settle': this.results.push(e); return;
+      case 'end': return this.endRound(e);
+    }
+  }
+  async endRound(e) {
+    const tray = this.trayPt(), G = this.chipsG;
+    const losers = this.results.filter(r => r.result === 'lose'), winners = this.results.filter(r => r.result !== 'lose');
+    const ptOf = r => { const a = this.anchors[r.key], off = r.pid === this.me ? 0 : (r.seat - 2) * 14; return [a[0] + off, a[1] - Math.abs(off) / 3]; };
+    await Promise.all(losers.map(r => { const g = G.querySelector(`[data-bet="${r.seat}:${r.key}"] .mv`); if (!g) return null; const [x, y] = ptOf(r);
+      return g.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${tray.x - x}px,${tray.y - y}px) scale(.6)`, opacity: 0 }], { duration: 520 * settings.speed, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); }));
+    if (losers.length) Snd.chip(2);
+    for (const r of winners) {
+      const [x, y] = ptOf(r), profit = m2(r.ret - r.stake), bc = r.pid === this.me ? (this.roundComp || {})[r.key] : null, pc = bc && sameTotal(bc, r.stake) ? inKind(bc, profit) : null;
+      if (r.pid === this.me) this.payBack(bc, r.stake, r.ret);
+      if (profit > 0) { await flyStack(profit, tray, { x: x + 24, y: y - 6 }, r.pid === this.me ? 360 : 240, pc); G.insertAdjacentHTML('beforeend', `<g data-pay="${r.seat}:${r.key}">${layChip(x + 24, y - 6, profit, null, S.orient === 'P' ? 0.9 : 1.15, pc)}</g>`); if (r.pid === this.me) Snd.win(); }
+    }
+    const net = e.nets[this.me];
+    if (net !== undefined && this.roundMine) {
+      const st = stats.bac, wag = e.wageredBy[this.me] || 0, o = E.bacOdds(8).edge; Promos.feed(wag); st.wagered += wag; st.net += net; st.best = Math.max(st.best, net); st.worst = Math.min(st.worst, net);
+      let theo = 0; for (const k in this.roundMine) theo += this.roundMine[k] * (k === 'banker' && this.variant === 'ez' ? o.ezb : o[k] || 0) / 100; st.expLoss += theo; earnComps(theo); if (net > 0) st.wins++;
+      this.say(net > 0 ? `You won ${money(net)}` : net < 0 ? `You lost ${money(-net)}` : 'Even hand', 1800);
+    }
+    await sleep(winners.length ? 1200 : 600);
+    await Promise.all(winners.map(r => { const [x, y] = ptOf(r); G.querySelectorAll(`[data-bet="${r.seat}:${r.key}"],[data-pay="${r.seat}:${r.key}"]`).forEach(g => g.remove()); return flyStack(r.ret, { x, y }, this.ownerPt(r.pid), 380); }));
+    this.roundBets = null; this.renderBets(); this.ptot.classList.remove('hi'); this.btot.classList.remove('hi');
+    if (e.cutCard) this.say('The cut card came out: a new shoe next hand', 2000);
+    if (net !== undefined && this.roundMine) Promos.bac(this, (this.dealt || []).slice(0, 4), Math.max(this.roundMine.player || 0, this.roundMine.banker || 0));
+    this.record(net || 0);
+  }
+  openOdds() { openModal(`${E.BAC_VARIANTS[this.variant].name}: rules & odds`, bacOddsTabs(this.r)); }
+}
+
+/* =====================================================================
+   Three Card Poker (5 seats): Ante/Play against the dealer, Pair Plus and the 6 Card Bonus
+   ===================================================================== */
+const TCP_EDGE = { ante: 3.373, pp: { A: 7.276, B: 2.317 }, six: { A: 15.279, B: 8.561 } }; // test/newgames.js checks these against exact enumeration
+const TCP_GAMES = [
+  { v: 'std', name: 'Three Card Poker', blurb: 'Ante, then Play or fold against the dealer. Pair Plus pays on your own three cards.' },
+  { v: 'six', name: '6 Card Bonus', blurb: 'Three Card Poker plus the 6 Card Bonus: your three cards and the dealer’s make a five-card hand. A royal pays 1,000 to 1.' },
+];
+class TCPView extends TableView {
+  constructor(conn, snap) {
+    super(conn, snap); this.game = 'tcp'; this.backCol = '#6a1b6e';
+    this.us = Array(Host.SEATS).fill(null); this.dealer = [];
+    this.LAY = {
+      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], gap: 96, title: [640, 378, 28], rule: [640, 402], pt1: [175, 272, 232, 178], pt2: [1105, 272, 232, 178], mid: [640, 296, 300, 100], say: [640, 340],
+        seats: [[1040, 560], [840, 612], [640, 640], [440, 612], [240, 560]], k: 1 },
+      P: { W: 600, H: 1300, felt: [16, 66, 584, 760, 300], shoe: [488, 120], disc: [92, 120], tray: [300, 92, 190], dealer: [300, 180], gap: 92, title: [300, 392, 22], rule: [300, 414], pt1: [152, 520, 256, 150], pt2: [448, 520, 256, 150], mid: [300, 300, 300, 104], say: [300, 392],
+        seats: [[500, 860], [400, 895], [300, 905], [200, 895], [100, 860]], k: 0.72 },
+    };
+  }
+  get variant() { return this.r.variant === 'six' ? 'six' : 'std'; }
+  get ppT() { return E.PP_TABLES[this.r.pp] ? this.r.pp : 'A'; }
+  get sixT() { return E.SIX_TABLES[this.r.six] ? this.r.six : 'A'; }
+  build() {
+    document.title = (this.solo ? E.TCP_VARIANTS[this.variant].name : this.t.name) + ' · Altitude Casino';
+    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
+    S.el.append(this.clothHost, this.furniture(true));
+    this.spotLayer = h('div', 'layer'); this.cardLayer = h('div', 'layer'); this.cardLayer.style.pointerEvents = 'none'; S.el.append(this.spotLayer, this.cardLayer);
+    const kinds = ['pp', 'ante', 'play'].concat(this.variant === 'six' ? ['six'] : []), label = { pp: 'PAIR<br>PLUS', ante: 'ANTE', play: 'PLAY', six: '6 CARD<br>BONUS', bonus: '' };
+    this.cl = [];
+    for (let i = 0; i < Host.SEATS; i++) {
+      const c = { el: {}, st: {}, pay: {}, badge: h('div', 'badge'), lbl: h('div', 'lbl') };
+      for (const k of kinds) {
+        const el = h('div', 'spot ub tb tb-' + k, `<span>${label[k]}</span>`);
+        if (k !== 'play') { el.addEventListener('click', () => this.clickBet(i, k)); el.addEventListener('contextmenu', e => { e.preventDefault(); this.rightSeat(i); }); }
+        c.el[k] = el; c.st[k] = h('div', 'stack'); c.pay[k] = h('div', 'stack');
+        this.spotLayer.append(el, c.st[k], c.pay[k]);
+      }
+      c.pay.bonus = h('div', 'stack'); this.spotLayer.appendChild(c.pay.bonus); // the Ante Bonus is paid beside the Ante
+      this.cardLayer.append(c.badge, c.lbl); this.cl.push(c);
+    }
+    this.kinds = kinds;
+    this.makeSeats(this.spotLayer); this.spotEls = this.cl.map(c => c.el.ante);
+    this.dLbl = h('div', 'lbl dl'); this.cardLayer.appendChild(this.dLbl);
+    S.fx = h('div', 'fx');
+    S.el.append(this.sayEl, S.fx, this.hud(this.solo ? E.TCP_VARIANTS[this.variant].name : this.t.name), this.panel());
+  }
+  geo(i) {
+    const L = this.L(), [x, y] = L.seats[i], k = L.k, six = this.variant === 'six';
+    return { x, y, k, pp: [x - (six ? 32 : 0) * k, y - 84 * k], six: [x + 32 * k, y - 84 * k], ante: [x, y - 20 * k], play: [x, y + 42 * k], cards: y - 162 * k, plate: [x, y + 76 * k] };
+  }
+  seatEls(i) { const c = this.cl[i]; return [...Object.values(c.el), this.plates[i]]; }
+  seatXY(i) { const g = this.geo(i); return [g.x, g.y - 20 * g.k]; }
+  cardXY(to, i, seat) {
+    const L = this.L();
+    if (to === 'dealer') return { x: L.dealer[0] + (i - 1) * L.gap, y: L.dealer[1], sc: 1 };
+    const g = this.geo(seat), mine = this.seats[seat] === this.me, P = S.orient === 'P';
+    return mine ? { x: g.x + (i - 1) * (P ? 52 : 62) * g.k, y: g.cards - 6 * g.k, sc: 0.8 * g.k } : { x: g.x + (i - 1) * 44 * g.k, y: g.cards, sc: 0.62 * g.k };
+  }
+  relayout() {
+    const L = this.L(), P = S.orient === 'P', PP = E.PP_TABLES[this.ppT].pays, six = this.variant === 'six';
+    const table = ([cx, cy, w, hh], title, rows) => {
+      const y0 = cy - hh / 2, x0 = cx - w / 2, fs = P ? 13 : 15; hh = Math.min(hh, 46 + rows.length * (P ? 22 : 26)); const lh = (hh - 38) / rows.length;
+      return `<rect x="${x0}" y="${y0}" width="${w}" height="${hh}" rx="14" fill="none" stroke="${GOLD}" stroke-opacity=".75" stroke-width="1.2"/><rect x="${x0 + 4}" y="${y0 + 4}" width="${w - 8}" height="${hh - 8}" rx="11" fill="none" stroke="${GOLD}" stroke-opacity=".3" stroke-width=".8"/>
+        <text x="${cx}" y="${y0 + 23}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${fs + 1}" letter-spacing="1.5" fill="${GOLD}">${title}</text><path d="M${cx - 40} ${y0 + 30}H${cx + 40}" stroke="${GOLD}" stroke-opacity=".5" stroke-width=".8"/>
+        ${rows.map((rw, i) => `<text x="${x0 + 12}" y="${y0 + 44 + i * lh}" font-family="Barlow Condensed,sans-serif" font-size="${fs}" fill="rgba(255,248,225,.88)">${rw[0]}</text><text x="${x0 + w - 12}" y="${y0 + 44 + i * lh}" text-anchor="end" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="${fs}" fill="${GOLD}">${rw[1]}</text>`).join('')}`;
+    };
+    const ppRows = [['Straight Flush', PP[5] + ' to 1'], ['Three of a Kind', PP[4] + ' to 1'], ['Straight', PP[3] + ' to 1'], ['Flush', PP[2] + ' to 1'], ['Pair', PP[1] + ' to 1']];
+    const abRows = [['Straight Flush', '5 to 1'], ['Three of a Kind', '4 to 1'], ['Straight', '1 to 1']];
+    const SX = E.SIX_TABLES[this.sixT].pays, sixRows = [[9, 'Royal Flush'], [8, 'Straight Flush'], [7, 'Four of a Kind'], [6, 'Full House'], [5, 'Flush'], [4, 'Straight'], [3, 'Three of a Kind']].map(([c, n]) => [n, SX[c].toLocaleString() + ' to 1']);
+    let outlines = ''; for (let i = 0; i < 3; i++) { const p = this.cardXY('dealer', i); outlines += `<rect x="${p.x - CW / 2 - 3}" y="${p.y - CH / 2 - 3}" width="${CW + 6}" height="${CH + 6}" rx="9" fill="none" stroke="${GOLD}" stroke-opacity=".35" stroke-width="1.5"/>`; }
+    const print = `${outlines}<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">THREE CARD POKER</text>
+      <text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="${P ? 12.5 : 15}" fill="rgba(255,248,225,.8)">${P ? 'Dealer plays with Queen high or better' : 'Dealer plays with Queen high or better · If not, the Ante pays 1 to 1 and Play pushes'}</text>
+      ${table(L.pt1, 'PAIR PLUS', ppRows)}${table(L.pt2, six ? '6 CARD BONUS' : 'ANTE BONUS', six ? sixRows : abRows)}${six ? table(L.mid, 'ANTE BONUS', abRows) : ''}`;
+    this.clothHost.innerHTML = clothSVG('tcp', L, print, this.tier); this.placeFurniture(L);
+    this.cl.forEach((c, i) => {
+      const g = this.geo(i);
+      for (const k of this.kinds) {
+        const [x, y] = g[k], d = (k === 'pp' || k === 'six' ? 54 : 62) * g.k;
+        Object.assign(c.el[k].style, { left: x + 'px', top: y + 'px', width: d + 'px', height: d + 'px', margin: `${-d / 2}px 0 0 ${-d / 2}px`, fontSize: Math.round((k === 'ante' || k === 'play' ? 11 : 8.5) * g.k + 1) + 'px' });
+        pos(c.st[k], x, y); pos(c.pay[k], x + (k === 'pp' ? -1 : 1) * 42 * g.k, y - 4);
+        c.st[k].style.transform = c.pay[k].style.transform = `scale(${0.8 * g.k})`;
+      }
+      pos(c.pay.bonus, g.ante[0] - 42 * g.k, g.ante[1] - 4); c.pay.bonus.style.transform = `scale(${0.8 * g.k})`;
+      pos(this.plates[i], g.plate[0], g.plate[1] + (S.orient === 'P' && i % 2 ? 22 : 0)); pos(this.bubbles[i], g.x, g.cards - 60 * g.k);
+      pos(c.badge, g.x, g.cards + 30 * g.k); pos(c.lbl, g.x, g.plate[1] + (S.orient === 'P' && i % 2 ? 22 : 0) + 33 + 12 * g.k); c.lbl.style.transform = 'translate(-50%,0)';
+      const u = this.us[i]; if (u) u.hole.forEach((el, k) => { if (el) this.placeCard(el, 'seat', k, i); });
+    });
+    this.dealer.forEach((el, i) => el && this.placeCard(el, 'dealer', i));
+    pos(this.dLbl, L.dealer[0] + L.gap + CW / 2 + 14, L.dealer[1] - 16); this.placeSpot();
+  }
+  placeCard(el, to, i, seat) { const p = this.cardXY(to, i, seat); pos(el, p.x - CW / 2, p.y - CH / 2); el.style.transform = p.sc !== 1 ? `scale(${p.sc})` : ''; el._sc = p.sc; }
+  keys() { return { c: 'clear', space: this.inRound() ? null : 'deal', enter: this.inRound() ? 'play' : 'deal', p: 'play', f: 'fold', b: 'rebet' }; }
+  inThisHand() { return this.us.some(u => u && u.pid === this.me); }
+  // Chips actually on the felt; the host also keeps an Ante's worth back for the Play bet.
+  betCost(b) { return !b ? 0 : (b.ante || 0) + (b.pp || 0) + (b.six || 0); }
+  // ---------- bets ----------
+  renderBets() {
+    for (let i = 0; i < Host.SEATS; i++) {
+      const c = this.cl[i], u = this.us[i], b = this.bets[i];
+      const v = u ? { pp: u.pp, ante: u.ante, play: u.play, six: u.six } : { pp: b ? b.pp : 0, ante: b ? b.ante : 0, play: 0, six: b ? b.six : 0 };
+      const cm = this.seats[i] !== this.me ? {} : u ? (u.comp || {}) : this.comp;
+      for (const k of this.kinds) renderStack(c.st[k], v[k] || 0, cm[k]);
+    }
+  }
+  betTarget(seat, kind) { return S.pt(this.cl[seat].el[this.cl[seat].el[kind] ? kind : 'ante']); }
+  clickBet(i, k) {
+    if (!this.seats[i]) { this.act('sit', { seat: i }); Snd.chip(1); return; }
+    if (this.seats[i] !== this.me || !this.canBet()) return;
+    const v = this.sel, b = Object.assign({ pid: this.me, ante: 0, pp: 0, six: 0 }, this.bets[i]), keep = k === 'ante' ? b.ante + v : b.ante;
+    // keep enough back to Play: the host holds an Ante's worth in reserve
+    const need = b.ante + (k === 'ante' ? 2 * v : v);
+    if (need > this.avail() + 1e-9) { toast(k === 'ante' ? `An Ante of ${money(b.ante + v)} needs as much again kept back for the Play bet.` : 'Keep enough chips back for the Play bet, or buy more chips.'); return; }
+    const cap = k === 'six' ? E.SIX_MAX : this.r.max;
+    if (b[k] + v > cap + 1e-9) { toast(k === 'six' ? `The 6 Card Bonus is limited to ${money(E.SIX_MAX)}.` : `Table maximum is ${money(this.r.max)}.`); return; }
+    if (k === 'six' && !b.ante) { toast('Put down an Ante first: the 6 Card Bonus needs one.'); return; }
+    if (!this.takeDenom(v, k)) return;
+    b[k] = m2(b[k] + v); this.bets[i] = b; this.updBank();
+    flyStack(v, this.rackPt(), S.pt(this.cl[i].el[k]), 280).then(() => this.renderBets());
+    this.act('bet', { seat: i, amount: v, kind: k }); this.controls();
+  }
+  addChip(i) { this.clickBet(i, 'ante'); }
+  mySeat() { return this.seats.indexOf(this.me); }
+  advice() {
+    const s = this.mySeat(), u = this.us[s]; if (!u || u.vals.length < 3 || u.vals.some(v => v == null)) return null;
+    const hd = E.tcpEval(u.vals), ok = E.tcpShouldPlay(hd);
+    return { act: ok ? 'play' : 'fold', why: ok ? (hd.cat ? `always play ${hd.cat === 1 ? 'a pair' : 'a ' + hd.name.toLowerCase()}` : 'Queen-6-4 or better: play') : 'below Queen-6-4: fold' };
+  }
+  controls() {
+    if (this.dead || !this.actsEl) return;
+    const seat = this.mySeat();
+    if (!this.inRound()) {
+      const b = this.bets[seat], tot = this.betCost(b), last = this.last, lastTot = last ? this.betCost(last) : 0;
+      this.setActs([{ k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' },
+        { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot || !!tot, key: 'B', sub: lastTot ? money(lastTot) : '' },
+        { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
+      const cd = this.phase === 'betting' && this.deadline ? ` · dealing in <span id="cd">${this.secsLeft()}</span>s` : '';
+      const parts = b ? [b.ante ? 'Ante ' + money(b.ante) : '', b.pp ? 'Pair Plus ' + money(b.pp) : '', b.six ? '6 Card ' + money(b.six) : ''].filter(Boolean).join(' + ') : '';
+      this.infoEl.innerHTML = seat < 0 ? '<b>Take a seat</b>Click a seat to sit down'
+        : tot ? `<b>${parts}${cd}</b>${b.ante ? `Keep ${money(b.ante)} back to Play` : 'Pair Plus on its own pays on your three cards'}`
+        : `<b>Place your Ante${cd}</b>Pair Plus${this.variant === 'six' ? ' and the 6 Card Bonus are' : ' is'} optional`;
+      this.tip(null); this.markRack(); return;
+    }
+    if (this.phase === 'turn' && this.turn && this.turn.pid === this.me) {
+      const a = this.turn.acts || {}, A = this.us[seat] ? this.us[seat].ante : 0, adv = this.advice();
+      this.setActs([{ k: 'fold', label: 'Fold', cls: 'a-stand', key: 'F' }, { k: 'play', label: 'Play', sub: money(A), cls: 'a-dbl', off: !a.play, key: 'P' }]);
+      this.infoEl.innerHTML = `<b>Play or fold?${this.deadline ? ` · <span id="cd">${this.secsLeft()}</span>s` : ''}</b>${settings.coach && adv ? 'Coach: ' + adv.why : `Play puts ${money(A)} more down · folding gives up the Ante`}`;
+      this.tip(adv && adv.act); return;
+    }
+    this.setActs([]); this.infoEl.innerHTML = this.waitingInfo(); this.tip(null);
+  }
+  async press(k) {
+    const seat = this.mySeat();
+    if (k === 'clear') { if (this.inRound()) return; this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
+    if (k === 'rebet' || (k === 'deal' && !this.myPending() && this.last)) {
+      if (this.inRound() || seat < 0) return;
+      const L = this.last, lc = this.lastComp || {}; if (L.ante * 2 + L.pp + L.six > this.avail() + 1e-9) { toast('Not enough chips to repeat that bet (Play needs as much again as the Ante).'); return; }
+      if (L.ante) this.takeComp(lc.ante, L.ante, 'ante'); if (L.pp) this.takeComp(lc.pp, L.pp, 'pp'); if (L.six) this.takeComp(lc.six, L.six, 'six');
+      this.bets[seat] = { pid: this.me, ante: L.ante, pp: L.pp, six: L.six };
+      for (const kd of ['ante', 'pp', 'six']) if (L[kd]) this.act('bet', { seat, amount: L[kd], kind: kd });
+      this.renderBets(); this.updBank(); Snd.chip(3); this.controls(); if (k === 'rebet') return;
+    }
+    if (k === 'deal') {
+      if (this.inRound()) return; const b = this.bets[seat];
+      if (!this.myPending()) { toast('Place an Ante first.'); return; }
+      if (b && b.ante && b.ante < this.r.min) { toast(`Table minimum: the Ante needs at least ${money(this.r.min)}.`); return; }
+      if (b && !b.ante && b.pp < this.r.min) { toast(`Pair Plus on its own needs at least ${money(this.r.min)}.`); return; }
+      this.act('deal'); this.setActs([]); this.infoEl.innerHTML = this.solo ? '<b>Dealing…</b>' : '<b>Ready</b>Waiting for the other players'; return;
+    }
+    if (this.phase === 'turn' && this.turn && this.turn.pid === this.me && this.turn.acts && this.turn.acts[k]) {
+      const adv = this.advice(); stats.tcp.coachN++; if (adv && k === adv.act) stats.tcp.coachOK++; else if (settings.coach && adv) toast('Coach: ' + adv.why + '.');
+      this.act('play', { act: k }); this.turn = Object.assign({}, this.turn, { pid: null }); this.setActs([]); this.tip(null);
+      this.infoEl.innerHTML = k === 'fold' ? '<b>You folded</b>The dealer finishes the hand' : '<b>Play</b>Waiting for the dealer';
+    }
+  }
+  // ---------- static render ----------
+  renderAll() {
+    this.renderSeats(); const R = this.snap.round;
+    if (R && this.inRound()) {
+      R.seats.forEach((s, i) => {
+        if (!s) return; const u = this.newSeat(s); this.us[i] = u;
+        s.hole.forEach((c, k) => { const el = makeCard(c, c !== null, this.backCol); el._c = c; u.hole[k] = el; u.vals[k] = c; this.cardLayer.appendChild(el); this.placeCard(el, 'seat', k, i); if (s.folded) el.classList.add('dim'); });
+      });
+      R.dealer.forEach((c, i) => { const el = makeCard(c, c !== null, this.backCol); this.dealer[i] = el; this.cardLayer.appendChild(el); this.placeCard(el, 'dealer', i); });
+    }
+    this.renderBets(); this.updBank(); this.markTurn(); this.updMyLabel();
+  }
+  newSeat(s) { return { pid: s.pid, ante: s.ante || 0, pp: s.pp || 0, six: s.six || 0, play: s.play || 0, folded: !!s.folded, hole: [], vals: [], ret: {} }; }
+  updMyLabel() {
+    const seat = this.mySeat(), u = this.us[seat];
+    this.cl.forEach((c, i) => { if (i !== seat || !u) c.lbl.textContent = c.lbl.dataset.keep ? c.lbl.textContent : ''; });
+    if (!u || u.vals.length < 3 || u.vals.some(v => v == null)) return;
+    this.cl[seat].lbl.textContent = tcpName(E.tcpEval(u.vals));
+  }
+  async onGame(e) {
+    const L = this.L();
+    switch (e.t) {
+      case 'round': {
+        for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; }
+        this.phase = 'dealing'; this.cleanup();
+        e.bets.forEach((b, i) => {
+          if (b && e.seats[i] && (b.ante >= this.r.min || (!b.ante && b.pp >= this.r.min))) this.us[i] = this.newSeat({ pid: e.seats[i], ante: b.ante, pp: b.pp, six: b.six });
+          if (b && e.seats[i] === this.me) { this.last = { ante: b.ante || 0, pp: b.pp || 0, six: b.six || 0 }; if (this.us[i]) this.us[i].comp = Object.assign({}, this.comp); this.lastComp = Object.assign({}, this.comp); }
+        });
+        this.comp = {};
+        this.roundMine = this.us.some(u => u && u.pid === this.me) ? this.last : null;
+        this.bets = Array(Host.SEATS).fill(null); this.srvBets = this.bets.slice();
+        this.renderBets(); this.renderSeats(); this.updBank(); this.controls(); return;
+      }
+      case 'shuffle': this.shoeEl.classList.add('busy'); Snd.shuffle(); await sleep(650); this.shoeEl.classList.remove('busy'); this.setDiscard(0, 52); return;
+      case 'card': {
+        const el = makeCard(e.card, false, this.backCol); el._c = e.card;
+        if (e.to === 'seat') { const u = this.us[e.seat]; if (!u) return; u.hole[e.i] = el; u.vals[e.i] = e.card; } else this.dealer[e.i] = el;
+        this.cardLayer.appendChild(el); this.placeCard(el, e.to, e.i, e.seat);
+        await flyCard(el, this.shoePt(), { up: e.card != null && !e.down, dur: e.to === 'seat' && this.seats[e.seat] !== this.me ? 260 : 340, scale: el._sc });
+        if (e.to === 'seat') this.updMyLabel(); await sleep(30); return;
+      }
+      case 'turn': return;
+      case 'play': {
+        const u = this.us[e.seat]; if (!u) return; u.play = e.amount; if (u.pid === this.me) { (u.comp = u.comp || {}).play = this.takeAmount(e.amount); this.renderRack(); }
+        const pc = u.comp && u.comp.play; await flyStack(e.amount, this.ownerPt(u.pid), S.pt(this.cl[e.seat].el.play), 430, pc); renderStack(this.cl[e.seat].st.play, e.amount, pc);
+        if (u.pid !== this.me) this.say(`${this.name(u.pid)} plays`, 900); await sleep(160); return;
+      }
+      case 'fold': {
+        const u = this.us[e.seat]; if (!u) return; u.folded = true; u.hole.forEach(c => c && c.classList.add('dim')); if (u.pid === this.me) stats.tcp.fold++;
+        // a folded Ante goes to the house straight away
+        const c = this.cl[e.seat]; if (u.ante) { await flyStack(u.ante, S.pt(c.el.ante), this.trayPt(), 380); renderStack(c.st.ante, 0); u.anteGone = true; }
+        this.say(`${u.pid === this.me ? 'You fold' : this.name(u.pid) + ' folds'}`, 900); await sleep(200); return;
+      }
+      case 'reveal': {
+        await sleep(300);
+        for (let k = 0; k < this.dealer.length; k++) { const el = this.dealer[k]; if (!el) continue; el._c = e.cards[k]; el.querySelector('.front').innerHTML = cardSVG(e.cards[k]); Snd.flip(); flipUp(el); await sleep(240); }
+        this.dLbl.textContent = 'Dealer: ' + tcpName(e.ds) + (e.qual ? '' : ' · does not qualify'); this.dLbl.classList.toggle('good', !e.qual);
+        this.say(e.qual ? `Dealer has ${tcpName(e.ds)}` : `Dealer has ${tcpName(e.ds)}: no Queen high, the dealer does not qualify`, 2000); await sleep(600); return;
+      }
+      case 'showdown': {
+        const u = this.us[e.seat]; if (!u) return;
+        if (e.hole) u.hole.forEach((el, k) => { if (el && !el.firstChild.classList.contains('up')) { el._c = e.hole[k]; el.querySelector('.front').innerHTML = cardSVG(e.hole[k]); flipUp(el); } });
+        const c = this.cl[e.seat]; c.lbl.dataset.keep = '1';
+        c.lbl.textContent = e.folded ? 'Folded' : tcpName(e.ps); c.lbl.classList.toggle('good', !e.folded && e.cmp > 0);
+        if (u.pid === this.me) {
+          if (e.sixBest && u.six) { const all = u.hole.concat(this.dealer); all.forEach(el => { if (!el) return; const on = e.sixBest.includes(el._c); el.classList.toggle('six', on); }); }
+          if (u.ante) this.say(e.folded ? 'You folded' : !e.qual ? 'Dealer does not qualify: Ante pays, Play pushes' : e.cmp > 0 ? `You win with ${tcpName(e.ps)}` : e.cmp < 0 ? 'Dealer wins' : 'Push', 2200);
+          this.myShow = e;
+          const st = stats.tcp; st.hands++; st.cats[e.ps.cat]++; st.bestHand = Math.max(st.bestHand, e.ps.cat);
+          if (u.ante) { if (e.folded) st.lose++; else if (!e.qual || e.cmp > 0) st.win++; else if (e.cmp < 0) st.lose++; else st.push++; if (!e.qual) st.noQual++; }
+          await sleep(650);
+        } else await sleep(220);
+        return;
+      }
+      case 'settle': {
+        const u = this.us[e.seat]; if (!u) return; const c = this.cl[e.seat], fast = u.pid !== this.me, profit = e.ret - e.stake, spot = e.bet === 'bonus' ? 'ante' : e.bet;
+        u.ret[e.bet] = e.ret; const bc = u.pid === this.me && u.comp ? u.comp[e.bet] : null, pc = bc && sameTotal(bc, e.stake) ? inKind(bc, profit) : null;
+        if (u.pid === this.me) { if (e.bet === 'bonus') this.owed.push(colorUp(e.ret)); else this.payBack(bc, e.stake, e.ret); }
+        if (e.result === 'win') {
+          const tg = e.bet === 'bonus' ? c.pay.bonus : c.pay[e.bet];
+          await flyStack(profit, this.trayPt(), S.pt(tg), fast ? 240 : 360, pc); renderStack(tg, profit, pc);
+          if (u.pid === this.me) { Snd.win(); const st = stats.tcp; if (e.bet === 'pp') st.ppWon++; if (e.bet === 'six') st.sixWon++; if (e.bet === 'bonus') st.bonusWon++;
+            if (e.bet === 'pp' || e.bet === 'six' || e.bet === 'bonus') floatTag(S.pt(tg), `${{ pp: 'Pair Plus', six: '6 Card Bonus', bonus: 'Ante Bonus' }[e.bet]} +${money(profit)}`, 'side'); }
+        } else if (e.result === 'lose' && !(e.bet === 'ante' && u.anteGone)) { await flyStack(e.stake, S.pt(c.el[spot]), this.trayPt(), fast ? 240 : 360); renderStack(c.st[spot], 0); }
+        u.net = (u.net || 0) + profit;
+        if (!fast) await sleep(100);
+        return;
+      }
+      case 'end': return this.endRound(e);
+    }
+  }
+  async endRound(e) {
+    this.us.forEach((u, i) => { if (!u) return; const c = this.cl[i], n = u.net || 0; c.badge.textContent = n > 0 ? `+${money(n)}` : n < 0 ? `−${money(-n)}` : 'Push'; c.badge.className = 'badge show ' + (n > 0 ? 'win' : n < 0 ? 'lose' : 'push'); });
+    await sleep(1500);
+    await Promise.all(this.us.map((u, i) => { if (!u) return null; const c = this.cl[i]; const r = Object.values(u.ret).reduce((a, b) => a + b, 0); for (const k in c.st) renderStack(c.st[k], 0); for (const k in c.pay) renderStack(c.pay[k], 0); return r > 0 ? flyStack(r, S.pt(c.el.ante), this.ownerPt(u.pid)) : null; }));
+    const all = this.dealer.concat(...this.us.map(u => u ? u.hole : [])).filter(Boolean); this.setDiscard(this.disc + all.length, 52);
+    await sweepCards(all, this.discPt());
+    const net = e.nets[this.me];
+    if (net !== undefined && this.roundMine) {
+      const wag = e.wageredBy[this.me] || 0; Promos.feed(wag); if (this.myShow && !this.myShow.folded && this.roundMine.ante) Promos.tcp(this, this.myShow.ps, this.roundMine.ante);
+      const st = stats.tcp; st.wagered += wag; st.net += net; st.best = Math.max(st.best, net); st.worst = Math.min(st.worst, net);
+      const R = this.roundMine, theo = (R.ante * TCP_EDGE.ante + R.pp * TCP_EDGE.pp[this.ppT] + R.six * TCP_EDGE.six[this.sixT]) / 100; st.expLoss += theo; earnComps(theo);
+      this.say(net > 0 ? `You won ${money(net)}` : net < 0 ? `You lost ${money(-net)}` : 'Even hand', 1700);
+    }
+    this.cleanup(); this.myShow = null; this.record(net || 0);
+  }
+  cleanup() {
+    this.dealer.concat(...this.us.map(u => u ? u.hole : [])).forEach(el => el && el.remove());
+    this.us = Array(Host.SEATS).fill(null); this.dealer = [];
+    this.cl.forEach(c => { c.badge.classList.remove('show'); c.lbl.textContent = ''; c.lbl.dataset.keep = ''; c.lbl.classList.remove('good'); for (const k in c.st) renderStack(c.st[k], 0); for (const k in c.pay) renderStack(c.pay[k], 0); });
+    this.dLbl.textContent = ''; this.dLbl.classList.remove('good'); this.renderBets();
+  }
+  openOdds() { openModal(`${E.TCP_VARIANTS[this.variant].name}: rules & odds`, tcpOddsTabs(this.r)); }
+}
+// "Pair of Kings", "Queen high", "Straight to the 7": what a dealer would call the hand.
+function tcpName(hd) {
+  const nm = r => ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'][r];
+  const pl = r => nm(r) === 'Six' ? 'Sixes' : nm(r) + 's';
+  switch (hd.cat) {
+    case 5: return hd.ranks[0] === 12 && hd.ranks[1] === 11 ? 'Mini royal' : 'Straight flush';
+    case 4: return 'Three ' + pl(hd.ranks[0]);
+    case 3: return 'Straight';
+    case 2: return 'Flush';
+    case 1: return 'Pair of ' + pl(hd.ranks[1]);
+    default: return nm(hd.ranks[0]) + ' high';
+  }
+}
+
+/* =====================================================================
+   Craps: one shooter, bets that stay on the layout from roll to roll
+   ===================================================================== */
+const CRAPS_GAMES = [
+  { v: 'std', name: 'Craps', blurb: 'Pass Line with free odds, Come bets, Place bets, the Field and hardways. Fire Bet and Bonus Craps side bets.' },
+  { v: 'crapless', name: 'Crapless Craps', blurb: 'You can’t lose on the come-out: 2, 3, 11 and 12 become points. Only a 7 wins right away. No Don’t bets.' },
+];
+const STICK = { 2: 'Aces! Two craps two', 3: 'Ace-deuce, three craps three', 7: 'Seven!', 11: 'Yo-leven!', 12: 'Twelve craps, boxcars' };
+const DIE_FACE = { 1: 'rotateX(0deg) rotateY(0deg)', 6: 'rotateX(0deg) rotateY(180deg)', 2: 'rotateX(0deg) rotateY(-90deg)', 5: 'rotateX(0deg) rotateY(90deg)', 3: 'rotateX(-90deg) rotateY(0deg)', 4: 'rotateX(90deg) rotateY(0deg)' };
+function dieHTML() {
+  const pip = v => ART['die-' + v] ? '' : ({ 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] })[v].map(p => `<i class="p${p}"></i>`).join('');
+  return `<div class="cube">${[1, 2, 3, 4, 5, 6].map(v => `<div class="f f${v}"${ART['die-' + v] ? ` style="--fimg:url(${ART['die-' + v]})"` : ''}>${pip(v)}</div>`).join('')}</div>`;
+}
+// The printed layout, in table units. Each zone is a bet you can click; std and crapless differ.
+function crapsGeo(P, cl) {
+  const pts = E.CRAPS_POINTS[cl ? 'crapless' : 'std'], Z = {}, add = (k, x, y, w, hh, o = {}) => { Z[k] = Object.assign({ k, x, y, w, h: hh }, o); return Z[k]; };
+  let H, X0, X1, boxes = [], plates, dice, say, tray, puck0, hist;
+  if (!P) {
+    X0 = 150; X1 = 852; const bx0 = cl ? 150 : 220, bw = (X1 - bx0) / pts.length, by = 140, bh = 140;
+    if (!cl) add('dcome', 150, 140, 64, 230, { lbl: "DON’T COME", sub: 'BAR 12', vert: true });
+    pts.forEach((n, i) => boxes.push({ n, x: bx0 + i * bw, y: by, w: bw, h: bh, strip: cl ? 0 : 24 }));
+    add('come', bx0, 286, X1 - bx0, 84, { lbl: 'COME', big: true });
+    add('field', 150, 378, 702, 92, { lbl: 'FIELD', field: true });
+    add('big6', 64, 378, 80, 110, { lbl: 'BIG', num: 6, red: true }); add('big8', 64, 492, 80, 110, { lbl: 'BIG', num: 8, red: true });
+    if (!cl) { add('dpass', 150, 478, 586, 44, { lbl: "DON’T PASS BAR", sub: '12 PUSHES' }); add('dpo', 742, 478, 110, 44, { lbl: 'LAY ODDS', dyn: 'dpass' }); }
+    const py = cl ? 478 : 530, ph = cl ? 90 : 72; add('pass', 150, py, 702, ph, { lbl: 'PASS LINE', big: true }); add('po', 150, py + ph + 4, 702, 34, { lbl: 'PASS LINE ODDS', dyn: 'pass' });
+    const fy = 652, fh = 108;
+    if (!cl) { add('fire', 64, fy, 330, fh, { lbl: 'FIRE BET', fire: true }); add('small', 404, fy, 146, fh, { lbl: 'ALL SMALL', bonus: 'small' }); add('tall', 556, fy, 146, fh, { lbl: 'ALL TALL', bonus: 'tall' }); add('all', 708, fy, 144, fh, { lbl: 'MAKE ’EM ALL', bonus: 'all' }); }
+    else { add('small', 64, fy, 256, fh, { lbl: 'ALL SMALL', bonus: 'small' }); add('tall', 326, fy, 256, fh, { lbl: 'ALL TALL', bonus: 'tall' }); add('all', 588, fy, 264, fh, { lbl: 'MAKE ’EM ALL', bonus: 'all' }); }
+    const X = 884, W = 338, py0 = 166;
+    add('h6', X, py0, 166, 92, { hard: 6 }); add('h10', X + 172, py0, 166, 92, { hard: 10 }); add('h8', X, py0 + 98, 166, 92, { hard: 8 }); add('h4', X + 172, py0 + 98, 166, 92, { hard: 4 });
+    add('any7', X, py0 + 198, W, 50, { lbl: 'ANY SEVEN', sub: '4 TO 1', red: true });
+    [2, 3, 11, 12].forEach((n, i) => add('r' + n, X + i * 86, py0 + 256, 80, 80, { one: n }));
+    add('anyc', X, py0 + 344, W, 50, { lbl: 'ANY CRAPS', sub: '7 TO 1', red: true });
+    hist = [X, py0 + 402, W, 192]; H = 975; plates = [1110, 880, 640, 400, 170].map(x => [x, 800]); dice = [520, 104]; say = [501, 330]; tray = [1053, 98, 300]; puck0 = cl ? [107, 210] : [182, 175];
+  } else {
+    X0 = 20; X1 = 580; let y = 114; const W = 560;
+    if (!cl) { add('dcome', 20, y, W, 26, { lbl: "DON’T COME BAR 12" }); y += 30; }
+    const rows = pts.length > 6 ? 2 : 1, per = Math.ceil(pts.length / rows), bw = W / per, bh = rows === 2 ? 86 : 104;
+    pts.forEach((n, i) => boxes.push({ n, x: 20 + (i % per) * bw, y: y + Math.floor(i / per) * (bh + 4), w: bw, h: bh, strip: cl ? 0 : 20 }));
+    y += rows * (bh + 4) + 2;
+    add('come', 20, y, W, 52, { lbl: 'COME', big: true }); y += 58;
+    add('field', 20, y, W, 68, { lbl: 'FIELD', field: true }); y += 74;
+    if (!cl) { add('dpass', 20, y, 440, 36, { lbl: "DON’T PASS BAR", sub: '12 PUSHES' }); add('dpo', 466, y, 114, 36, { lbl: 'LAY ODDS', dyn: 'dpass' }); y += 42; }
+    add('pass', 20, y, W, 54, { lbl: 'PASS LINE', big: true }); y += 58; add('po', 20, y, W, 30, { lbl: 'PASS LINE ODDS', dyn: 'pass' }); y += 36;
+    add('big6', 20, y, 88, 64, { lbl: 'BIG', num: 6, red: true }); add('big8', 114, y, 88, 64, { lbl: 'BIG', num: 8, red: true });
+    if (!cl) add('fire', 208, y, 372, 64, { lbl: 'FIRE BET', fire: true }); y += 70;
+    add('small', 20, y, 182, 62, { lbl: 'ALL SMALL', bonus: 'small' }); add('tall', 208, y, 182, 62, { lbl: 'ALL TALL', bonus: 'tall' }); add('all', 396, y, 184, 62, { lbl: 'MAKE ’EM ALL', bonus: 'all' }); y += 72;
+    [4, 6, 8, 10].forEach((n, i) => add('h' + n, 20 + i * 142, y, 136, 64, { hard: n })); y += 70;
+    add('any7', 20, y, 277, 38, { lbl: 'ANY SEVEN', sub: '4 TO 1', red: true }); add('anyc', 303, y, 277, 38, { lbl: 'ANY CRAPS', sub: '7 TO 1', red: true }); y += 44;
+    [2, 3, 11, 12].forEach((n, i) => add('r' + n, 20 + i * 142, y, 136, 56, { one: n })); y += 64;
+    hist = [14, 66, 250, 44]; H = Math.max(1300, y + 330); plates = [520, 410, 300, 190, 80].map((x, i) => [x, y + 6 + (i % 2) * 30]); dice = [345, 90]; say = [300, 420]; tray = [492, 88, 156]; puck0 = cl ? [40, 100] : [46, 126];
+  }
+  for (const b of boxes) {
+    add('p' + b.n, b.x, b.y + b.strip, b.w, b.h - b.strip, { box: b });
+    if (b.strip) add('dx' + b.n, b.x, b.y, b.w, b.strip, { lbl: 'LAY', dyn: 'd' + b.n, strip: true });
+    add('cx' + b.n, b.x + b.w * 0.12, b.y + b.strip + 4, b.w * 0.76, (b.h - b.strip) * 0.38, { lbl: 'ODDS', dyn: 'c' + b.n, pill: true });
+  }
+  // where each kind of bet's chips sit inside its zone, for seat i (players' chips are spread out so you can tell them apart)
+  const anchor = (k, i) => {
+    const off = (i - 2), m = /^(p|c|cx|d|dx)(\d+)$/.exec(k);
+    if (m) { const b = boxes.find(x => x.n === +m[2]), sx = b.w * (P ? 0.16 : 0.15), cx = b.x + b.w / 2 + off * sx;
+      if (m[1] === 'p') return [cx, b.y + b.h - (P ? 20 : 26)];
+      if (m[1] === 'c') return [cx, b.y + b.strip + (b.h - b.strip) * 0.42];
+      if (m[1] === 'cx') return [cx + 5, b.y + b.strip + (b.h - b.strip) * 0.42 - 9];
+      if (m[1] === 'd') return [cx, b.y + (b.strip || 20) / 2 + 2];
+      return [cx + 5, b.y + (b.strip || 20) / 2 - 6]; }
+    if (k === 'po') { const z = Z.po; return [z.x + z.w * (P ? 0.8 : 0.78) + off * (P ? 16 : 26), z.y + z.h / 2]; }
+    if (k === 'dpo') { const z = Z.dpo; return [z.x + z.w / 2 + off * 14, z.y + z.h / 2]; }
+    const z = Z[k]; if (!z) return null;
+    const spread = z.w > 300 ? 34 : z.w > 140 ? 22 : 12;
+    if (z.fire) return [z.x + z.w * 0.86 + off * 8, z.y + z.h * 0.5];
+    if (z.hard || z.one) return [z.x + z.w / 2 + off * spread, z.y + z.h * 0.62];
+    return [z.x + z.w / 2 + off * spread + (z.big ? z.w * 0.16 : 0), z.y + z.h / 2];
+  };
+  return { P, cl, pts, Z, boxes, H, W: P ? 600 : 1280, X0, X1, plates, dice, say, tray, puck0, hist, anchor };
+}
+class CrapsView extends TableView {
+  constructor(conn, snap) {
+    super(conn, snap); this.game = 'craps'; this.hist = []; this.history = (snap.history || []).slice();
+    this.cs = snap.craps || { lay: {}, point: null, made: [], bonusHit: [], fireOpen: true, bonusFresh: true, shooter: -1, rolls: 0, shooterRolls: 0 };
+    this.dlay = this.copyLay(this.cs.lay); this.layComp = {}; this.results = []; this.moves = []; this.dice = [1, 1];
+    const g = { L: crapsGeo(false, this.cl), P: crapsGeo(true, this.cl) };
+    this.LAY = { L: { W: 1280, H: g.L.H, g: g.L }, P: { W: 600, H: g.P.H, g: g.P } };
+    // a quiet copy of the rules engine, to check a bet before it is sent (the host checks it again)
+    this.sim = new E.Craps(this.r);
+  }
+  get cl() { return this.r.variant === 'crapless'; }
+  get G() { return this.L().g; }
+  copyLay(l) { const o = {}; for (const i in l) o[i] = Object.assign({}, l[i]); return o; }
+  betCost(b) { return !b ? 0 : Object.values(b).reduce((s, v) => s + v, 0); }
+  inThisHand() { return false; }
+  keys() { return { space: 'roll', enter: 'roll', c: 'clear', u: 'undo', backspace: 'undo', o: 'odds' }; }
+  mySeat() { return this.seats.indexOf(this.me); }
+  myLay() { return this.dlay[this.mySeat()] || {}; }
+  // Bets that can't come down (a Pass or Come bet with a point, Fire and Bonus bets) are lost if you walk away, so ask twice.
+  contractTotal() { const L = this.myLay(); let t = 0; for (const k in L) if (!this.sim.removable.call({ point: this.cs.point }, k)) t += L[k]; return m2(t); }
+  leave() {
+    const c = this.contractTotal();
+    if (c > 0 && !(this.leaveAsk && Date.now() - this.leaveAsk < 6000)) { this.leaveAsk = Date.now(); toast(`${money(c)} of your bets can’t come down until they’re decided (Pass or Come with a point, Fire or Bonus bets). Leave again to give them up, or keep rolling.`); return; }
+    this.leaveAsk = 0; super.leave();
+  }
+  // Bets that stay on the layout between rolls are still yours if the table goes away, so they count in the escrow.
+  trackEscrow() { if (!this.inRound()) setEscrow(m2(this.myChips() + this.betCost(this.myLay())), this.where()); }
+  build() {
+    const nm = E.CRAPS_VARIANTS[this.cl ? 'crapless' : 'std'].name;
+    document.title = (this.solo ? nm : this.t.name) + ' · Altitude Casino';
+    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
+    this.trayEl = h('div', 'tray'); this.trayEl.innerHTML = ['#f3f1ea', '#c41f2f', '#c41f2f', '#1e8a3d', '#1e8a3d', '#1e8a3d', '#1b1b1d', '#1b1b1d', '#6b2d8f', '#e7b622'].map(c => `<i style="--c:${c}"></i>`).join('');
+    this.layHost = h('div', 'layer rlay'); this.sayEl = h('div', 'say rsay');
+    this.histEl = h('div', 'crhist'); this.puck = h('div', 'puck off', '<b>OFF</b>');
+    this.diceEl = [h('div', 'die3', dieHTML()), h('div', 'die3', dieHTML())];
+    S.el.append(this.clothHost, this.trayEl, this.layHost, this.histEl, this.puck, ...this.diceEl);
+    const pl = h('div', 'layer'); pl.style.pointerEvents = 'none'; S.el.appendChild(pl); this.makeSeats(pl); this.plates.forEach(p => p.style.pointerEvents = 'auto');
+    this.shooterEl = h('div', 'shootmark', '<b>SHOOTER</b>'); pl.appendChild(this.shooterEl);
+    S.fx = h('div', 'fx'); S.el.append(this.sayEl, S.fx, this.hud(this.solo ? nm : this.t.name), this.panel());
+    this.layHost.addEventListener('click', e => { const z = e.target.closest('[data-k]'); if (z) this.place(z.dataset.k); });
+    this.layHost.addEventListener('contextmenu', e => { const z = e.target.closest('[data-k]'); if (z) { e.preventDefault(); this.takeBack(z.dataset.k); } });
+    this.layHost.addEventListener('pointerover', e => { const z = e.target.closest('[data-k]'); const k = z ? z.dataset.k : null; if (k !== this.infoHover) { this.infoHover = k; if (this.canBet()) this.controls(); } });
+    this.layHost.addEventListener('pointerleave', () => { this.infoHover = null; if (this.canBet()) this.controls(); });
+  }
+  seatEls(i) { return [this.plates[i]]; }
+  seatXY(i) { return this.G.plates[i]; }
+  placeSpot() {}
+  relayout() {
+    const G = this.G, L = this.L(), P = G.P, cl = this.cl, Z = G.Z, r = this.r;
+    const [fx0, fy0, fx1, fy1] = P ? [12, 64, 588, L.H - 24] : [26, 74, 1254, 866];
+    const rr = P ? 34 : 62, RP = o => `M${fx0 - o + rr} ${fy0 - o}H${fx1 + o - rr}A${rr + o} ${rr + o} 0 0 1 ${fx1 + o} ${fy0 - o + rr}V${fy1 + o - rr}A${rr + o} ${rr + o} 0 0 1 ${fx1 + o - rr} ${fy1 + o}H${fx0 - o + rr}A${rr + o} ${rr + o} 0 0 1 ${fx0 - o} ${fy1 + o - rr}V${fy0 - o + rr}A${rr + o} ${rr + o} 0 0 1 ${fx0 - o + rr} ${fy0 - o}Z`;
+    const T = (x, y, t, fs, o = {}) => `<text x="${x}" y="${y}" text-anchor="${o.a || 'middle'}" font-family="${o.f || 'Cinzel,serif'}" font-weight="${o.w || 700}" font-size="${fs}" fill="${o.c || '#fff6df'}" letter-spacing="${o.ls == null ? 2 : o.ls}"${o.tr ? ` transform="${o.tr}"` : ''}>${t}</text>`;
+    const face = (v, x, y, s) => ART['die-' + v] ? `<image href="${ART['die-' + v]}" x="${x}" y="${y}" width="${s}" height="${s}"/>` : `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="${s * 0.18}" fill="#c8102e"/>${T(x + s / 2, y + s * 0.72, v, s * 0.62, { f: 'Barlow', ls: 0 })}`;
+    const edges = E.crapsEdges(r);
+    let print = '', zones = '';
+    for (const k in Z) {
+      const z = Z[k]; if (z.box || z.pill || z.strip) continue;
+      const cx = z.x + z.w / 2, cy = z.y + z.h / 2, fs = P ? 0.8 : 1;
+      let inner = '';
+      if (z.field) {
+        const nums = [2, 3, 4, 9, 10, 11, 12], sp = (z.w - 40) / nums.length;
+        inner = T(cx, z.y + 24 * fs, 'FIELD', 22 * fs, { c: '#ffe08a', ls: 6 }) + nums.map((n, i) => { const x = z.x + 20 + sp * (i + 0.5), y = z.y + z.h * 0.66;
+          return (n === 2 || n === 12 ? `<circle cx="${x}" cy="${y - 8 * fs}" r="${17 * fs}" fill="none" stroke="#ffe08a" stroke-width="1.6"/>` + T(x, y + 22 * fs, n === 2 ? 'DOUBLE' : 'TRIPLE', 8.5 * fs, { f: 'Barlow Condensed', c: '#ffe08a', ls: 1 }) : '') + T(x, y, n, 24 * fs, { f: 'Cinzel', c: '#fff6df' }); }).join('');
+      } else if (z.hard) {
+        const hv = z.hard / 2; inner = face(hv, cx - (P ? 30 : 34), z.y + 10, P ? 28 : 32) + face(hv, cx + (P ? 2 : 2), z.y + 10, P ? 28 : 32) + T(cx, z.y + z.h - 12, `HARD ${z.hard} · ${E.HARD_PAYS[z.hard]} TO 1`, 11 * fs + 1, { f: 'Barlow Condensed', c: '#ffe08a', ls: 1 });
+      } else if (z.one) {
+        const a = { 2: [1, 1], 3: [1, 2], 11: [5, 6], 12: [6, 6] }[z.one], s = P ? 22 : 24;
+        inner = face(a[0], cx - s - 1, z.y + 8, s) + face(a[1], cx + 1, z.y + 8, s) + T(cx, z.y + z.h - 10, `${E.PROP_PAYS['r' + z.one]} TO 1`, 11 * fs + 1, { f: 'Barlow Condensed', c: '#ffe08a', ls: 1 });
+      } else if (z.fire) {
+        inner = T(z.x + 16, z.y + 26 * fs, 'FIRE BET', 18 * fs, { a: 'start', c: '#ffb347', ls: 3 }) + T(z.x + z.w - 14, z.y + 26 * fs, `UP TO $${E.FIRE_MAX}`, 10 * fs + 1, { a: 'end', f: 'Barlow Condensed', c: '#ffe08a', ls: 1 })
+          + T(z.x + 16, z.y + z.h - 12 * fs, '4 POINTS 24 · 5 POINTS 249 · 6 POINTS 999 TO 1', 10.5 * fs + 1, { a: 'start', f: 'Barlow Condensed', c: '#fff3c4', ls: 1 })
+          + `<g class="firelamps">${[4, 5, 6, 8, 9, 10].map((n, i) => `<g data-fire="${n}"><circle cx="${z.x + 30 + i * (P ? 40 : 34)}" cy="${z.y + z.h * 0.55}" r="${P ? 13 : 12}" fill="rgba(0,0,0,.35)" stroke="#ffb347" stroke-opacity=".6"/>${T(z.x + 30 + i * (P ? 40 : 34), z.y + z.h * 0.55 + 5, n, 13, { f: 'Barlow Condensed', c: '#ffcf8a', ls: 0 })}</g>`).join('')}</g>`;
+      } else if (z.bonus) {
+        const nums = E.BONUS_NUMS[z.bonus], sp = Math.min(z.w / (nums.length + 1), 26);
+        inner = T(cx, z.y + 22 * fs, z.lbl, 13 * fs + 1, { c: '#ffe08a', ls: 2 }) + T(cx, z.y + 38 * fs + 2, `${E.BONUS_PAYS[z.bonus]} TO 1`, 10 * fs + 1, { f: 'Barlow Condensed', c: '#fff3c4', ls: 1 })
+          + `<g class="bonuslamps">${nums.map((n, i) => `<g data-bn="${n}">${T(cx + (i - (nums.length - 1) / 2) * sp, z.y + z.h - 12, n, 12, { f: 'Barlow Condensed', c: 'rgba(255,248,225,.45)', ls: 0 })}</g>`).join('')}</g>`;
+      } else if (z.num) {
+        inner = T(cx, cy - 14, 'BIG', 14 * fs + 2, { c: '#ffd0d0' }) + T(cx, cy + 22, z.num, 40 * fs, { c: '#e8343e' });
+      } else if (z.vert) {
+        inner = T(0, 0, `${z.lbl} ${z.sub}`, 15, { c: '#fff6df', ls: 3, tr: `translate(${cx + 6} ${cy}) rotate(-90)` });
+      } else {
+        if (k === 'po') z.lbl = `PASS LINE ODDS · ${r.odds === 3 ? '3-4-5×' : r.odds + '×'}`;
+        inner = T(cx - (z.big ? z.w * 0.12 : z.k === 'po' ? z.w * 0.1 : 0), cy + (z.sub && !z.big ? -1 : 9 * fs) + (z.big ? 0 : 3), z.lbl, (z.big ? 30 : z.dyn ? 12 : 15) * fs + (z.big ? 0 : 2), { c: z.red ? '#ffd0d0' : z.dyn ? '#ffe08a' : '#fff6df', ls: z.big ? 8 : 3 })
+          + (z.sub ? T(cx + (z.big ? 0 : 0), cy + 15 * fs + 4, z.sub, 10 * fs + 1, { f: 'Barlow Condensed', c: '#ffe08a', ls: 2 }) : '');
+      }
+      const fill = z.red ? '#a8111c' : z.fire ? '#6b1c06' : z.bonus ? '#123c6b' : z.k === 'pass' || z.k === 'come' ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.08)';
+      zones += `<g class="cz${z.dyn ? ' dyn' : ''}" data-k="${k}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="${z.big || z.field ? 10 : 6}" fill="${fill}" fill-opacity="${z.red || z.fire || z.bonus ? .5 : 1}" stroke="rgba(255,250,235,.85)" stroke-width="1.6"/>${inner}</g>`;
+    }
+    for (const b of G.boxes) {
+      const cx = b.x + b.w / 2, lbl = { 6: 'SIX', 9: 'NINE' }[b.n], pay = E.PLACE_PAYS[b.n], fs = P ? (b.w < 70 ? 0.62 : 0.8) : (b.w < 80 ? 0.72 : 1);
+      zones += `<g class="cz box" data-k="p${b.n}" data-n="${b.n}"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="rgba(0,0,0,.1)" stroke="rgba(255,250,235,.85)" stroke-width="1.6"/>
+        ${T(cx, b.y + b.strip + (b.h - b.strip) * 0.6, lbl && !P ? lbl : b.n, (lbl && !P ? 30 : 40) * fs, { c: '#fff6df', ls: lbl ? 1 : 0 })}
+        ${T(cx, b.y + b.h - 8, `PLACE ${pay[0]} TO ${pay[1]}`, 9 * fs + 1.5, { f: 'Barlow Condensed', c: '#ffe08a', ls: 1 })}</g>`;
+      if (b.strip) zones += `<g class="cz dyn strip" data-k="dx${b.n}"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.strip}" fill="rgba(0,0,0,.22)" stroke="rgba(255,250,235,.5)" stroke-width="1"/>${T(cx, b.y + b.strip / 2 + 4, 'DON’T COME', 8.5 * fs + 1, { f: 'Barlow Condensed', c: 'rgba(255,248,225,.6)', ls: 1 })}</g>`;
+      const z = G.Z['cx' + b.n]; zones += `<g class="cz dyn pill" data-k="cx${b.n}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="${z.h / 2}" fill="rgba(255,224,138,.08)" stroke="#ffe08a" stroke-dasharray="4 3" stroke-width="1.2"/>${T(z.x + z.w / 2, z.y + z.h / 2 + 4, 'ODDS', 10 * fs + 1, { f: 'Barlow Condensed', c: '#ffe08a', ls: 2 })}</g>`;
+    }
+    print = P ? '' : T(1053, 156, 'PROPOSITION BETS', 13, { c: GOLD, ls: 3 });
+    this.clothHost.innerHTML = `<svg class="cloth" viewBox="0 0 ${L.W} ${L.H}" aria-hidden="true">${tierCloth('craps', this.tier, o => RP(o * 0.75))}${print}</svg>`;
+    this.layHost.innerHTML = `<svg viewBox="0 0 ${L.W} ${L.H}" class="rsvg csvg">${zones}<g class="chips"></g></svg>`;
+    this.zoneEls = {}; this.layHost.querySelectorAll('.cz').forEach(g => { this.zoneEls[g.dataset.k] = g; });
+    this.chipsG = this.layHost.querySelector('.chips');
+    pos(this.trayEl, G.tray[0] - G.tray[2] / 2, G.tray[1]); this.trayEl.style.width = G.tray[2] + 'px'; pos(this.sayEl, G.say[0], G.say[1]);
+    const [hx, hy, hw, hh] = G.hist; Object.assign(this.histEl.style, { left: hx + 'px', top: hy + 'px', width: hw + 'px', height: hh + 'px' }); this.histEl.classList.toggle('strip', P);
+    this.plates.forEach((p, i) => { pos(p, G.plates[i][0], G.plates[i][1]); p.classList.toggle('mini', P); });
+    this.diceEl.forEach((d, i) => { if (!d._thrown) pos(d, G.dice[0] + (i - 0.5) * 56, G.dice[1]); });
+    this.renderState(); this.renderBets(); this.renderHist();
+  }
+  // ---------- table state: puck, shooter, Fire and Bonus progress, which bets are open ----------
+  renderState() {
+    const cs = this.cs, G = this.G;
+    const b = cs.point != null ? G.boxes.find(x => x.n === cs.point) : null;
+    if (b) { pos(this.puck, b.x + b.w / 2, b.y + (b.strip || 0) + 2); this.puck.className = 'puck on' + (ART['puck-on'] ? ' has-art' : ''); this.puck.innerHTML = '<b>ON</b>'; }
+    else { pos(this.puck, G.puck0[0], G.puck0[1]); this.puck.className = 'puck off' + (ART['puck-off'] ? ' has-art' : ''); this.puck.innerHTML = '<b>OFF</b>'; }
+    for (const k in this.zoneEls) this.zoneEls[k].classList.toggle('lit', false);
+    if (b) this.zoneEls['p' + b.n] && this.zoneEls['p' + b.n].classList.add('point');
+    G.boxes.forEach(x => { const z = this.zoneEls['p' + x.n]; if (z) z.classList.toggle('point', x.n === cs.point); });
+    this.layHost.querySelectorAll('[data-fire]').forEach(g => g.classList.toggle('on', (cs.made || []).includes(+g.dataset.fire)));
+    this.layHost.querySelectorAll('[data-bn]').forEach(g => g.classList.toggle('on', (cs.bonusHit || []).includes(+g.dataset.bn)));
+    const sh = cs.shooter; const sp = sh >= 0 && this.plates[sh]; this.shooterEl.classList.toggle('hid', !sp || !this.seats[sh]);
+    if (sp && this.seats[sh]) { const [x, y] = G.plates[sh]; pos(this.shooterEl, x, y - 22); }
+    // which bets can go down right now
+    const L = this.myLay(), pend = this.bets[this.mySeat()] || {}, have = k => (L[k] || 0) + (pend[k] || 0) > 0;
+    for (const k in this.zoneEls) {
+      const z = G.Z[k], el = this.zoneEls[k]; if (!z) continue;
+      if (z.dyn) el.classList.toggle('avail', have(z.dyn) && cs.point != null || (z.dyn === 'pass' || z.dyn === 'dpass') && have(z.dyn) && cs.point != null);
+      el.classList.toggle('closed', !this.openFor(k));
+    }
+  }
+  openFor(k) {
+    const cs = this.cs, P = cs.point;
+    if (k === 'pass' || k === 'dpass') return P == null;
+    if (k === 'come' || k === 'dcome') return P != null;
+    if (k === 'fire') return cs.fireOpen; if (['small', 'tall', 'all'].includes(k)) return cs.bonusFresh && P == null;
+    return true;
+  }
+  syncSim() { const s = this.sim; s.point = this.cs.point; s.fireOpen = this.cs.fireOpen; s.bonusFresh = this.cs.bonusFresh; s.lay = { [this.me]: Object.assign({}, this.myLay()) }; return s; }
+  // ---------- betting ----------
+  canBet() { return !this.inRound() && this.seats.includes(this.me); }
+  isShooter() { return this.cs.shooter >= 0 && this.seats[this.cs.shooter] === this.me; }
+  place(key, amount) {
+    const seat = this.mySeat(); if (seat < 0) { toast('Click a seat to join the table first.'); return; } if (!this.canBet()) return;
+    const v = amount || this.sel, pend = Object.assign({}, this.bets[seat]), H = Object.assign({}, this.myLay()); for (const k in pend) H[k] = m2((H[k] || 0) + pend[k]);
+    if (v > this.avail() + 1e-9) { toast('Not enough chips. Buy chips with cash, or pick a smaller chip.'); return; }
+    const err = this.syncSim().betError(this.me, key, m2((H[key] || 0) + v), H, true); if (err) { toast(err); return; }
+    if (!(amount ? this.takeAmount(v, 'k:' + key) : this.takeDenom(v, 'k:' + key))) return;
+    pend[key] = m2((pend[key] || 0) + v); this.bets[seat] = pend; this.hist.push([key, v]); this.updBank();
+    const a = this.G.anchor(key, 2); if (a) flyStack(v, this.rackPt(), { x: a[0], y: a[1] }, 260).then(() => this.renderBets());
+    if (settings.coach) this.coachBet(key);
+    this.act('bet', { seat, key, amount: v }); this.renderState(); this.controls();
+  }
+  coachBet(key) {
+    const e = E.crapsEdges(this.r), k = key.replace(/\d+$/, n => n), ed = e[key];
+    if (ed > 5 && !this.warned) { this.warned = true; toast(`Coach: ${E.crapsName(key)} has a ${ed.toFixed(2)}% house edge. Pass Line with odds is the best bet on the table.`); }
+  }
+  takeBack(key) {
+    const seat = this.mySeat(); if (seat < 0 || !this.canBet()) return;
+    const pend = Object.assign({}, this.bets[seat]);
+    if (pend[key]) { // chips put down since the last roll just come back
+      const amt = pend[key]; delete pend[key]; this.bets[seat] = Object.keys(pend).length ? pend : null; this.act('unbet', { seat, key, amount: amt });
+      const rc = this.comp['k:' + key]; if (rc) { this.owed.push(rc); delete this.comp['k:' + key]; }
+      const a = this.G.anchor(key, 2); flyStack(amt, { x: a[0], y: a[1] }, this.rackPt(), 240); this.renderBets(); this.reconcile(); Snd.chip(1); this.renderState(); this.controls(); return;
+    }
+    const L = this.myLay(); if (!L[key]) return;
+    if (!this.sim.removable.call({ point: this.cs.point }, key)) { toast(`${E.crapsName(key)} is a contract bet: it stays until it’s decided.`); return; }
+    this.act('take', { key });
+  }
+  // Take the most free odds the table allows behind every line and come bet that has a point.
+  maxOdds() {
+    const seat = this.mySeat(), L = Object.assign({}, this.myLay()), pend = this.bets[seat] || {}; for (const k in pend) L[k] = m2((L[k] || 0) + pend[k]);
+    const P = this.cs.point, r = this.r, list = [];
+    const room = (base, n, lay) => E.halfDown(base * E.oddsMult(r, n) * (lay ? 6 / E.WAYS[n] : 1));
+    if (P != null && L.pass) list.push(['po', room(L.pass, P) - (L.po || 0)]);
+    if (P != null && L.dpass) list.push(['dpo', room(L.dpass, P, true) - (L.dpo || 0)]);
+    for (const k in L) { const m = /^(c|d)(\d+)$/.exec(k); if (m) list.push([(m[1] === 'c' ? 'cx' : 'dx') + m[2], room(L[k], +m[2], m[1] === 'd') - (L[(m[1] === 'c' ? 'cx' : 'dx') + m[2]] || 0)]); }
+    const todo = list.map(([k, a]) => [k, Math.floor(a)]).filter(([, a]) => a >= 1);
+    if (!todo.length) { toast(P == null && !Object.keys(L).some(k => /^c\d/.test(k)) ? 'Odds go behind a Pass Line or Come bet once it has a point.' : 'Your odds are already at the table maximum.'); return; }
+    let any = false; for (const [k, a] of todo) { const amt = Math.min(a, Math.floor(this.avail())); if (amt >= 1) { this.place(k, amt); any = true; } }
+    if (!any) toast('Not enough chips for odds.');
+  }
+  problems(b) {
+    if (!b) return []; const out = [], s = this.syncSim(), H = Object.assign({}, this.myLay());
+    for (const k in b) { const t = m2((H[k] || 0) + b[k]), e = s.betError(this.me, k, t, Object.assign(H, { [k]: t })); if (e) out.push(e.replace(/\.$/, '')); }
+    return out;
+  }
+  async press(k) {
+    const seat = this.mySeat();
+    if (k === 'clear') { if (!this.canBet()) return; this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.hist = []; this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.renderState(); this.controls(); return; }
+    if (k === 'undo') { if (!this.canBet()) return; let h0; while ((h0 = this.hist.pop())) { const b = this.bets[seat]; if (b && b[h0[0]]) { this.takeBack(h0[0]); return; } } return; }
+    if (k === 'odds') { if (this.canBet()) this.maxOdds(); return; }
+    if (k === 'roll') {
+      if (!this.canBet()) return;
+      const pend = this.bets[seat]; const pr = this.problems(pend); if (pr.length) { toast('Table rule: ' + pr[0] + '.'); return; }
+      if (!this.betCost(pend) && !Object.values(this.dlay).some(l => this.betCost(l))) { toast('Place a bet first: the Pass Line is the place to start.'); return; }
+      if (!this.isShooter()) { const sp = this.seats[this.cs.shooter]; toast(`${sp ? this.name(sp) : 'The shooter'} has the dice.`); return; }
+      this.act('deal'); this.setActs([]); this.infoEl.innerHTML = '<b>Dice are out</b>'; return;
+    }
+  }
+  controls() {
+    if (this.dead || !this.actsEl) return;
+    const seat = this.mySeat();
+    if (this.canBet()) {
+      const b = this.bets[seat], tot = this.betCost(b), onLay = this.betCost(this.myLay()), pr = this.problems(b), sh = this.isShooter();
+      const shooterName = this.cs.shooter >= 0 && this.seats[this.cs.shooter] ? this.name(this.seats[this.cs.shooter]) : '';
+      this.setActs([{ k: 'undo', label: 'Undo', cls: 'a-clear', off: !tot, key: 'U' }, { k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' },
+        { k: 'odds', label: 'Max odds', cls: 'a-clear', key: 'O', off: !Object.keys(this.myLay()).concat(Object.keys(b || {})).some(x => x === 'pass' || x === 'dpass' || /^[cd]\d/.test(x)) || (this.cs.point == null && !Object.keys(this.myLay()).some(x => /^[cd]\d/.test(x))) },
+        ...(sh ? [{ k: 'roll', label: 'Roll', cls: 'a-deal', key: 'Space' }] : [])]);
+      const cd = this.phase === 'betting' && this.deadline ? ` · rolling in <span id="cd">${this.secsLeft()}</span>s` : '';
+      const hk = this.infoHover, ed = hk ? E.crapsEdges(this.r)[hk] : null, pays = hk ? E.crapsPays(hk, this.r) : 0;
+      const hint = hk ? `${E.crapsName(hk)}${pays ? ` pays ${payStr(pays)}` : ''}${ed != null ? ` · house edge ${ed.toFixed(2)}%` : ''}${hk.startsWith('h') ? ' · loses on a 7 or the easy way' : ''}${this.openFor(hk) ? '' : ' · not open now'}` : '';
+      const phase = this.cs.point == null ? 'Come-out roll' : `The point is ${this.cs.point}`;
+      this.infoEl.innerHTML = seat < 0 ? '<b>Take a place</b>Click a seat to join the table'
+        : `<b>${phase}${tot ? ` · new bets ${money(tot)}` : ''}${onLay ? ` · on the layout ${money(onLay)}` : ''}${cd}</b>${pr.length ? `<span class="warn">Table rule: ${pr[0]}</span>` : hint || (sh ? 'Your roll' : `${esc(shooterName)} has the dice`) + ' · right-click a bet to take it down'}`;
+      this.tip(this.cs.point == null && !onLay && !tot ? null : null); this.markRack(); return;
+    }
+    this.setActs([]); this.infoEl.innerHTML = this.inRound() ? '<b>Dice are rolling</b>No more bets' : this.waitingInfo(); this.tip(null); this.markRack();
+  }
+  // ---------- drawing ----------
+  renderBets() {
+    if (!this.chipsG) return; let s = '';
+    const mine = this.mySeat(), G = this.G, P = G.P;
+    for (let i = 0; i < Host.SEATS; i++) {
+      const L = Object.assign({}, this.dlay[i]), pend = this.roundBets ? null : this.bets[i];
+      if (pend) for (const k in pend) L[k] = m2((L[k] || 0) + pend[k]);
+      const p = this.players.get(this.seats[i]), ring = i === mine ? null : AV_COLORS[(p && p.avatar && p.avatar.c) | 0];
+      for (const k in L) { if (!L[k]) continue; const a = G.anchor(k, i); if (!a) continue; const cm = i === mine ? this.compOf(k) : null;
+        s += `<g data-bet="${i}:${k}">${layChip(a[0], a[1], L[k], ring, P ? 0.82 : /^(c|cx|d|dx|p)\d/.test(k) ? 0.92 : 1.05, cm)}</g>`; }
+    }
+    this.chipsG.innerHTML = s;
+  }
+  compOf(k) { const a = this.layComp[k], b = this.roundBets ? null : this.comp['k:' + k]; return a && b ? mergeChips(a, b) : a || b || null; }
+  renderHist() {
+    const H = this.history.slice(-40), cs = this.cs, P = this.G.P;
+    const roll = x => `<span class="hr${x.t === 7 ? ' seven' : ''}${x.d && x.d[0] === x.d[1] ? ' hard' : ''}" title="${x.d ? x.d.join(' + ') : ''}">${x.t}</span>`;
+    const counts = Array(13).fill(0); H.forEach(x => counts[x.t]++);
+    const sh = cs.shooter >= 0 && this.seats[cs.shooter] ? this.name(this.seats[cs.shooter]) : '—';
+    if (P) { this.histEl.innerHTML = `<div class="hrow">${H.slice(-9).reverse().map(roll).join('') || '<em>No rolls yet</em>'}</div>`; return; }
+    const mx = Math.max(1, ...counts);
+    this.histEl.innerHTML = `<div class="hh"><b>Last rolls</b><span>${esc(sh)} · roll ${cs.shooterRolls + 1}</span></div>
+      <div class="hrow">${H.slice(-16).reverse().map(roll).join('') || '<em>No rolls yet at this table</em>'}</div>
+      <div class="hbars">${[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `<div class="hbar${n === 7 ? ' seven' : ''}"><i style="height:${(counts[n] / mx * 100).toFixed(0)}%"></i><span>${n}</span></div>`).join('')}</div>
+      <p class="hn">${cs.made && cs.made.length ? `Points made this hand: ${cs.made.join(', ')}` : 'A 7 comes up 1 roll in 6, on average.'}</p>`;
+  }
+  // ---------- the dice ----------
+  async throwDice(d) {
+    const G = this.G, from = this.cs.shooter >= 0 && this.plates[this.cs.shooter] ? S.pt(this.plates[this.cs.shooter]) : { x: G.dice[0], y: G.H - 80 };
+    const T = 1300 * Math.max(0.5, settings.speed), land = [G.dice[0] + (Math.random() - 0.5) * (G.P ? 70 : 260), G.dice[1] + (Math.random() - 0.5) * 16];
+    Snd.roll(T / 1000 * 0.6);
+    await Promise.all(this.diceEl.map((el, i) => {
+      el._thrown = true; const x = land[0] + (i - 0.5) * 58 + (Math.random() - 0.5) * 10, y = land[1] + (i ? 8 : -6), cube = el.firstChild;
+      pos(el, x, y); const dx = from.x - x, dy = from.y - y;
+      const ax = 360 * (2 + (Math.random() * 3 | 0)), ay = 360 * (2 + (Math.random() * 3 | 0)), fin = DIE_FACE[d[i]], tw = (Math.random() - 0.5) * 60;
+      // the in-plane twist goes first in the list so it turns the die about the screen's axis, not the die's own
+      cube.animate([{ transform: `rotateZ(0deg) rotateX(${ax + 40}deg) rotateY(${ay + 70}deg)` }, { transform: `rotateZ(${tw * 0.5}deg) rotateX(${ax * 0.3}deg) rotateY(${ay * 0.3}deg)`, offset: 0.7 }, { transform: `rotateZ(${tw}deg) ${fin}` }], { duration: T, easing: 'cubic-bezier(.2,.7,.25,1)', fill: 'forwards' });
+      // the dice fly up the table, hit the back wall and come back a little
+      return el.animate([{ transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1.25)` }, { transform: `translate(calc(-50% + ${dx * 0.08}px), calc(-50% - 22px)) scale(1.05)`, offset: 0.62 },
+        { transform: 'translate(-50%,-50%) translateY(6px) scale(1)', offset: 0.82 }, { transform: 'translate(-50%,-50%)' }], { duration: T, easing: 'cubic-bezier(.3,.6,.35,1)', fill: 'forwards' }).finished.catch(() => {});
+    }));
+    Snd.clack(0.5);
+  }
+  // ---------- the round ----------
+  renderAll() { this.renderSeats(); this.renderState(); this.renderBets(); this.updBank(); this.markTurn(); }
+  async onBets(e) {
+    this.srvBets = e.bets.slice();
+    if (e.by && e.by !== this.me && e.amount && !e.cleared && e.key) { const np = this.plates[e.seat], a = this.G.anchor(e.key, e.seat); if (np && a) await flyStack(e.amount, S.pt(np), { x: a[0], y: a[1] }, 300); }
+    if (e.returned && e.bets[this.mySeat()] == null && this.bets[this.mySeat()]) { this.owed.push(...Object.values(this.comp)); this.comp = {}; }
+    this.bets = e.bets.slice(); this.renderBets(); this.updBank(); this.reconcile(); this.renderState(); this.controls();
+  }
+  async onGame(e) {
+    switch (e.t) {
+      case 'round': {
+        for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; }
+        this.phase = 'dealing'; this.results = []; this.moves = []; this.pointEv = null; this.doneEv = null; this.roundBets = e.bets.slice();
+        // chips put down since the last roll join the layout
+        e.bets.forEach((b, i) => { if (!b) return; const L = this.dlay[i] = Object.assign({}, this.dlay[i]); for (const k in b) L[k] = m2((L[k] || 0) + b[k]); });
+        const mine = e.bets[e.seats.indexOf(this.me)]; this.roundMine = mine ? Object.assign({}, mine) : null;
+        for (const id in this.comp) { const k = id.slice(2); this.layComp[k] = mergeChips(this.layComp[k], this.comp[id]); } this.comp = {};
+        this.bets = Array(Host.SEATS).fill(null); this.srvBets = this.bets.slice(); this.hist = [];
+        this.renderBets(); this.renderSeats(); this.updBank(); this.controls(); return;
+      }
+      case 'roll': {
+        this.say(null); await this.throwDice(e.dice);
+        const t = e.total, P = e.point, cl = this.cl;
+        const call = P == null ? (t === 7 || (t === 11 && !cl) ? `${STICK[t]} Front line winner` : !cl && [2, 3, 12].includes(t) ? `${STICK[t]}` : `${t}${e.hard && t !== 2 && t !== 12 ? ' the hard way' : ''}: the point is ${t}`)
+          : t === 7 ? 'Seven out!' : t === P ? `${t}${e.hard ? ' the hard way' : ''}: winner! The shooter made the point` : `${STICK[t] && t !== 7 ? STICK[t] : t + (e.hard ? ' the hard way' : e.total > 3 && e.total < 11 && t % 2 === 0 ? ' easy' : '')}`;
+        this.say(call, 2600); this.lastRoll = e;
+        if (this.me in (this.dlay[this.mySeat()] ? { [this.me]: 1 } : {}) || this.roundMine || this.betCost(this.myLay())) { const st = stats.craps; st.rolls++; st.totals[t]++; if (t === 7) st.sevens++; }
+        await sleep(500); return;
+      }
+      case 'settle': this.results.push(e); return;
+      case 'move': this.moves.push(e); return;
+      case 'point': this.pointEv = e; return;
+      case 'shooterDone': this.doneEv = e; return;
+      case 'shooter': this.cs = Object.assign({}, this.cs, { shooter: e.seat }); return;
+      case 'end': return this.endRound(e);
+      case 'layout': {
+        const old = this.copyLay(this.dlay), mine = this.mySeat();
+        this.cs = e.craps; this.dlay = this.copyLay(e.craps.lay);
+        if (e.by === this.me && e.back) { // you took a bet down: its chips come back to the rack
+          const was = old[mine] || {}, now = this.dlay[mine] || {};
+          for (const k in was) { const d = m2(was[k] - (now[k] || 0)); if (d <= 0) continue; const c = this.layComp[k];
+            if (c && sameTotal(c, was[k]) && !now[k]) { this.owed.push(c); delete this.layComp[k]; } else if (c) { const res = takeChips(c, d); if (res) this.owed.push(res.taken); }
+            const a = this.G.anchor(k, mine); if (a) flyStack(d, { x: a[0], y: a[1] }, this.rackPt(), 260); }
+          Snd.chip(1);
+        } else if (e.by && e.by !== this.me && e.back) { const i = this.seats.indexOf(e.by), a = this.G.anchor(e.key, i); if (a && this.plates[i]) flyStack(e.back, { x: a[0], y: a[1] }, S.pt(this.plates[i]), 260); }
+        for (const k in this.layComp) if (!(this.dlay[mine] || {})[k]) delete this.layComp[k];
+        this.renderState(); this.renderBets(); this.renderHist(); this.renderSeats(); this.controls(); return;
+      }
+    }
+  }
+  async endRound(e) {
+    const tray = this.trayPt(), G = this.G, me = this.me, mine = this.mySeat();
+    const at = r => { const i = r.seat != null ? r.seat : this.seats.indexOf(r.pid); return G.anchor(r.key, i < 0 ? 2 : i); };
+    const losers = this.results.filter(r => r.result === 'lose'), winners = this.results.filter(r => r.result === 'win'), pushes = this.results.filter(r => r.result === 'push' && !r.stays);
+    // 1. the dealers take the losing bets
+    await Promise.all(losers.map(r => { const g = this.chipsG.querySelector(`[data-bet="${r.seat}:${r.key}"] .mv`); const a = at(r); if (!g || !a) return null;
+      return g.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${tray.x - a[0]}px,${tray.y - a[1]}px) scale(.6)`, opacity: 0 }], { duration: 520 * settings.speed, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); }));
+    if (losers.length) Snd.chip(2);
+    for (const r of losers) { const L = this.dlay[r.seat]; if (L) delete L[r.key]; if (r.pid === me) delete this.layComp[r.key]; }
+    // 2. come bets travel to their numbers
+    for (const m of this.moves) {
+      const a = G.anchor(m.from, m.seat), b = G.anchor(m.to, m.seat), L = this.dlay[m.seat] = Object.assign({}, this.dlay[m.seat]);
+      delete L[m.from]; this.renderBets();
+      if (m.pid === me) { this.layComp[m.to] = mergeChips(this.layComp[m.to], this.layComp[m.from]); delete this.layComp[m.from]; }
+      if (a && b) await flyStack(m.amount, { x: a[0], y: a[1] }, { x: b[0], y: b[1] }, 380, m.pid === me ? this.layComp[m.to] : null);
+      L[m.to] = m2((L[m.to] || 0) + m.amount); this.renderBets();
+    }
+    this.renderBets();
+    // 3. winners are paid beside their bets; bets that are done go back to their owners, the rest stay up
+    let paid = 0;
+    for (const r of winners) {
+      const a = at(r); if (!a) continue; const lc = r.pid === me ? this.layComp[r.key] : null, profit = r.stays ? r.ret : m2(r.ret - r.stake), pc = lc && sameTotal(lc, r.stake) ? inKind(lc, profit) : null;
+      if (r.pid === me) { if (r.stays) this.owed.push(pc || colorUp(r.ret)); else { this.payBack(lc, r.stake, r.ret); delete this.layComp[r.key]; } paid += profit; }
+      if (profit > 0) { await flyStack(profit, tray, { x: a[0] + 22, y: a[1] - 6 }, r.pid === me ? 320 : 220, pc); this.chipsG.insertAdjacentHTML('beforeend', `<g data-pay="${r.seat}:${r.key}">${layChip(a[0] + 22, a[1] - 6, profit, null, G.P ? 0.82 : 1, pc)}</g>`); if (r.pid === me) Snd.win(); }
+      if (r.pid === me && ['fire', 'small', 'tall', 'all', 'r2', 'r12', 'h4', 'h6', 'h8', 'h10'].includes(r.key)) floatTag({ x: a[0], y: a[1] }, `${E.crapsName(r.key)} +${money(profit)}`, 'side');
+    }
+    for (const r of pushes) if (r.pid === me) { this.payBack(this.layComp[r.key], r.stake, r.ret); delete this.layComp[r.key]; }
+    await sleep(winners.length ? 1000 : 350);
+    await Promise.all(winners.concat(pushes).map(r => { const a = at(r); if (!a) return null; this.chipsG.querySelectorAll(`[data-pay="${r.seat}:${r.key}"]`).forEach(g => g.remove());
+      if (!r.stays) { this.chipsG.querySelectorAll(`[data-bet="${r.seat}:${r.key}"]`).forEach(g => g.remove()); const L = this.dlay[r.seat]; if (L) delete L[r.key]; }
+      const back = r.stays ? r.ret : r.ret; return back > 0 ? flyStack(back, { x: a[0], y: a[1] }, this.ownerPt(r.pid), 360) : null; }));
+    // 4. the puck, and the Fire Bet lamps
+    const pe = this.pointEv;
+    if (pe) {
+      if (pe.point != null) { this.cs = Object.assign({}, this.cs, { point: pe.point }); Snd.chip(1); }
+      else { const fresh = pe.made && !(this.cs.made || []).includes(pe.made), pw = this.results.find(r => r.pid === me && r.key === 'pass' && r.result === 'win');
+        if (fresh && !this.cl && pw) this.promoMade = { n: pe.made_n, pass: pw.stake };
+        this.cs = Object.assign({}, this.cs, { point: null }); if (pe.made) { this.cs.made = (this.cs.made || []).concat(this.cs.made.includes(pe.made) ? [] : [pe.made]); if (this.betCost(this.myLay()) || this.roundMine) stats.craps.points++; } }
+      this.renderState();
+    }
+    if (e.sevenOut) { this.say('Seven out: line away. The dice pass to the next shooter', 2600); const st = stats.craps; st.longest = Math.max(st.longest, (this.doneEv && this.doneEv.rolls) || 0); }
+    this.history.push({ d: this.lastRoll ? this.lastRoll.dice : null, t: e.total }); if (this.history.length > 120) this.history.shift();
+    const net = e.nets[me], wag = e.wageredBy[me] || 0;
+    if (net !== undefined && (wag || this.results.some(r => r.pid === me))) {
+      const st = stats.craps, edges = E.crapsEdges(this.r); Promos.feed(wag); st.wagered += wag; st.net += net; st.best = Math.max(st.best, net); st.worst = Math.min(st.worst, net);
+      // the house edge is earned when a bet is decided, so the "expected" cost is counted then
+      let theo = 0; for (const r of this.results) if (r.pid === me && r.result !== 'push') theo += r.stake * Math.max(0, edges[r.key.replace(/^(c|d)(\d+)$/, (m, a) => a === 'c' ? 'come' : 'dcome')] || 0) / 100;
+      st.expLoss += theo; earnComps(theo); if (net > 0) st.wins++;
+      const fire = this.results.find(r => r.pid === me && r.key === 'fire' && r.result === 'win'); if (fire) st.fire = Math.max(st.fire, this.doneEv ? this.doneEv.made.length : 0);
+      if (net) this.say(net > 0 ? `You won ${money(net)}` : `You lost ${money(-net)}`, 1600);
+    }
+    this.roundBets = null; this.results = []; this.moves = []; this.renderBets(); this.renderHist();
+    if (this.promoMade) { const pr = this.promoMade; this.promoMade = null; Promos.craps(this, pr.n, pr.pass); }
+    this.record(net || 0);
+  }
+  openOdds() { openModal(`${E.CRAPS_VARIANTS[this.cl ? 'crapless' : 'std'].name}: rules & odds`, crapsOddsTabs(this.r)); }
+}
+// 1.2 → "6 to 5", 1.8 → "9 to 5", 30 → "30 to 1"
+function payStr(x) { for (const d of [1, 2, 4, 5, 6]) { const n = Math.round(x * d); if (Math.abs(n / d - x) < 1e-9) return `${n} to ${d}`; } return x.toFixed(2) + ' to 1'; }
+
+/* ---------- rules & odds for the newer games (numbers come from the engine's exact maths) ---------- */
+const pc2 = x => (x * 100).toFixed(2) + '%';
+function bacOddsTabs(r) {
+  const o = E.bacOdds(8), ez = r.variant === 'ez', ed = o.edge, h = o.hit;
+  const row = (name, pays, hit, edge, note = '') => `<tr><td><b>${name}</b>${note ? `<br><span class="note">${note}</span>` : ''}</td><td>${pays}</td><td>${hit}</td><td class="${edge > 5 ? 'neg' : ''}">${edge.toFixed(2)}%</td></tr>`;
+  return [
+    { name: 'How to play', html: () => `<p>Baccarat is a guessing game with no decisions after the bet: which hand will be closer to 9, the <b>Player</b> or the <b>Banker</b>? Neither hand belongs to you, they are just names. You can also bet on a <b>Tie</b>.</p>
+      <h4>Counting a hand</h4><ul><li>Aces count 1, cards 2 to 9 count their number, and tens and picture cards count 0.</li><li>Only the last digit of the total matters: 7 + 8 = 15 counts as 5.</li><li>A two-card 8 or 9 is a <b>natural</b>: both hands stop and the higher wins.</li></ul>
+      <h4>Third cards (the tableau)</h4><p>The dealer follows fixed rules, so there is nothing for you to decide:</p>
+      <ul><li><b>Player</b> draws a third card on 0 to 5 and stands on 6 or 7.</li><li>If the Player stood, the <b>Banker</b> draws on 0 to 5 and stands on 6 or 7.</li><li>If the Player drew, the Banker's move depends on its total and the Player's third card:</li></ul>
+      <div class="scroll"><table class="t"><tr><th>Banker has</th><th>Banker draws when the Player's third card is</th></tr><tr><td>0, 1, 2</td><td>Always draws</td></tr><tr><td>3</td><td>Anything except an 8</td></tr><tr><td>4</td><td>2 to 7</td></tr><tr><td>5</td><td>4 to 7</td></tr><tr><td>6</td><td>6 or 7</td></tr><tr><td>7</td><td>Stands</td></tr></table></div>
+      <h4>At this table</h4><ul><li>Eight decks, dealt from a shoe. At the start of each shoe the dealer turns one card and burns that many more (tens and pictures count 10). The cut card comes out about 16 cards from the end: that hand is the last of the shoe.</li>
+      <li>Player or Banker: ${money(r.min)} to ${money(r.max)}. Tie: up to ${money(Math.round(r.max / 5))}. Side bets: up to ${money(Math.max(25, Math.round(r.max / 10)))} each, and they need a Player or Banker bet.</li>
+      <li>${ez ? '<b>EZ Baccarat</b>: no commission. A winning Banker bet pays even money, except a Banker win with a three-card 7, which pushes (the “Dragon 7”).' : 'A winning Banker bet pays 19 to 20 (even money less a 5% commission), rounded down to the nearest 50¢, as the dealer pays it in chips.'}</li>
+      <li>Player and Banker bets push on a tie.</li></ul>` },
+    { name: 'Bets & odds', html: () => `<div class="edge">Best bet on the table<br><b>Banker · ${(ez ? ed.ezb : ed.banker).toFixed(2)}%</b> <span class="note">Banker wins ${pc2(o.freq.banker)} of hands, Player ${pc2(o.freq.player)}, Tie ${pc2(o.freq.tie)}.</span></div>
+      <div class="scroll"><table class="t"><tr><th>Bet</th><th>Pays</th><th>Wins</th><th>House edge</th></tr>
+      ${row('Player', '1 to 1', pc2(h.player), ed.player)}${ez ? row('Banker (EZ)', '1 to 1 · pushes on a three-card 7', pc2(h.ezb), ed.ezb) : row('Banker', '19 to 20', pc2(h.banker), ed.banker)}${row('Tie', '8 to 1', pc2(h.tie), ed.tie, 'Player and Banker bets push')}
+      ${ez ? row('Dragon 7', '40 to 1', pc2(h.d7), ed.d7, 'Banker wins with a three-card 7') + row('Panda 8', '25 to 1', pc2(h.p8), ed.p8, 'Player wins with a three-card 8')
+        : row('Player Pair / Banker Pair', '11 to 1', pc2(h.pp), ed.pp, 'The hand’s first two cards are the same rank') + row('Dragon Bonus · Player', 'up to 30 to 1', pc2(h.dp), ed.dp, 'See the pay table below') + row('Dragon Bonus · Banker', 'up to 30 to 1', pc2(h.db), ed.db, 'Same pays, on the Banker hand')}</table></div>
+      ${ez ? '' : `<h4>Dragon Bonus pays</h4><div class="scroll"><table class="t"><tr><th>Your side wins…</th><th>Pays</th></tr><tr><td>With a natural</td><td>1 to 1</td></tr><tr><td>By 9 points (not a natural)</td><td>30 to 1</td></tr><tr><td>By 8</td><td>10 to 1</td></tr><tr><td>By 7</td><td>6 to 1</td></tr><tr><td>By 6</td><td>4 to 1</td></tr><tr><td>By 5</td><td>2 to 1</td></tr><tr><td>By 4</td><td>1 to 1</td></tr><tr><td>A tie of two naturals</td><td>Push</td></tr><tr><td>Anything else</td><td>Loses</td></tr></table></div>`}
+      <p class="note">Every figure here is exact: the engine works through every possible coup from a full eight-deck shoe. The Dragon Bonus is far kinder on the Player side (${ed.dp.toFixed(2)}%) than the Banker side (${ed.db.toFixed(2)}%), because Banker wins are usually narrow.</p>` },
+    { name: 'Scoreboards', html: () => `<p>Every baccarat table keeps score of the shoe, and players love to look for patterns. You'll find two of the classic boards beside the dealer:</p>
+      <ul><li><b>Bead plate</b>: one bead per hand, in order. Blue is a Player win, red a Banker win, green a tie; the number is the winning total. A dot in the corner marks a pair.</li>
+      <li><b>Big road</b>: a new column starts each time the winner changes, so long streaks show as tall columns. A tie is marked as a slash on the last bead.</li></ul>
+      <p>The boards start again with each new shoe. They're fun to read, but they can't predict anything: each coup is dealt from what is left in the shoe, and no betting pattern changes the house edge.</p>` },
+  ];
+}
+function tcpOddsTabs(r) {
+  const six = r.variant === 'six', pp = E.PP_TABLES[r.pp] || E.PP_TABLES.A, F = [16440, 3744, 1096, 720, 52, 48], N = 22100;
+  const ppEdge = TCP_EDGE.pp[r.pp] || TCP_EDGE.pp.A, sx = E.SIX_TABLES[r.six] || E.SIX_TABLES.A;
+  return [
+    { name: 'How to play', html: () => `<ol><li>Put down an <b>Ante</b> (and, if you like, <b>Pair Plus</b>${six ? ' and the <b>6 Card Bonus</b>' : ''}).</li><li>You and the dealer each get three cards. The dealer's stay face down.</li>
+      <li>Look at your cards, then <b>Play</b> (put down a Play bet equal to your Ante) or <b>Fold</b> (give up the Ante${six ? ' and the 6 Card Bonus' : ''}; Pair Plus still pays on your hand).</li>
+      <li>The dealer turns over and needs <b>Queen high or better</b> to qualify.</li></ol>
+      <div class="scroll"><table class="t"><tr><th>What happens</th><th>Ante</th><th>Play</th></tr><tr><td>Dealer doesn't qualify</td><td>Pays 1 to 1</td><td>Pushes</td></tr><tr><td>Dealer qualifies, you win</td><td>Pays 1 to 1</td><td>Pays 1 to 1</td></tr><tr><td>Dealer qualifies, tie</td><td>Pushes</td><td>Pushes</td></tr><tr><td>Dealer qualifies and wins</td><td>Loses</td><td>Loses</td></tr></table></div>
+      <h4>Hand ranks (three cards)</h4><p>Straight flush, then three of a kind, then a straight, then a flush, then a pair, then high card. With only three cards a straight is harder to get than a flush, so it ranks higher. A-2-3 is the lowest straight, and A-K-Q the highest.</p>
+      <h4>At this table</h4><ul><li>Ante ${money(r.min)} to ${money(r.max)}, and keep as much again for the Play bet. Pair Plus up to ${money(r.max)} (a Pair Plus bet on its own needs ${money(r.min)}).${six ? ` The 6 Card Bonus is $1 to ${money(E.SIX_MAX)} and needs an Ante.` : ''}</li>
+      <li>The <b>Ante Bonus</b> pays on your hand whenever you Play, win or lose: straight flush 5 to 1, three of a kind 4 to 1, straight 1 to 1.</li></ul>` },
+    { name: 'Odds & pay tables', html: () => `<div class="edge">Ante &amp; Play, best strategy<br><b>${TCP_EDGE.ante.toFixed(2)}%</b> <span class="note">of the Ante. Counting the Play bet too, that is 2.01% of everything you put down.</span></div>
+      <div class="scroll"><table class="t"><tr><th>Your hand</th><th>Chance</th><th>Pair Plus</th><th>Ante Bonus</th></tr>
+      ${[5, 4, 3, 2, 1, 0].map(c => `<tr><td>${E.TCP_CAT[c]}</td><td>${pc2(F[c] / N)} · 1 in ${(N / F[c]).toFixed(N / F[c] < 10 ? 1 : 0)}</td><td>${pp.pays[c] ? pp.pays[c] + ' to 1' : '—'}</td><td>${E.ANTE_BONUS[c] ? E.ANTE_BONUS[c] + ' to 1' : '—'}</td></tr>`).join('')}</table></div>
+      <p>Pair Plus here pays ${pp.name}: house edge <b>${ppEdge.toFixed(2)}%</b>.${r.pp === 'A' ? ' Higher-limit tables pay 4 to 1 on a flush, which cuts it to 2.32%.' : ''}</p>
+      ${six ? `<h4>6 Card Bonus</h4><p>Your three cards and the dealer's three make a six-card hand; the best five count. This table pays ${sx.name}: house edge <b>${(TCP_EDGE.six[r.six] || TCP_EDGE.six.A).toFixed(2)}%</b>.${r.six === 'B' ? '' : ' High-limit tables pay 100 to 1 on four of a kind and 7 to 1 on three of a kind, which cuts it to 8.56%.'} It's the most expensive bet in the game: about 1 hand in 14 wins anything.</p>
+      <div class="scroll"><table class="t"><tr><th>Best five cards</th><th>Pays</th></tr>${[[9, 'Royal flush'], [8, 'Straight flush'], [7, 'Four of a kind'], [6, 'Full house'], [5, 'Flush'], [4, 'Straight'], [3, 'Three of a kind']].map(([c, n]) => `<tr><td>${n}</td><td>${sx.pays[c].toLocaleString()} to 1</td></tr>`).join('')}</table></div>` : ''}
+      <p class="note">Exact: the engine checks every one of the 22,100 × 18,424 ways your hand and the dealer's can fall${six ? ', and all 20,358,520 six-card hands for the 6 Card Bonus' : ''}.</p>` },
+    { name: 'Strategy', html: () => `<div class="edge">The whole strategy<br><b>Play Queen-6-4 or better</b> <span class="note">Fold anything lower.</span></div>
+      <ul><li>Any pair or better: always Play.</li><li>Queen high: Play if your next card is a 7 or higher, or it's a 6 and your third card is a 4 or higher (Q-6-4).</li><li>King high or Ace high: always Play.</li><li>Jack high or lower: fold.</li></ul>
+      <p>Following this you Play about 67% of hands. Turn on the Coach to see the right move highlighted. Never "fold to save money" on a pair: the Ante Bonus and Pair Plus don't depend on the dealer.</p>
+      <p class="note">Pair Plus is a separate bet with no decisions: it pays on your three cards whatever the dealer has.</p>` },
+  ];
+}
+function crapsOddsTabs(r) {
+  const cl = r.variant === 'crapless', e = E.crapsEdges(r), pts = E.CRAPS_POINTS[cl ? 'crapless' : 'std'];
+  const W = E.WAYS, P = t => W[t] / 36, oddsW = pts.reduce((s, n) => s + P(n) * E.oddsMult(r, n), 0), comb = e.pass / (1 + oddsW);
+  const oddsTxt = r.odds === 3 ? '3-4-5× (3× on 4 and 10, 4× on 5 and 9, 5× on 6 and 8)' : r.odds + '× on every point';
+  const row = (k, name, pays, note = '') => `<tr><td><b>${name}</b>${note ? `<br><span class="note">${note}</span>` : ''}</td><td>${pays}</td><td class="${e[k] > 5 ? 'neg' : ''}">${e[k].toFixed(2)}%</td></tr>`;
+  return [
+    { name: 'How to play', html: () => `<p>One player, the <b>shooter</b>, rolls two dice for the whole table. Everyone bets on what the dice will do. The dice move round the table each time a shooter "sevens out".</p>
+      <h4>The come-out and the point</h4><ul>${cl ? '<li>On the first roll (the <b>come-out</b>) a 7 wins on the Pass Line. Every other number, even 2, 3, 11 and 12, becomes the <b>point</b>.</li>'
+        : '<li>On the first roll (the <b>come-out</b>) 7 or 11 wins on the Pass Line; 2, 3 or 12 ("craps") loses. Any other number (4, 5, 6, 8, 9, 10) becomes the <b>point</b> and the dealer puts the ON puck on it.</li>'}
+      <li>Once there's a point, the shooter keeps rolling. Rolling the point again before a 7 wins the Pass Line. A 7 first loses it: that's a <b>seven-out</b>, and the dice pass on.</li></ul>
+      <h4>Bets that stay up</h4><p>Most craps bets stay on the layout from roll to roll until they win or lose: you don't have to bet again every roll. Pass Line and Come bets can't be taken back once they have a point; most others can (right-click a bet).</p>
+      <h4>Odds: the best bet in the casino</h4><p>Once your Pass Line or Come bet has a point, you can back it with <b>free odds</b>, paid at the true odds, so the house has no edge on them at all. This table allows ${oddsTxt}. Press <b>Max odds</b> to take the most allowed.</p>
+      <ul><li>Odds pay 2 to 1 on 4 and 10, 3 to 2 on 5 and 9, 6 to 5 on 6 and 8${cl ? ', 3 to 1 on 3 and 11, and 6 to 1 on 2 and 12' : ''}.</li>${cl ? '' : '<li>Laying odds behind a Don’t bet pays the other way round: 1 to 2 on 4 and 10, 2 to 3 on 5 and 9, 5 to 6 on 6 and 8.</li>'}
+      <li>Come bets work like a Pass Line bet that starts on the next roll. Their odds are "off" on a come-out roll: if a 7 or the number rolls then, the odds come back to you.</li></ul>
+      <h4>At this table</h4><ul><li>Line, Come, Place, Field and Big 6/8 bets: ${money(r.min)} to ${money(r.max)}. Hardways up to ${money(Math.round(r.max / 4))}, one-roll bets up to ${money(Math.round(r.max / 10))}.</li>
+      <li>Place bets and hardways are off on the come-out roll.${cl ? ' There are no Don’t Pass or Don’t Come bets and no Fire Bet at Crapless Craps.' : ''}</li>
+      <li>Payouts that aren't a whole number of half-dollars are rounded down to the nearest 50¢, so bet Place 6 and 8 in $6s and Place 5 and 9 in $5s to be paid in full.</li></ul>` },
+    { name: 'Bets & odds', html: () => `<div class="edge">Pass Line with full odds<br><b>${comb.toFixed(3)}%</b> <span class="note">of all you put down (the Pass Line alone: ${e.pass.toFixed(2)}%).</span></div>
+      <div class="scroll"><table class="t"><tr><th>Bet</th><th>Pays</th><th>House edge</th></tr>
+      ${row('pass', 'Pass Line / Come', '1 to 1', cl ? '7 wins on the come-out; every other number is a point' : '7 or 11 win on the come-out; 2, 3, 12 lose')}${cl ? '' : row('dpass', 'Don’t Pass / Don’t Come', '1 to 1', '2 or 3 win on the come-out, 12 pushes, 7 or 11 lose; then 7 before the point wins')}
+      <tr><td><b>Odds</b><br><span class="note">Behind a line or Come bet with a point</span></td><td>True odds</td><td>0.00%</td></tr>
+      ${pts.filter(n => n <= 6 || cl || n >= 8).map(n => row('p' + n, `Place ${n}`, `${E.PLACE_PAYS[n][0]} to ${E.PLACE_PAYS[n][1]}`)).join('')}
+      ${row('field', 'Field (one roll)', '1 to 1 · 2 pays 2 to 1 · 12 pays 3 to 1', 'Wins on 2, 3, 4, 9, 10, 11, 12')}${row('big6', 'Big 6 / Big 8', '1 to 1', 'The number before a 7. Place 6 or 8 pays more for the same bet.')}
+      ${row('h6', 'Hard 6 / Hard 8', '9 to 1', 'Double 3s or double 4s before a 7 or the easy way')}${row('h4', 'Hard 4 / Hard 10', '7 to 1', 'Double 2s or double 5s before a 7 or the easy way')}
+      ${row('any7', 'Any Seven (one roll)', '4 to 1')}${row('anyc', 'Any Craps (one roll)', '7 to 1', '2, 3 or 12')}${row('r2', 'Two or Twelve (one roll)', '30 to 1')}${row('r3', 'Three or Eleven (one roll)', '15 to 1')}
+      ${cl ? '' : row('fire', 'Fire Bet ($1–$5)', '4 points 24 · 5 points 249 · 6 points 999 to 1', 'Different points the shooter makes before sevening out')}
+      ${row('small', 'All Small / All Tall ($1–$25)', '34 to 1', 'Every number 2–6 (or 8–12) before a 7')}${row('all', 'Make ’Em All', '175 to 1', 'Every number 2–12 except 7, before a 7')}</table></div>
+      <p class="note">Exact figures: the engine works out each bet from the 36 ways two dice can land. Bets that stay up are measured per decision, the way casinos quote them.</p>` },
+    { name: 'Strategy', html: () => `<div class="edge">Smart craps in one line<br><b>Pass Line (or Come) and take the odds</b> <span class="note">Place 6 and 8 are the next best (1.52%).</span></div>
+      <ul><li>The middle of the table (hardways and one-roll bets) is fun but expensive: 9% to 17%.</li><li>${cl ? 'Crapless Craps feels friendlier because you can’t lose on the come-out, but the Pass Line edge jumps from 1.41% to 5.38%: losing the 11 as a winner costs more than you gain from 2, 3 and 12.' : 'Don’t Pass is very slightly cheaper than the Pass Line (1.36% vs 1.41%), but you are betting against the shooter, so expect some looks.'}</li>
+      <li>A 7 is the most common roll (1 in 6), and on average a shooter's hand lasts about 8.5 rolls.</li><li>Dice have no memory. "Hot" shooters are only a record of what happened.</li></ul>` },
+  ];
+}
+function bacStatsHTML() {
+  const s = stats.bac, n = s.hands || 0;
+  return `<div class="tiles">${tile(n.toLocaleString(), 'Hands played')}${tile(signed(s.net), 'Net result', sgn(s.net))}${tile(money(s.wagered), 'Total wagered')}${tile(signed(-s.expLoss), 'Expected result', sgn(-s.expLoss))}${tile(s.naturals, 'Naturals')}${tile(s.d7 + s.p8, 'Dragon 7s and Panda 8s')}</div>
+    ${n ? `<h4>Who won</h4><div class="scroll"><table class="t"><tr><th></th><th>Hands</th><th>Yours</th><th>Expected</th></tr><tr><td>Banker</td><td>${s.banker}</td><td>${pct(s.banker / n, 1)}</td><td>45.9%</td></tr><tr><td>Player</td><td>${s.player}</td><td>${pct(s.player / n, 1)}</td><td>44.6%</td></tr><tr><td>Tie</td><td>${s.tie}</td><td>${pct(s.tie / n, 1)}</td><td>9.5%</td></tr></table></div>` : '<p class="note">Play a few hands to see your record here.</p>'}`;
+}
+function tcpStatsHTML() {
+  const s = stats.tcp, n = s.hands || 0, F = [16440, 3744, 1096, 720, 52, 48];
+  return `<div class="tiles">${tile(n.toLocaleString(), 'Hands played')}${tile(signed(s.net), 'Net result', sgn(s.net))}${tile(money(s.wagered), 'Total wagered')}${tile(signed(-s.expLoss), 'Expected result', sgn(-s.expLoss))}${tile(n ? pct(s.fold / n, 1) : '–', 'Fold rate (best strategy 32.6%)')}${tile(s.coachN ? pct(s.coachOK / s.coachN, 1) : '–', 'Strategy accuracy')}</div>
+    ${n ? `<h4>Your hands vs. the math</h4><div class="scroll"><table class="t"><tr><th>Hand</th><th>Yours</th><th>Your %</th><th>Expected %</th></tr>${[5, 4, 3, 2, 1, 0].map(c => `<tr><td>${E.TCP_CAT[c]}</td><td>${s.cats[c]}</td><td>${pct(s.cats[c] / n, 2)}</td><td>${pct(F[c] / 22100, 2)}</td></tr>`).join('')}</table></div>
+    <p class="note">Won ${s.win} · lost ${s.lose} · pushed ${s.push} · dealer failed to qualify ${s.noQual}× · Pair Plus paid ${s.ppWon}× · Ante Bonus ${s.bonusWon}× · 6 Card Bonus ${s.sixWon}×.</p>` : ''}`;
+}
+function crapsStatsHTML() {
+  const s = stats.craps, n = s.rolls || 0, mx = Math.max(1, ...s.totals.slice(2));
+  return `<div class="tiles">${tile(n.toLocaleString(), 'Rolls seen')}${tile(signed(s.net), 'Net result', sgn(s.net))}${tile(money(s.wagered), 'Total wagered')}${tile(signed(-s.expLoss), 'Expected result', sgn(-s.expLoss))}${tile(s.points, 'Points made')}${tile(s.longest || '–', 'Longest hand (rolls)')}</div>
+    ${n ? `<h4>Every total you've seen</h4><div class="dicebars">${[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(t => `<div><i style="height:${(s.totals[t] / mx * 100).toFixed(0)}%"></i><b>${t}</b><small>${pct(s.totals[t] / n, 1)}</small><em>${pct(E.WAYS[t] / 36, 1)}</em></div>`).join('')}</div><p class="note">Top: your share of rolls. Bottom: the exact chance (out of 36 ways). Sevens: ${s.sevens}.</p>` : '<p class="note">Roll the dice to see your numbers here.</p>'}`;
+}
+
+/* =====================================================================
    Promotions and the Altitude Jackpot: the casino's own money, paid in cash.
    Each save has its own jackpot. It starts at JP_SEED and grows by JP_RATE of every bet.
    ===================================================================== */
@@ -1940,6 +3100,19 @@ const PROMOS = {
     { id: 'jp', name: 'Green Streak', pays: 'The Altitude Jackpot', odds: '1 in 722 spins, holding the number', note: '0 and 00 back to back (either order), with a straight-up bet on the second one.', jp: true },
   ],
 };
+PROMOS.bac = [
+  { id: '4k', name: 'Four of a Kind', pays: '5× your Player or Banker bet', odds: 'about 1 in 2,850 hands', note: 'The first four cards dealt (both hands’ first two) are all the same rank, nines aside.' },
+  { id: 'jp', name: 'Four Nines', pays: 'The Altitude Jackpot', odds: 'about 1 in 34,200 hands', note: 'The first four cards are all nines: two naturals of 8, a tie. Your bigger of Player and Banker qualifies.', jp: true },
+];
+PROMOS.tcp = [
+  { id: 'trips', name: 'Three of a Kind', pays: '1× your Ante', odds: '1 in 425 hands', note: 'Your three cards, when you Play.' },
+  { id: 'sf', name: 'Straight Flush', pays: '2× your Ante', odds: '1 in 502 hands', note: 'Your three cards, when you Play (the mini royal pays the jackpot instead).' },
+  { id: 'jp', name: 'Mini Royal', pays: 'The Altitude Jackpot', odds: '1 in 5,525 hands', note: 'Ace, King and Queen of the same suit, when you Play.', jp: true },
+];
+PROMOS.craps = [
+  { id: 'p5', name: 'Five-Point Shooter', pays: '5× your Pass Line bet', odds: 'about 1 in 555 shooters', note: 'The shooter makes a fifth different point while you have a Pass Line bet. Standard craps.' },
+  { id: 'jp', name: 'All Six Points', pays: 'The Altitude Jackpot', odds: 'about 1 in 6,200 shooters', note: 'The shooter makes all six points (4, 5, 6, 8, 9, 10) before sevening out, with your Pass Line bet on the last one. Standard craps.', jp: true },
+];
 const Promos = {
   jackpot() { return econ.jackpot == null ? JP_SEED : econ.jackpot; },
   feed(wagered) { if (wagered > 0) { econ.jackpot = m2(this.jackpot() + wagered * JP_RATE); updJackpot(); } },
@@ -1972,6 +3145,19 @@ const Promos = {
     else if (cat === 8) this.pay(view, 'uth', 'sf', ante * 15, `${money(ante)} Ante`);
     else if (cat === 7) this.pay(view, 'uth', 'q', ante * 3, `${money(ante)} Ante`);
   },
+  bac(view, first4, bet) { // the first four cards dealt, and your bigger main bet
+    if (!(bet > 0) || first4.length < 4 || !first4.every(c => E.rankOf(c) === E.rankOf(first4[0]))) return;
+    if (E.rankOf(first4[0]) === 7) this.pay(view, 'bac', 'jp', bet, 'four nines'); else this.pay(view, 'bac', '4k', bet * 5, `${money(bet)} bet`);
+  },
+  tcp(view, hd, ante) {
+    if (hd.cat === 5 && hd.ranks[0] === 12 && hd.ranks[1] === 11) this.pay(view, 'tcp', 'jp', ante, 'A-K-Q suited');
+    else if (hd.cat === 5) this.pay(view, 'tcp', 'sf', ante * 2, `${money(ante)} Ante`);
+    else if (hd.cat === 4) this.pay(view, 'tcp', 'trips', ante, `${money(ante)} Ante`);
+  },
+  craps(view, made, pass) { // made = different points the shooter has now made; pass = your Pass Line bet that won on it
+    if (!(pass > 0)) return;
+    if (made === 6) this.pay(view, 'craps', 'jp', pass, 'all six points'); else if (made === 5) this.pay(view, 'craps', 'p5', pass * 5, `${money(pass)} Pass Line`);
+  },
   rou(view, spin, mine) {
     const p = spin.pocket, prev = view.history.length > 1 ? view.history[view.history.length - 2] : null, st = mine['n:' + p] || 0;
     if (!st) { view.prevMine = mine; return; }
@@ -1996,9 +3182,9 @@ function promosHTML() {
   return `<div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>Grows with every bet you make · the full jackpot needs a ${money(JP_FULL)}+ bet, smaller bets win their share · starts again at ${money(JP_SEED)}</small></div>
     <p class="note">Promotions pay in <b>cash</b>, on top of the normal payout, at any table limit (capped at ${money(PROMO_CAP)}). The jackpot is yours alone: each save has its own.</p>
     <div class="hotnum">Today’s hot number: <span class="rn ${R_.color(hot)} big">${R_.label(hot)}</span>${claimed ? '<em>Already hit for you today</em>' : ''}</div>
-    ${sec('bj', 'Blackjack')}${sec('uth', 'Ultimate Texas Hold’em')}${sec('rou', 'Roulette')}
+    ${sec('bj', 'Blackjack')}${sec('uth', 'Ultimate Texas Hold’em')}${sec('rou', 'Roulette')}${sec('craps', 'Craps')}${sec('bac', 'Baccarat')}${sec('tcp', 'Three Card Poker')}
     ${(econ.promoLog || []).length ? `<h4>Your recent wins</h4><div class="scroll"><table class="t">${econ.promoLog.map(l => `<tr><td>${new Date(l.t).toLocaleDateString()}</td><td>${esc(l.name)}</td><td class="pos">+${money(l.amount)}</td></tr>`).join('')}</table></div>` : ''}
-    <p class="note">What these give back over time: about 0.23% of what you bet at blackjack and about 0.9% of your Ante at Hold’em, plus the jackpot’s 0.15% of every bet. Every game still keeps a house edge at standard rules: promos make winning nights a little more likely, not certain.</p>`;
+    <p class="note">What these give back over time: about 0.23% of what you bet at blackjack, about 0.9% of your Ante at Hold’em, about 0.3% of your bets at baccarat, about 1.4% of your Ante at Three Card Poker and about 0.6% of your Pass Line at craps, plus the jackpot’s 0.15% of every bet. Every game still keeps a house edge at standard rules: promos make winning nights a little more likely, not certain.</p>`;
 }
 
 /* =====================================================================
@@ -2176,7 +3362,7 @@ function uthStrategyHTML() {
 }
 function uthOddsTabs(r) { return [{ name: 'Rules', html: () => uthRulesHTML(r) }, { name: 'Odds & pay tables', html: () => uthOddsHTML(r) }, { name: 'Strategy', html: () => uthStrategyHTML() }]; }
 
-const LIMITS = { bj: [[5, 500], [15, 5000], [25, 10000], [100, 25000]], uth: [[5, 500], [10, 2000], [25, 5000], [100, 10000]], rou: [[10, 2000], [25, 5000], [100, 10000]] };
+const LIMITS = Host.LIMITS; // the host's table limits are the only ones
 function tile(v, l, cls = '') { return `<div><b class="${cls}">${v}</b><span>${l}</span></div>`; }
 const sgn = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 const signed = v => (v > 0 ? '+' : '') + money(v);
@@ -2223,7 +3409,8 @@ function rouOddsTabs(r) {
       <p class="note">Verified in our tests: all 161 possible bets settled against all 38 pockets, and 2 million spins through this table’s own engine landed within normal chance of the exact edge.</p>` },
     { name: 'How to play', html: () => `<h4>A spin</h4><ul><li>Pick a chip from your rack and click the layout. Click inside a number to bet it straight up; click a line or a corner to cover two, three, four or six numbers. Right-click a bet (or press U) to take it back.</li>
       <li>Press <b>Spin</b> (or Space). The dealer calls “no more bets”, spins the wheel one way and the ball the other. When the ball settles, the winning number gets the dolly (the marker), losing bets are swept and winners are paid where they lie.</li>
-      <li><b>Rebet</b> repeats your last spin’s bets; <b>Double</b> doubles everything on the layout.</li></ul>
+      <li><b>Rebet</b> repeats your last spin’s bets; <b>Double</b> doubles everything on the layout.</li>
+      <li>The <b>racetrack</b> under the layout is the wheel laid out flat. Click a number on it to bet that number and the two pockets on each side of it on the wheel: five straight-up bets of one chip each, what regulars call “17 and the neighbours”. (On a phone, the racetrack is hidden to keep the layout readable.)</li></ul>
       <h4>This table’s limits</h4><ul><li>Inside bets (numbers, splits, streets, corners, lines) must add up to at least <b>${money(r.min)}</b> per spin. Each chip can be as small as $1.</li>
       <li>Each outside bet (dozens, columns, colors, odd/even, high/low) must be at least <b>${money(r.min)}</b> and at most <b>${money(r.max)}</b>.</li>
       <li>Straight up is limited to <b>${money(sm)}</b>, a split to ${money(sm * 2)}, a street to ${money(sm * 3)}, and so on: the same top payout for every inside bet.</li></ul>
@@ -2248,8 +3435,8 @@ function rouStatsHTML() {
     <h4>Your most frequent numbers</h4><p>${hot.map(p => `<span class="rn ${E.ROU.color(p)}">${E.ROU.label(p)}</span> ×${s.hits[p]}`).join(' &nbsp; ')}</p>` : '<p class="note">Play a few spins to see your numbers here.</p>'}`;
 }
 function openStats(first) {
-  const tabs = [{ name: 'Blackjack', html: bjStatsHTML }, { name: "Hold'em", html: uthStatsHTML }, { name: 'Roulette', html: rouStatsHTML }, { name: 'Bankroll', html: bankChartHTML, after: el => { const b = el.querySelector('#st-reset'); if (b) b.onclick = () => { stats = freshStats(); save(); closeModal(); toast('Statistics reset.', true); renderLobby(); }; } }];
-  if (first === 'uth') tabs.unshift(tabs.splice(1, 1)[0]); if (first === 'rou') tabs.unshift(tabs.splice(2, 1)[0]);
+  const tabs = [{ name: 'Blackjack', g: 'bj', html: bjStatsHTML }, { name: "Hold'em", g: 'uth', html: uthStatsHTML }, { name: 'Roulette', g: 'rou', html: rouStatsHTML }, { name: 'Baccarat', g: 'bac', html: bacStatsHTML }, { name: '3 Card Poker', g: 'tcp', html: tcpStatsHTML }, { name: 'Craps', g: 'craps', html: crapsStatsHTML }, { name: 'Bankroll', html: bankChartHTML, after: el => { const b = el.querySelector('#st-reset'); if (b) b.onclick = () => { stats = freshStats(); save(); closeModal(); toast('Statistics reset.', true); renderLobby(); }; } }];
+  const fi = tabs.findIndex(t => t.g === first); if (fi > 0) tabs.unshift(tabs.splice(fi, 1)[0]);
   openModal('Your statistics', tabs);
 }
 /* =====================================================================
@@ -2299,10 +3486,10 @@ function wireSteppers(el, id, have, pick, onChange) {
 }
 
 /* ---------- choosing a table, then what to bring ---------- */
-const STAKES = { bj: ['Low stakes', 'Main floor', 'High limit', 'High roller salon'], uth: ['Low stakes', 'Main floor', 'High limit', 'High roller salon'], rou: ['Main floor', 'High limit', 'High roller salon'] };
-const needFor = (game, min) => min * (game === 'uth' ? 2 : 1); // Hold'em needs an Ante and a Blind
+const STAKES = { rou: ['Main floor', 'High limit', 'High roller salon'] }; for (const g of ['bj', 'uth', 'bac', 'tcp', 'craps']) STAKES[g] = ['Low stakes', 'Main floor', 'High limit', 'High roller salon'];
+const needFor = (game, min) => min * (game === 'uth' || game === 'tcp' ? 2 : 1); // Hold'em needs an Ante and a Blind; Three Card Poker an Ante and the Play
 const worthNow = () => m2(wallet + chipsTotal(chips));
-const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', rou: 'Roulette' }, GSHORT = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette' };
+const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card Poker', craps: 'Craps' }, GSHORT = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: '3 Card Poker', craps: 'Craps' };
 function seg(id, opts, val) { return `<div class="seg" data-seg="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(v) === String(val) ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
 function wireSeg(el, onPick) { el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => { g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); Snd.chip(1); onPick(g.dataset.seg, b.dataset.v); })); }
 
@@ -2321,14 +3508,31 @@ const BJ_GAMES = [
   { v: 'match', name: 'Blackjack Match', blurb: 'Classic blackjack with the Blackjack Match jackpot bet and Match the Dealer.' },
   { v: 'dx', name: 'Double Exposure', blurb: 'Both dealer cards face up. The dealer wins ties; blackjack pays even money.' },
 ];
+const VARIANTS = { bj: BJ_GAMES, bac: BAC_GAMES, tcp: TCP_GAMES, craps: CRAPS_GAMES };
+const fullName = (g, v) => g === 'bj' ? E.BJ_VARIANTS[v].name : g === 'bac' ? E.BAC_VARIANTS[v].name : g === 'tcp' ? E.TCP_VARIANTS[v].name : g === 'craps' ? E.CRAPS_VARIANTS[v].name : GNAME[g];
+function variantEdge(g, v) {
+  if (g === 'bj') return `House edge ${E.bjEdge(presetRules('bj', 1, v)).toFixed(2)}%`;
+  if (g === 'bac') { const o = E.bacOdds(8).edge; return `Banker ${(v === 'ez' ? o.ezb : o.banker).toFixed(2)}% · Player ${o.player.toFixed(2)}%`; }
+  if (g === 'tcp') return v === 'six' ? `Ante ${TCP_EDGE.ante.toFixed(2)}% · 6 Card Bonus from ${TCP_EDGE.six.B.toFixed(2)}%` : `Ante ${TCP_EDGE.ante.toFixed(2)}% · Pair Plus from ${TCP_EDGE.pp.B.toFixed(2)}%`;
+  if (g === 'craps') return `Pass Line ${E.crapsEdges({ variant: v, odds: 3 }).pass.toFixed(2)}%`;
+  return '';
+}
+// The odds a table's stakes level offers: 3-4-5× on the floor, 10× in high limit, 100× in the salon.
+const CRAPS_TIER_ODDS = [3, 3, 10, 100];
 function presetRules(game, li, variant) {
   if (game === 'bj') { const r = E.bjRules(Object.assign({ variant: variant || 'std' }, BJ_TIER_RULES[li] || BJ_TIER_RULES[1])); delete r.min; delete r.max; return r; }
   if (game === 'uth') return { trips: 'A' };
+  if (game === 'bac') return { variant: variant || 'pb' };
+  if (game === 'tcp') return { variant: variant || 'std', pp: li >= 2 ? 'B' : 'A', six: li >= 2 ? 'B' : 'A' }; // the better pay tables in high limit
+  if (game === 'craps') return { variant: variant || 'std', odds: CRAPS_TIER_ODDS[li] || 3 };
   return { surrender: li >= 2 }; // high-limit roulette gives half back on 0/00 for even-money bets
 }
 function presetLine(game, r) {
   if (game === 'bj') return bjRulesLine(r);
   if (game === 'uth') return `Trips pays ${E.TRIPS_TABLES[r.trips].name}`;
+  if (game === 'bac') return r.variant === 'ez' ? '8 decks · No commission · Dragon 7 and Panda 8' : '8 decks · Banker pays 19 to 20 · Pairs and Dragon Bonus';
+  if (game === 'tcp') return `Pair Plus pays ${(E.PP_TABLES[r.pp] || E.PP_TABLES.A).name}${r.variant === 'six' ? ` · 6 Card Bonus quads ${(E.SIX_TABLES[r.six] || E.SIX_TABLES.A).pays[7]} to 1` : ''}`;
+  if (game === 'craps') return `${r.odds === 3 ? '3-4-5×' : r.odds + '×'} odds${r.variant === 'crapless' ? ' · every number is a point' : ' · Fire Bet and Bonus Craps'}`;
   return r.surrender ? 'Double zero · half back on even-money bets at 0 and 00' : 'Double zero · standard Las Vegas rules';
 }
 function edgeLine(game, r) {
@@ -2337,64 +3541,74 @@ function edgeLine(game, r) {
     const sides = E.BJ_VARIANTS[v].sides.map(k => `${E.BJ_SIDES[k].name} ${E.bjSideEdge(k, r.decks, r.h17).toFixed(2)}%`).join(' · ');
     return `House edge with the coach’s strategy: <b>${e}%</b>${sides ? `<br><span class="note">Side bets: ${sides}</span>` : ''}`;
   }
+  if (game === 'bac') { const o = E.bacOdds(8).edge; return `House edge: Banker <b>${(r.variant === 'ez' ? o.ezb : o.banker).toFixed(2)}%</b> · Player <b>${o.player.toFixed(2)}%</b> · Tie ${o.tie.toFixed(2)}%<br><span class="note">Side bets: ${r.variant === 'ez' ? `Dragon 7 ${o.d7.toFixed(2)}% · Panda 8 ${o.p8.toFixed(2)}%` : `Pairs ${o.pp.toFixed(2)}% · Dragon Bonus Player ${o.dp.toFixed(2)}%, Banker ${o.db.toFixed(2)}%`}</span>`; }
+  if (game === 'tcp') return `House edge: <b>${TCP_EDGE.ante.toFixed(2)}%</b> of the Ante with the Queen-6-4 strategy · Pair Plus <b>${(TCP_EDGE.pp[r.pp] || TCP_EDGE.pp.A).toFixed(2)}%</b>${r.variant === 'six' ? ` · 6 Card Bonus <b>${(TCP_EDGE.six[r.six] || TCP_EDGE.six.A).toFixed(2)}%</b>` : ''}`;
+  if (game === 'craps') { const e = E.crapsEdges(r), pts = E.CRAPS_POINTS[r.variant === 'crapless' ? 'crapless' : 'std'], ow = pts.reduce((a, n) => a + E.WAYS[n] / 36 * E.oddsMult(r, n), 0);
+    return `House edge: Pass Line <b>${e.pass.toFixed(2)}%</b> · with full odds <b>${(e.pass / (1 + ow)).toFixed(2)}%</b>`; }
   if (game === 'rou') return `House edge: <b>5.26%</b> on every bet except the top line (7.89%)${r.surrender ? ' · <b>2.63%</b> on even-money bets here' : ''}`;
   return `House edge: <b>2.19%</b> of the Ante with perfect strategy · Trips bonus <b>${pct(E.tripsEdge(E.TRIPS_TABLES[r.trips].pays))}</b>`;
 }
 function openSetup(o) {
-  const st = { game: o.game || 'bj', pub: '0', variant: E.BJ_VARIANTS[o.variant] ? o.variant : (settings.bjVariant || 'std'), custom: null };
+  const vOf = g => { const L = VARIANTS[g]; if (!L) return null; const want = g === o.game ? o.variant : null, last = settings[g + 'Variant'] || (g === 'bj' ? settings.bjVariant : null); return L.some(x => x.v === want) ? want : L.some(x => x.v === last) ? last : L[0].v; };
+  const st = { game: o.game || 'bj', pub: '0', custom: null }; st.variant = vOf(st.game);
   const pickStake = g => { const w = worthNow(), L = LIMITS[g], last = settings[g] || {}; let i = L.findIndex(([a, b]) => a === last.min && b === last.max); if (i < 0 || needFor(g, L[i][0]) * 5 > w) i = Math.max(0, L.findIndex(([a]) => needFor(g, a) <= w)); return i; };
   let li = pickStake(st.game);
   const rulesNow = () => Object.assign(presetRules(st.game, li, st.variant), st.custom || {});
+  const vname = () => (VARIANTS[st.game] || []).find(x => x.v === st.variant);
   const body = () => {
-    const g = st.game, w = worthNow(), rules = rulesNow();
-    const games = g === 'bj' ? `<h4>Game</h4><div class="vgames">${BJ_GAMES.map(x => `<button type="button" class="vgame${x.v === st.variant ? ' on' : ''}" data-v="${x.v}"><b>${x.name}</b><span>${x.blurb}</span><small>House edge ${E.bjEdge(presetRules('bj', 1, x.v)).toFixed(2)}%</small></button>`).join('')}</div>` : '';
+    const g = st.game, w = worthNow(), rules = rulesNow(), VL = VARIANTS[g];
+    const games = VL ? `<h4>Game</h4><div class="vgames${VL.length < 4 ? ' two' : ''}">${VL.map(x => `<button type="button" class="vgame${x.v === st.variant ? ' on' : ''}" data-v="${x.v}"><b>${x.name}</b><span>${x.blurb}</span><small>${variantEdge(g, x.v)}</small></button>`).join('')}</div>` : '';
     const stakes = LIMITS[g].map(([a, b], i) => { const need = needFor(g, a), can = need <= w, tier = TIER_OF[g][i], pr = Object.assign(presetRules(g, i, st.variant), st.custom || {});
       return `<button type="button" class="stake t-${tier}${i === li ? ' on' : ''}" data-li="${i}" ${can ? '' : 'disabled'}>${tierSwatch(g, tier)}<span class="sk"><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]}</span><em>${presetLine(g, pr)}</em>${can ? '' : `<small>Bring ${money(need)}+</small>`}</span></button>`; }).join('');
     const fixed = g === 'bj' && (st.variant === 'free' || st.variant === 'dx');
-    const custom = g === 'bj' ? (fixed ? `<p class="note">${BJ_GAMES.find(x => x.v === st.variant).name} always uses its own rules, so there is nothing to customise.</p>` : `<div class="rgrid"><div><label>Blackjack pays</label>${seg('bjPays', [[1.5, '3 to 2'], [1.2, '6 to 5']], rules.bjPays)}</div>
+    const custom = g === 'bj' ? (fixed ? `<p class="note">${vname().name} always uses its own rules, so there is nothing to customise.</p>` : `<div class="rgrid"><div><label>Blackjack pays</label>${seg('bjPays', [[1.5, '3 to 2'], [1.2, '6 to 5']], rules.bjPays)}</div>
         <div><label>Dealer on soft 17</label>${seg('h17', [[1, 'Hits'], [0, 'Stands']], rules.h17 ? 1 : 0)}</div>
         <div><label>Decks</label>${seg('decks', (st.variant === 'match' ? [6, 8] : [1, 2, 6, 8]).map(d => [d, String(d)]), rules.decks)}</div>
         <div><label>Double after split</label>${seg('das', [[1, 'Yes'], [0, 'No']], rules.das ? 1 : 0)}</div>
         <div><label>Late surrender</label>${seg('surrender', [[1, 'Yes'], [0, 'No']], rules.surrender ? 1 : 0)}</div><div><label>Resplit aces</label>${seg('rsa', [[0, 'No'], [1, 'Yes']], rules.rsa ? 1 : 0)}</div></div>`)
       : g === 'uth' ? `<div class="rgrid"><div class="wide"><label>Trips bonus pays</label>${seg('trips', Object.entries(E.TRIPS_TABLES).map(([k, t]) => [k, t.name]), rules.trips)}</div></div>`
+      : g === 'tcp' ? `<div class="rgrid"><div class="wide"><label>Pair Plus pays</label>${seg('pp', Object.entries(E.PP_TABLES).map(([k, t]) => [k, t.name]), rules.pp)}</div>${st.variant === 'six' ? `<div class="wide"><label>6 Card Bonus pays</label>${seg('six', Object.entries(E.SIX_TABLES).map(([k, t]) => [k, t.name]), rules.six)}</div>` : ''}</div>`
+      : g === 'craps' ? `<div class="rgrid"><div class="wide"><label>Free odds allowed</label>${seg('odds', [[3, '3-4-5×'], [10, '10×'], [100, '100×']], rules.odds)}</div></div>`
+      : g === 'bac' ? `<p class="note">Baccarat is dealt the same way at every table: eight decks and the fixed drawing rules. Only the limits change.</p>`
       : `<div class="rgrid"><div class="wide"><label>Even-money bets when 0 or 00 comes up</label>${seg('surrender', [[0, 'Lose (standard Las Vegas)'], [1, 'Lose half (Atlantic City surrender)']], rules.surrender ? 1 : 0)}</div></div>`;
     const anyStake = LIMITS[g].some(([a]) => needFor(g, a) <= w);
-    return `${o.mode === 'host' ? `<div class="rgrid"><div><label>Game</label>${seg('game', [['bj', 'Blackjack'], ['uth', 'Hold’em'], ['rou', 'Roulette']], g)}</div><div><label>Who can join</label>${seg('pub', [['0', 'Friends with the code'], ['1', 'Anyone']], st.pub)}</div></div>` : ''}
+    return `${o.mode === 'host' ? `<div class="rgrid"><div class="wide"><label>Game</label>${seg('game', Host.GAMES.map(x => [x, GSHORT[x]]), g)}</div><div class="wide"><label>Who can join</label>${seg('pub', [['0', 'Friends with the code'], ['1', 'Anyone']], st.pub)}</div></div>` : ''}
       ${games}<h4>Table</h4><div class="stakes">${stakes}</div>
       ${anyStake ? '' : `<p class="warn">You have ${money(w)} in cash and chips: not enough for any table. Claim your daily allowance or comeback cash at the Cashier.</p>`}
       <p class="edge" id="su-edge">${edgeLine(g, rules)}</p>
-      <details class="adv" id="su-custom"${st.custom ? ' open' : ''}><summary>Custom table${st.custom ? ' · <b>on</b>' : ''}</summary>${custom}${st.custom ? '<button type="button" class="linkbtn" id="su-reset">Back to the table’s own rules</button>' : ''}</details>
+      ${g === 'bac' ? '' : `<details class="adv" id="su-custom"${st.custom ? ' open' : ''}><summary>Custom table${st.custom ? ' · <b>on</b>' : ''}</summary>${custom}${st.custom ? '<button type="button" class="linkbtn" id="su-reset">Back to the table’s own rules</button>' : ''}</details>`}
       <div class="su-foot"><p class="note">${chipsTotal(chips) ? `Your ${money(chipsTotal(chips))} in chips comes with you.` : `You have no chips yet: the dealer changes your cash when you sit down.`}</p>
       <button class="btn-g" id="su-sit" ${anyStake ? '' : 'disabled'}>Sit down</button></div>`;
   };
   const after = el => {
     wireSeg(el, (k, v) => {
-      if (k === 'game') { st.game = v; st.custom = null; li = pickStake(v); return redraw(); }
+      if (k === 'game') { st.game = v; st.custom = null; st.variant = vOf(v); li = pickStake(v); return redraw(); }
       if (k === 'pub') { st.pub = v; return; }
-      st.custom = Object.assign({}, st.custom, { [k]: k === 'trips' ? v : k === 'bjPays' ? +v : ['h17', 'das', 'surrender', 'rsa'].includes(k) ? v === '1' : +v }); redraw();
+      st.custom = Object.assign({}, st.custom, { [k]: k === 'trips' || k === 'pp' || k === 'six' ? v : k === 'bjPays' ? +v : ['h17', 'das', 'surrender', 'rsa'].includes(k) ? v === '1' : +v }); redraw();
     });
     el.querySelectorAll('.vgame').forEach(b => b.onclick = () => { st.variant = b.dataset.v; st.custom = null; Snd.chip(1); redraw(); });
     el.querySelectorAll('.stake').forEach(b => b.onclick = () => { li = +b.dataset.li; Snd.chip(1); redraw(); });
     const rs = el.querySelector('#su-reset'); if (rs) rs.onclick = () => { st.custom = null; redraw(); };
     el.querySelector('#su-sit').onclick = () => {
       const [min, max] = LIMITS[st.game][li], rules = Object.assign(rulesNow(), { min, max });
-      settings[st.game] = Object.assign({}, rules); if (st.game === 'bj') settings.bjVariant = st.variant; save();
-      const name = st.game === 'bj' ? BJ_GAMES.find(x => x.v === st.variant).name : GSHORT[st.game];
-      const title = o.mode === 'host' ? `${profile().name}’s ${name}` : st.game === 'bj' ? E.BJ_VARIANTS[st.variant].name : GNAME[st.game];
+      settings[st.game] = Object.assign({}, rules); if (st.variant) { settings[st.game + 'Variant'] = st.variant; if (st.game === 'bj') settings.bjVariant = st.variant; } save();
+      const vn = vname(), name = vn ? vn.name : GSHORT[st.game];
+      const title = o.mode === 'host' ? `${profile().name}’s ${name}` : st.game === 'bj' ? E.BJ_VARIANTS[st.variant].name : vn ? fullName(st.game, st.variant) : GNAME[st.game];
       const pick = { set: Object.assign({}, chips), cash: 0 }; closeModal(); // your chips come with you; with none, the dealer asks for a buy-in
       if (o.mode === 'host') Net.startHost({ game: st.game, isPublic: st.pub === '1', limitIdx: li, name: title, rules }, pick);
       else Net.startSolo(st.game, rules, pick);
     };
   };
-  const redraw = () => { const sc = $('#modal .sheet'), y = sc ? sc.scrollTop : 0; openModal(o.mode === 'host' ? 'Host a table' : st.game === 'bj' ? 'Blackjack tables' : GNAME[st.game], [{ name: 'Table', html: body, after }]); const s2 = $('#modal .sheet'); if (s2) { s2.scrollTop = y; const sh = s2; sh.style.animation = 'none'; } };
+  const redraw = () => { const sc = $('#modal .sheet'), y = sc ? sc.scrollTop : 0; openModal(o.mode === 'host' ? 'Host a table' : `${GNAME[st.game]} tables`, [{ name: 'Table', html: body, after }]); const s2 = $('#modal .sheet'); if (s2) { s2.scrollTop = y; const sh = s2; sh.style.animation = 'none'; } };
   redraw();
 }
+
 
 /* ---------- saves: name, picture, money and stats per save ---------- */
 const slotGet = (id, k, d) => raw.get(`s.${id}.${k}`, d);
 function saveSummary(id) {
   const w = slotGet(id, 'wallet', START_CASH), c = slotGet(id, 'chips', {}), es = slotGet(id, 'escrow', null), st = slotGet(id, 'stats', null) || {};
-  return { worth: m2(w + chipsTotal(c) + (es ? es.amount : 0)), hands: ((st.bj || {}).rounds || 0) + ((st.uth || {}).hands || 0) + ((st.rou || {}).spins || 0), net: m2(((st.bj || {}).net || 0) + ((st.uth || {}).net || 0) + ((st.rou || {}).net || 0)) };
+  return { worth: m2(w + chipsTotal(c) + (es ? es.amount : 0)), hands: ((st.bj || {}).rounds || 0) + ((st.uth || {}).hands || 0) + ((st.rou || {}).spins || 0) + ((st.bac || {}).hands || 0) + ((st.tcp || {}).hands || 0) + ((st.craps || {}).rolls || 0), net: m2(['bj', 'uth', 'rou', 'bac', 'tcp', 'craps'].reduce((a, g) => a + ((st[g] || {}).net || 0), 0)) };
 }
 function useSave(id, quiet) {
   if (S.game) { toast('Leave the table first.'); return; }
@@ -2610,7 +3824,7 @@ function renderOnline() {
   st.textContent = Net.conn && Net.conn.fatal ? Net.conn.fatal : txt; st.className = 'onl-status ' + s;
   const list = $('#onl-list'); if (!list) return;
   if (s !== 'online') { list.innerHTML = '<p class="note">Public tables appear here once you are connected.</p>'; return; }
-  list.innerHTML = Net.list.length ? Net.list.map(t => `<div class="trow"><div><b>${esc(t.name)}</b><span>${t.game === 'bj' ? 'Blackjack' : 'Ultimate Texas Hold’em'} · ${money(t.min)}–${money(t.max)} · ${t.seated}/${t.seats} seated</span></div><button class="btn-o" data-join="${esc(t.id)}"${t.seated >= t.seats ? ' disabled' : ''}>Join</button></div>`).join('')
+  list.innerHTML = Net.list.length ? Net.list.map(t => `<div class="trow"><div><b>${esc(t.name)}</b><span>${GNAME[t.game] || t.game} · ${money(t.min)}–${money(t.max)} · ${t.seated}/${t.seats} seated</span></div><button class="btn-o" data-join="${esc(t.id)}"${t.seated >= t.seats ? ' disabled' : ''}>Join</button></div>`).join('')
     : '<p class="note">No public tables right now. Open one and your friends can find it here.</p>';
   list.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { const t = Net.list.find(x => x.id === b.dataset.join); if (t) Net.join({ id: t.id, name: t.name, game: t.game, min: t.min, max: t.max }); });
 }
@@ -2657,16 +3871,21 @@ function renderLobby() {
       ${game('bj', 'Blackjack', 'Four games on the floor: classic blackjack, Free Bet, Blackjack Match and Double Exposure. Real shoes, real rules.', ['Classic · Free Bet · Blackjack Match · Double Exposure', `House edge from ${E.bjEdge(presetRules('bj', 2, 'std')).toFixed(2)}%`])}
       ${game('uth', 'Ultimate Texas Hold’em', 'Heads-up poker against the dealer. Raise big when your cards are strong, check when they’re not.', ['Raise 4× pre-flop', 'House edge 2.19%'])}
       ${game('rou', 'Roulette', 'The American double-zero wheel. Bet a number, a split, a corner, a dozen or a color, and watch the ball drop.', ['Straight up pays 35 to 1', 'House edge 5.26%'])}
+      ${game('craps', 'Craps', 'The loudest table on the floor. Bet with the shooter on the Pass Line, back it with free odds, and press your luck across the numbers.', ['Craps · Crapless Craps', 'Pass Line with odds from 0.37%'])}
+      ${game('bac', 'Baccarat', 'Player or Banker: which hand gets closer to 9? No decisions, just the turn of the cards and the scoreboards.', ['Baccarat · EZ Baccarat', `Banker ${E.bacOdds(8).edge.banker.toFixed(2)}%`])}
+      ${game('tcp', 'Three Card Poker', 'Three cards against the dealer’s three. Play or fold, and let Pair Plus pay on your own hand.', ['Classic · 6 Card Bonus', `Ante ${TCP_EDGE.ante.toFixed(2)}%`])}
     </div>
-    <section class="promos-l"><div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>Hit a suited 7-7-7 at blackjack, a royal flush at Hold’em, or 0 and 00 back to back at roulette</small></div>
+    <section class="promos-l"><div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>Hit a suited 7-7-7 at blackjack, a royal flush at Hold’em, 0 and 00 back to back at roulette, four nines at baccarat, a mini royal at Three Card Poker, or all six points at craps</small></div>
       <div class="pl-r"><div class="hotnum">Today’s hot number <span class="rn ${R_.color(Promos.hotNumber())} big">${R_.label(Promos.hotNumber())}</span></div><p>Lucky hands pay cash bonuses at every game: suited blackjacks, 7-7-7, four of a kind, straight flushes and more.</p><button class="btn-o" id="lpromos">See all promotions</button></div></section>
     ${onlineHTML()}
     <h2 class="sect">Your career</h2>
     <div class="lobstats">
       <div><b>${bj.rounds.toLocaleString()}</b><span>Blackjack rounds</span></div><div><b class="${sgn(bj.net)}">${signed(bj.net)}</b><span>Blackjack result</span></div>
       <div><b>${ut.hands.toLocaleString()}</b><span>Hold’em hands</span></div><div><b class="${sgn(ut.net)}">${signed(ut.net)}</b><span>Hold’em result</span></div>
-      <div><b>${stats.rou.spins.toLocaleString()}</b><span>Roulette spins</span></div><div><b class="${sgn(stats.rou.net)}">${signed(stats.rou.net)}</b><span>Roulette result</span></div></div>
-    <div class="soon"><span>Coming to the floor next</span><i>Craps</i><i>Baccarat</i><i>Three Card Poker</i></div>
+      <div><b>${stats.rou.spins.toLocaleString()}</b><span>Roulette spins</span></div><div><b class="${sgn(stats.rou.net)}">${signed(stats.rou.net)}</b><span>Roulette result</span></div>
+      <div><b>${stats.craps.rolls.toLocaleString()}</b><span>Craps rolls</span></div><div><b class="${sgn(stats.craps.net)}">${signed(stats.craps.net)}</b><span>Craps result</span></div>
+      <div><b>${stats.bac.hands.toLocaleString()}</b><span>Baccarat hands</span></div><div><b class="${sgn(stats.bac.net)}">${signed(stats.bac.net)}</b><span>Baccarat result</span></div>
+      <div><b>${stats.tcp.hands.toLocaleString()}</b><span>Three Card Poker hands</span></div><div><b class="${sgn(stats.tcp.net)}">${signed(stats.tcp.net)}</b><span>Three Card Poker result</span></div></div>
     <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel and tables rendered in-house. For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p></div>`;
   L.querySelector('#lfloor').onclick = () => L.querySelector('#floor').scrollIntoView({ behavior: 'smooth', block: 'start' });
   L.querySelector('#lpromos2').onclick = () => L.querySelector('#lpromos').click();
@@ -2678,7 +3897,9 @@ function renderLobby() {
   if (DESKTOP) { L.querySelector('#llaunch').onclick = toLauncher; L.querySelector('#lfull').onclick = toggleFull; L.querySelector('#lquit').onclick = quitApp; const c = L.querySelector('#lcheck'); if (c) c.onclick = () => Upd.check(true); Upd.render(); }
   L.querySelectorAll('[data-play]').forEach(b => b.onclick = () => openSetup({ game: b.dataset.play, mode: 'solo' }));
   wireOnline(L);
-  L.querySelectorAll('[data-odds]').forEach(b => b.onclick = () => b.dataset.odds === 'bj' ? openModal('Blackjack — how to play', bjOddsTabs(settings.bj)) : b.dataset.odds === 'uth' ? openModal('Ultimate Texas Hold’em — how to play', uthOddsTabs(settings.uth)) : openModal('Roulette — how to play', rouOddsTabs(Object.assign({}, E.ROU.DEFAULT, settings.rou))));
+  const howTo = { bj: () => bjOddsTabs(settings.bj), uth: () => uthOddsTabs(settings.uth), rou: () => rouOddsTabs(Object.assign({}, E.ROU.DEFAULT, settings.rou)),
+    bac: () => bacOddsTabs(Object.assign({}, E.BAC_DEFAULT, settings.bac)), tcp: () => tcpOddsTabs(Object.assign({}, E.TCP_DEFAULT, settings.tcp)), craps: () => crapsOddsTabs(Object.assign({}, E.CRAPS_DEFAULT, settings.craps)) };
+  L.querySelectorAll('[data-odds]').forEach(b => b.onclick = () => openModal(`${GNAME[b.dataset.odds]}: how to play`, howTo[b.dataset.odds]()));
   L.querySelector('#lpromos').onclick = () => openModal('Promotions', [{ name: 'Promos', html: promosHTML }]);
 }
 function showLobby() {
@@ -2756,6 +3977,6 @@ addEventListener('pagehide', save);
 window.__casino = { S, get game() { return S.game; }, stats: () => stats, Net, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
-const start = ({ '#blackjack': 'bj', '#holdem': 'uth', '#roulette': 'rou' })[location.hash] || null;
+const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash) || null;
 showLobby(); if (start && SLOT) openSetup({ game: start, mode: 'solo' });
 }

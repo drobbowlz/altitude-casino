@@ -769,3 +769,4 @@ body>.promo{position:fixed}
 .plate.rdy{box-shadow:0 0 0 2px #5fe39a,0 0 14px rgba(95,227,154,.45)}
 .plate.rdy::after{content:"✓ Ready";position:absolute;left:50%;top:-18px;transform:translateX(-50%);font:700 11px "Barlow Condensed",sans-serif;letter-spacing:.06em;color:#05250f;background:#5fe39a;padding:1px 7px;border-radius:999px;white-space:nowrap}
 @media (max-width:600px){.startpick{grid-template-columns:1fr 1fr}}
+.money .savings b{color:#8fe3b2}

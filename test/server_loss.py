@@ -53,7 +53,10 @@ async def main():
         for n, _, pg in pages:
             held[n] = await pg.evaluate(f'{G}.myChips()'); start[n] = round((await worth(pg))[0] + held[n], 2)  # what you own just before the spin
             await pg.evaluate(f"(() => {{ const g = {G}; g.sel = 25; g.place('black'); g.place('n:17'); g.press('spin'); }})()")
-        await d.wait_for_timeout(700)
+        for _ in range(30):
+            await d.wait_for_timeout(200)
+            if await d.evaluate(f'{G}.inRound()'): break
+        if not await d.evaluate(f'{G}.inRound()'): print('   debug:', await d.evaluate(f"JSON.stringify({{ph: {G}.phase, rd: {G}.readySet, bets: {G}.srvBets}})"), await m.evaluate("document.querySelector('#toast').textContent"))
         ok(await d.evaluate(f'{G}.inRound()'), 'both Ready: the hand starts')
         srv.kill(); srv.wait(); time.sleep(0.5); srv = server(); time.sleep(1.2)   # the update redeploys the server
         for _ in range(60):

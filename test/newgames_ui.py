@@ -23,7 +23,7 @@ async def rack_ok(pg, label):
 
 async def sit(pg, game, v, li, shots):
     await pg.click(f'[data-play="{game}"]'); await pg.wait_for_timeout(300)
-    await pg.click(f'.vgame[data-v="{v}"]'); await pg.wait_for_timeout(150)
+    if await pg.locator(f'.vgame[data-v="{v}"]').count(): await pg.click(f'.vgame[data-v="{v}"]'); await pg.wait_for_timeout(150)
     await pg.click(f'.stake[data-li="{li}"]'); await pg.wait_for_timeout(150)
     if shots: await pg.screenshot(path=f'/tmp/ng-setup-{game}.png')
     line = await pg.inner_text('.stake.on em'); ok(len(line) > 10, f'{game}/{v}: the table lists its rules ({line})')
@@ -40,7 +40,7 @@ async def leave(pg, game, v, m0, net0):
 
 async def baccarat(pg, v, shots):
     m0 = await pg.evaluate("window.__casino.money()"); n0 = (await pg.evaluate("window.__casino.stats()"))['bac']['net']  # before sitting: the buy-in is still cash
-    await sit(pg, 'bac', v, 1, False)
+    await sit(pg, 'bac', v, 0, False)
     sides = ['pp', 'bp', 'dp', 'db'] if v == 'pb' else ['d7', 'p8']
     for n in range(10):
         main = 'banker' if n % 3 else 'player'
@@ -54,7 +54,7 @@ async def baccarat(pg, v, shots):
 
 async def threecard(pg, v, shots):
     m0 = await pg.evaluate("window.__casino.money()"); n0 = (await pg.evaluate("window.__casino.stats()"))['tcp']['net']  # before sitting: the buy-in is still cash
-    await sit(pg, 'tcp', v, 2, False)
+    await sit(pg, 'tcp', v, 0, False)
     played = folded = 0
     async def decide():
         nonlocal played, folded
@@ -71,7 +71,7 @@ async def threecard(pg, v, shots):
 
 async def craps(pg, v, shots):
     m0 = await pg.evaluate("window.__casino.money()"); n0 = (await pg.evaluate("window.__casino.stats()"))['craps']['net']  # before sitting: the buy-in is still cash
-    await sit(pg, 'craps', v, 1, False)
+    await sit(pg, 'craps', v, 0, False)
     errs0 = await pg.evaluate("window.__toasts = []; 0")
     std = v == 'std'
     for n in range(24):
@@ -102,7 +102,7 @@ async def main(shots):
         n = await pg.locator('.game').count(); ok(n == 6, f'the lobby shows {n} games')
         if shots: await pg.screenshot(path='/tmp/ng-lobby.png', full_page=True)
         for v in ('pb', 'ez'): await baccarat(pg, v, shots)
-        for v in ('std', 'six'): await threecard(pg, v, shots)
+        for v in ('six',): await threecard(pg, v, shots)
         for v in ('std', 'crapless'): await craps(pg, v, shots)
         ok(not errs, 'page errors: ' + ('none' if not errs else '; '.join(errs[:3])))
         await b.close()

@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? 'PASS ' 
 function table(game, rules) {
   const L = new H.Lobby(clock, {}), inbox = {};
   const who = ['aaaaaaaa1', 'bbbbbbbb2', 'cccccccc3'].map(pid => { inbox[pid] = []; L.hello({ pid, secret: 'secret-secret-secret-' + pid, name: pid.slice(0, 1) }, m => inbox[pid].push(m)); return pid; });
-  L.handle(who[0], { t: 'create', game, limitIdx: 1, rules: rules || {}, buyIn: 1000 });
+  L.handle(who[0], { t: 'create', game, limitIdx: 0, rules: rules || {}, buyIn: 1000 });
   const t = [...L.tables.values()][0];
   for (const pid of who.slice(1)) L.handle(pid, { t: 'join', code: t.code, buyIn: 1000 });
   if (t.players.size !== 3) throw new Error('players did not join');
@@ -70,5 +70,20 @@ function table(game, rules) {
     ok(!two || ev.turn.acts.double, `with the new chips, Double is allowed (${JSON.stringify(ev.turn.acts)})`);
     break;
   }
+}
+{ // giving chips: between hands and during a hand, with nothing created or lost
+  const { t, who: [a, b, c], seat, act, inbox } = table('bj');
+  const chips = q => t.players.get(q).chips, tot = () => [...t.players.values()].reduce((x, p) => x + p.chips, 0), t0 = tot();
+  act(a, { a: 'gift', to: b, amount: 250 }); ok(chips(a) === 750 && chips(b) === 1250, 'between hands: Danny gives Maya $250');
+  act(a, { a: 'bet', seat: seat(a), amount: 700 });
+  act(a, { a: 'gift', to: c, amount: 100 }); ok(chips(a) === 750 && chips(c) === 1000, 'he can’t give away chips he has on a bet');
+  act(a, { a: 'gift', to: a, amount: 10 }); act(a, { a: 'gift', to: 'nobody', amount: 10 }); ok(chips(a) === 750, 'no gifts to yourself or to someone not at the table');
+  act(b, { a: 'bet', seat: seat(b), amount: 100 }); act(a, { a: 'deal' }); act(b, { a: 'deal' }); act(c, { a: 'deal' });
+  ok(t.inRound(), 'a hand starts');
+  const bankB = t.g.banks[b]; act(b, { a: 'gift', to: c, amount: 300 });
+  ok(t.g.banks[b] === bankB - 300 && chips(c) === 1300, 'during the hand, Maya spots Theo $300 from her spare chips');
+  let n = 0; while (t.inRound() && n++ < 200) { const ti = t.turnInfo(); if (ti) act(ti.pid, { a: 'play', act: 'stand' }); else run(now + 30000); }
+  const end = inbox[a].flatMap(m => m.evs || []).filter(e => e.t === 'end').pop(), net = end ? Object.values(end.nets).reduce((x, y) => x + y, 0) : NaN;
+  ok(Math.abs(tot() - (t0 + net)) < 0.01, `after the hand, all chips are accounted for (${tot()} = ${t0} ${net >= 0 ? '+' : ''}${net} from the hand)`);
 }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);

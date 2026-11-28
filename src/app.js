@@ -53,7 +53,8 @@ settings.uth = Object.assign({}, E.UTH_DEFAULT, settings.uth || {});
 
 /* ---------- money: cash in your wallet, chips in your rack ---------- */
 // Chips are counted by denomination. 0.5 is the half-dollar coin dealers use for 3-to-2 payouts on odd bets.
-const DEN = [5000, 1000, 500, 100, 25, 5, 1, 0.5];
+const DEN = [1000000, 500000, 100000, 25000, 5000, 1000, 500, 100, 25, 5, 1, 0.5];
+const chipLabel = v => v >= 1e6 ? v / 1e6 + 'M' : v >= 1000 ? v / 1000 + 'K' : String(v);
 const m2 = n => Math.round(n * 100) / 100;
 const chipsTotal = c => m2(DEN.reduce((s, d) => s + d * (c[d] || 0), 0));
 const chipCount = c => DEN.reduce((s, d) => s + (c[d] || 0), 0);
@@ -65,7 +66,7 @@ function cleanChips(c) { const o = {}; for (const d of DEN) if (c[d] > 0) o[d] =
 function tableMix(amount, min) {
   amount = m2(amount); const out = {}; let a = amount;
   if (amount <= 100) { const ds = min >= 25 ? [25, 5, 1] : [5, 1]; for (const d of ds) { const n = Math.floor((a + 1e-9) / d); if (n) { out[d] = n; a = m2(a - n * d); } } if (a > 0) addChips(out, colorUp(a)); return out; } // a small buy-in comes back in betting chips
-  const tiers = min >= 100 ? [[25, 0.12], [100, 0.6]] : min >= 25 ? [[5, 0.06], [25, 0.55], [100, 1]] : min >= 10 ? [[1, 0.01], [5, 0.12], [25, 0.55]] : [[1, 0.03], [5, 0.3], [25, 0.5]];
+  const tiers = min >= 10000 ? [[5000, 0.1], [min >= 100000 ? 100000 : 25000, 0.6]] : min >= 1000 ? [[500, 0.1], [1000, 0.6]] : min >= 100 ? [[25, 0.12], [100, 0.6]] : min >= 25 ? [[5, 0.06], [25, 0.55], [100, 1]] : min >= 10 ? [[1, 0.01], [5, 0.12], [25, 0.55]] : [[1, 0.03], [5, 0.3], [25, 0.5]];
   for (const [d, share] of tiers) { let n = Math.floor(Math.min(a, amount * share) / d); if (d === 1) n = Math.min(n, min >= 10 ? 5 : 10); if (n) { out[d] = (out[d] || 0) + n; a = m2(a - n * d); } }
   const cap = Math.max(100, min * 40);
   for (const d of DEN) { if (d > cap) continue; const n = Math.floor((a + 1e-9) / d); if (n) { out[d] = (out[d] || 0) + n; a = m2(a - n * d); } }
@@ -101,7 +102,7 @@ function breakFor(c, d) {
   const big = DEN.slice().reverse().find(x => x > d && (c[x] || 0) > 0); if (!big) return null;
   c[big]--; const k = Math.min(5, Math.round(big / d)); c[d] = (c[d] || 0) + k; addChips(c, colorUp(m2(big - k * d))); return { big, k };
 }
-const chipName = d => d === 0.5 ? '50¢' : d >= 1000 ? '$' + d / 1000 + 'K' : '$' + d;
+const chipName = d => d === 0.5 ? '50¢' : '$' + chipLabel(d);
 
 let wallet, chips, econ, stats;
 function freshStats() {
@@ -126,11 +127,13 @@ function loadSlot() {
 function save() { raw.set('settings', settings); if (!SLOT) return; store.set('wallet', m2(wallet)); store.set('chips', cleanChips(chips)); store.set('econ', econ); store.set('stats', stats); }
 const sleep = ms => new Promise(r => setTimeout(r, ms * settings.speed));
 const UTH_EDGE = 0.02185; // per unit Ante, optimal strategy (Wizard of Odds)
-const COMP_RATE = 0.25;   // comps return a quarter of the house's expected win, like a real players' club
+// Comps: $1 for every $100 you bet, but never more than 70% of what the house expects to win on it, so the cheapest
+// bets (craps odds, Banker, basic-strategy blackjack) earn less and comps can't be farmed into a profit.
+const COMP_PER_BET = 0.01, COMP_CAP = 0.7;
 const DAILY = 25, COMEBACK = 25, START_CASH = 100; // a new save starts with $100 unless you pick another amount
 const START_CHOICES = [50, 100, 500, 1000];
 loadSlot();
-function earnComps(theo) { econ.comps = m2(econ.comps + theo * COMP_RATE); }
+function earnComps(theo, wagered) { const c = Math.max(0, Math.min(wagered * COMP_PER_BET, theo * COMP_CAP)); econ.comps = Math.round((econ.comps + c) * 10000) / 10000; }
 
 /* ---------- sound: soft synthesised effects through one gentle master bus ---------- */
 const Snd = {
@@ -253,6 +256,7 @@ const flipUp = (el, up = true) => {
 
 /* ---------- chips ---------- */
 const DENOMS = [
+  { v: 1000000, c: '#141416', e: '#d4af37', t: '#141416' }, { v: 500000, c: '#1f3f9c', e: '#f3d27a', t: '#0f2160' }, { v: 100000, c: '#8d1022', e: '#111114', t: '#5a0812' }, { v: 25000, c: '#0e6a6e', e: '#f3d27a', t: '#06393b' },
   { v: 5000, c: '#7a4b23', e: '#f1d7a8' }, { v: 1000, c: '#e7b622', e: '#6a2600', t: '#3c1d00' }, { v: 500, c: '#6b2d8f', e: '#f3e9ff' },
   { v: 100, c: '#1b1b1d', e: '#f2f2f2' }, { v: 25, c: '#1e8a3d', e: '#ffffff' }, { v: 5, c: '#c41f2f', e: '#ffffff' }, { v: 1, c: '#f3f1ea', e: '#2b55b0', t: '#1b2c5a' }];
 const RACK = [1, 5, 25, 100, 500, 1000];
@@ -261,7 +265,7 @@ const RACK = [1, 5, 25, 100, 500, 1000];
 const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = c => Math.round(c * (1 - k)); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 function chipEl(v) {
   const d = DENOMS.find(x => x.v === v);
-  const e = h('div', 'chip img', `<span>${v >= 1000 ? v / 1000 + 'K' : v}</span>`);
+  const e = h('div', 'chip img', `<span>${chipLabel(v)}</span>`);
   e.style.setProperty('--c', d.c); e.style.setProperty('--e', d.e); e.style.setProperty('--dk', shade(d.c, .38)); if (d.t) e.style.setProperty('--t', d.t);
   e.style.setProperty('--img', `url(${ART['chipv-' + v] || ART['chip-' + v]})`);
   return e;
@@ -371,13 +375,13 @@ const IC = {
 
 /* ---------- felt cloth ---------- */
 // Every stakes level has its own table and room: the higher the limit, the richer the felt, rail and trim.
-const TIER_OF = { bj: ['low', 'main', 'high', 'salon'], uth: ['low', 'main', 'high', 'salon'], rou: ['main', 'high', 'salon'], bac: ['low', 'main', 'high', 'salon'], tcp: ['low', 'main', 'high', 'salon'], craps: ['low', 'main', 'high', 'salon'] };
+const TIER_OF = {}; for (const g of ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps']) TIER_OF[g] = ['main', 'high', 'salon']; // Normal, High Roller, Mega Millionaire
 function tierOf(game, r) { const L = (typeof LIMITS !== 'undefined' && LIMITS[game]) || [], i = L.findIndex(([a, b]) => a === r.min && b === r.max); return (TIER_OF[game] || TIER_OF.bj)[i < 0 ? 0 : i]; }
 const TIERS = {
   low: { label: 'Low stakes', rail: ['#6b3320', '#3a160c', '#1c0905'], trim: 'rgba(255,214,170,.22)', felt: { bj: ['#16904f', '#0b6234', '#053a1d'], uth: ['#2366b8', '#13458a', '#08214a'], rou: ['#16904f', '#0b6234', '#053a1d'], bac: ['#1b8a5a', '#0d5e3b', '#04341f'], tcp: ['#1f5fa8', '#103f7a', '#061f42'], craps: ['#178a45', '#0c5f2e', '#043418'] } },
-  main: { label: 'Main floor', rail: ['#5b2c16', '#2e1208', '#120602'], trim: '#b98a3a', leather: true, felt: { bj: ['#0f8f6a', '#07604a', '#02362a'], uth: ['#1b7590', '#0f4d68', '#05263a'], rou: ['#13814a', '#0a5a32', '#03321b'], bac: ['#8a1f2e', '#5a0f1c', '#2a050b'], tcp: ['#5b2a86', '#3b175c', '#1b0830'], craps: ['#0f7d52', '#085a3a', '#023220'] } },
-  high: { label: 'High limit', rail: ['#34343a', '#16161a', '#060607'], trim: '#d4af37', leather: true, double: true, plaque: 'HIGH LIMIT', felt: { bj: ['#a3243a', '#681327', '#33060f'], uth: ['#22356f', '#121f48', '#070d24'], rou: ['#1b4a85', '#0e2a52', '#06152d'], bac: ['#16315f', '#0c1d3d', '#050c1f'], tcp: ['#1a6a4a', '#0d4a31', '#042617'], craps: ['#1d4f8a', '#0f2f57', '#06172e'] } },
-  salon: { label: 'High roller salon', rail: ['#221c14', '#0d0b08', '#030302'], trim: '#f3d27a', leather: true, double: true, gilt: true, damask: true, plaque: 'SALON PRIVÉ', felt: { bj: ['#34343a', '#1a1a1e', '#08080a'], uth: ['#40205f', '#24113d', '#0e061a'], rou: ['#2c2c31', '#151518', '#070708'], bac: ['#2b2b30', '#141417', '#060607'], tcp: ['#3a1622', '#250b14', '#0f0408'], craps: ['#5a1018', '#3a0910', '#1a0306'] } },
+  main: { label: 'Normal', rail: ['#5b2c16', '#2e1208', '#120602'], trim: '#b98a3a', leather: true, felt: { bj: ['#0f8f6a', '#07604a', '#02362a'], uth: ['#1b7590', '#0f4d68', '#05263a'], rou: ['#13814a', '#0a5a32', '#03321b'], bac: ['#8a1f2e', '#5a0f1c', '#2a050b'], tcp: ['#5b2a86', '#3b175c', '#1b0830'], craps: ['#0f7d52', '#085a3a', '#023220'] } },
+  high: { label: 'High Roller', rail: ['#34343a', '#16161a', '#060607'], trim: '#d4af37', leather: true, double: true, plaque: 'HIGH ROLLER', felt: { bj: ['#a3243a', '#681327', '#33060f'], uth: ['#22356f', '#121f48', '#070d24'], rou: ['#1b4a85', '#0e2a52', '#06152d'], bac: ['#16315f', '#0c1d3d', '#050c1f'], tcp: ['#1a6a4a', '#0d4a31', '#042617'], craps: ['#1d4f8a', '#0f2f57', '#06172e'] } },
+  salon: { label: 'Mega Millionaire', rail: ['#221c14', '#0d0b08', '#030302'], trim: '#f3d27a', leather: true, double: true, gilt: true, damask: true, plaque: 'MEGA MILLIONAIRE', felt: { bj: ['#34343a', '#1a1a1e', '#08080a'], uth: ['#40205f', '#24113d', '#0e061a'], rou: ['#2c2c31', '#151518', '#070708'], bac: ['#2b2b30', '#141417', '#060607'], tcp: ['#3a1622', '#250b14', '#0f0408'], craps: ['#5a1018', '#3a0910', '#1a0306'] } },
 };
 // The rail and felt for any table outline (path builder P(offset)).
 function tierCloth(kind, tier, P, W, H, x0, y0, x1) {
@@ -715,6 +719,7 @@ class TableView {
       case 'seat': this.seats[e.seat] = e.pid; this.renderSeats(); this.renderBets(); this.updBank(); return;
       case 'gone': this.players.delete(e.pid); this.renderSeats(); return;
       case 'bets': return this.onBets(e);
+      case 'gift': this.onGift(e); return;
       case 'phase': this.phase = e.phase; this.deadline = e.deadline; this.off = e.now - Date.now(); this.turn = e.turn || null; this.phaseExtra = e; this.readySet = e.ready || []; if (e.note) toast(e.note); this.markTurn(); this.markReady(); if (!this.inRound()) { this.trackEscrow(); this.renderBets(); this.reconcile(); } return;
       case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.frozen = null; this.renderSeats(); this.reconcile(); this.owed = []; return;
       case 'insDecided': return;
@@ -789,7 +794,7 @@ class TableView {
   renderRack() {
     if (!this.rackEl) return; const can = this.canBet(), r = this.rack, total = chipsTotal(r);
     // only the chips you actually have, like a real rack; "Change chips" breaks or colors up
-    const dens = [1, 5, 25, 100, 500, 1000, 5000, 0.5].filter(d => (r[d] || 0) > 0);
+    const dens = [1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 0.5].filter(d => (r[d] || 0) > 0);
     if (!dens.includes(this.sel)) { const ok = dens.filter(d => d >= 1); this.sel = ok.length ? (ok.filter(d => d <= this.sel).pop() || ok[0]) : 25; }
     if (!dens.length) { this.rackEl.innerHTML = '<p class="rackempty">No chips at the table yet. <b>Buy chips</b> to play.</p>'; if (this.buyBtn) this.buyBtn.disabled = !(wallet > 0); if (this.exBtn) this.exBtn.disabled = true; return; }
     this.rackEl.innerHTML = dens.map(d => {
@@ -821,6 +826,29 @@ class TableView {
       const b = h('button', 'act ' + a.cls, a.label + (a.sub ? `<small>${esc(a.sub)}</small>` : '')); b.disabled = !!a.off; b.onclick = () => a.k === '_sitout' ? this.sitOut() : this.press(a.k);
       if (a.key) b.title = 'Keyboard: ' + a.key; this.btns[a.k] = b; this.actsEl.appendChild(b);
     }
+  }
+  // Max and Double for games with one main bet per seat (blackjack, Hold'em, Three Card Poker). Each view says how its
+  // main bet is held (mainOf), how many chips one more unit costs (unitCost: the Blind or a reserved Play), and how to add.
+  mainSeats() { return this.seats.map((p, i) => p === this.me ? i : -1).filter(i => i >= 0); }
+  roomFor(i) { const seats = this.mainSeats().length || 1, perSeat = this.avail() / seats - (this.reserveOf ? this.reserveOf(i) : 0); return Math.max(0, Math.min(this.r.max - this.mainOf(i), Math.floor(perSeat / this.unitCost() + 1e-9))); }
+  quickActs(tot, lastTot) {
+    const seats = this.mainSeats(); if (!seats.length) return [];
+    const maxAdd = seats.reduce((a, i) => a + this.roomFor(i), 0), lastMain = this.lastMain ? this.lastMain() : 0;
+    const dbl = tot ? seats.reduce((a, i) => a + Math.min(this.mainOf(i), this.roomFor(i)), 0) : 0;
+    return [{ k: 'max', label: 'Max', cls: 'a-clear', off: maxAdd < 1, sub: maxAdd >= 1 ? money(seats.reduce((a, i) => a + this.mainOf(i) + this.roomFor(i), 0)) : '' },
+      tot ? { k: 'x2', label: 'Double', cls: 'a-clear', off: dbl < 1, sub: dbl >= 1 ? money(seats.reduce((a, i) => a + this.mainOf(i), 0) + dbl) : '' }
+        : { k: 'x2', label: 'Rebet ×2', cls: 'a-clear', off: !lastTot, sub: lastMain ? money(lastMain * 2) : '' }];
+  }
+  async quick(k) {
+    if (this.inRound()) return; const seats = this.mainSeats(); if (!seats.length) return;
+    if (k === 'x2' && !this.myPending()) { if (!this.last) return; await this.press('rebet'); if (!this.myPending()) return; }
+    let any = false;
+    for (const i of seats) {
+      const add = k === 'max' ? this.roomFor(i) : Math.min(this.mainOf(i), this.roomFor(i));
+      if (add >= 1) { this.addMain(i, add); any = true; }
+    }
+    if (!any) toast(k === 'max' ? (this.avail() < this.unitCost() ? 'Not enough chips: buy more to go to the max.' : `You’re at the table maximum (${money(this.r.max)}).`) : 'Not enough chips to double that.');
+    this.renderBets(); this.updBank(); Snd.chip(3); this.controls();
   }
   sitOut() { this.act('deal'); toast('You’re sitting this hand out. Place a bet any time to play the next one.', true); }
   tip(k) { for (const key in this.btns) this.btns[key].classList.toggle('tip', key === k && settings.coach); }
@@ -855,6 +883,34 @@ class TableView {
     const pid = this.seats[i];
     if (!pid) { this.act('sit', { seat: i }); Snd.chip(1); return; }
     if (pid === this.me && this.canBet()) this.addChip(i);
+    else if (pid !== this.me && !this.solo && this.seats.includes(this.me)) this.openGift(pid);
+  }
+  // Give chips to another player: to spot them a bet, or just to be generous. The chips go across in their own colors.
+  openGift(pid) {
+    const nm = this.name(pid), have = () => Math.floor(this.avail() + 1e-9);
+    const presets = [...new Set([this.sel, 5, 25, 100, 500, 1000, 5000, 25000, 100000].filter(v => v >= 1 && v <= have()))].sort((a, b) => a - b).slice(-6);
+    openModal(`Give chips to ${esc(nm)}`, [{ name: 'Give', html: () => `<p class="lead">Spot ${esc(nm)} a bet, or just be generous. The chips come out of your rack (you have ${money(this.avail())} to spare).</p>
+      ${presets.length ? `<div class="buyin">${presets.map(v => `<button class="bi" data-g="${v}"><b>${money(v)}</b><span>Give</span></button>`).join('')}</div>` : '<p class="warn">You have no spare chips right now.</p>'}
+      <div class="row2"><label class="fld">Other amount<input id="gift-amt" type="number" min="1" max="${have()}" step="1" placeholder="Up to ${money(have())}"></label><div class="row end"><button class="btn-g" id="gift-go" disabled>Give</button></div></div>`,
+      after: el => {
+        const inp = el.querySelector('#gift-amt'), go = el.querySelector('#gift-go'), amt = () => { const v = Math.floor(+inp.value || 0); return v >= 1 && v <= have() ? v : 0; };
+        inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
+        inp.oninput = () => { go.disabled = !amt(); go.textContent = amt() ? `Give ${money(amt())}` : 'Give'; };
+        const give = v => { if (!this.players.get(pid) || !this.seats.includes(pid)) { toast(`${nm} has left the table.`); closeModal(); return; }
+          const c = this.takeAmount(v, 'gift'); if (!c) { toast('Not enough chips in your rack.'); return; } delete this.comp.gift;
+          this.renderRack(); this.act('gift', { to: pid, amount: v, chips: c }); closeModal(); };
+        el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => give(+b.dataset.g));
+        go.onclick = () => { const v = amt(); if (v) give(v); };
+      } }]);
+  }
+  onGift(e) {
+    const where = this.where(), es = escrow(), adj = d => { if (es && es.where === where) setEscrow(es.amount + d, where); };
+    const at = pid => pid === this.me ? this.homePt() : this.ownerPt(pid);
+    flyStack(e.amount, at(e.from), at(e.to), 520, e.chips || null);
+    if (e.to === this.me) { this.owed.push(e.chips && sameTotal(e.chips, e.amount) ? Object.fromEntries(Object.entries(e.chips).map(([d, n]) => [+d, n])) : colorUp(e.amount)); adj(e.amount); Snd.cash(); toast(`${this.name(e.from)} gave you ${money(e.amount)} in chips.`, true); }
+    else if (e.from === this.me) { adj(-e.amount); toast(`You gave ${this.name(e.to)} ${money(e.amount)} in chips.`, true); }
+    else toast(`${this.name(e.from)} gave ${this.name(e.to)} ${money(e.amount)} in chips.`);
+    if (this.chat) this.chatLine && this.chatLine({ sys: true, text: `${this.name(e.from)} gave ${this.name(e.to)} ${money(e.amount)}` });
   }
   rightSeat(i) {
     if (this.seats[i] !== this.me || this.inRound()) return;
@@ -1103,6 +1159,10 @@ class BJView extends TableView {
     this.act('bet', { seat: i, amount: v, kind: k }); this.controls();
   }
   betTarget(seat, kind) { if (kind && kind !== 'main' && this.sideEls && this.sideEls[seat][kind]) return this.sidePos(seat, kind); const st = this.spotSt[seat]; return { x: parseFloat(st.style.left), y: parseFloat(st.style.top) }; }
+  mainOf(i) { return this.bets[i] || 0; }
+  unitCost() { return 1; }
+  lastMain() { return this.last ? this.last.reduce((a, b, i) => a + (b && this.seats[i] === this.me ? b : 0), 0) : 0; }
+  addMain(i, amt) { const c = this.takeAmount(amt, 'bj:' + i); if (!c) return; this.bets[i] = m2((this.bets[i] || 0) + amt); this.act('bet', { seat: i, amount: amt }); const st = this.spotSt[i]; if (st) flyStack(amt, this.rackPt(), { x: parseFloat(st.style.left), y: parseFloat(st.style.top) }, 280, c).then(() => this.renderBets()); }
   addChip(i) {
     const v = this.sel;
     if ((this.bets[i] || 0) + v > this.r.max) { toast(`Table maximum is ${money(this.r.max)} per spot.`); return; }
@@ -1120,6 +1180,7 @@ class BJView extends TableView {
       this.setActs([
         { k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' },
         { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot || !!tot, key: 'B', sub: lastTot ? money(lastTot) : '' },
+        ...this.quickActs(tot, lastTot),
         { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' },
       ]);
       const cd = this.phase === 'betting' && this.deadline ? ` · dealing in <span id="cd">${this.secsLeft()}</span>s` : '';
@@ -1135,7 +1196,7 @@ class BJView extends TableView {
         const cost = elig.reduce((a, s) => a + (E.isBJ(this.hands[s][0].vals) ? 0 : this.hands[s][0].bet / 2), 0);
         this.setActs([{ k: 'noins', label: allBJ ? 'No thanks' : 'No insurance', cls: 'a-clear', key: 'N' },
           { k: 'ins', label: allBJ ? 'Even money' : anyBJ ? 'Insure / even money' : 'Insurance', cls: 'a-ins', key: 'I', sub: cost ? money(cost) : '1 to 1 now', off: cost > this.myChips() + 1e-9 }]);
-        this.infoEl.innerHTML = `<b>Insurance?${this.deadline ? ` <span id="cd">${this.secsLeft()}</span>s` : ''}</b>Pays 2 to 1 if the dealer has blackjack${settings.coach ? ' · Coach: decline (house edge ' + pct(E.insuranceEdge(this.r.decks), 1) + ')' : ''}`;
+        this.infoEl.innerHTML = `<b>Insurance?${this.deadline ? ` <span id="cd">${this.secsLeft()}</span>s` : ''}</b>Pays 2 to 1 if the dealer has blackjack${settings.coach ? ' · Coach: decline' : ''}`;
         this.tip('noins'); return;
       }
     }
@@ -1165,6 +1226,7 @@ class BJView extends TableView {
   }
   inThisHand() { return this.hands.some((hs, s) => hs.length && this.seats[s] === this.me); }
   async press(k) {
+    if (k === 'max' || k === 'x2') return this.quick(k);
     if (k === 'clear') { this.act('clear'); this.bets = this.bets.map((b, i) => this.seats[i] === this.me ? null : b); this.sides = this.sides.map((x, i) => this.seats[i] === this.me ? null : x); this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
     if (k === 'rebet' || (k === 'deal' && !this.myPending() && this.last)) {
       const sideTot = i => { const sd = (this.lastSides || [])[i]; return sd ? Object.values(sd).reduce((a, b) => a + b, 0) : 0; };
@@ -1175,7 +1237,7 @@ class BJView extends TableView {
     }
     if (k === 'deal') { if (!this.myPending()) { toast('Place a bet first.'); return; } this.act('deal'); this.setActs([]); this.infoEl.innerHTML = this.solo ? '<b>Dealing…</b>' : '<b>Ready</b>Waiting for the other players'; return; }
     if (this.phase === 'insurance' && (k === 'ins' || k === 'noins')) {
-      stats.bj.coachN++; if (k === 'noins') stats.bj.coachOK++; else if (settings.coach) toast('Basic strategy never takes insurance — it carries a ' + pct(E.insuranceEdge(this.r.decks), 1) + ' house edge.');
+      stats.bj.coachN++; if (k === 'noins') stats.bj.coachOK++; else if (settings.coach) toast('Coach: basic strategy never takes insurance.');
       this.insDone = true; this.act('ins', { take: k === 'ins' }); this.setActs([]); this.infoEl.innerHTML = '<b>Insurance</b>Waiting for the other players'; return;
     }
     if (this.phase === 'turn' && this.turn && this.turn.pid === this.me && ['hit', 'stand', 'double', 'split', 'surrender'].includes(k)) {
@@ -1360,7 +1422,7 @@ class BJView extends TableView {
     if (net !== undefined && this.roundMine) {
       Promos.feed(e.wageredBy[this.me] || 0); Promos.bj(this, mineHands);
       const st = stats.bj; st.rounds++; st.wagered += e.wageredBy[this.me] || 0; st.net += net; st.best = Math.max(st.best, net); st.worst = Math.min(st.worst, net);
-      const theo = this.roundMine * E.bjEdge(this.r) / 100 + (this.roundSideTheo || 0); st.expLoss += theo; earnComps(theo);
+      const theo = this.roundMine * E.bjEdge(this.r) / 100 + (this.roundSideTheo || 0); st.expLoss += theo; earnComps(theo, e.wageredBy[this.me] || 0);
       this.say(e.cutCard ? 'Cut card is out — shuffling up' : net > 0 ? `You won ${money(net)}` : net < 0 ? `You lost ${money(-net)}` : 'Even round', 1800);
     } else if (e.cutCard) this.say('Cut card is out — shuffling up', 1800);
     this.record(net || 0);
@@ -1486,6 +1548,14 @@ class UTHView extends TableView {
     this.act('bet', { seat: i, amount: v, kind: key }); this.controls();
   }
   addChip(i) { this.clickBet(i, 'ante'); }
+  mainOf(i) { return (this.bets[i] || {}).ante || 0; }
+  unitCost() { return 2; } // the Blind always matches the Ante
+  lastMain() { return this.last ? this.last.ante : 0; }
+  addMain(i, amt) {
+    const a = this.takeAmount(amt, 'ante'); if (!a) return; const bl = this.takeAmount(amt, 'blind'); if (!bl) { addChips(this.rack, a); return; }
+    const b = Object.assign({ pid: this.me, ante: 0, trips: 0 }, this.bets[i]); b.ante = m2(b.ante + amt); this.bets[i] = b; this.act('bet', { seat: i, amount: amt, kind: 'ante' });
+    Promise.all(['ante', 'blind'].map((t, n) => flyStack(amt, this.rackPt(), S.pt(this.cl[i].el[t]), 280, n ? bl : a))).then(() => this.renderBets());
+  }
   // ---------- controls ----------
   mySeat() { return this.seats.indexOf(this.me); }
   advice() {
@@ -1502,6 +1572,7 @@ class UTHView extends TableView {
       const b = this.bets[seat], tot = this.betCost(b), last = this.last, lastTot = last ? last.ante * 2 + last.trips : 0;
       this.setActs([{ k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' },
         { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot || !!tot, key: 'B', sub: lastTot ? money(lastTot) : '' },
+        ...this.quickActs(tot, lastTot),
         { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
       const cd = this.phase === 'betting' && this.deadline ? ` · dealing in <span id="cd">${this.secsLeft()}</span>s` : '';
       this.infoEl.innerHTML = seat < 0 ? '<b>Take a seat</b>Click a seat to sit down'
@@ -1521,6 +1592,7 @@ class UTHView extends TableView {
     this.setActs([]); this.infoEl.innerHTML = this.waitingInfo(); this.tip(null);
   }
   async press(k) {
+    if (k === 'max' || k === 'x2') return this.quick(k);
     const seat = this.mySeat();
     if (k === 'clear') { this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
     if (k === 'rebet' || (k === 'deal' && !this.myPending() && this.last)) {
@@ -1637,7 +1709,7 @@ class UTHView extends TableView {
     if (net !== undefined && this.roundMine) {
       Promos.feed(e.wageredBy[this.me] || 0); if (this.myShow && !this.myShow.folded) Promos.uth(this, E.catOf(this.myShow.ps), this.roundMine.ante);
       const st = stats.uth; st.wagered += e.wageredBy[this.me] || 0; st.net += net; st.best = Math.max(st.best, net); st.worst = Math.min(st.worst, net);
-      const theo = this.roundMine.ante * UTH_EDGE + this.roundMine.trips * E.tripsEdge(E.TRIPS_TABLES[this.r.trips].pays); st.expLoss += theo; earnComps(theo);
+      const theo = this.roundMine.ante * UTH_EDGE + this.roundMine.trips * E.tripsEdge(E.TRIPS_TABLES[this.r.trips].pays); st.expLoss += theo; earnComps(theo, e.wageredBy[this.me] || 0);
       this.say(net > 0 ? `You won ${money(net)}` : net < 0 ? `You lost ${money(-net)}` : 'Even hand', 1700);
     }
     this.cleanup(false); this.myShow = null; this.record(net || 0);
@@ -1697,7 +1769,7 @@ function wheelSVG(id = 'tw') { // id keeps each wheel's colors separate (a hidde
 }
 function layChip(x, y, amt, ring, k = 1, comp) {
   const bd = sameTotal(comp, amt) ? compList(comp).map(v => typeof v === 'string' ? 0.5 : v) : breakdown(amt), top = typeof bd[0] === 'number' ? bd[0] : 1, D = DENOMS.find(d => d.v === top) || DENOMS[6], n = Math.min(3, bd.length - 1), r = 14 * k;
-  const txt = amt >= 1000 ? (amt / 1000).toFixed(amt % 1000 ? 1 : 0) + 'K' : String(+amt.toFixed(2)).replace(/^0\./, '.');
+  const txt = amt >= 1e6 ? (amt / 1e6).toFixed(amt % 1e6 ? 2 : 0).replace(/\.?0+$/, '') + 'M' : amt >= 1000 ? (amt / 1000).toFixed(amt % 1000 ? 1 : 0) + 'K' : String(+amt.toFixed(2)).replace(/^0\./, '.');
   let s = `<ellipse cy="${4 * k}" rx="${r + 1.5}" ry="${r * 0.9}" fill="#000" opacity=".35" filter="url(#chipShadow)"/>`;
   for (let i = n; i >= 0; i--) { const d = DENOMS.find(x => x.v === bd[i]) || D, y = (-i * 3 + 2) * k;
     s += `<circle cy="${y + 2.4 * k}" r="${r}" fill="${shade(d.c, .4)}"/><circle cy="${y + 2.4 * k}" r="${r}" fill="none" stroke="${d.e}" stroke-width="${2.2 * k}" stroke-dasharray="${2.6 * k} ${(2 * Math.PI * r / 6 - 2.6 * k).toFixed(2)}" opacity=".8"/>`;
@@ -1791,7 +1863,7 @@ class RouView extends TableView {
     if (v > this.avail() + 1e-9) { toast('Not enough chips. Buy chips with cash, or pick a smaller chip.'); return; }
     if (cur + v > this.capFor(key) + 1e-9) { toast(`${R_.name(key)}: the limit is ${money(this.capFor(key))}.`); return; }
     if (!this.takeDenom(v, 'r:' + key)) return;
-    if (settings.coach && key === 'top' && !this.warnedTop) { this.warnedTop = true; toast('Coach: the top line (0-00-1-2-3) has a 7.89% house edge. Every other bet here costs 5.26%.'); }
+    if (settings.coach && key === 'top' && !this.warnedTop) { this.warnedTop = true; toast('Coach: the top line (0-00-1-2-3) is the one bet on the layout the coach always skips.'); }
     this.clearResult();
     const b = Object.assign({}, this.bets[seat]); b[key] = m2(cur + v); this.bets[seat] = b; this.hist.push([key, v]); this.updBank();
     const [x, y] = this.geo.anchors[key]; flyStack(v, this.rackPt(), { x, y }, 260).then(() => this.renderBets());
@@ -1977,7 +2049,7 @@ class RouView extends TableView {
     const mineNet = e.nets[this.me];
     if (mineNet !== undefined && this.roundMine) {
       const st = stats.rou, wag = e.wageredBy[this.me] || 0; Promos.feed(wag); st.wagered += wag; st.net += mineNet; st.best = Math.max(st.best, mineNet); st.worst = Math.min(st.worst, mineNet);
-      let theo = 0; for (const k in this.roundMine) theo += this.roundMine[k] * (-R_.edge(k, this.r)); st.expLoss += theo; earnComps(theo);
+      let theo = 0; for (const k in this.roundMine) theo += this.roundMine[k] * (-R_.edge(k, this.r)); st.expLoss += theo; earnComps(theo, e.wageredBy[this.me] || 0);
       if (mineNet > 0) st.wins++; const sw = winners.filter(r => r.pid === this.me && r.key.startsWith('n:')); if (sw.length) st.straight++;
       st.bigWin = Math.max(st.bigWin, ...winners.filter(r => r.pid === this.me).map(r => r.ret - r.stake), 0);
       this.say(mineNet > 0 ? `You won ${money(mineNet)}` : mineNet < 0 ? `You lost ${money(-mineNet)}` : 'Even spin', 1800);
@@ -2108,7 +2180,7 @@ class BacView extends TableView {
     if (cur + v > this.capFor(key) + 1e-9) { toast(`${E.BAC_NAME[key]}: the limit is ${money(this.capFor(key))}.`); return; }
     if (!['player', 'banker', 'tie'].includes(key) && !(b0.player || b0.banker)) { toast(`${E.BAC_NAME[key]} needs a Player or Banker bet first.`); return; }
     if (!this.takeDenom(v, 'k:' + key)) return;
-    if (settings.coach && key === 'tie' && !this.warnedTie) { this.warnedTie = true; toast('Coach: the Tie pays 8 to 1 but wins only 9.5% of the time: a 14.4% house edge. Banker (1.06%) is the best bet on the table.'); }
+    if (settings.coach && key === 'tie' && !this.warnedTie) { this.warnedTie = true; toast('Coach: the Tie pays 8 to 1, but it comes up less than 1 hand in 10. Banker is the best bet on the table.'); }
     this.clearResult();
     const b = Object.assign({}, this.bets[seat]); b[key] = m2(cur + v); this.bets[seat] = b; this.hist.push([key, v]); this.updBank();
     const [x, y] = this.anchors[key]; flyStack(v, this.rackPt(), { x, y }, 260).then(() => this.renderBets());
@@ -2141,8 +2213,12 @@ class BacView extends TableView {
     if (!main && Object.keys(b).some(k => !['player', 'banker', 'tie'].includes(k) && b[k])) out.push('side bets need a Player or Banker bet');
     return out;
   }
+  // Max goes on the main bet you already have (Banker if you have none yet)
+  maxKey() { const b = this.myBets() || {}; return b.player && !b.banker ? 'player' : 'banker'; }
+  maxRoom() { const b = this.myBets() || {}, k = this.maxKey(); return Math.max(0, Math.min(this.r.max - (b[k] || 0), Math.floor(this.avail() + 1e-9))); }
   async press(k) {
     const seat = this.mySeat();
+    if (k === 'max') { if (!this.canBet()) return; const room = this.maxRoom(); if (room >= 1) this.addBets({ [this.maxKey()]: room }); else toast(`You’re at the table maximum (${money(this.r.max)}).`); return; }
     if (k.startsWith('k:')) return this.place(k.slice(2));
     if (k === 'clear') { if (!this.canBet()) return; this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.hist = []; this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
     if (k === 'undo') { if (!this.canBet()) return; let h0; while ((h0 = this.hist.pop())) { const b = this.myBets(); if (b && b[h0[0]]) { this.takeBack(h0[0], h0[1]); return; } } return; }
@@ -2164,10 +2240,11 @@ class BacView extends TableView {
       const b = this.myBets(), tot = this.betCost(b), lastTot = this.last ? this.betCost(this.last) : 0, pr = this.problems(b);
       this.setActs([{ k: 'undo', label: 'Undo', cls: 'a-clear', off: !tot, key: 'U' }, { k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' },
         tot ? { k: 'double', label: 'Double', cls: 'a-clear', key: 'D', sub: money(tot * 2) } : { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot, key: 'B', sub: lastTot ? money(lastTot) : '' },
+        (() => { const mk = this.maxKey(), room = this.maxRoom(); return { k: 'max', label: 'Max', cls: 'a-clear', off: room < 1, sub: room >= 1 ? `${E.BAC_NAME[mk]} ${money(((b || {})[mk] || 0) + room)}` : '' }; })(),
         { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
       const cd = this.phase === 'betting' && this.deadline ? ` · dealing in <span id="cd">${this.secsLeft()}</span>s` : '';
       const o = E.bacOdds(8), hk = this.infoHover, he = hk ? (hk === 'banker' ? (this.variant === 'ez' ? o.edge.ezb : o.edge.banker) : o.edge[hk]) : null;
-      const hint = hk && he != null ? `${E.BAC_NAME[hk]}: house edge ${he.toFixed(2)}%${hk === 'tie' ? ' · ties come up 9.5% of the time' : hk === 'banker' ? ' · the best bet on the table' : ''}` : '';
+      const hint = hk && he != null ? `${E.BAC_NAME[hk]}${hk === 'tie' ? ': pays 8 to 1' : hk === 'banker' ? `: ${this.variant === 'ez' ? 'pays 1 to 1' : 'pays 19 to 20'} · the best bet on the table` : hk === 'player' ? ': pays 1 to 1' : ''}` : '';
       this.infoEl.innerHTML = seat < 0 ? '<b>Take a seat</b>Click a seat to join the table'
         : tot ? `<b>Your bets: ${money(tot)}${cd}</b>${pr.length ? `<span class="warn">Table rule: ${pr[0]}</span>` : hint || 'Right-click a bet to take it back'}`
         : `<b>Place your bets${cd}</b>${hint || 'Player or Banker, then any side bets'}`;
@@ -2251,7 +2328,7 @@ class BacView extends TableView {
     const net = e.nets[this.me];
     if (net !== undefined && this.roundMine) {
       const st = stats.bac, wag = e.wageredBy[this.me] || 0, o = E.bacOdds(8).edge; Promos.feed(wag); st.wagered += wag; st.net += net; st.best = Math.max(st.best, net); st.worst = Math.min(st.worst, net);
-      let theo = 0; for (const k in this.roundMine) theo += this.roundMine[k] * (k === 'banker' && this.variant === 'ez' ? o.ezb : o[k] || 0) / 100; st.expLoss += theo; earnComps(theo); if (net > 0) st.wins++;
+      let theo = 0; for (const k in this.roundMine) theo += this.roundMine[k] * (k === 'banker' && this.variant === 'ez' ? o.ezb : o[k] || 0) / 100; st.expLoss += theo; earnComps(theo, e.wageredBy[this.me] || 0); if (net > 0) st.wins++;
       this.say(net > 0 ? `You won ${money(net)}` : net < 0 ? `You lost ${money(-net)}` : 'Even hand', 1800);
     }
     await sleep(winners.length ? 1200 : 600);
@@ -2269,8 +2346,7 @@ class BacView extends TableView {
    ===================================================================== */
 const TCP_EDGE = { ante: 3.373, pp: { A: 7.276, B: 2.317 }, six: { A: 15.279, B: 8.561 } }; // test/newgames.js checks these against exact enumeration
 const TCP_GAMES = [
-  { v: 'std', name: 'Three Card Poker', blurb: 'Ante, then Play or fold against the dealer. Pair Plus pays on your own three cards.' },
-  { v: 'six', name: '6 Card Bonus', blurb: 'Three Card Poker plus the 6 Card Bonus: your three cards and the dealer’s make a five-card hand. A royal pays 1,000 to 1.' },
+  { v: 'six', name: 'Three Card Poker', blurb: 'Ante, then Play or fold against the dealer. Pair Plus pays on your three cards, and the 6 Card Bonus on your cards plus the dealer’s: a royal pays 1,000 to 1.' },
 ];
 class TCPView extends TableView {
   constructor(conn, snap) {
@@ -2283,7 +2359,7 @@ class TCPView extends TableView {
         seats: [[500, 860], [400, 895], [300, 905], [200, 895], [100, 860]], k: 0.72 },
     };
   }
-  get variant() { return this.r.variant === 'six' ? 'six' : 'std'; }
+  get variant() { return 'six'; }
   get ppT() { return E.PP_TABLES[this.r.pp] ? this.r.pp : 'A'; }
   get sixT() { return E.SIX_TABLES[this.r.six] ? this.r.six : 'A'; }
   build() {
@@ -2385,6 +2461,15 @@ class TCPView extends TableView {
     this.act('bet', { seat: i, amount: v, kind: k }); this.controls();
   }
   addChip(i) { this.clickBet(i, 'ante'); }
+  mainOf(i) { return (this.bets[i] || {}).ante || 0; }
+  unitCost() { return 2; } // every Ante keeps as much again back for the Play bet
+  reserveOf(i) { return this.mainOf(i); } // the Play money for the Ante already down
+  lastMain() { return this.last ? this.last.ante : 0; }
+  addMain(i, amt) {
+    const a = this.takeAmount(amt, 'ante'); if (!a) return;
+    const b = Object.assign({ pid: this.me, ante: 0, pp: 0, six: 0 }, this.bets[i]); b.ante = m2(b.ante + amt); this.bets[i] = b; this.act('bet', { seat: i, amount: amt, kind: 'ante' });
+    flyStack(amt, this.rackPt(), S.pt(this.cl[i].el.ante), 280, a).then(() => this.renderBets());
+  }
   mySeat() { return this.seats.indexOf(this.me); }
   advice() {
     const s = this.mySeat(), u = this.us[s]; if (!u || u.vals.length < 3 || u.vals.some(v => v == null)) return null;
@@ -2398,6 +2483,7 @@ class TCPView extends TableView {
       const b = this.bets[seat], tot = this.betCost(b), last = this.last, lastTot = last ? this.betCost(last) : 0;
       this.setActs([{ k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' },
         { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot || !!tot, key: 'B', sub: lastTot ? money(lastTot) : '' },
+        ...this.quickActs(tot, lastTot),
         { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
       const cd = this.phase === 'betting' && this.deadline ? ` · dealing in <span id="cd">${this.secsLeft()}</span>s` : '';
       const parts = b ? [b.ante ? 'Ante ' + money(b.ante) : '', b.pp ? 'Pair Plus ' + money(b.pp) : '', b.six ? '6 Card ' + money(b.six) : ''].filter(Boolean).join(' + ') : '';
@@ -2415,6 +2501,7 @@ class TCPView extends TableView {
     this.setActs([]); this.infoEl.innerHTML = this.waitingInfo(); this.tip(null);
   }
   async press(k) {
+    if (k === 'max' || k === 'x2') return this.quick(k);
     const seat = this.mySeat();
     if (k === 'clear') { if (this.inRound()) return; this.act('clear'); if (seat >= 0) this.bets[seat] = null; this.owed.push(...Object.values(this.comp)); this.comp = {}; this.renderBets(); this.reconcile(); Snd.chip(2); this.controls(); return; }
     if (k === 'rebet' || (k === 'deal' && !this.myPending() && this.last)) {
@@ -2540,7 +2627,7 @@ class TCPView extends TableView {
     if (net !== undefined && this.roundMine) {
       const wag = e.wageredBy[this.me] || 0; Promos.feed(wag); if (this.myShow && !this.myShow.folded && this.roundMine.ante) Promos.tcp(this, this.myShow.ps, this.roundMine.ante);
       const st = stats.tcp; st.wagered += wag; st.net += net; st.best = Math.max(st.best, net); st.worst = Math.min(st.worst, net);
-      const R = this.roundMine, theo = (R.ante * TCP_EDGE.ante + R.pp * TCP_EDGE.pp[this.ppT] + R.six * TCP_EDGE.six[this.sixT]) / 100; st.expLoss += theo; earnComps(theo);
+      const R = this.roundMine, theo = (R.ante * TCP_EDGE.ante + R.pp * TCP_EDGE.pp[this.ppT] + R.six * TCP_EDGE.six[this.sixT]) / 100; st.expLoss += theo; earnComps(theo, e.wageredBy[this.me] || 0);
       this.say(net > 0 ? `You won ${money(net)}` : net < 0 ? `You lost ${money(-net)}` : 'Even hand', 1700);
     }
     this.cleanup(); this.myShow = null; this.record(net || 0);
@@ -2796,7 +2883,7 @@ class CrapsView extends TableView {
   }
   coachBet(key) {
     const e = E.crapsEdges(this.r), k = key.replace(/\d+$/, n => n), ed = e[key];
-    if (ed > 5 && !this.warned) { this.warned = true; toast(`Coach: ${E.crapsName(key)} has a ${ed.toFixed(2)}% house edge. Pass Line with odds is the best bet on the table.`); }
+    if (ed > 5 && !this.warned) { this.warned = true; toast(`Coach: ${E.crapsName(key)} is one of the costly bets. Pass Line with odds is the best bet on the table.`); }
   }
   takeBack(key) {
     const seat = this.mySeat(); if (seat < 0 || !this.canBet()) return;
@@ -2855,7 +2942,7 @@ class CrapsView extends TableView {
             : { k: 'ready', label: rd ? 'Ready ✓' : 'Ready', cls: 'a-deal', key: 'Space', off: rd, sub: rd ? (wait.length ? 'waiting for ' + wait.join(', ') : '') : 'for the next roll' }]; })())]);
       const cd = this.phase === 'betting' && this.deadline ? ` · rolling in <span id="cd">${this.secsLeft()}</span>s` : '';
       const hk = this.infoHover, ed = hk ? E.crapsEdges(this.r)[hk] : null, pays = hk ? E.crapsPays(hk, this.r) : 0;
-      const hint = hk ? `${E.crapsName(hk)}${pays ? ` pays ${payStr(pays)}` : ''}${ed != null ? ` · house edge ${ed.toFixed(2)}%` : ''}${hk.startsWith('h') ? ' · loses on a 7 or the easy way' : ''}${this.openFor(hk) ? '' : ' · not open now'}` : '';
+      const hint = hk ? `${E.crapsName(hk)}${pays ? ` pays ${payStr(pays)}` : ''}${hk.startsWith('h') ? ' · loses on a 7 or the easy way' : ''}${this.openFor(hk) ? '' : ' · not open now'}` : '';
       const phase = this.cs.point == null ? 'Come-out roll' : `The point is ${this.cs.point}`;
       this.infoEl.innerHTML = seat < 0 ? '<b>Take a place</b>Click a seat to join the table'
         : `<b>${phase}${tot ? ` · new bets ${money(tot)}` : ''}${onLay ? ` · on the layout ${money(onLay)}` : ''}${cd}</b>${pr.length ? `<span class="warn">Table rule: ${pr[0]}</span>` : hint || (sh ? 'Your roll' : `${esc(shooterName)} has the dice`) + ' · right-click a bet to take it down'}`;
@@ -3003,7 +3090,7 @@ class CrapsView extends TableView {
       const st = stats.craps, edges = E.crapsEdges(this.r); Promos.feed(wag); st.wagered += wag; st.net += net; st.best = Math.max(st.best, net); st.worst = Math.min(st.worst, net);
       // the house edge is earned when a bet is decided, so the "expected" cost is counted then
       let theo = 0; for (const r of this.results) if (r.pid === me && r.result !== 'push') theo += r.stake * Math.max(0, edges[r.key.replace(/^(c|d)(\d+)$/, (m, a) => a === 'c' ? 'come' : 'dcome')] || 0) / 100;
-      st.expLoss += theo; earnComps(theo); if (net > 0) st.wins++;
+      st.expLoss += theo; earnComps(theo, e.wageredBy[this.me] || 0); if (net > 0) st.wins++;
       const fire = this.results.find(r => r.pid === me && r.key === 'fire' && r.result === 'win'); if (fire) st.fire = Math.max(st.fire, this.doneEv ? this.doneEv.made.length : 0);
       if (net) this.say(net > 0 ? `You won ${money(net)}` : `You lost ${money(-net)}`, 1600);
     }
@@ -3045,7 +3132,7 @@ function bacOddsTabs(r) {
   ];
 }
 function tcpOddsTabs(r) {
-  const six = r.variant === 'six', pp = E.PP_TABLES[r.pp] || E.PP_TABLES.A, F = [16440, 3744, 1096, 720, 52, 48], N = 22100;
+  const six = true, pp = E.PP_TABLES[r.pp] || E.PP_TABLES.A, F = [16440, 3744, 1096, 720, 52, 48], N = 22100;
   const ppEdge = TCP_EDGE.pp[r.pp] || TCP_EDGE.pp.A, sx = E.SIX_TABLES[r.six] || E.SIX_TABLES.A;
   return [
     { name: 'How to play', html: () => `<ol><li>Put down an <b>Ante</b> (and, if you like, <b>Pair Plus</b>${six ? ' and the <b>6 Card Bonus</b>' : ''}).</li><li>You and the dealer each get three cards. The dealer's stay face down.</li>
@@ -3156,7 +3243,8 @@ PROMOS.craps = [
 const Promos = {
   jackpot() { return econ.jackpot == null ? JP_SEED : econ.jackpot; },
   feed(wagered) { if (wagered > 0) { econ.jackpot = m2(this.jackpot() + wagered * JP_RATE); updJackpot(); } },
-  hotNumber(day = Date.now()) { let h = 2166136261; for (const ch of dayKey(day) + (SLOT || '')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 38; },
+  // The same hot number for everyone, every day (by the date in UTC); the casino server can announce another one.
+  hotNumber(day = Date.now()) { if (Promos.hotOverride && Promos.hotOverride.day === utcDay(day)) return Promos.hotOverride.n; let h = 2166136261; for (const ch of 'altitude-hot-' + utcDay(day)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 38; },
   pay(view, game, id, amount, detail) {
     const P = PROMOS[game].find(p => p.id === id); let jp = false;
     if (id === 'jp') { // amount = the qualifying bet
@@ -3224,7 +3312,7 @@ function promosHTML() {
     <div class="hotnum">Today’s hot number: <span class="rn ${R_.color(hot)} big">${R_.label(hot)}</span>${claimed ? '<em>Already hit for you today</em>' : ''}</div>
     ${sec('bj', 'Blackjack')}${sec('uth', 'Ultimate Texas Hold’em')}${sec('rou', 'Roulette')}${sec('craps', 'Craps')}${sec('bac', 'Baccarat')}${sec('tcp', 'Three Card Poker')}
     ${(econ.promoLog || []).length ? `<h4>Your recent wins</h4><div class="scroll"><table class="t">${econ.promoLog.map(l => `<tr><td>${new Date(l.t).toLocaleDateString()}</td><td>${esc(l.name)}</td><td class="pos">+${money(l.amount)}</td></tr>`).join('')}</table></div>` : ''}
-    <p class="note">What these give back over time: about 0.23% of what you bet at blackjack, about 0.9% of your Ante at Hold’em, about 0.3% of your bets at baccarat, about 1.4% of your Ante at Three Card Poker and about 0.6% of your Pass Line at craps, plus the jackpot’s 0.15% of every bet. Every game still keeps a house edge at standard rules: promos make winning nights a little more likely, not certain.</p>`;
+    <p class="note">Promotions make winning nights a little more likely, not certain.</p>`;
 }
 
 /* =====================================================================
@@ -3409,7 +3497,7 @@ const signed = v => (v > 0 ? '+' : '') + money(v);
 function bjStatsHTML() {
   const s = stats.bj; const n = s.hands || 1;
   return `<div class="tiles">${tile(s.rounds.toLocaleString(), 'Rounds played')}${tile(signed(s.net), 'Net result', sgn(s.net))}${tile(money(s.wagered), 'Total wagered')}
-  ${tile(signed(-s.expLoss), 'Expected result (house edge × bets)', sgn(-s.expLoss))}${tile(s.wagered ? pct(-s.net / s.wagered) : '–', 'Your actual house edge')}${tile(s.coachN ? pct(s.coachOK / s.coachN, 1) : '–', 'Basic-strategy accuracy')}</div>
+  ${tile(s.coachN ? pct(s.coachOK / s.coachN, 1) : '–', 'Basic-strategy accuracy')}</div>
   <h4>Hands</h4><div class="scroll"><table class="t"><tr><th>Outcome</th><th>Count</th><th>Your rate</th><th>Typical</th></tr>
   <tr><td>Won (incl. blackjacks)</td><td>${s.win}</td><td>${pct(s.win / n, 1)}</td><td>42.4%</td></tr><tr><td>Lost (incl. surrenders)</td><td>${s.lose}</td><td>${pct(s.lose / n, 1)}</td><td>49.4%</td></tr>
   <tr><td>Pushed</td><td>${s.push}</td><td>${pct(s.push / n, 1)}</td><td>8.2%</td></tr><tr><td>Blackjacks paid</td><td>${s.bj}</td><td>${pct(s.bj / n, 2)}</td><td>4.4%</td></tr>
@@ -3468,7 +3556,7 @@ function rouOddsTabs(r) {
 function rouStatsHTML() {
   const s = stats.rou, n = s.spins || 0, hot = [...Array(38).keys()].sort((a, b) => s.hits[b] - s.hits[a]).slice(0, 6).filter(p => s.hits[p]);
   return `<div class="tiles"><div><b>${n.toLocaleString()}</b><span>Spins played</span></div><div><b class="${sgn(s.net)}">${signed(s.net)}</b><span>Result</span></div>
-    <div><b>${money(s.wagered)}</b><span>Total bet</span></div><div><b>${money(s.expLoss)}</b><span>Expected cost (house edge × bets)</span></div>
+    <div><b>${money(s.wagered)}</b><span>Total bet</span></div>
     <div><b>${n ? pct(s.wins / n, 0) : '—'}</b><span>Spins that won money</span></div><div><b>${money(s.bigWin)}</b><span>Biggest single win</span></div>
     <div><b>${s.straight}</b><span>Straight-up hits</span></div><div><b>${money(econ.promoWon || 0)}</b><span>Promotions won (all games)</span></div></div>
     ${n ? `<h4>Colors you’ve seen</h4><p>Red ${s.red} (${pct(s.red / n, 1)}) · Black ${s.black} (${pct(s.black / n, 1)}) · Green ${s.green} (${pct(s.green / n, 1)}). Expected: 47.4% · 47.4% · 5.3%.</p>
@@ -3482,7 +3570,7 @@ function openStats(first) {
 /* =====================================================================
    Money screens: chip stacks, cashier cage, sitting down, options
    ===================================================================== */
-const DEN_SHOW = [0.5, 1, 5, 25, 100, 500, 1000, 5000];
+const DEN_SHOW = [0.5, 1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000];
 // A real-looking stack seen from slightly above: round chips with edge inserts that wrap around the rim,
 // each chip turned a little differently, shaded like a cylinder, with the value on the top chip's face.
 const lighten = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = c => Math.round(c + (255 - c) * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
@@ -3500,7 +3588,7 @@ function stackHTML(d, n, max = 6) {
         const x = rx + rx * Math.sin(t), w = 4.6 * c; g += `<rect x="${(x - w / 2).toFixed(2)}" y="${(yt + ry * c - 0.2).toFixed(2)}" width="${w.toFixed(2)}" height="${(th - 0.5).toFixed(2)}" fill="${D.e}"/>`; } }
     g += `<path d="${edge}" fill="url(#chipShade)" stroke="rgba(0,0,0,.4)" stroke-width=".45"/>`;
   }
-  const yT = H - 1 - ry - th * cnt, txt = coin ? '50' : d >= 1000 ? d / 1000 + 'K' : d;
+  const yT = H - 1 - ry - th * cnt, txt = coin ? '50' : chipLabel(d);
   if (coin) { g += `<ellipse cx="${rx}" cy="${yT}" rx="${rx}" ry="${ry}" fill="#e3c25e"/><text x="${rx}" y="${yT}" transform="translate(${rx} ${yT}) scale(1 .62) translate(${-rx} ${-yT})" dy="3.1" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="7.5" fill="#5a3c00">${txt}</text>`; }
   else g += `<image href="${ART['chip-' + d]}" x="0" y="${(yT - ry).toFixed(2)}" width="${W}" height="${2 * ry}" preserveAspectRatio="none"/>`;
   g += `<ellipse cx="${rx}" cy="${yT}" rx="${rx}" ry="${ry}" fill="url(#chipGloss)" opacity=".6"/>`;
@@ -3526,7 +3614,7 @@ function wireSteppers(el, id, have, pick, onChange) {
 }
 
 /* ---------- choosing a table, then what to bring ---------- */
-const STAKES = { rou: ['Main floor', 'High limit', 'High roller salon'] }; for (const g of ['bj', 'uth', 'bac', 'tcp', 'craps']) STAKES[g] = ['Low stakes', 'Main floor', 'High limit', 'High roller salon'];
+const STAKES = {}; for (const g of ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps']) STAKES[g] = ['Normal', 'High Roller', 'Mega Millionaire'];
 const needFor = (game, min) => min * (game === 'uth' || game === 'tcp' ? 2 : 1); // Hold'em needs an Ante and a Blind; Three Card Poker an Ante and the Play
 const worthNow = () => m2(wallet + chipsTotal(chips));
 const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card Poker', craps: 'Craps' }, GSHORT = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: '3 Card Poker', craps: 'Craps' };
@@ -3537,10 +3625,9 @@ function wireSeg(el, onPick) { el.querySelectorAll('.seg').forEach(g => g.queryS
 /* ---------- the table menu: pick a game and a table, like walking a casino floor ----------
    Every stakes level has the rules a real casino would deal there; "Custom table" keeps the rule switches for tinkering. */
 const BJ_TIER_RULES = [
-  { decks: 6, h17: true, bjPays: 1.5, das: true, surrender: false, rsa: false },   // $5 low stakes
-  { decks: 6, h17: true, bjPays: 1.5, das: true, surrender: true, rsa: false },    // $15 main floor
-  { decks: 6, h17: false, bjPays: 1.5, das: true, surrender: true, rsa: true },    // $25 high limit: dealer stands on soft 17
-  { decks: 2, h17: false, bjPays: 1.5, das: true, surrender: false, rsa: false },  // $100 salon: hand-pitched double deck
+  { decks: 6, h17: true, bjPays: 1.5, das: true, surrender: true, rsa: false },    // Normal ($10): six decks, dealer hits soft 17
+  { decks: 6, h17: false, bjPays: 1.5, das: true, surrender: true, rsa: true },    // High Roller ($100): dealer stands on soft 17
+  { decks: 2, h17: false, bjPays: 1.5, das: true, surrender: false, rsa: false },  // Mega Millionaire: hand-pitched double deck
 ];
 const BJ_GAMES = [
   { v: 'std', name: 'Blackjack', blurb: 'The classic game. Better rules at higher stakes, like a real casino.' },
@@ -3558,14 +3645,14 @@ function variantEdge(g, v) {
   return '';
 }
 // The odds a table's stakes level offers: 3-4-5× on the floor, 10× in high limit, 100× in the salon.
-const CRAPS_TIER_ODDS = [3, 3, 10, 100];
+const CRAPS_TIER_ODDS = [3, 10, 100];
 function presetRules(game, li, variant) {
   if (game === 'bj') { const r = E.bjRules(Object.assign({ variant: variant || 'std' }, BJ_TIER_RULES[li] || BJ_TIER_RULES[1])); delete r.min; delete r.max; return r; }
   if (game === 'uth') return { trips: 'A' };
   if (game === 'bac') return { variant: variant || 'pb' };
-  if (game === 'tcp') return { variant: variant || 'std', pp: li >= 2 ? 'B' : 'A', six: li >= 2 ? 'B' : 'A' }; // the better pay tables in high limit
+  if (game === 'tcp') return { variant: 'six', pp: li >= 1 ? 'B' : 'A', six: li >= 1 ? 'B' : 'A' }; // the better pay tables for high rollers
   if (game === 'craps') return { variant: variant || 'std', odds: CRAPS_TIER_ODDS[li] || 3 };
-  return { surrender: li >= 2 }; // high-limit roulette gives half back on 0/00 for even-money bets
+  return { surrender: li >= 1 }; // high-roller roulette gives half back on 0/00 for even-money bets
 }
 function presetLine(game, r) {
   if (game === 'bj') return bjRulesLine(r);
@@ -3597,7 +3684,7 @@ function openSetup(o) {
   const vname = () => (VARIANTS[st.game] || []).find(x => x.v === st.variant);
   const body = () => {
     const g = st.game, w = worthNow(), rules = rulesNow(), VL = VARIANTS[g];
-    const games = VL ? `<h4>Game</h4><div class="vgames${VL.length < 4 ? ' two' : ''}">${VL.map(x => `<button type="button" class="vgame${x.v === st.variant ? ' on' : ''}" data-v="${x.v}"><b>${x.name}</b><span>${x.blurb}</span><small>${variantEdge(g, x.v)}</small></button>`).join('')}</div>` : '';
+    const games = VL && VL.length > 1 ? `<h4>Game</h4><div class="vgames${VL.length < 4 ? ' two' : ''}">${VL.map(x => `<button type="button" class="vgame${x.v === st.variant ? ' on' : ''}" data-v="${x.v}"><b>${x.name}</b><span>${x.blurb}</span></button>`).join('')}</div>` : '';
     const stakes = LIMITS[g].map(([a, b], i) => { const need = needFor(g, a), can = need <= w, tier = TIER_OF[g][i], pr = Object.assign(presetRules(g, i, st.variant), st.custom || {});
       return `<button type="button" class="stake t-${tier}${i === li ? ' on' : ''}" data-li="${i}" ${can ? '' : 'disabled'}>${tierSwatch(g, tier)}<span class="sk"><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]}</span><em>${presetLine(g, pr)}</em>${can ? '' : `<small>Bring ${money(need)}+</small>`}</span></button>`; }).join('');
     const fixed = g === 'bj' && (st.variant === 'free' || st.variant === 'dx');
@@ -3615,7 +3702,7 @@ function openSetup(o) {
     return `${o.mode === 'host' ? `<div class="rgrid"><div class="wide"><label>Game</label>${seg('game', Host.GAMES.map(x => [x, GSHORT[x]]), g)}</div><div class="wide"><label>Who can join</label>${seg('pub', [['0', 'Friends with the code'], ['1', 'Anyone']], st.pub)}</div></div>` : ''}
       ${games}<h4>Table</h4><div class="stakes">${stakes}</div>
       ${anyStake ? '' : `<p class="warn">You have ${money(w)} in cash and chips: not enough for any table. Claim your daily allowance or comeback cash at the Cashier.</p>`}
-      <p class="edge" id="su-edge">${edgeLine(g, rules)}</p>
+      <p class="note">House odds and pay tables are in each game’s rules (the <b>?</b> at the table).</p>
       ${g === 'bac' ? '' : `<details class="adv" id="su-custom"${st.custom ? ' open' : ''}><summary>Custom table${st.custom ? ' · <b>on</b>' : ''}</summary>${custom}${st.custom ? '<button type="button" class="linkbtn" id="su-reset">Back to the table’s own rules</button>' : ''}</details>`}
       <div class="su-foot"><p class="note">${chipsTotal(chips) ? `Your ${money(chipsTotal(chips))} in chips comes with you.` : `You have no chips yet: the dealer changes your cash when you sit down.`}</p>
       <button class="btn-g" id="su-sit" ${anyStake ? '' : 'disabled'}>Sit down</button></div>`;
@@ -3669,12 +3756,23 @@ function createSave(name, ai, start = START_CASH) {
 const startOf = id => ((saves.list.find(x => x.id === id) || {}).start) || START_CASH;
 // The ATM: take cash out of your (pretend) bank account. Every withdrawal adds to your bank debt, shown in the lobby.
 // The debt is only a number for now: it never costs you anything.
+// The ATM. Your bank account holds savings; a withdrawal comes out of savings first and borrows the rest, which adds to
+// your bank debt. A deposit pays the debt off first, and anything left over goes into savings. The debt never costs anything.
 function bankWithdraw(amount, why, id = SLOT) {
   amount = m2(amount); if (!(amount > 0)) return false;
   const e = id === SLOT ? econ : Object.assign({}, slotGet(id, 'econ', {}));
-  e.debt = m2((e.debt || 0) + amount); e.bank = [{ t: Date.now(), amount, why }].concat(e.bank || []).slice(0, 40);
+  const fromSave = Math.min(e.savings || 0, amount), borrowed = m2(amount - fromSave);
+  e.savings = m2((e.savings || 0) - fromSave); e.debt = m2((e.debt || 0) + borrowed);
+  e.bank = [{ t: Date.now(), amount, why, kind: 'out', borrowed }].concat(e.bank || []).slice(0, 40);
   if (id === SLOT) { wallet = m2(wallet + amount); save(); } else { raw.set(`s.${id}.econ`, e); raw.set(`s.${id}.wallet`, m2(slotGet(id, 'wallet', 0) + amount)); }
   return true;
+}
+function bankDeposit(amount) {
+  amount = m2(Math.min(amount, wallet)); if (!(amount > 0)) return null;
+  const repaid = Math.min(econ.debt || 0, amount), saved = m2(amount - repaid);
+  econ.debt = m2((econ.debt || 0) - repaid); econ.savings = m2((econ.savings || 0) + saved); wallet = m2(wallet - amount);
+  econ.bank = [{ t: Date.now(), amount, why: repaid && saved ? 'Paid off the debt and saved the rest' : repaid ? 'Paid toward the debt' : 'Deposit to savings', kind: 'in' }].concat(econ.bank || []).slice(0, 40);
+  save(); return { repaid: m2(repaid), saved };
 }
 function updateSave(id, name, ai) {
   const m = saves.list.find(x => x.id === id); if (!m) return;
@@ -3750,7 +3848,7 @@ function openSaves() {
 }
 
 // At the table: swap chips with the dealer for bigger or smaller ones. The total never changes.
-const BREAK = { 5000: [1000, 5], 1000: [500, 2], 500: [100, 5], 100: [25, 4], 25: [5, 5], 5: [1, 5], 1: [0.5, 2] };
+const BREAK = { 1000000: [500000, 2], 500000: [100000, 5], 100000: [25000, 4], 25000: [5000, 5], 5000: [1000, 5], 1000: [500, 2], 500: [100, 5], 100: [25, 4], 25: [5, 5], 5: [1, 5], 1: [0.5, 2] };
 const UPTO = Object.fromEntries(Object.entries(BREAK).map(([big, [small, k]]) => [small, [+big, k]]));
 function openExchange(view) {
   const r = view.rack;
@@ -3799,6 +3897,7 @@ function openBuyChips(view, first) {
 
 const MIXES = [['up', 'Fewest chips (colored up)'], ['5', 'For a $5–$10 table'], ['15', 'For a $15–$25 table'], ['100', 'For a $100 table']];
 const mixFor = (k, a) => k === 'up' ? colorUp(a) : tableMix(a, +k);
+const utcDay = t => new Date(t).toISOString().slice(0, 10);
 const dayKey = t => new Date(t).toDateString();
 function openCashier(first) {
   const tabs = [
@@ -3830,7 +3929,7 @@ function openCashier(first) {
       const broke = worth < 5, cool = Date.now() - (econ.lastComeback || 0) < 3600e3;
       return `<div class="tiles">
         <div><b>${money(DAILY)}</b><span>Daily allowance, once per day</span><button class="btn-g" id="rw-day" ${today ? 'disabled' : ''}>${today ? 'Claimed today' : 'Claim'}</button></div>
-        <div><b>${money(econ.comps)}</b><span>Comps earned: a quarter of the house’s expected win on everything you play</span><button class="btn-g" id="rw-comp" ${econ.comps >= 1 ? '' : 'disabled'}>Cash in comps</button></div>
+        <div><b>${money(econ.comps)}</b><span>Comps earned: about $1 for every $100 you bet</span><button class="btn-g" id="rw-comp" ${econ.comps >= 1 ? '' : 'disabled'}>Cash in comps</button></div>
         <div><b>${money(COMEBACK)}</b><span>Comeback cash when you’re down to under $5, once an hour</span><button class="btn-g" id="rw-back" ${broke && !cool ? '' : 'disabled'}>${broke ? (cool ? 'Back soon' : 'Claim') : 'Not needed'}</button></div></div>
         <p class="note">All of this is play money. Nothing here can be bought, won or cashed out for real.</p>
         <p class="note">Want a clean slate? Start a new save or reset this one under <button class="linkbtn" id="rw-saves">Saves</button>.</p>`; },
@@ -3844,22 +3943,28 @@ function openCashier(first) {
   openModal('Cashier', tabs, first || 0);
 }
 
-function openATM() {
-  const log = () => (econ.bank || []).slice(0, 8).map(x => `<tr><td>${new Date(x.t).toLocaleDateString()}</td><td>${esc(x.why)}</td><td class="neg">−${money(x.amount)}</td></tr>`).join('');
-  openModal('ATM', [{ name: 'Withdraw', html: () => `<div class="atm">
-      <div class="atm-screen"><span>ALTITUDE BANK</span><b>Bank debt ${money(econ.debt || 0)}</b><small>Cash in hand ${money(wallet)}</small></div>
-      <p class="note">Take cash out of your bank account. Every withdrawal adds to your bank debt. It's only a number to keep you honest: it never costs you anything.</p>
-      <div class="buyin">${START_CHOICES.map(v => `<button class="bi" data-w="${v}"><b>${money(v)}</b><span>Withdraw</span></button>`).join('')}</div>
-      <div class="row2"><label class="fld">Other amount<input id="atm-amt" type="number" min="1" max="1000000" step="1" placeholder="Any amount up to $1,000,000"></label><div class="row end"><button class="btn-g" id="atm-go" disabled>Withdraw</button></div></div>
-      ${log() ? `<h4>Recent withdrawals</h4><div class="scroll"><table class="t">${log()}</table></div>` : ''}</div>`,
+function openATM(tab = 0) {
+  const log = () => (econ.bank || []).slice(0, 8).map(x => `<tr><td>${new Date(x.t).toLocaleDateString()}</td><td>${esc(x.why)}</td><td class="${x.kind === 'in' ? 'pos' : 'neg'}">${x.kind === 'in' ? '+' : '−'}${money(x.amount)}</td></tr>`).join('');
+  const screen = () => `<div class="atm-screen"><span>ALTITUDE BANK</span><b>Savings ${money(econ.savings || 0)}</b><small>Bank debt ${money(econ.debt || 0)} · cash in hand ${money(wallet)}</small></div>`;
+  const form = (k, verb, presets, note) => ({ name: verb, html: () => `<div class="atm">${screen()}<p class="note">${note}</p>
+      <div class="buyin">${presets.map(v => `<button class="bi" data-v="${v}" ${k === 'in' && v > wallet ? 'disabled' : ''}><b>${v === 'all' ? money(wallet) : money(v)}</b><span>${v === 'all' ? 'All my cash' : verb}</span></button>`).join('')}</div>
+      <div class="row2"><label class="fld">Other amount<input id="atm-amt" type="number" min="1" max="${k === 'in' ? Math.floor(wallet) : 1000000}" step="1" placeholder="${k === 'in' ? `Up to ${money(wallet)}` : 'Any amount up to $1,000,000'}"></label><div class="row end"><button class="btn-g" id="atm-go" disabled>${verb}</button></div></div>
+      ${log() ? `<h4>Recent activity</h4><div class="scroll"><table class="t">${log()}</table></div>` : ''}</div>`,
     after: el => {
       const inp = el.querySelector('#atm-amt'), go = el.querySelector('#atm-go'); inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
-      const amt = () => { const v = Math.floor(+inp.value || 0); return v >= 1 && v <= 1e6 ? v : 0; };
-      inp.oninput = () => { go.disabled = !amt(); go.textContent = amt() ? `Withdraw ${money(amt())}` : 'Withdraw'; };
-      const take = v => { if (!bankWithdraw(v, 'ATM withdrawal')) return; Snd.cash(); toast(`${money(v)} in cash. Bank debt: ${money(econ.debt)}.`, true); openATM(); renderLobby(); };
-      el.querySelectorAll('[data-w]').forEach(b => b.onclick = () => take(+b.dataset.w));
-      go.onclick = () => { const v = amt(); if (!v) { toast('Enter an amount from $1 to $1,000,000.'); return; } take(v); };
-    } }]);
+      const max = k === 'in' ? wallet : 1e6, amt = () => { const v = Math.floor(+inp.value || 0); return v >= 1 && v <= max ? v : 0; };
+      inp.oninput = () => { go.disabled = !amt(); go.textContent = amt() ? `${verb} ${money(amt())}` : verb; };
+      const run = v => {
+        if (k === 'out') { const fromSave = Math.min(econ.savings || 0, v); if (!bankWithdraw(v, 'ATM withdrawal')) return; Snd.cash(); toast(`${money(v)} in cash${fromSave ? `, ${money(fromSave)} of it from savings` : ''}. Bank debt: ${money(econ.debt)}.`, true); }
+        else { const r = bankDeposit(v); if (!r) return; Snd.chip(2); toast(r.repaid && !econ.debt ? `Debt paid off!${r.saved ? ` ${money(r.saved)} went into savings.` : ''}` : r.repaid ? `${money(r.repaid)} paid toward your debt. ${money(econ.debt)} to go.` : `${money(r.saved)} saved. Savings: ${money(econ.savings)}.`, true); }
+        openATM(k === 'in' ? 1 : 0); renderLobby(); };
+      el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => run(b.dataset.v === 'all' ? wallet : +b.dataset.v));
+      go.onclick = () => { const v = amt(); if (!v) { toast(k === 'in' ? `Enter an amount up to ${money(wallet)}.` : 'Enter an amount from $1 to $1,000,000.'); return; } run(v); };
+    } });
+  const tabs = [form('out', 'Withdraw', START_CHOICES, 'Cash comes out of your savings first. Anything more is borrowed and adds to your bank debt. The debt is only a number to keep you honest: it never costs you anything.'),
+    form('in', 'Deposit', START_CHOICES.filter(v => v <= wallet).concat(wallet >= 1 ? ['all'] : []), 'Deposits pay off your bank debt first. Once it’s cleared, the rest goes into savings, safe from the tables, ready to withdraw any time.')];
+  if (tab) tabs.unshift(tabs.splice(tab, 1)[0]);
+  openModal('ATM', tabs);
 }
 function openOptions() {
   openModal('Options', [{ name: 'Options', html: () => `<div class="rgrid">
@@ -3932,7 +4037,7 @@ function renderLobby() {
     <header class="nav">${LOGO}
       <div class="cage">
         <button class="mechip" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}<span><b>${esc(me.name)}</b><small>Switch save</small></span></button>
-        <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div>${escrow() ? `<div class="esc" title="Chips you left at a table. They come back when the casino server answers."><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}<div class="debt" title="Everything you've taken out of the bank at the ATM"><span>Bank debt</span><b>${money(econ.debt || 0)}</b></div></div>
+        <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div>${escrow() ? `<div class="esc" title="Chips you left at a table. They come back when the casino server answers."><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}${econ.savings ? `<div class="savings" title="Money in your bank account, safe from the tables"><span>Savings</span><b>${money(econ.savings)}</b></div>` : ''}<div class="debt" title="Everything you've borrowed at the ATM and not paid back"><span>Bank debt</span><b>${money(econ.debt || 0)}</b></div></div>
         <button class="btn-o" id="atm" title="Take cash out of your bank account">ATM</button><button class="btn-g" id="cashier">Cashier</button>
         <div class="ibtns"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></header>
     <section class="hero2"><div class="hero-c"><span class="eyebrow">Good evening, ${esc(me.name)}</span><h1 class="brand">Altitude Casino</h1>
@@ -3944,12 +4049,12 @@ function renderLobby() {
       ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
     <h2 class="sect" id="floor">The floor</h2>
     <div class="games">
-      ${game('bj', 'Blackjack', 'Four games on the floor: classic blackjack, Free Bet, Blackjack Match and Double Exposure. Real shoes, real rules.', ['Classic · Free Bet · Blackjack Match · Double Exposure', `House edge from ${E.bjEdge(presetRules('bj', 2, 'std')).toFixed(2)}%`])}
-      ${game('uth', 'Ultimate Texas Hold’em', 'Heads-up poker against the dealer. Raise big when your cards are strong, check when they’re not.', ['Raise 4× pre-flop', 'House edge 2.19%'])}
-      ${game('rou', 'Roulette', 'The American double-zero wheel. Bet a number, a split, a corner, a dozen or a color, and watch the ball drop.', ['Straight up pays 35 to 1', 'House edge 5.26%'])}
-      ${game('craps', 'Craps', 'The loudest table on the floor. Bet with the shooter on the Pass Line, back it with free odds, and press your luck across the numbers.', ['Craps · Crapless Craps', 'Pass Line with odds from 0.37%'])}
-      ${game('bac', 'Baccarat', 'Player or Banker: which hand gets closer to 9? No decisions, just the turn of the cards and the scoreboards.', ['Baccarat · EZ Baccarat', `Banker ${E.bacOdds(8).edge.banker.toFixed(2)}%`])}
-      ${game('tcp', 'Three Card Poker', 'Three cards against the dealer’s three. Play or fold, and let Pair Plus pay on your own hand.', ['Classic · 6 Card Bonus', `Ante ${TCP_EDGE.ante.toFixed(2)}%`])}
+      ${game('bj', 'Blackjack', 'Four games on the floor: classic blackjack, Free Bet, Blackjack Match and Double Exposure. Real shoes, real rules.', ['Classic · Free Bet · Blackjack Match · Double Exposure', 'Blackjack pays 3 to 2'])}
+      ${game('uth', 'Ultimate Texas Hold’em', 'Heads-up poker against the dealer. Raise big when your cards are strong, check when they’re not.', ['Raise 4× pre-flop', 'Trips pays up to 50 to 1'])}
+      ${game('rou', 'Roulette', 'The American double-zero wheel. Bet a number, a split, a corner, a dozen or a color, and watch the ball drop.', ['Straight up pays 35 to 1', 'Neighbour bets on the racetrack'])}
+      ${game('craps', 'Craps', 'The loudest table on the floor. Bet with the shooter on the Pass Line, back it with free odds, and press your luck across the numbers.', ['Craps · Crapless Craps', 'Free odds up to 100×'])}
+      ${game('bac', 'Baccarat', 'Player or Banker: which hand gets closer to 9? No decisions, just the turn of the cards and the scoreboards.', ['Baccarat · EZ Baccarat', 'Dragon Bonus and Panda 8'])}
+      ${game('tcp', 'Three Card Poker', 'Three cards against the dealer’s three. Play or fold, and let Pair Plus pay on your own hand.', ['Pair Plus and 6 Card Bonus', 'A royal pays 1,000 to 1'])}
     </div>
     <section class="promos-l"><div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>Hit a suited 7-7-7 at blackjack, a royal flush at Hold’em, 0 and 00 back to back at roulette, four nines at baccarat, a mini royal at Three Card Poker, or all six points at craps</small></div>
       <div class="pl-r"><div class="hotnum">Today’s hot number <span class="rn ${R_.color(Promos.hotNumber())} big">${R_.label(Promos.hotNumber())}</span></div><p>Lucky hands pay cash bonuses at every game: suited blackjacks, 7-7-7, four of a kind, straight flushes and more.</p><button class="btn-o" id="lpromos">See all promotions</button></div></section>

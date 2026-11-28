@@ -48,7 +48,11 @@ function leatherCanvas(w = 1024, h = 1024, base = '#2a1408') {
 const CHIPS = {
   1: { c: '#efebe0', e: '#2b55b0', t: '#1b2c5a', in: '#f8f4ea' }, 5: { c: '#b81c2b', e: '#f4f1ea', t: '#7a0f19' }, 25: { c: '#18803a', e: '#f4f1ea', t: '#0d4f23' },
   100: { c: '#18181b', e: '#ececec', t: '#18181b' }, 500: { c: '#5f2486', e: '#efe3fb', t: '#3d1458' }, 1000: { c: '#e2ad1e', e: '#6a2600', t: '#5a2400' }, 5000: { c: '#7a4b23', e: '#f1d7a8', t: '#4a2a10' },
+  // Mega Millionaire chips
+  25000: { c: '#0e6a6e', e: '#f3d27a', t: '#06393b', in: '#f7f1df' }, 100000: { c: '#8d1022', e: '#111114', t: '#5a0812', in: '#f7efe2' },
+  500000: { c: '#1f3f9c', e: '#f3d27a', t: '#0f2160', in: '#f3f0ea' }, 1000000: { c: '#141416', e: '#d4af37', t: '#141416', in: '#f6e7b2' },
 };
+const chipLabel = v => v >= 1e6 ? v / 1e6 + 'M' : v >= 1000 ? v / 1000 + 'K' : String(v);
 function chipFaceCanvas(v, S = 1024) {
   const D = CHIPS[v], [c, g] = cv(S, S), C = S / 2, R = S / 2;
   g.fillStyle = D.c; g.beginPath(); g.arc(C, C, R, 0, TAU); g.fill();
@@ -70,7 +74,7 @@ function chipFaceCanvas(v, S = 1024) {
   g.fillStyle = D.t; g.font = `600 ${S * .042}px Cinzel, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   const arc = (txt, rad, start, dir) => { const chars = txt.split(''), step = dir * .13; let a = start - step * (chars.length - 1) / 2; for (const ch of chars) { g.save(); g.translate(C + Math.sin(a) * rad, C - Math.cos(a) * rad); g.rotate(dir > 0 ? a : a + Math.PI); g.fillText(ch, 0, 0); g.restore(); a += step; } };
   arc('ALTITUDE', ir * .72, 0, 1); arc('CASINO', ir * .72, Math.PI, -1);
-  g.fillStyle = D.t; g.font = `700 ${S * (String(v).length > 3 ? .14 : .2)}px Cinzel, Georgia, serif`; g.fillText(v >= 1000 ? v / 1000 + 'K' : String(v), C, C + S * .012);
+  g.fillStyle = D.t; g.font = `700 ${S * (chipLabel(v).length > 3 ? .13 : chipLabel(v).length > 2 ? .16 : .2)}px Cinzel, Georgia, serif`; g.fillText(chipLabel(v), C, C + S * .012);
   for (const s of [-1, 1]) { g.save(); g.translate(C + s * ir * .62, C); g.rotate(Math.PI / 4); g.fillStyle = '#b8954a'; g.fillRect(-S * .012, -S * .012, S * .024, S * .024); g.restore(); }
   grain(g, S, S, 9);
   return c;

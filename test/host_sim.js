@@ -26,7 +26,7 @@ function sim(game, rounds, rules) {
     };
     L.hello({ pid: b.pid, secret: 'secret-secret-secret-' + i, name: 'Bot ' + i }, b.send); bots.push(b);
   }
-  L.handle(bots[0].pid, { t: 'create', game, isPublic: true, limitIdx: 1, buyIn: 2000, rules }); bots[0].wallet -= 2000;
+  L.handle(bots[0].pid, { t: 'create', game, isPublic: true, limitIdx: 0, buyIn: 2000, rules }); bots[0].wallet -= 2000;
   const table = [...L.tables.values()][0];
   let playersNet = 0; const bc = table.broadcast.bind(table);
   let sidesSettled = 0, crapsHouse = 0, forfeits = 0, rolls = 0;

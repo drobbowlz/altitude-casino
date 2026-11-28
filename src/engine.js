@@ -1240,8 +1240,9 @@ class Baccarat {
    whenever you Play. Pair Plus pays on your own hand: 40-30-6-3-1 (or 4 on a flush at the best tables). The 6 Card Bonus
    uses the best five of your three and the dealer's three: 1000/200/50/25/15/10/5 (Hard Rock Atlantic City).
    Hands rank: straight flush, three of a kind, straight, flush, pair, high card. A-2-3 is the lowest straight. */
-const TCP_VARIANTS = { std: { name: 'Three Card Poker', sides: ['pp'] }, six: { name: 'Three Card Poker 6 Card Bonus', sides: ['pp', 'six'] } };
-const TCP_DEFAULT = { min: 10, max: 1000, variant: 'std', pp: 'A', six: 'A' };
+// One Three Card Poker table: Ante/Play with Pair Plus and the 6 Card Bonus side by side (1.11 dropped the table without the 6 Card Bonus).
+const TCP_VARIANTS = { six: { name: 'Three Card Poker', sides: ['pp', 'six'] } };
+const TCP_DEFAULT = { min: 10, max: 1000, variant: 'six', pp: 'A', six: 'A' };
 const TCP_CAT = ['High card', 'Pair', 'Flush', 'Straight', 'Three of a kind', 'Straight flush'];
 const PP_TABLES = { A: { name: '40 · 30 · 6 · 3 · 1', pays: { 5: 40, 4: 30, 3: 6, 2: 3, 1: 1 } }, B: { name: '40 · 30 · 6 · 4 · 1', pays: { 5: 40, 4: 30, 3: 6, 2: 4, 1: 1 } } };
 const ANTE_BONUS = { 5: 5, 4: 4, 3: 1 };
@@ -1277,7 +1278,7 @@ function tcpSettle(s, ps, ds, ppPays, sixCat, sixPays = SIX_PAYS) {
   return { out, qual, cmp };
 }
 class TCPTable {
-  constructor(rules) { this.r = Object.assign({}, TCP_DEFAULT, rules || {}); if (!TCP_VARIANTS[this.r.variant]) this.r.variant = 'std'; if (!PP_TABLES[this.r.pp]) this.r.pp = 'A'; if (!SIX_TABLES[this.r.six]) this.r.six = 'A'; this.banks = {}; this.state = 'betting'; }
+  constructor(rules) { this.r = Object.assign({}, TCP_DEFAULT, rules || {}); if (!TCP_VARIANTS[this.r.variant]) this.r.variant = 'six'; if (!PP_TABLES[this.r.pp]) this.r.pp = 'A'; if (!SIX_TABLES[this.r.six]) this.r.six = 'A'; this.banks = {}; this.state = 'betting'; }
   get ppPays() { return PP_TABLES[this.r.pp].pays; }
   get sixPays() { return SIX_TABLES[this.r.six].pays; }
   setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }

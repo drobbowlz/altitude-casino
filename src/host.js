@@ -7,8 +7,10 @@ const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.
 
 const SEATS = 5;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const LIMITS = { bj: [[5, 500], [15, 5000], [25, 10000], [100, 25000]], uth: [[5, 500], [10, 2000], [25, 5000], [100, 10000]], rou: [[10, 2000], [25, 5000], [100, 10000]],
-  bac: [[10, 2000], [25, 5000], [100, 15000], [500, 50000]], tcp: [[5, 500], [10, 1000], [25, 2500], [100, 5000]], craps: [[5, 1000], [10, 2000], [25, 5000], [100, 10000]] };
+// Three stakes levels at every game: Normal ($10 tables), High Roller ($100 minimum) and Mega Millionaire, whose minimum
+// is the High Roller maximum. Hold'em and Three Card Poker put several units on a hand, so their maximums are lower.
+const LIMITS = { bj: [[10, 2000], [100, 25000], [25000, 1000000]], uth: [[10, 1000], [100, 10000], [10000, 500000]], rou: [[10, 2000], [100, 25000], [25000, 1000000]],
+  bac: [[10, 2000], [100, 25000], [25000, 1000000]], tcp: [[10, 1000], [100, 10000], [10000, 500000]], craps: [[10, 2000], [100, 25000], [25000, 1000000]] };
 const GAMES = ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps'];
 const GAME_NAME = { bj: 'Blackjack', uth: "Ultimate Texas Hold'em", rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card Poker', craps: 'Craps' };
 const LAYOUT_GAMES = ['rou', 'bac', 'craps']; // bets are {key: amount} on a printed layout, one place per player
@@ -31,7 +33,7 @@ function cleanRules(game, r) {
     if (r.bjPays === 1.5 || r.bjPays === 1.2) out.bjPays = r.bjPays;
   } else if (game === 'rou') { if (typeof r.surrender === 'boolean') out.surrender = r.surrender; }
   else if (game === 'bac') { if (E.BAC_VARIANTS[r.variant]) out.variant = r.variant; }
-  else if (game === 'tcp') { if (E.TCP_VARIANTS[r.variant]) out.variant = r.variant; if (E.PP_TABLES[r.pp]) out.pp = r.pp; if (E.SIX_TABLES[r.six]) out.six = r.six; }
+  else if (game === 'tcp') { out.variant = 'six'; if (E.PP_TABLES[r.pp]) out.pp = r.pp; if (E.SIX_TABLES[r.six]) out.six = r.six; }
   else if (game === 'craps') { if (E.CRAPS_VARIANTS[r.variant]) out.variant = r.variant; if ([3, 10, 100].includes(r.odds)) out.odds = r.odds; }
   else if (r.trips === 'A' || r.trips === 'B') out.trips = r.trips;
   return out;
@@ -43,7 +45,7 @@ class Table {
     this.id = opts.id; this.code = opts.code; this.game = GAMES.includes(opts.game) ? opts.game : 'bj';
     this.name = cleanText(opts.name).slice(0, 32) || GAME_NAME[this.game];
     this.isPublic = !!opts.isPublic; this.solo = !!opts.solo; this.clock = clock;
-    this.limitIdx = Math.max(0, Math.min(LIMITS[this.game].length - 1, opts.limitIdx ?? 1));
+    this.limitIdx = Math.max(0, Math.min(LIMITS[this.game].length - 1, opts.limitIdx ?? 0));
     const [min, max] = LIMITS[this.game][this.limitIdx];
     this.rules = Object.assign(cleanRules(this.game, opts.rules), { min, max });
     this.g = ({ bj: () => new E.Blackjack(this.rules, 0), uth: () => new E.UTHTable(this.rules), rou: () => new E.Roulette(this.rules), bac: () => new E.Baccarat(this.rules), tcp: () => new E.TCPTable(this.rules), craps: () => new E.Craps(this.rules) })[this.game]();
@@ -184,6 +186,17 @@ class Table {
       case 'take': return this.takeDown(pid, m);
       case 'ins': return this.decideIns(pid, !!m.take);
       case 'play': return this.play(pid, String(m.act || ''));
+      case 'gift': { // hand chips to another player at the table: to spot them a bet, or just to be generous
+        const to = this.players.get(m.to), amt = money(+m.amount || 0);
+        if (!to || m.to === pid || !this.seats.includes(m.to) || !this.seats.includes(pid)) return 'You can only give chips to another player at this table.';
+        if (!(amt > 0) || amt > 1e9) return 'Bad amount.';
+        const g = this.g, live = q => this.inRound() && g.banks && q in g.banks;
+        const spare = live(pid) ? g.banks[pid] : money(p.chips - this.pendingOf(pid));
+        if (amt > spare + 1e-9) return `You only have ${spare > 0 ? '$' + spare : 'no chips'} to spare right now.`;
+        for (const [q, d] of [[pid, -amt], [m.to, amt]]) { const pl = this.players.get(q); pl.chips = money(pl.chips + d); if (live(q)) { g.banks[q] = money(g.banks[q] + d); if (g.bankStart && q in g.bankStart) g.bankStart[q] = money(g.bankStart[q] + d); } }
+        const chips = m.chips && typeof m.chips === 'object' ? Object.fromEntries(Object.entries(m.chips).filter(([d, n]) => +d > 0 && n > 0 && n < 1e6).map(([d, n]) => [d, n | 0])) : null;
+        this.broadcast([{ t: 'gift', from: pid, to: m.to, amount: amt, chips }, { t: 'player', p: this.playerView(p) }, { t: 'player', p: this.playerView(to) }]); return null;
+      }
       case 'rebuy': {
         const amt = money(+m.amount || 0); if (!(amt > 0) || amt > 1e9) return 'Bad amount.';
         p.chips = money(p.chips + amt);

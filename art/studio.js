@@ -493,6 +493,56 @@ const SCENES = {
     const hw = W / 2 + .25, hh = hw * h / w, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, .1, 50); cam.position.set(0, 7.5, 7.5); cam.lookAt(0, .45, 0);
     r.render(scene, cam); return r.domElement.toDataURL('image/png');
   },
+  // A casino button-deck button seen from above: a glossy domed cap in a brushed brass bezel (1.14 action buttons).
+  async button(w, h, col) {
+    const COL = { green: '#14864a', red: '#b8241f', gold: '#e2a222', blue: '#2563c4', slate: '#4a4038', teal: '#13827c', ivory: '#f1e3bd', violet: '#6b3fc4' }[col] || '#4a4038';
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .62; scene.environmentIntensity = .16;
+    const brass = new THREE.MeshPhysicalMaterial({ color: '#c9a04a', metalness: 1, roughness: .28, clearcoat: .4 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#0d0907', roughness: .8 });
+    // bezel: a lathed brass ring with a bevelled lip, sitting in a dark well
+    const prof = []; for (let i = 0; i <= 16; i++) { const a = Math.PI * i / 16; prof.push(new THREE.Vector2(1.0 + Math.cos(a) * .11 + .02, Math.sin(a) * .14)); }
+    const bez = new THREE.Mesh(new THREE.LatheGeometry(prof, 160), brass); bez.castShadow = bez.receiveShadow = true; scene.add(bez);
+    const well = new THREE.Mesh(new THREE.CylinderGeometry(1.01, 1.01, .02, 128), dark); well.position.y = .005; scene.add(well);
+    // the cap: a flattened dome of glossy coloured resin with a soft inner ring
+    const capM = new THREE.MeshPhysicalMaterial({ color: COL, roughness: .32, clearcoat: 1, clearcoatRoughness: .05, specularIntensity: .5 });
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(.97, 128, 64, 0, TAU, 0, Math.PI / 2), capM); cap.scale.y = .3; cap.position.y = .03; cap.castShadow = true; scene.add(cap);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.78, .012, 16, 160), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .18, roughness: .3 })); ring.rotation.x = -Math.PI / 2; ring.position.y = .245; scene.add(ring);
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShadowMaterial({ opacity: .45 })); sh.rotation.x = -Math.PI / 2; sh.position.y = -.01; sh.receiveShadow = true; scene.add(sh);
+    lamp(scene, -2.2, 9, 3.2, 0, 0, 150, .5, '#fff4e0'); lamp(scene, 4, 6, -3, 0, 0, 22, .6, '#cfe3ff'); scene.add(new THREE.HemisphereLight('#fff6e6', '#1a1410', .12));
+    const cam = new THREE.OrthographicCamera(-1.24, 1.24, 1.24, -1.24, .1, 50); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  },
+  // Main menu banners: one seat under its own lamp (single player) and a busy table (multiplayer).
+  async modesolo(w, h) {
+    rng = 21; const { r, scene } = stage(w, h);
+    scene.add(felt('#0a5530', 60, null, 6));
+    const rl = rail(17, Math.PI * .9, '#24110a'); rl.position.set(0, 0, -5.2); rl.rotation.y = Math.PI; scene.add(rl);
+    const a = await card(C('A', 's')); a.position.set(-.75, .02, .4); a.rotation.z = .1; scene.add(a);
+    const k = await card(C('K', 's')); k.position.set(.35, .03, .25); k.rotation.z = -.07; scene.add(k);
+    const d1 = await card(C('6', 'h')); d1.position.set(-.5, .02, -4.2); scene.add(d1); const d2 = await card(null); d2.position.set(.6, .02, -4.1); d2.rotation.z = .03; scene.add(d2);
+    scene.add(stack([100, 25, 25], -.1, 3.0)); scene.add(stack([500, 500, 500, 100, 100, 100, 100], 4.4, 3.4), stack([25, 25, 25, 25, 25, 25, 25, 25], 5.6, 2.4), stack([5, 5, 5, 5, 5, 5], 5.0, 4.6));
+    lamp(scene, 0, 14, 5, .6, 1, 1150, .34); scene.add(new THREE.HemisphereLight('#ffe9c9', '#020604', .025));
+    const cam = new THREE.PerspectiveCamera(32, w / h, .1, 200); cam.position.set(-3.2, 10.2, 12.4); cam.lookAt(1.2, 0, .8);
+    return finish(r, scene, cam, w, h, 13.4, .00022);
+  },
+  async modemulti(w, h) {
+    rng = 33; const { r, scene } = stage(w, h);
+    scene.add(felt('#0a5530', 70, null, 6));
+    const rl = rail(17, Math.PI * .9, '#24110a'); rl.position.set(0, 0, -6); rl.rotation.y = Math.PI; scene.add(rl);
+    const spots = [[-7.2, 2.0, .5], [-3.7, 3.7, .25], [0, 4.3, 0], [3.7, 3.7, -.25], [7.2, 2.0, -.5]];
+    const hands = [['Q', 'h', '9', 'c'], ['A', 'd', '7', 's'], ['T', 's', 'T', 'h'], ['5', 'c', '6', 'd'], ['K', 'c', 'J', 'd']];
+    const bets = [[25, 25, 25], [100, 100], [500, 100, 100, 25], [5, 5, 5, 5, 5], [1000, 500]];
+    for (let i = 0; i < 5; i++) {
+      const [x, z, rot] = spots[i];
+      const c1 = await card(C(hands[i][0], hands[i][1])); c1.position.set(x - .45, .02, z - 1.9); c1.rotation.z = rot + .08; scene.add(c1);
+      const c2 = await card(C(hands[i][2], hands[i][3])); c2.position.set(x + .35, .03, z - 2.05); c2.rotation.z = rot - .06; scene.add(c2);
+      scene.add(stack(bets[i], x, z));
+    }
+    const d1 = await card(C('7', 'd')); d1.position.set(-.6, .02, -3.2); scene.add(d1); const d2 = await card(null); d2.position.set(.5, .02, -3.1); d2.rotation.z = .03; scene.add(d2);
+    lamp(scene, -4, 15, 6, -2, 1, 700, .45); lamp(scene, 5, 15, 6, 3, 1, 600, .45); scene.add(new THREE.HemisphereLight('#ffe9c9', '#04110a', .05));
+    const cam = new THREE.PerspectiveCamera(34, w / h, .1, 200); cam.position.set(0, 11.5, 13.5); cam.lookAt(0, 0, .2);
+    return finish(r, scene, cam, w, h, 15.6, .00018);
+  },
   // A single chip seen from above, for the bets on the felt.
   async chiptop(w, h, v) {
     const { r, scene } = stage(w, h); scene.background = null;

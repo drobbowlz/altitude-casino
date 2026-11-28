@@ -23,7 +23,7 @@ async def main():
         pages = []
         for name in ('Danny', 'Maya'):
             ctx = await b.new_context(viewport={'width': 1440, 'height': 900})
-            await ctx.add_init_script(f"if (!localStorage.getItem('altcasino.saves')) {{ localStorage.setItem('altcasino.settings', JSON.stringify({{server:'ws://127.0.0.1:8798/ws', speed:0.5}})); localStorage.setItem('altcasino.wallet', '5000'); localStorage.setItem('altcasino.profile', JSON.stringify({{pid:'p{name.lower()}000000000000', secret:'s{name.lower()}-secret-secret-secret', name:'{name}'}})); }}")
+            await ctx.add_init_script(f"if (!localStorage.getItem('altcasino.saves')) {{ localStorage.setItem('altcasino.settings', JSON.stringify({{server:'ws://127.0.0.1:8798/ws', speed:0.5, mode:'multi'}})); localStorage.setItem('altcasino.wallet', '5000'); localStorage.setItem('altcasino.profile', JSON.stringify({{pid:'p{name.lower()}000000000000', secret:'s{name.lower()}-secret-secret-secret', name:'{name}'}})); }}")
             pg = await ctx.new_page(); pg.on('pageerror', lambda e, n=name: errs.append(f'{n}: {e}'))
             await pg.goto(URL); await pg.wait_for_timeout(1500); pages.append((name, ctx, pg))
         (_, _, d), (_, mctx, m) = pages

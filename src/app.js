@@ -636,6 +636,28 @@ function hideTable() { const w = $('#tableWrap'); w.classList.add('hidden'); w.i
 /* =====================================================================
    Table view: draws whatever the table host reports. It never decides an outcome.
    ===================================================================== */
+// The button deck: each move gets a rendered button cap (src/img/btn-<color>.webp) with an engraved symbol.
+const BTN_COL = { 'a-hit': 'green', 'a-stand': 'red', 'a-dbl': 'gold', 'a-split': 'blue', 'a-sur': 'slate', 'a-deal': 'ivory', 'a-clear': 'slate', 'a-ins': 'teal' };
+const BTN_ICON = {
+  hit: '<rect x="5" y="3" width="11" height="15" rx="2"/><path d="M18 14v7M14.5 17.5h7"/>',
+  stand: '<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11m0-1V4.5a1.5 1.5 0 0 1 3 0V11m0-1V5.5a1.5 1.5 0 0 1 3 0V12m0-1.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.1L4.6 15.6a1.6 1.6 0 0 1 2.5-2l.9 1"/>',
+  split: '<rect x="2.5" y="5.5" width="8" height="12" rx="1.6" transform="rotate(-14 6.5 11.5)"/><rect x="13.5" y="5.5" width="8" height="12" rx="1.6" transform="rotate(14 17.5 11.5)"/>',
+  surrender: '<path d="M6 21V3.5M6 4.5h11l-2.4 4.2L17 13H6"/>',
+  deal: '<path d="M8 5.5v13l10.5-6.5z"/>', spin: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.4"/><path d="M12 3.5v6.1M12 14.4v6.1M3.5 12h6.1M14.4 12h6.1"/>',
+  roll: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.3"/><circle cx="15.5" cy="15.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/>',
+  ready: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', check: '<path d="M7 13.5V9a1.5 1.5 0 0 1 3 0v3m0-2.5a1.5 1.5 0 0 1 3 0V12m0-1.5a1.5 1.5 0 0 1 3 0V13m0-1a1.5 1.5 0 0 1 3 0v2.5A6.5 6.5 0 0 1 12.5 21h0A6.5 6.5 0 0 1 6 14.5V13M3 5l2 2M8 2.5v2.6M13 3l-1 2.3"/>',
+  fold: '<rect x="3.5" y="7" width="9.5" height="13" rx="1.6" transform="rotate(-10 8 13.5)"/><path d="M14 8.5l5.6 1.6-3 10.4-4.3-1.2M15 5l4-2M17.5 6.5h3.5"/>',
+  clear: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', rebet: '<path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5v4.6h-4.6"/>', max: '<path d="M5 4.5h14M12 20V8.5M7 13l5-5 5 5"/>',
+  ins: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12l2.2 2.2 4.4-4.4"/>', noins: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  _sitout: '<path d="M9 6v12M15 6v12"/>', undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', ready_: '', odds: '<ellipse cx="12" cy="7" rx="7" ry="2.6"/><path d="M5 7v4c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V7M5 11v4c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-4"/>',
+  play: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3"/>',
+};
+function btnGlyph(k, label) {
+  const num = { double: '2×', x2: '×2', bet4: '4×', bet3: '3×', bet2: '2×', bet1: '1×' }[k];
+  if (num) return `<em>${num}</em>`;
+  const key = k === 'deal' && /Ready/.test(label) ? 'ready' : k === 'spin' && /Ready/.test(label) ? 'ready' : k === 'roll' && /Ready/.test(label) ? 'ready' : k;
+  return BTN_ICON[key] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${BTN_ICON[key]}</svg>` : `<em class="sm">${esc(label.slice(0, 1))}</em>`;
+}
 const LAYOUT_LOOK = new Set(["rou", "bac", "craps"]); // layout games redraw every chip when a look arrives
 class TableView {
   constructor(conn, snap) {
@@ -659,7 +681,7 @@ class TableView {
     S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'room-' + this.tier;
     S.el = h('div', 'tier-' + this.tier); S.el.id = 'stage'; wrap.appendChild(S.el); S.el.dataset.o = '';
     this.build(); if (!this.solo) this.buildChat();
-    S.fit(); this.renderAll(); this.reconcile(); this.controls();
+    S.fit(); this.renderAll(); this.reconcile(); this.controls(); this.sessInit();
     this.loop = setInterval(() => this.tick(), 250);
     if (this.snap.fresh && this.game === 'bj') this.say('New shoe — place your bets', 2200); else this.say(this.solo ? 'Place your bets' : `Welcome to ${this.t.name}`, 2000);
   }
@@ -704,8 +726,10 @@ class TableView {
     if (comp && sameTotal(comp, amount) && Object.entries(comp).every(([d, n]) => (this.rack[d] || 0) >= n)) { for (const d in comp) this.rack[d] -= comp[d]; this.record_(id, comp); return comp; }
     return this.takeAmount(amount, id);
   }
-  shown(pid) { const p = this.players.get(pid); return this.frozen && pid in this.frozen ? this.frozen[pid] : p ? p.chips : 0; }
-  myShown() { return this.frozen && this.me in this.frozen ? this.frozen[this.me] : m2(this.avail() + (this.inRound() ? 0 : this.myPending())); }
+  // What a player's plate shows: chips in front of them. Bets come off when they're placed; winnings are added when the round is over.
+  pendingOf(pid) { let t = 0; this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) t += this.betCost(b); }); (this.sides || []).forEach((sd, i) => { if (sd && this.seats[i] === pid) for (const k in sd) t += sd[k]; }); return t; }
+  shown(pid) { if (pid === this.me) return this.myShown(); const p = this.players.get(pid); return this.frozen && pid in this.frozen ? this.frozen[pid] : p ? Math.max(0, m2(p.chips - (this.inRound() ? 0 : this.pendingOf(pid)))) : 0; }
+  myShown() { return this.frozen && this.me in this.frozen ? Math.min(this.frozen[this.me], this.avail()) : this.avail(); }
   // Take one chip of a denomination for a bet: from the rack, or the dealer breaks a bigger chip, or smaller chips make it up.
   takeDenom(d, id) {
     const r = this.rack;
@@ -721,7 +745,7 @@ class TableView {
     amount = m2(amount); if (!(amount > 0)) return;
     if (amount > wallet + 1e-9) { toast('You don’t have that much cash. Visit the cashier in the lobby.'); return; }
     wallet = m2(wallet - amount); const es = escrow(); setEscrow((es && es.where === this.where() ? es.amount : this.myChips()) + amount, this.where()); save();
-    const mix = tableMix(amount, this.r.min); addChips(this.rack, mix);
+    const mix = tableMix(amount, this.r.min); addChips(this.rack, mix); this.sessAdjust(amount);
     const p = this.players.get(this.me); if (p) p.chips = m2(p.chips + amount); // the host confirms with a player update
     if (this.frozen && this.me in this.frozen) this.frozen[this.me] = m2(this.frozen[this.me] + amount);
     this.act('rebuy', { amount }); Snd.cash();
@@ -746,7 +770,10 @@ class TableView {
     if (!this.dead) this.controls();
   }
   async on(e) {
-    if (e.t === 'round') { this.jpStart(e); this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(p.chips); this.roundLooks = JSON.parse(JSON.stringify(this.looks)); } // balances hold until the round settles
+    // balances: your bets come off as you place them; from the deal until the round settles, winnings wait
+    if (e.t === 'round') { this.jpStart(e); this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(e.chips && p.pid in e.chips ? e.chips[p.pid] : p.chips); this.roundLooks = JSON.parse(JSON.stringify(this.looks)); }
+    if (e.t === 'side' || e.t === 'settle') this.sessSide(e);
+    if (e.t === 'end' && e.wageredBy && e.wageredBy[this.me] > 0 && this.sess) this.sess.hands++;
     switch (e.t) {
       case 'player': this.players.set(e.p.pid, Object.assign(this.players.get(e.p.pid) || {}, e.p)); this.renderSeats(); if (e.p.pid === this.me) { this.reconcile(); this.trackEscrow(); } else this.updBank(); return;
       case 'seat': this.seats[e.seat] = e.pid; this.renderSeats(); this.renderBets(); this.updBank(); return;
@@ -755,7 +782,7 @@ class TableView {
       case 'gift': this.onGift(e); return;
       case 'look': if (e.pid !== this.me) { this.looks[e.pid] = e.look || {}; if (!this.inRound() || LAYOUT_LOOK.has(this.game)) this.renderBets(); } return;
       case 'phase': this.phase = e.phase; this.deadline = e.deadline; this.off = e.now - Date.now(); this.turn = e.turn || null; this.phaseExtra = e; this.readySet = e.ready || []; if (e.note) toast(e.note); this.markTurn(); this.markReady(); if (!this.inRound()) { this.trackEscrow(); this.renderBets(); this.reconcile(); } return;
-      case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.frozen = null; this.renderSeats(); this.reconcile(); this.owed = []; this.syncLook(); this.jpEnd(); return;
+      case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.frozen = null; this.renderSeats(); this.reconcile(); this.owed = []; this.syncLook(); this.jpEnd(); this.sessEnd(); return;
       case 'insDecided': return;
       case 'auto': { const p = this.players.get(this.seats[e.seat]); this.say(`${p ? p.name : 'Player'} ran out of time and ${e.act === 'stand' ? 'stands' : e.act === 'hit' ? 'takes a card' : e.act === 'fold' ? 'folds' : 'checks'}`, 1500); return; }
       default: return this.onGame(e);
@@ -769,7 +796,7 @@ class TableView {
       if (np && target) await flyStack(e.amount, S.pt(np), target, 320);
     }
     this.bets = e.bets.slice(); if (e.sides) { this.sides = e.sides.map(x => x ? Object.assign({}, x) : null); this.srvSides = this.sides.map(x => x && Object.assign({}, x)); }
-    this.renderBets(); this.updBank();
+    this.renderBets(); this.updBank(); this.renderSeats();
   }
   // ---------- frame ----------
   hud(title, menuExtra = []) {
@@ -777,7 +804,7 @@ class TableView {
     const code = this.solo ? '' : `<button class="hb code" data-k="code" title="Copy the join code">${this.t.isPublic ? 'Public' : 'Private'} · <b>${esc(this.t.code)}</b></button>`;
     const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ...menuExtra, ['settings', IC.set, 'Options']].concat(DESKTOP ? [['full', IC.full, 'Full screen (F11)']] : []);
     hud.innerHTML = `<button class="hb" data-k="lobby" aria-label="Leave the table">${IC.back}<span class="t">Leave</span></button>
-      <div class="ttl">${esc(title)}<small>${money(this.r.min)}–${money(this.r.max)}</small>${TIERS[this.tier].plaque ? `<span class="tierbadge t-${this.tier}">${TIERS[this.tier].plaque}</span>` : ''}</div><button class="hb jp" data-k="promos" title="Altitude Jackpot and promotions"><span>Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b></button>${code}
+      <div class="ttl">${esc(title)}<small>${money(this.r.min)}–${money(this.r.max)}</small>${TIERS[this.tier].plaque ? `<span class="tierbadge t-${this.tier}">${TIERS[this.tier].plaque}</span>` : ''}</div><button class="hb jp" data-k="promos" title="Altitude Jackpot and promotions"><span>Jackpot</span><b class="jpv">${jpMoney()}</b></button>${code}
       ${this.solo ? '' : `<button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>`}
       <button class="hb${settings.coach ? ' on' : ''}" data-k="coach" aria-pressed="${settings.coach}" title="Coach highlights the best play">${IC.coach}<span class="t">Coach</span></button>
       <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
@@ -821,8 +848,9 @@ class TableView {
     const buy = h('button', 'rtab buy', `<b>+</b>Buy chips`); buy.title = 'Ask the dealer to change cash for chips'; buy.onclick = () => openBuyChips(this);
     const jp = h('button', 'rtab jpbet'); jp.onclick = () => { settings.jpBet = !settings.jpBet; save(); this.jpLabel(); toast(settings.jpBet ? `Jackpot bet on: ${money(JP_BET)} in cash a hand for a Jackpot hand. A royal flush in spades wins the Altitude Jackpot.` : 'Jackpot bet off.', true); };
     tabs.append(ex, buy, jp); wrap.append(tabs, rack); this.buyBtn = buy; this.exBtn = ex; this.jpBtn = jp; this.jpLabel();
-    this.infoEl = h('div', 'info'); this.actsEl = h('div', 'acts');
-    p.append(wrap, this.infoEl, this.actsEl); return p;
+    this.infoEl = h('div', 'info'); this.actsEl = h('div', 'acts'); this.betsEl = h('div', 'betsum');
+    const mid = h('div', 'deckmid'); mid.append(this.infoEl, this.betsEl);
+    p.classList.add('deck'); p.append(wrap, mid, this.actsEl); return p;
   }
   canBet() { return !this.inRound() && this.seats.includes(this.me); }
   markRack() { this.renderRack(); }
@@ -846,7 +874,7 @@ class TableView {
     const mine = e.bets.some((b, i) => b && e.seats[i] === this.me && (typeof b === 'number' ? b > 0 : Object.values(b).some(x => typeof x === 'number' && x > 0)));
     if (!mine || (this.game === 'craps' && this.cs && this.cs.point)) return; // craps: on come-out rolls only
     if (wallet + 1e-9 < JP_BET) { if (!this.jpWarned) toast(`The Jackpot bet needs ${money(JP_BET)} in cash.`); this.jpWarned = true; return; }
-    wallet = m2(wallet - JP_BET); econ.jpBets = (econ.jpBets || 0) + 1; econ.jpSpent = m2((econ.jpSpent || 0) + JP_BET); save(); Jackpot.add(m2(JP_BET * JP_CUT));
+    if (this.sess) this.sess.jp = m2(this.sess.jp - JP_BET); wallet = m2(wallet - JP_BET); econ.jpBets = (econ.jpBets || 0) + 1; econ.jpSpent = m2((econ.jpSpent || 0) + JP_BET); save(); Jackpot.add(m2(JP_BET * JP_CUT));
     this.jpCards = jackpotHand(); this.updBank();
   }
   jpEnd() { const c = this.jpCards; this.jpCards = null; if (c) showJackpotHand(this, c); }
@@ -854,7 +882,7 @@ class TableView {
   homePt() { return S.pt(this.rackEl); }
   ownerPt(pid) { if (pid === this.me) return this.homePt(); const i = this.seats.indexOf(pid); return i >= 0 && this.plates[i] ? S.pt(this.plates[i]) : this.trayPt(); }
   trayPt() { return S.pt(this.trayEl); }
-  setBank(v) { this.dispBank = v; const el = $('#bankv'); if (el) el.textContent = money(v); const c = $('#cashv'); if (c) c.textContent = money(wallet); this.renderRack(); }
+  setBank(v) { this.dispBank = v; (this.plates || []).forEach((pl, i) => { if (this.seats[i] === this.me) { const c = pl.querySelector('.pc'); if (c) c.textContent = money(v); } }); const el = $('#bankv'); if (el) el.textContent = money(v); const c = $('#cashv'); if (c) c.textContent = money(wallet); this.renderRack(); }
   say(msg, ms) { const s = this.sayEl; if (!s) return; if (!msg) { s.classList.remove('show'); return; } s.textContent = msg; s.classList.add('show'); clearTimeout(s._t); if (ms) s._t = setTimeout(() => s.classList.remove('show'), ms * settings.speed); }
   // Online, nothing is dealt until every seated player is ready. Your Ready button shows who you're waiting for,
   // and with no bets down you can sit the hand out instead.
@@ -868,10 +896,50 @@ class TableView {
       if (!this.iAmReady() && !this.myPending() && this.phase === 'betting') list.push({ k: '_sitout', label: 'Sit out', cls: 'a-clear', sub: 'this hand' });
     }
     this.actsEl.innerHTML = ''; this.btns = {};
+    const util = new Set(['clear', 'rebet', 'max', 'x2', '_sitout', 'noins', 'odds']);
     for (const a of list) {
-      const b = h('button', 'act ' + a.cls, a.label + (a.sub ? `<small>${esc(a.sub)}</small>` : '')); b.disabled = !!a.off; b.onclick = () => a.k === '_sitout' ? this.sitOut() : this.press(a.k);
+      const col = BTN_COL[a.cls] || 'slate', size = a.cls === 'a-deal' ? ' big' : util.has(a.k) ? ' mini' : '', glyph = btnGlyph(a.k, a.label);
+      const b = h('button', `act db c-${col}${size} ${a.cls}`, `<span class="cap" style="background-image:url(${ART['btn-' + col]})">${glyph}</span><b>${esc(a.label)}</b>${a.sub ? `<small>${esc(a.sub)}</small>` : ''}${a.key ? `<kbd>${esc(a.key)}</kbd>` : ''}`);
+      b.disabled = !!a.off; b.onclick = () => a.k === '_sitout' ? this.sitOut() : this.press(a.k);
       if (a.key) b.title = 'Keyboard: ' + a.key; this.btns[a.k] = b; this.actsEl.appendChild(b);
     }
+    this.renderBetSum();
+  }
+  // ---------- your bets, under the dealer's display ----------
+  // Each game lists your bets as [label, amount, kind] (kind 'side' for side bets); the total follows.
+  renderBetSum() {
+    if (!this.betsEl) return; const L = (this.betLines ? this.betLines() : []).filter(x => x[1] > 0);
+    const tot = m2(L.reduce((a, x) => a + x[1], 0));
+    this.betsEl.innerHTML = L.length ? `${L.slice(0, 5).map(([l, v, k]) => `<span class="bp${k === 'side' ? ' side' : ''}"><i>${esc(l)}</i><b>${money(v)}</b></span>`).join('')}${L.length > 5 ? `<span class="bp more"><i>+${L.length - 5} more</i></span>` : ''}<span class="bp bp-tot"><i>${this.inRound() ? 'In play' : 'Total bet'}</i><b>${money(tot)}</b></span>`
+      : `<span class="bp none"><i>No bets yet</i></span>`;
+  }
+  // ---------- this session: how you're doing since you sat down ----------
+  worthNow() { return m2(this.myChips() + (this.myLay ? Object.values(this.myLay()).reduce((a, b) => a + b, 0) : 0)); }
+  sessInit() { this.sess = { base: this.worthNow(), side: 0, jp: 0, hands: 0, total: 0, main: 0 }; this.renderSess(); }
+  sessAdjust(d) { if (this.sess) this.sess.base = m2(this.sess.base + d); } // chips bought or given are not winnings or losses
+  sessSide(e) { // a settled side bet of yours, from any game's events
+    const me = this.me, g = this.game; let mine = false, net = 0;
+    if (g === 'bj' && e.t === 'side') { mine = this.seats[e.spot] === me; net = e.ret - e.bet; }
+    else if (e.t === 'settle' && (g === 'uth' || g === 'tcp')) { const u = this.us && this.us[e.seat]; mine = !!u && u.pid === me && (g === 'uth' ? e.bet === 'trips' : e.bet === 'pp' || e.bet === 'six'); net = e.ret - e.stake; }
+    else if (e.t === 'settle' && g === 'bac') { mine = e.pid === me && !['player', 'banker', 'tie'].includes(e.key); net = e.ret - e.stake; }
+    else if (e.t === 'settle' && g === 'craps') { mine = e.pid === me && ['fire', 'small', 'tall', 'all'].includes(e.key); net = e.ret - e.stake; }
+    if (mine && this.sess) this.sess.side = m2(this.sess.side + net);
+  }
+  sessEnd() { // the round is over: total = what you have now against what you sat down with
+    const S2 = this.sess; if (!S2) return; S2.total = m2(this.worthNow() - S2.base); S2.main = m2(S2.total - S2.side); this.renderSess();
+  }
+  renderSess() {
+    const S2 = this.sess; if (!S2 || !S.el || !this.hudEl) return;
+    const all = m2(S2.total + S2.jp), sg = n => `${n > 0 ? '+' : n < 0 ? '−' : ''}${money(Math.abs(n))}`, cl = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+    let b = this.hudEl.querySelector('.sessb');
+    if (!b) { b = h('button', 'hb sessb'); b.title = 'Your results since you sat down'; b.onclick = e => { e.stopPropagation(); settings.sessOpen = !settings.sessOpen; save(); this.renderSess(); }; const jp = this.hudEl.querySelector('.jp'); (jp || this.hudEl.firstChild).after(b); }
+    b.innerHTML = `<span>Session</span><b class="${cl(all)}">${sg(all)}</b>`; b.classList.toggle('on', !!settings.sessOpen);
+    let el = this.sessEl; if (!el) { el = this.sessEl = h('div', 'sess'); el.onclick = () => { settings.sessOpen = false; save(); this.renderSess(); }; S.el.appendChild(el); }
+    el.classList.toggle('hidden', !settings.sessOpen);
+    if (settings.sessOpen) { const p = S.pt(b); el.style.left = Math.round(p.x - 110) + 'px'; el.style.top = Math.round(p.y + 26) + 'px'; }
+    const v = n => `<b class="${cl(n)}">${sg(n)}</b>`;
+    el.innerHTML = `<div class="sh"><span>This session</span><em>${S2.hands} ${this.game === 'craps' ? 'roll' : this.game === 'rou' ? 'spin' : 'hand'}${S2.hands === 1 ? '' : 's'}</em></div>
+      <div class="sr"><span>Main bets</span>${v(S2.main)}</div><div class="sr"><span>Side bets</span>${v(S2.side)}</div>${S2.jp ? `<div class="sr"><span>Jackpot bets</span>${v(S2.jp)}</div>` : ''}<div class="sr sx-tot"><span>Total</span>${v(all)}</div>`;
   }
   // Max and Double for games with one main bet per seat (blackjack, Hold'em, Three Card Poker). Each view says how its
   // main bet is held (mainOf), how many chips one more unit costs (unitCost: the Blind or a reserved Play), and how to add.
@@ -950,6 +1018,7 @@ class TableView {
       } }]);
   }
   onGift(e) {
+    if (e.from === this.me) this.sessAdjust(-e.amount); if (e.to === this.me) this.sessAdjust(e.amount); // gifts aren't wins or losses
     const where = this.where(), es = escrow(), adj = d => { if (es && es.where === where) setEscrow(es.amount + d, where); };
     const at = pid => pid === this.me ? this.homePt() : this.ownerPt(pid);
     flyStack(e.amount, at(e.from), at(e.to), 520, e.chips || null);
@@ -1046,7 +1115,19 @@ class TableView {
 /* =====================================================================
    Blackjack table (5 seats)
    ===================================================================== */
+const SIDE_SHORT = { p22: 'Push 22', mmm: 'Matchmaker', war: 'War', bjm: 'BJ Match', mtd: 'Match Dealer' };
 class BJView extends TableView {
+  betLines() {
+    const L = [], mineS = this.seats.map((p, i) => p === this.me ? i : -1).filter(i => i >= 0), tag = i => mineS.length > 1 ? ` · spot ${i + 1}` : '';
+    if (this.inRound()) {
+      for (const i of mineS) (this.hands[i] || []).forEach((hd, j, hs) => { const real = m2((hd.bet || 0) - (hd.free || 0)); if (real > 0) L.push([(hs.length > 1 ? `Hand ${j + 1}` : 'Main') + tag(i), real]); });
+      for (const i of mineS) { const sd = (this.roundSides || [])[i]; if (sd) for (const k in sd) L.push([(SIDE_SHORT[k] || E.BJ_SIDES[k].name) + tag(i), sd[k], 'side']); }
+    } else {
+      for (const i of mineS) if (this.bets[i]) L.push(['Main' + tag(i), this.bets[i]]);
+      for (const i of mineS) { const sd = (this.sides || [])[i]; if (sd) for (const k in sd) L.push([(SIDE_SHORT[k] || E.BJ_SIDES[k].name) + tag(i), sd[k], 'side']); }
+    }
+    return L;
+  }
   constructor(conn, snap) {
     super(conn, snap); this.game = 'bj'; this.backCol = '#9b1c22'; this.rc = 0; this.hands = [[], [], [], [], []]; this.dealerCards = [];
     this.shoeRem = this.shoe ? this.shoe.rem : this.r.decks * 52;
@@ -1254,8 +1335,8 @@ class BJView extends TableView {
       const a = this.turn.acts || {}, hd = this.hands[this.turn.seat][this.turn.hand]; if (!hd) return;
       this.setActs([
         ...(this.r.surrender ? [{ k: 'surrender', label: 'Surrender', cls: 'a-sur', off: !a.surrender, key: 'R' }] : []), // games without surrender don't show the button
-        ...(this.variant === 'ddm' ? [] : [{ k: 'split', label: a.free && a.free.split ? 'Free split' : 'Split', cls: 'a-split', off: !a.split, key: 'P' }]),
-        { k: 'double', label: a.free && a.free.double ? 'Free double' : 'Double', cls: 'a-dbl', off: !a.double, key: 'D' },
+        ...(this.variant === 'ddm' ? [] : [{ k: 'split', label: a.free && a.free.split ? 'Free split' : 'Split', cls: 'a-split', off: !a.split, key: 'P', sub: a.split ? (a.free && a.free.split ? 'on the house' : '+' + money(hd.base || hd.bet)) : '' }]),
+        { k: 'double', label: a.free && a.free.double ? 'Free double' : 'Double', cls: 'a-dbl', off: !a.double, key: 'D', sub: a.double ? (a.free && a.free.double ? 'on the house' : '+' + money(this.variant === 'ddm' ? hd.bet : hd.base || hd.bet)) : '' },
         { k: 'hit', label: 'Hit', cls: 'a-hit', off: !a.hit, key: 'H' },
         { k: 'stand', label: 'Stand', cls: 'a-stand', off: a.stand === false, key: 'S' },
       ]);
@@ -1500,6 +1581,11 @@ class BJView extends TableView {
    Ultimate Texas Hold'em table (5 seats, shared board)
    ===================================================================== */
 class UTHView extends TableView {
+  betLines() {
+    const i = this.seats.indexOf(this.me); if (i < 0) return []; const u = this.inRound() ? this.us[i] : null, b = this.bets[i];
+    const v = u ? { ante: u.ante, blind: u.blind, play: u.play, trips: u.trips } : { ante: b ? b.ante : 0, blind: b ? b.ante : 0, play: 0, trips: b ? b.trips || 0 : 0 };
+    return [['Ante', v.ante], ['Blind', v.blind], ['Play', v.play], ['Trips', v.trips, 'side']];
+  }
   constructor(conn, snap) {
     super(conn, snap); this.game = 'uth'; this.backCol = '#1f3f8f';
     this.us = Array(Host.SEATS).fill(null); this.board = []; this.dealer = [];
@@ -1838,6 +1924,7 @@ function layChip(x, y, amt, ring, k = 1, comp) {
   return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><g class="mv">${s}</g></g>`;
 }
 class RouView extends TableView {
+  betLines() { const i = this.mySeat(), b = i >= 0 ? (this.roundBets || this.bets)[i] : null; return b ? Object.entries(b).sort((x, y) => y[1] - x[1]).map(([k, v]) => [E.ROU.name(k), v]) : []; }
   constructor(conn, snap) {
     super(conn, snap); this.game = 'rou'; this.spotEls = []; this.hist = []; this.history = (snap.history || []).slice();
     this.wAng = Math.random() * 360; this.ballAt = null; this.spinA = null; this.roundBets = null; this.dolly = null;
@@ -2148,6 +2235,7 @@ function bacRoadsHTML(h, compact) {
     <div class="big">${show.map(c => `<div class="col">${c.slice(0, 6).map(m => `<i class="${m.w}${m.ties ? ' tie' : ''}">${m.ties > 1 ? m.ties : ''}</i>`).join('')}</div>`).join('') || ''}</div></div>`;
 }
 class BacView extends TableView {
+  betLines() { const i = this.mySeat(), b = i >= 0 ? (this.roundBets || this.bets)[i] : null; return b ? Object.entries(b).map(([k, v]) => [E.BAC_NAME[k] || k, v, ['player', 'banker', 'tie'].includes(k) ? '' : 'side']) : []; }
   constructor(conn, snap) {
     super(conn, snap); this.game = 'bac'; this.backCol = '#7d1626'; this.hist = []; this.history = (snap.history || []).slice();
     this.hands = { player: [], banker: [] }; this.roundBets = null; this.results = [];
@@ -2408,6 +2496,11 @@ const TCP_GAMES = [
   { v: 'six', name: 'Three Card Poker', blurb: 'Ante, then Play or fold against the dealer. Pair Plus pays on your three cards, and the 6 Card Bonus on your cards plus the dealer’s: a royal pays 1,000 to 1.' },
 ];
 class TCPView extends TableView {
+  betLines() {
+    const i = this.seats.indexOf(this.me); if (i < 0) return []; const u = this.inRound() ? this.us[i] : null, b = this.bets[i] || {};
+    const v = u ? { ante: u.ante, play: u.play, pp: u.pp, six: u.six } : { ante: b.ante || 0, play: 0, pp: b.pp || 0, six: b.six || 0 };
+    return [['Ante', v.ante], ['Play', v.play], ['Pair Plus', v.pp, 'side'], ['6 Card Bonus', v.six, 'side']];
+  }
   constructor(conn, snap) {
     super(conn, snap); this.game = 'tcp'; this.backCol = '#6a1b6e';
     this.us = Array(Host.SEATS).fill(null); this.dealer = [];
@@ -2793,6 +2886,11 @@ function crapsGeo(P, cl) {
   return { P, cl, pts, Z, boxes, H, W: P ? 600 : 1280, X0, X1, plates, dice, say, tray, puck0, hist, anchor };
 }
 class CrapsView extends TableView {
+  betLines() {
+    const i = this.mySeat(); if (i < 0) return []; const L = Object.assign({}, this.dlay[i] || {}), p = this.roundBets ? null : this.bets[i];
+    if (p) for (const k in p) L[k] = m2((L[k] || 0) + p[k]);
+    return Object.entries(L).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).map(([k, v]) => [E.crapsName ? E.crapsName(k) : k, v, ['fire', 'small', 'tall', 'all'].includes(k) ? 'side' : '']);
+  }
   constructor(conn, snap) {
     super(conn, snap); this.game = 'craps'; this.hist = []; this.history = (snap.history || []).slice();
     this.cs = snap.craps || { lay: {}, point: null, made: [], bonusHit: [], fireOpen: true, bonusFresh: true, shooter: -1, rolls: 0, shooterRolls: 0 };
@@ -3414,6 +3512,7 @@ function showJackpotHand(view, cards) {
   el.innerHTML = `<span>Jackpot hand</span><div>${cards.map(c => cardSVG(c)).join('')}</div><b>${amount ? `${name} · +${money(amount)}` : 'No win'}</b>`;
   host.appendChild(el); setTimeout(() => el.classList.add('show'), 20); setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 400); }, amount ? 4200 : 2200);
   if (!amount) return;
+  if (view.sess) { view.sess.jp = m2(view.sess.jp + amount); view.renderSess(); }
   wallet = m2(wallet + amount); econ.jpWon = m2((econ.jpWon || 0) + amount); econ.promoWon = m2((econ.promoWon || 0) + amount);
   (econ.promoLog = econ.promoLog || []).unshift({ t: Date.now(), game: view.game, name: 'Jackpot hand: ' + name, amount, jp: cat === 9 }); econ.promoLog.length = Math.min(econ.promoLog.length, 20);
   save(); view.updBank();
@@ -3451,7 +3550,8 @@ function homeScreenTip() {
   if (standalone || !(ios || /Android/.test(navigator.userAgent))) return; raw.set('a2hs', true);
   setTimeout(() => toast(ios ? 'Tip: tap Share, then “Add to Home Screen”, to keep Altitude Casino like an app. Your saves stay on this phone.' : 'Tip: open the browser menu and choose “Add to Home screen” (or Install app) to keep Altitude Casino like an app.', true), 2500);
 }
-function updJackpot() { document.querySelectorAll('.jpv').forEach(el => { el.textContent = money(Promos.jackpot()); }); }
+const jpMoney = () => money(Math.floor(Promos.jackpot())); // the meter climbs by cents; it's shown in whole dollars
+function updJackpot() { document.querySelectorAll('.jpv').forEach(el => { el.textContent = jpMoney(); }); }
 function promoBanner(title, sub, amount, big) {
   const host = S.el && S.game ? S.el : document.body, b = h('div', 'promo' + (big ? ' big' : ''));
   b.innerHTML = `<div class="pr-t">${title}</div><div class="pr-s">${esc(sub)}</div>${amount ? `<div class="pr-a">+${money(amount)} <small>cash</small></div>` : ''}${big ? Array.from({ length: 24 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 6) * 0.12}s;--r:${(i * 53) % 360}deg"></i>`).join('') : ''}`;
@@ -3462,7 +3562,7 @@ function promosHTML() {
   const hot = Promos.hotNumber(), claimed = econ.hotDay === dayKey(Date.now());
   const sec = (g, title) => `<h4>${title}</h4><div class="prl">${PROMOS[g].map(p => `<div class="pri${p.grand ? ' jp' : ''}"><b>${p.name}</b><span class="pp">${p.pays}</span><span class="po">${p.odds}</span><p>${p.note}</p></div>`).join('')}</div>`;
   const o = jackpotOdds(Jackpot.meter()), L = Jackpot.st().last, one = w => `1 in ${Math.round(JP_HANDS / w).toLocaleString()}`;
-  return `<div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>One jackpot for the whole casino, shared by every player · grows with every bet at every table · starts again at ${money(JP_SEED)}${L ? ` · last won by ${esc(L.name)}: ${money(L.amount)}` : ''}</small></div>
+  return `<div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${jpMoney()}</b><small>One jackpot for the whole casino, shared by every player · grows with every bet at every table · starts again at ${money(JP_SEED)}${L ? ` · last won by ${esc(L.name)}: ${money(L.amount)}` : ''}</small></div>
     <h4>The Jackpot bet</h4><p>Switch on <b>Jackpot ${money(JP_BET)}</b> beside your chips at any table. Every hand, spin or come-out roll you play then costs ${money(JP_BET)} in cash and gets you a <b>Jackpot hand</b>: five cards from a fresh deck, shown when the round ends. ${Math.round(JP_CUT * 100)}% of every Jackpot bet goes on the meter.</p>
     <div class="scroll"><table class="t"><tr><th>Jackpot hand</th><th>Pays (cash)</th><th>Odds</th></tr>
       <tr><td><b>Royal Flush in spades</b></td><td><b>The Altitude Jackpot</b></td><td>${one(1)}</td></tr>
@@ -3871,7 +3971,7 @@ function edgeLine(game, r) {
 }
 function openSetup(o) {
   const vOf = g => { const L = VARIANTS[g]; if (!L) return null; const want = g === o.game ? o.variant : null, last = settings[g + 'Variant'] || (g === 'bj' ? settings.bjVariant : null); return L.some(x => x.v === want) ? want : L.some(x => x.v === last) ? last : L[0].v; };
-  const st = { game: o.game || 'bj', pub: '0', custom: null }; st.variant = vOf(st.game);
+  const st = { game: o.game || 'bj', pub: '1', custom: null }; st.variant = vOf(st.game); // multiplayer tables are public unless you make them private
   const pickStake = g => { const w = worthNow(), L = LIMITS[g], last = settings[g] || {}; let i = L.findIndex(([a, b]) => a === last.min && b === last.max); if (i < 0 || needFor(g, L[i][0]) * 5 > w) i = Math.max(0, L.findIndex(([a]) => needFor(g, a) <= w)); return i; };
   let li = pickStake(st.game);
   const rulesNow = () => Object.assign(presetRules(st.game, li, st.variant), st.custom || {});
@@ -3893,7 +3993,7 @@ function openSetup(o) {
       : g === 'bac' ? `<p class="note">Baccarat is dealt the same way at every table: eight decks and the fixed drawing rules. Only the limits change.</p>`
       : `<div class="rgrid"><div class="wide"><label>Even-money bets when 0 or 00 comes up</label>${seg('surrender', [[0, 'Lose (standard Las Vegas)'], [1, 'Lose half (Atlantic City surrender)']], rules.surrender ? 1 : 0)}</div></div>`;
     const anyStake = LIMITS[g].some(([a]) => needFor(g, a) <= w);
-    return `${o.mode === 'host' ? `<div class="rgrid"><div class="wide"><label>Game</label>${seg('game', Host.GAMES.map(x => [x, GSHORT[x]]), g)}</div><div class="wide"><label>Who can join</label>${seg('pub', [['0', 'Friends with the code'], ['1', 'Anyone']], st.pub)}</div></div>` : ''}
+    return `${o.mode === 'host' ? `<div class="rgrid"><div class="wide"><label>Game</label>${seg('game', Host.GAMES.map(x => [x, GSHORT[x]]), g)}</div><div class="wide"><label>Who can join</label>${seg('pub', [['1', 'Public: anyone can join'], ['0', 'Private: join code only']], st.pub)}</div></div>` : ''}
       ${games}<h4>Table</h4><div class="stakes">${stakes}</div>
       ${anyStake ? '' : `<p class="warn">You have ${money(w)} in cash and chips: not enough for any table. Claim your daily allowance or comeback cash at the Cashier.</p>`}
       <p class="note">House odds and pay tables are in each game’s rules (the <b>?</b> at the table).</p>
@@ -4188,17 +4288,18 @@ function openOptions() {
    Lobby
    ===================================================================== */
 function onlineHTML() {
-  const ok = DESKTOP || settings.server;
+  const ok = DESKTOP || WEB || settings.server;
   return `<section class="online" aria-labelledby="onl-h">
-    <div class="onl-top"><h2 id="onl-h">Play with friends</h2><span class="onl-status" id="onl-status"></span></div>
+    <div class="onl-top"><h2 id="onl-h">Live tables</h2><span class="onl-status" id="onl-status"></span></div>
     ${ok ? '' : '<p class="note">Online tables run in the desktop app. Download it from the GitHub releases page.</p>'}
-    <div class="onl-row"><button class="btn-g" id="chost"${ok ? '' : ' disabled'}>Host a table</button>
+    <div class="onl-row"><button class="btn-g" id="chost"${ok ? '' : ' disabled'}>Host a table</button><span class="onl-or">or join a friend’s table</span>
       <div class="joinbox"><input id="jcode" maxlength="6" placeholder="Join code" autocapitalize="characters" spellcheck="false" aria-label="Join code"><button class="btn-o" id="jjoin"${ok ? '' : ' disabled'}>Join</button></div></div>
     <h3 class="mt">Public tables <button class="linkbtn" id="lrefresh">Refresh</button></h3><div id="onl-list" class="tlist"></div>
     <details class="adv"><summary>Server</summary><label class="fld">Server address<input id="srv" value="${esc(Net.server())}" spellcheck="false"></label><p class="note">Leave this as it is unless you run your own Altitude Casino server.</p><button class="btn-o" id="srvsave">Save</button></details>
   </section>`;
 }
 function renderOnline() {
+  const mt = document.querySelector('.m-multi .mtag'); if (mt && (WEB || DESKTOP || settings.server)) mt.innerHTML = `<i class="ldot ${Net.status === 'online' ? 'on' : ''}"></i>${Net.status === 'online' ? 'Casino online' : 'Connecting to the casino'}`;
   const st = $('#onl-status'); if (!st) return;
   const s = Net.conn ? Net.status : 'offline';
   const txt = { offline: 'Not connected', connecting: 'Connecting…', reconnecting: 'Reconnecting…', waking: 'Waking the casino server (up to a minute)…', online: 'Online' }[s] || s;
@@ -4226,13 +4327,29 @@ function wireOnline(L) {
 }
 
 const LOGO = `<div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#15110d" stroke="#c9a04a" stroke-width="1.4"/><path d="M20 7 31 32h-5.4l-2.1-5.2h-7l-2.1 5.2H9zM18 22.6h4l-2-5.2z" fill="#e3c27a"/></svg><div><b>ALTITUDE</b><small>CASINO</small></div></div>`;
+// The games on the floor, by kind. A new game (a card game, a wheel, or a machine such as slots) is added here, with its
+// view class and setup, and the lobby, the category tabs and the menus pick it up.
+const CATS = [{ k: 'all', name: 'All games' }, { k: 'cards', name: 'Card games' }, { k: 'table', name: 'Wheel & dice' }, { k: 'machines', name: 'Machines' }];
+const GAMES_INFO = [
+  { k: 'bj', cat: 'cards', name: 'Blackjack', blurb: 'Five games: classic, Free Bet, Blackjack Match, Double Exposure and Double Down Madness.', facts: ['Blackjack pays 3 to 2', 'Side bets on four games'] },
+  { k: 'uth', cat: 'cards', name: 'Ultimate Texas Hold’em', blurb: 'Heads-up poker against the dealer. Raise big when your cards are strong.', facts: ['Raise 4× pre-flop', 'Trips pays up to 50 to 1'] },
+  { k: 'tcp', cat: 'cards', name: 'Three Card Poker', blurb: 'Three cards against the dealer’s three. Pair Plus and the 6 Card Bonus on one table.', facts: ['A royal pays 1,000 to 1', 'Ante Bonus'] },
+  { k: 'bac', cat: 'cards', name: 'Baccarat', blurb: 'Player or Banker: which hand gets closer to 9? Scoreboards and side bets.', facts: ['Commission and EZ', 'Dragon Bonus, Panda 8'] },
+  { k: 'rou', cat: 'table', name: 'Roulette', blurb: 'The American double-zero wheel. Numbers, splits, corners and the racetrack.', facts: ['Straight up pays 35 to 1', 'Hot number of the day'] },
+  { k: 'craps', cat: 'table', name: 'Craps', blurb: 'The loudest table on the floor. Pass Line, free odds and the Fire Bet.', facts: ['Free odds up to 100×', 'Craps and Crapless'] },
+  { k: 'slots', cat: 'machines', name: 'Slots', blurb: 'Reels, paylines and progressive jackpots. On the way to the floor.', facts: [], soon: true },
+];
+function gameTile(g, mode) {
+  if (g.soon) return `<article class="tile soon g-${g.k}"><div class="tcover"><span class="soontag">Coming soon</span></div><div class="tbody"><span class="tcat">${(CATS.find(c => c.k === g.cat) || {}).name}</span><h3>${g.name}</h3><p>${g.blurb}</p></div></article>`;
+  const L = LIMITS[g.k];
+  return `<article class="tile g-${g.k}"><div class="tcover"><img src="${ART['cover-' + g.k]}" alt="" draggable="false" loading="lazy"><span class="limits">${money(L[0][0])} – ${money(L[L.length - 1][1])}</span></div>
+    <div class="tbody"><span class="tcat">${(CATS.find(c => c.k === g.cat) || {}).name}</span><h3>${g.name}</h3><p>${g.blurb}</p><ul class="facts">${g.facts.map(f => `<li>${f}</li>`).join('')}</ul>
+      <div class="cta">${mode === 'multi' ? `<button class="btn-g" data-host="${g.k}">Host a table</button>` : `<button class="btn-g" data-play="${g.k}">Play</button>`}<button class="btn-o" data-odds="${g.k}">How to play</button></div></div></article>`;
+}
 function renderLobby() {
   const L = $('#lobby');
   if (!SLOT) { L.innerHTML = `<div class="lob"><header class="nav">${LOGO}</header><section class="hero2"><div class="hero-c"><span class="eyebrow">Welcome</span><h1 class="brand">Altitude Casino</h1><p>Real casino rules and real odds. Play money only.</p></div></section></div>`; if ($('#modal').classList.contains('hidden')) openSaveEditor({}); return; }
-  const bj = stats.bj, ut = stats.uth, me = curSave(), lo = g => money(LIMITS[g][0][0]), hi = g => money(LIMITS[g][LIMITS[g].length - 1][1]);
-  const game = (k, name, blurb, facts) => `<article class="game g-${k}"><div class="cover"><img src="${ART['cover-' + k]}" alt="" draggable="false"><span class="limits">${lo(k)} – ${hi(k)}</span></div>
-      <div class="body"><h2>${name}</h2><p>${blurb}</p><ul class="facts">${facts.map(f => `<li>${f}</li>`).join('')}</ul>
-      <div class="cta"><button class="btn-g" data-play="${k}">Take a seat</button><button class="btn-o" data-odds="${k}">How to play</button></div></div></article>`;
+  const bj = stats.bj, ut = stats.uth, me = curSave(), mode = settings.mode === 'multi' ? 'multi' : 'solo', cat = CATS.some(c => c.k === settings.cat) ? settings.cat : 'all';
   L.innerHTML = `<div class="lob">
     <header class="nav">${LOGO}
       <div class="cage">
@@ -4240,25 +4357,26 @@ function renderLobby() {
         <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div>${escrow() ? `<div class="esc" title="Chips you left at a table. They come back when the casino server answers."><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}${econ.savings ? `<div class="savings" title="Money in your bank account, safe from the tables"><span>Savings</span><b>${money(econ.savings)}</b></div>` : ''}<div class="debt" title="Everything you've borrowed at the ATM and not paid back"><span>Bank debt</span><b>${money(econ.debt || 0)}</b></div></div>
         <button class="btn-o" id="atm" title="Take cash out of your bank account">ATM</button><button class="btn-g" id="cashier">Cashier</button>
         <div class="ibtns"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></header>
-    <section class="hero2"><div class="hero-c"><span class="eyebrow">Good evening, ${esc(me.name)}</span><h1 class="brand">Altitude Casino</h1>
-      <p>Real casino rules and real odds, dealt from a real shoe. Play money only.</p>
-      <div class="hero-cta"><button class="btn-g lg" id="lfloor">Choose a table</button><button class="btn-o lg" id="lpromos2">Tonight’s promotions</button></div></div>
-      <div class="hero-jp"><span>Altitude Jackpot</span><b>${money(Promos.jackpot())}</b></div></section>
+    <section class="modes" aria-label="How do you want to play?">
+      <div class="jpstrip"><span>Altitude Jackpot</span><b class="jpv">${jpMoney()}</b><em>One jackpot for every player · $5 Jackpot bet at any table</em></div>
+      ${['solo', 'multi'].map(m => `<button class="mode m-${m}${mode === m ? ' on' : ''}" data-mode="${m}" style="--bg:url(${ART['mode-' + m]})" aria-pressed="${mode === m}">
+        <span class="mtag">${m === 'solo' ? 'Your own table' : WEB || DESKTOP || settings.server ? `<i class="ldot ${Net.status === 'online' ? 'on' : ''}"></i>${Net.status === 'online' ? 'Casino online' : 'Connecting to the casino'}` : 'Desktop and web app'}</span>
+        <b>${m === 'solo' ? 'Single player' : 'Multiplayer'}</b>
+        <span class="mdesc">${m === 'solo' ? 'A private table just for you. Play at your own pace: no waiting, no timers.' : 'Sit down with friends or anyone online. Your tables are public so others can join, or make them private with a join code.'}</span>
+        <span class="mgo">${mode === m ? 'Selected' : 'Choose'} <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span></button>`).join('')}
+    </section>
     ${DESKTOP ? '<div id="upd" class="upd hidden" role="status" aria-live="polite"></div>' : ''}
+    ${mode === 'multi' ? onlineHTML() : ''}
+    <section class="library" id="floor" aria-labelledby="lib-h">
+      <div class="lib-head"><h2 id="lib-h">${mode === 'multi' ? 'Host a table' : 'Choose a game'}</h2>
+        <div class="cats" role="tablist">${CATS.map(c => `<button role="tab" class="cat${cat === c.k ? ' on' : ''}" data-cat="${c.k}" aria-selected="${cat === c.k}">${c.name}<i>${c.k === 'all' ? GAMES_INFO.filter(g => !g.soon).length : GAMES_INFO.filter(g => g.cat === c.k && !g.soon).length || 'soon'}</i></button>`).join('')}</div></div>
+      <div class="games2">${GAMES_INFO.filter(g => cat === 'all' || g.cat === cat).map(g => gameTile(g, mode)).join('')}</div>
+    </section>
+    <section class="promos-l"><div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${jpMoney()}</b><small>One jackpot shared by every player in the casino. Switch on the ${money(JP_BET)} Jackpot bet at any table: a royal flush in spades on your Jackpot hand wins it all.</small></div>
+      <div class="pl-r"><div class="hotnum">Today’s hot number <span class="rn ${R_.color(Promos.hotNumber())} big">${R_.label(Promos.hotNumber())}</span></div><p>Lucky hands pay cash bonuses at every game: suited blackjacks, 7-7-7, four of a kind, straight flushes and more.</p><button class="btn-o" id="lpromos">See all promotions</button></div></section>
     <section class="mytray" aria-label="Your chips"><div class="mt-h"><b>Your chips</b><span>${chipCount(chips) ? `${chipCount(chips)} chips · ${money(chipsTotal(chips))}` : ''}</span></div>
       ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
-    <h2 class="sect" id="floor">The floor</h2>
-    <div class="games">
-      ${game('bj', 'Blackjack', 'Five games on the floor: classic blackjack, Free Bet, Blackjack Match, Double Exposure and Double Down Madness. Real shoes, real rules.', ['Classic · Free Bet · Match · Double Exposure · Double Down Madness', 'Blackjack pays 3 to 2'])}
-      ${game('uth', 'Ultimate Texas Hold’em', 'Heads-up poker against the dealer. Raise big when your cards are strong, check when they’re not.', ['Raise 4× pre-flop', 'Trips pays up to 50 to 1'])}
-      ${game('rou', 'Roulette', 'The American double-zero wheel. Bet a number, a split, a corner, a dozen or a color, and watch the ball drop.', ['Straight up pays 35 to 1', 'Neighbour bets on the racetrack'])}
-      ${game('craps', 'Craps', 'The loudest table on the floor. Bet with the shooter on the Pass Line, back it with free odds, and press your luck across the numbers.', ['Craps · Crapless Craps', 'Free odds up to 100×'])}
-      ${game('bac', 'Baccarat', 'Player or Banker: which hand gets closer to 9? No decisions, just the turn of the cards and the scoreboards.', ['Baccarat · EZ Baccarat', 'Dragon Bonus and Panda 8'])}
-      ${game('tcp', 'Three Card Poker', 'Three cards against the dealer’s three. Play or fold, and let Pair Plus pay on your own hand.', ['Pair Plus and 6 Card Bonus', 'A royal pays 1,000 to 1'])}
-    </div>
-    <section class="promos-l"><div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${money(Promos.jackpot())}</b><small>One jackpot shared by every player in the casino. Switch on the ${money(JP_BET)} Jackpot bet at any table: a royal flush in spades on your Jackpot hand wins it all.</small></div>
-      <div class="pl-r"><div class="hotnum">Today’s hot number <span class="rn ${R_.color(Promos.hotNumber())} big">${R_.label(Promos.hotNumber())}</span></div><p>Lucky hands pay cash bonuses at every game: suited blackjacks, 7-7-7, four of a kind, straight flushes and more.</p><button class="btn-o" id="lpromos">See all promotions</button></div></section>
-    ${onlineHTML()}
+
     <h2 class="sect">Your career</h2>
     <div class="lobstats">
       <div><b>${bj.rounds.toLocaleString()}</b><span>Blackjack rounds</span></div><div><b class="${sgn(bj.net)}">${signed(bj.net)}</b><span>Blackjack result</span></div>
@@ -4268,8 +4386,9 @@ function renderLobby() {
       <div><b>${stats.bac.hands.toLocaleString()}</b><span>Baccarat hands</span></div><div><b class="${sgn(stats.bac.net)}">${signed(stats.bac.net)}</b><span>Baccarat result</span></div>
       <div><b>${stats.tcp.hands.toLocaleString()}</b><span>Three Card Poker hands</span></div><div><b class="${sgn(stats.tcp.net)}">${signed(stats.tcp.net)}</b><span>Three Card Poker result</span></div></div>
     <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel and tables rendered in-house. For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p></div>`;
-  L.querySelector('#lfloor').onclick = () => L.querySelector('#floor').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  L.querySelector('#lpromos2').onclick = () => L.querySelector('#lpromos').click();
+  L.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { const was = settings.mode; settings.mode = b.dataset.mode; save(); renderLobby(); if (was !== settings.mode || true) setTimeout(() => { const f = $('#floor'); if (f && settings.mode === 'solo') f.scrollIntoView({ behavior: 'smooth', block: 'start' }); else { const o = $('.online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 30); });
+  L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = scrollY; renderLobby(); scrollTo(0, y); });
+  L.querySelectorAll('[data-host]').forEach(b => b.onclick = () => openSetup({ game: b.dataset.host, mode: 'host' }));
   L.querySelector('#lme').onclick = () => openSaves();
   L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#atm').onclick = () => openATM();
   const be = L.querySelector('#lesc'); if (be) be.onclick = () => { // the server still can't be reached: take the chips back now

@@ -1,4 +1,4 @@
-"""Winnings come back "color for color" in the chips you bet, and table balances hold still until the round settles."""
+"""Winnings come back "color for color" in the chips you bet, and your balance drops as you bet and winnings wait until the round settles."""
 import asyncio, pathlib
 from playwright.async_api import async_playwright
 URL = pathlib.Path(__file__).resolve().parents[1].joinpath('dist/index.html').as_uri()
@@ -27,11 +27,11 @@ async def main():
             await idle(); r0 = await rack(); b0 = await plate()
             for d, n in chips:
                 for _ in range(n): await pg.evaluate(f"(()=>{{const g={G}; g.sel={d}; g.addChip(2);}})()"); await pg.wait_for_timeout(60)
-            await pg.wait_for_timeout(300)
-            ok(await plate() == b0 and await bank() == b0, f'{label}: balance stays {b0} while betting (plate {await plate()}, top bar {await bank()})')
+            await pg.wait_for_timeout(300); cost = sum(d * n for d, n in chips); after = '${:,}'.format(int(b0.replace('$', '').replace(',', '')) - cost)
+            ok(await plate() == after and await bank() == after, f'{label}: balance drops to {after} as the bet goes down (plate {await plate()}, top bar {await bank()})')
             await pg.evaluate(f"(()=>{{const g={T}.g; g.shoe.needsShuffle=false; g.freshShoe=false; g.needBurn=false; g.shoe.cards.splice(g.shoe.pos,0,...{cards}); g.shoe.cut=1e9;}})()")
             await pg.evaluate(f"{G}.press('deal')"); await pg.wait_for_timeout(1200)
-            ok(await plate() == b0 and await bank() == b0, f'{label}: balance still {b0} mid-round (plate {await plate()}, top bar {await bank()})')
+            ok(await plate() == after and await bank() == after, f'{label}: balance still {after} mid-round, winnings wait (plate {await plate()}, top bar {await bank()})')
             for _ in range(60):
                 await pg.wait_for_timeout(250)
                 if await pg.evaluate(f"!{G}.pumping && {G}.phase==='turn' && {G}.turn && {G}.turn.pid==={G}.me"): await pg.evaluate(f"{G}.press('stand')"); break
@@ -52,7 +52,8 @@ async def main():
         r0 = await rack(); b0 = await plate()
         for _ in range(10): await pg.evaluate(f"(()=>{{const g={G}; g.sel=1; g.place('red');}})()"); await pg.wait_for_timeout(60)
         await pg.evaluate(f"{T}.forcePocket = 1"); await pg.evaluate(f"{G}.press('spin')"); await pg.wait_for_timeout(1500)
-        ok(await plate() == b0, f'roulette: balance holds at {b0} while the ball spins ({await plate()})')
+        after = '${:,}'.format(int(b0.replace('$', '').replace(',', '')) - 10)
+        ok(await plate() == after, f'roulette: balance shows {after} (bet off, no winnings yet) while the ball spins ({await plate()})')
         await idle(); r1 = await rack()
         ok(r1.get('1', 0) - r0.get('1', 0) == 10 and r1.get('5') == r0.get('5'), f"red pays $10 in $1 chips, the stake comes back as $1s too ({r0} -> {r1})")
         await pg.screenshot(path='/tmp/inkind_rou.png')

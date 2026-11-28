@@ -63,10 +63,12 @@ assert '__WEB' in phone
   'orientation': 'any', 'background_color': '#120c08', 'theme_color': '#120c08', 'description': 'Real casino rules and real odds. Play money only.',
   'icons': [{'src': '/icon-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': '/icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
             {'src': '/icon-maskable.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]}, indent=1))
-from PIL import Image
-_ic=Image.open('desktop/launcher/icon_1024.png').convert('RGBA')
-def _icon(size, pad, name):
-    bg=Image.new('RGBA', (size, size), (18, 12, 8, 255)); inner=int(size*(1-2*pad)); im=_ic.resize((inner, inner), Image.LANCZOS)
-    bg.alpha_composite(im, ((size-inner)//2, (size-inner)//2)); bg.convert('RGB').save(pub/name, optimize=True)
-_icon(192, .06, 'icon-192.png'); _icon(512, .06, 'icon-512.png'); _icon(512, .16, 'icon-maskable.png'); _icon(180, .08, 'apple-touch-icon.png')
+# The home-screen icons are made from the launcher icon once and committed; a machine without Pillow keeps them as they are.
+_icons=[(192, .06, 'icon-192.png'), (512, .06, 'icon-512.png'), (512, .16, 'icon-maskable.png'), (180, .08, 'apple-touch-icon.png')]
+if not all((pub/n).exists() for _, _, n in _icons):
+    from PIL import Image
+    _ic=Image.open('desktop/launcher/icon_1024.png').convert('RGBA')
+    for size, pad, name in _icons:
+        bg=Image.new('RGBA', (size, size), (18, 12, 8, 255)); inner=int(size*(1-2*pad)); im=_ic.resize((inner, inner), Image.LANCZOS)
+        bg.alpha_composite(im, ((size-inner)//2, (size-inner)//2)); bg.convert('RGB').save(pub/name, optimize=True)
 print('phone page', len(phone)//1024, 'KB, version', ver)

@@ -709,7 +709,9 @@ Object.assign(SCENES, {
     const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .8; scene.environmentIntensity = .08;
     const A = P ? 3.3 : 5.6, B = P ? 5.6 : 3.3; // half-axes in world units (x across, z down the screen)
     const ell = (a, b, n = 256) => { const sh = new THREE.Shape(); for (let i = 0; i <= n; i++) { const t = i / n * TAU; const x = a * Math.cos(t), y = b * Math.sin(t); i ? sh.lineTo(x, y) : sh.moveTo(x, y); } return sh; };
-    const ftex = tex(feltCanvas(C[0], 2048, 2048), true, 3);
+    const ftex = tex(feltCanvas(C[0], 2048, 2048, (g, W, H) => { // the casino's name printed faintly on the cloth, under where the cards go
+      g.save(); g.translate(W / 2, H / 2); if (P) g.scale(1, 1.5); else g.scale(1.5, 1); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(243,223,160,.13)';
+      g.font = `700 ${W * .055}px Cinzel, Georgia, serif`; g.fillText('ALTITUDE', 0, H * (P ? .2 : .19)); g.font = `600 ${W * .02}px Cinzel, Georgia, serif`; g.fillText('C A S I N O', 0, H * (P ? .245 : .235)); g.restore(); }), true);
     const felt = new THREE.Mesh(new THREE.ShapeGeometry(ell(A, B)), new THREE.MeshStandardMaterial({ map: ftex, roughness: .96 })); felt.rotation.x = -Math.PI / 2; felt.receiveShadow = true; scene.add(felt);
     // the wooden racetrack around the felt
     const wt = tex(woodCanvas(1024, 256, '#2a1408', C[2]), true); wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(8, 1);

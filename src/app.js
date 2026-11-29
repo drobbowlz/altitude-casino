@@ -4752,7 +4752,7 @@ function slotStatsHTML() {
    ===================================================================== */
 const PKSUIT = { 0: '♠', 1: '♥', 2: '♦', 3: '♣' }, cardTxt = c => (r => r === 'T' ? '10' : r)(E.cardStr(c)[0]) + PKSUIT[(c / 13) | 0];
 const PK_LAY = { // stage size, the table's centre, where the seats sit (on the rail) and the board
-  L: { W: 1500, H: 940, cx: 750, cy: 452, rx: 640, ry: 392, card: .78, mine: 1.02, other: .5, gap: 84 },
+  L: { W: 1500, H: 940, cx: 750, cy: 452, rx: 640, ry: 392, card: 1.04, mine: 1.22, other: .58, gap: 114, boardY: 478, potY: 330 },
   P: { W: 940, H: 1500, cx: 470, cy: 740, rx: 330, ry: 615, card: 1.12, mine: 1.45, other: .78, gap: 114, boardY: 520, potY: 655,
     pos: [[470, 1385], [192, 1200], [128, 790], [192, 322], [470, 132], [748, 322], [812, 790], [748, 1200]] }, // upright: nobody sits beside the board
 };
@@ -4769,7 +4769,7 @@ class PokerView {
     this.t = snap.table; this.me = snap.you; this.seats = snap.seats; this.hand = snap.hand; this.hist = snap.hist || []; this.chat = snap.chat || [];
     this.button = snap.button; this.pre = null; this.raiseTo = 0; this.leaveAsk = 0; this.look = this.t.rules.look || 'main';
     this.players = new Map(); for (const s of this.seats) if (s) this.players.set(s.pid, s);
-    if (this.hand && this.hand.turn) { this.turnStart = Date.now(); this.turnMs = Math.max(1000, (this.hand.deadline || 0) - (this.hand.now || 0)) || 22000; }
+    if (this.hand && this.hand.turn) { this.turnStart = Date.now(); this.turnMs = Math.max(1000, (this.hand.deadline || 0) - (this.hand.now || 0)) || 35000; }
   }
   get r() { return this.t.rules; }
   mySeat() { return this.seats.findIndex(s => s && s.pid === this.me); }
@@ -4783,7 +4783,7 @@ class PokerView {
   // seat i drawn at visual slot v: you at the bottom, then clockwise
   slot(i) { const me = this.mySeat(); return ((i - (me >= 0 ? me : 0)) % 8 + 8) % 8; }
   seatXY(i, t = 0) { const L = this.L(), v = this.slot(i), a = (90 + 45 * v) * Math.PI / 180; let x = L.cx + L.rx * Math.cos(a), y = L.cy + L.ry * Math.sin(a); if (L.pos) [x, y] = L.pos[v]; const cy = L.pos ? (L.boardY + L.potY) / 2 : L.cy; return { x: x + (L.cx - x) * t, y: y + (cy - y) * t }; }
-  holeXY(i) { const L = this.L(), v = this.slot(i); if (v === 0) return this.seatXY(i, .27); if (L.pos) { const p = this.seatXY(i); return { x: p.x, y: p.y + (v === 4 ? 112 : -118) }; } return this.seatXY(i, v === 2 || v === 6 ? .25 : .19); }
+  holeXY(i) { const L = this.L(), v = this.slot(i), p = this.seatXY(i); if (v === 0) return { x: p.x, y: p.y - (L.pos ? 215 : 172) }; if (L.pos) return { x: p.x, y: p.y + (v === 4 ? 112 : -118) }; return v === 4 ? { x: p.x - 160, y: p.y + 6 } : { x: p.x + (v < 4 ? 46 : -46), y: p.y - 54 }; }
   // ---------- building the room ----------
   mount() {
     S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'pkwrap room-' + (this.look === 'salon' ? 'salon' : this.look);
@@ -4799,8 +4799,10 @@ class PokerView {
         <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
         <div class="pkme"><span>Stack</span><b id="pkstack"></b><em>Cash ${money(wallet)}</em></div></div>
       <div class="pkstage"><div class="pkfelt"></div><div class="pklayer"></div></div>
-      <div class="pkdeck"><div class="pkinfo"><b class="pkhand"></b><span class="pkmsg"></span></div><div class="pkacts"></div></div>`;
-    this.stage = el.querySelector('.pkstage'); this.layer = el.querySelector('.pklayer'); this.deck = el.querySelector('.pkacts');
+      <div class="pkdeck"><div class="pkrackw"><div class="rack pkrack" aria-label="Your chips"></div><span class="pkrl">Your chips · tap one to add it to your bet</span></div>
+        <div class="pkcenter"><div class="pkinfo"><b class="pkhand"></b><span class="pkmsg"></span></div><div class="pkacts"></div></div><div class="pkside"></div></div>`;
+    this.stage = el.querySelector('.pkstage'); this.layer = el.querySelector('.pklayer'); this.deck = el.querySelector('.pkacts'); this.rackEl = el.querySelector('.pkrack');
+    this.rackEl.addEventListener('click', e => { const b = e.target.closest('.slot'); if (b) this.chipClick(+b.dataset.d); });
     el.querySelector('.pkbar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) this.barClick(b.dataset.k, b); });
     this.deck.addEventListener('click', e => { const b = e.target.closest('button'); if (b) this.deckClick(b.dataset.k, b); });
     this.deck.addEventListener('input', e => { if (e.target.matches('.pkslider')) this.setRaise(this.sliderValue(+e.target.value)); if (e.target.matches('.pkamt')) this.setRaise(+e.target.value || 0, true); });
@@ -4826,19 +4828,19 @@ class PokerView {
     const L = this.L(), ly = this.layer; ly.innerHTML = ''; this.seatEl = []; this.betEl = []; this.cardEl = [];
     for (let i = 0; i < 8; i++) {
       const p = this.seatXY(i), s = h('div', 'pseat'); s.dataset.seat = i; s.style.left = p.x + 'px'; s.style.top = p.y + 'px'; s.dataset.v = this.slot(i); ly.appendChild(s); this.seatEl[i] = s;
-      const b = h('div', 'pbet'), bp = this.seatXY(i, L.pos ? (this.slot(i) === 0 ? .46 : .3) : .36); b.style.left = bp.x + 'px'; b.style.top = bp.y + 'px'; b.innerHTML = '<div class="stack"></div><span></span>'; ly.appendChild(b); this.betEl[i] = b;
+      const vv = this.slot(i), b = h('div', 'pbet'), bp = vv === 0 && !L.pos ? (q => ({ x: q.x - 98 * L.mine * 1.95, y: q.y + 24 }))(this.holeXY(i)) : this.seatXY(i, L.pos ? (vv === 0 ? .52 : .3) : vv === 2 || vv === 6 ? .42 : .4); b.style.left = bp.x + 'px'; b.style.top = bp.y + 'px'; b.innerHTML = '<div class="stack"></div><span></span>'; ly.appendChild(b); this.betEl[i] = b; // your bet sits beside your cards, never on them
       const c = h('div', 'phole'), cp = this.holeXY(i); c.style.left = cp.x + 'px'; c.style.top = cp.y + 'px'; c.style.setProperty('--k', this.slot(i) === 0 ? L.mine : L.other); ly.appendChild(c); this.cardEl[i] = c;
       if (this.slot(i) === 0) c.classList.add('mine');
     }
-    this.board = h('div', 'pboard'); this.board.style.left = L.cx + 'px'; this.board.style.top = (L.boardY || L.cy + 18) + 'px'; this.board.style.setProperty('--k', L.card); this.board.style.setProperty('--gap', L.gap + 'px');
+    this.board = h('div', 'pboard'); this.board.style.left = L.cx + 'px'; this.board.style.top = L.boardY + 'px'; this.board.style.setProperty('--k', L.card); this.board.style.setProperty('--gap', L.gap + 'px');
     this.board.innerHTML = Array.from({ length: 5 }, () => '<div class="bslot"></div>').join(''); ly.appendChild(this.board);
-    this.potEl = h('div', 'ppot', '<div class="stack"></div><b></b><div class="sides"></div>'); this.potEl.style.left = L.cx + 'px'; this.potEl.style.top = (L.potY || L.cy - 112) + 'px'; ly.appendChild(this.potEl);
+    this.potEl = h('div', 'ppot', '<div class="stack"></div><b></b><div class="sides"></div>'); this.potEl.style.left = L.cx + 'px'; this.potEl.style.top = L.potY + 'px'; ly.appendChild(this.potEl);
     this.dbtn = h('div', 'pdb', 'D'); ly.appendChild(this.dbtn);
     this.renderSeats(); this.renderHand();
   }
   seatHTML(i) {
     const s = this.seats[i];
-    if (!s) return `<div class="pempty">${this.inHand() || this.mySeat() < 0 ? '' : 'Sit here'}</div>`;
+    if (!s) return this.inHand() || this.mySeat() < 0 ? '<div class="pempty dim"></div>' : '<div class="pempty"><span>Open seat</span></div>';
     const me = s.pid === this.me, av = avatarHTML(s.avatar, 'big');
     return `<div class="pplate${me ? ' me' : ''}"><div class="pav">${av}<svg class="pring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/></svg></div>
       <div class="pinfo"><b class="pn">${esc(s.name)}</b><span class="ps">${s.sitout ? (s.stack > 0 ? 'Sitting out' : 'Busted') : money(s.stack)}</span></div>${s.bot ? '<i class="ptag" title="One of the casino\'s regulars (a computer player)">AI</i>' : ''}${!s.connected ? '<i class="ptag off">away</i>' : ''}</div>
@@ -4858,10 +4860,9 @@ class PokerView {
       el.classList.toggle('folded', !!(H && H.dealt[i] && H.folded[i] && !H.done)); el.classList.toggle('allin', !!(H && H.allin && H.allin[i] && !H.folded[i]));
       el.classList.toggle('turn', !!(H && !H.done && H.cur === i)); el.classList.toggle('idle', !!(H && !H.dealt[i] && this.seats[i]));
     }
-    if (H && H.button >= 0) { // beside the button's plate, on the side away from their cards
-      const q = this.seatXY(H.button), v = this.slot(H.button), P = this.o === 'P', off = P ? 150 : 128, dir = v === 0 ? -1 : v < 4 ? 1 : v > 4 ? -1 : 1;
-      const x = q.x + dir * off * (v === 2 || v === 6 ? .1 : 1), y = q.y + (v === 2 || v === 6 ? (P ? 118 : 62) : v === 4 ? (P ? 40 : 52) : P ? 70 : -40);
-      this.dbtn.style.left = x + 'px'; this.dbtn.style.top = y + 'px'; this.dbtn.classList.remove('hidden'); }
+    if (H && H.button >= 0) { // on the felt beside the button's bet, clear of anyone's cards
+      const v = this.slot(H.button), L = this.L(); if (v === 0) { const c = this.holeXY(H.button); this.dbtn.style.left = (c.x + 98 * L.mine * 1.5) + 'px'; this.dbtn.style.top = (c.y + 30) + 'px'; this.dbtn.classList.remove('hidden'); return; } const q = this.seatXY(H.button, L.pos ? (v === 0 ? .5 : .3) : v === 0 ? .62 : .4), s = this.seatXY(H.button), dx = q.x - s.x, dy = q.y - s.y, n = Math.hypot(dx, dy) || 1, off = L.pos ? 120 : 96;
+      this.dbtn.style.left = (q.x - dy / n * off) + 'px'; this.dbtn.style.top = (q.y + dx / n * off) + 'px'; this.dbtn.classList.remove('hidden'); }
     else this.dbtn.classList.add('hidden');
   }
   cardHTML(c, cls = '') { return `<div class="pcard ${cls}">${c == null ? backSVG() : cardSVG(c)}</div>`; }
@@ -4876,7 +4877,7 @@ class PokerView {
     this.board.querySelectorAll('.bslot').forEach((sl, k) => { const c = H && H.board[k]; sl.innerHTML = c != null ? this.cardHTML(c) : ''; });
     this.setPot(H ? H.pot : 0); this.renderStateClasses(); this.renderStrength();
   }
-  setBet(i, amt) { const b = this.betEl[i]; if (!b) return; renderStack(b.querySelector('.stack'), amt > 0 ? amt : 0); b.querySelector('span').textContent = amt > 0 ? money(amt) : ''; b.classList.toggle('on', amt > 0); }
+  setBet(i, amt) { const b = this.betEl[i]; if (!b) return; renderStack(b.querySelector('.stack'), amt > 0 ? amt : 0); b.querySelector(':scope>span').textContent = amt > 0 ? money(amt) : ''; b.classList.toggle('on', amt > 0); }
   setPot(amt, sides) {
     renderStack(this.potEl.querySelector('.stack'), amt > 0 ? amt : 0); this.potEl.querySelector('b').textContent = amt > 0 ? `Pot ${money(amt)}` : ''; this.potAmt = amt;
     this.potEl.querySelector('.sides').innerHTML = sides && sides.length > 1 ? sides.map((p, k) => `<span>${k ? 'Side pot' : 'Main pot'} ${money(p.amt)}</span>`).join('') : '';
@@ -4889,8 +4890,19 @@ class PokerView {
       el.textContent = r[0] === r[1] ? `Pocket ${E.RANK_PLURAL[r[0]]}` : `${N[Math.max(...r)]}-${N[Math.min(...r)]}${suited ? ' suited' : ''}`; return; }
     el.textContent = E.describe(E.evalHand(hole.concat(board)));
   }
+  // Your stack as chips in a rack (a realistic mix for these stakes). On your turn, tapping a chip adds it to your bet.
+  renderRack() {
+    if (!this.rackEl) return; const amt = this.myChips(), mix = amt > 0 ? tableMix(amt, this.r.bb) : {}, key = amt + '|' + this.myTurn();
+    if (this.rackEl._k === key) return; this.rackEl._k = key;
+    const dens = DEN.slice().reverse().filter(d => (mix[d] || 0) > 0);
+    this.rackEl.innerHTML = dens.length ? dens.map(d => `<button class="slot" data-d="${d}" ${this.myTurn() ? '' : 'disabled'} aria-label="${chipName(d)} chips: ${mix[d]}">${stackHTML(d, mix[d])}<span class="cnt">${mix[d]}</span><span class="dn">${chipName(d)}</span></button>`).join('') : '<p class="rackempty">No chips at the table. <b>Add chips</b> to play.</p>';
+  }
+  chipClick(d) {
+    const T = this.hand && this.hand.turn; if (!this.myTurn() || !T) return; if (!T.canRaise) { toast('You can only call or fold here.'); return; }
+    const base = this.chipBuilt ? this.raiseTo : T.high; this.chipBuilt = true; this.setRaise(Math.max(T.minTo, base + d), true); this.deck._h = ''; this.controls(); Snd.chip(1);
+  }
   renderBar() {
-    if (!this.el) return; const st = this.el.querySelector('#pkstack'); if (st) st.textContent = money(this.myChips());
+    if (!this.el) return; this.renderRack(); const st = this.el.querySelector('#pkstack'); if (st) st.textContent = money(this.myChips());
     const c = this.el.querySelector('.pkme em'); if (c) c.textContent = `Cash ${money(wallet)}`;
   }
   // ---------- events from the table ----------
@@ -4919,7 +4931,7 @@ class PokerView {
       case 'hand': {
         this.hand = { n: e.n, button: e.button, sbSeat: e.sbSeat, bbSeat: e.bbSeat, board: [], street: 0, done: false, pot: 0, bets: Array(8).fill(0), dealt: Array(8).fill(false), folded: Array(8).fill(false), allin: Array(8).fill(false), hole: null, cur: -1, turn: null, shown: {} };
         for (const i of e.seats) this.hand.dealt[i] = true; this.pre = null; this.startStack = me >= 0 && e.seats.includes(me) ? this.myChips() : null;
-        this.board.querySelectorAll('.bslot').forEach(s => { s.innerHTML = ''; }); for (const el of this.seatEl) { el.querySelector('.pact') && (el.querySelector('.pact').className = 'pact'); const d = el.querySelector('.pdesc'); if (d) { d.textContent = ''; d.classList.remove('odds'); } el.classList.remove('win', 'lose'); }
+        this.board.querySelectorAll('.bslot').forEach(s => { s.innerHTML = ''; s.classList.remove('best'); }); for (const c of this.cardEl) c.classList.remove('shown'); for (const el of this.seatEl) { el.querySelector('.pact') && (el.querySelector('.pact').className = 'pact'); const d = el.querySelector('.pdesc'); if (d) { d.textContent = ''; d.classList.remove('odds'); } el.classList.remove('win', 'lose'); }
         this.renderHand(); this.controls(); Snd.shuffle(); return 500 * k;
       }
       case 'post': { H.bets[e.seat] = e.amt; this.stackSet(e.seat, e.stack); this.setBet(e.seat, e.amt); if (e.allin) H.allin[e.seat] = true; this.bubble(e.seat, e.kind === 'sb' ? 'Small blind' : e.kind === 'bb' ? 'Big blind' : 'Post', 'post'); Snd.chip(1); return 160 * k; }
@@ -4929,9 +4941,9 @@ class PokerView {
         this.flyCards(e.seat); Snd.card(); this.renderStrength(); return 110 * k;
       }
       case 'turn': {
-        H.cur = e.seat; H.turn = e; H.deadline = e.deadline; this.turnStart = Date.now(); this.turnMs = Math.max(1000, (e.deadline || 0) - (e.now || 0)) || 22000;
+        H.cur = e.seat; H.turn = e; H.deadline = e.deadline; this.turnStart = Date.now(); this.turnMs = Math.max(1000, (e.deadline || 0) - (e.now || 0)) || 35000;
         this.renderStateClasses();
-        if (e.seat === me) { if (this.autoPre()) return 0; Snd.tone(0, 880, { dur: .18, gain: .05 }); Snd.tone(.12, 1175, { dur: .22, gain: .045 }); this.setRaise(e.minTo); }
+        if (e.seat === me) { this.chipBuilt = false; if (this.autoPre()) return 0; Snd.tone(0, 880, { dur: .18, gain: .05 }); Snd.tone(.12, 1175, { dur: .22, gain: .045 }); this.setRaise(e.minTo); }
         this.controls(); return 0;
       }
       case 'act': {
@@ -4954,18 +4966,18 @@ class PokerView {
       }
       case 'board': {
         H.street = e.street; H.board = e.board.slice(); const slots = this.board.querySelectorAll('.bslot'), start = e.board.length - e.cards.length;
-        for (let j = 0; j < e.cards.length; j++) { slots[start + j].innerHTML = this.cardHTML(e.cards[j], 'flip'); Snd.card(); await new Promise(r => setTimeout(r, (e.cards.length > 1 ? 180 : 0) * k)); }
+        for (let j = 0; j < e.cards.length; j++) { slots[start + j].innerHTML = this.cardHTML(e.cards[j], 'pflip'); Snd.card(); await new Promise(r => setTimeout(r, (e.cards.length > 1 ? 180 : 0) * k)); }
         this.renderStrength(); if (H.allinHands) this.showOdds(); if (me >= 0 && H.dealt[me] && !H.folded[me]) this.pre = this.pre && this.pre.keep ? this.pre : null;
         this.controls(); return (e.cards.length > 1 ? 650 : 500) * k * (H.runout ? 1.8 : 1);
       }
       case 'runout': H.runout = true; return 300;
       case 'allin': { // all in and called: everyone still in turns their cards over, and the odds show as the board comes
         H.runout = true; H.allinHands = e.hands;
-        for (const x of e.hands) { H.shown[x.seat] = x.cards; this.cardEl[x.seat].innerHTML = x.cards.map(c => this.cardHTML(c, 'up flip')).join(''); }
+        for (const x of e.hands) { H.shown[x.seat] = x.cards; this.cardEl[x.seat].classList.add('shown'); this.cardEl[x.seat].innerHTML = x.cards.map(c => this.cardHTML(c, 'up pflip')).join(''); }
         Snd.flip(); this.showOdds(); return 1400 * k;
       }
       case 'show': {
-        H.shown[e.seat] = e.cards; const el = this.cardEl[e.seat]; el.innerHTML = e.cards.map(c => this.cardHTML(c, 'up flip')).join('');
+        H.shown[e.seat] = e.cards; const el = this.cardEl[e.seat]; el.classList.add('shown'); el.innerHTML = e.cards.map(c => this.cardHTML(c, 'up pflip')).join('');
         const d = this.seatEl[e.seat].querySelector('.pdesc'); if (d) { d.textContent = e.desc; d.classList.remove('odds'); } Snd.flip(); this.lastBest = this.lastBest || {}; this.lastBest[e.seat] = e.best;
         return 650 * k;
       }
@@ -5024,7 +5036,7 @@ class PokerView {
   timers() {
     const H = this.hand; if (!H || H.done || H.cur < 0 || !this.seatEl[H.cur]) return;
     const ring = this.seatEl[H.cur].querySelector('.pring circle'); if (!ring) return;
-    const frac = Math.max(0, 1 - (Date.now() - (this.turnStart || Date.now())) / (this.turnMs || 22000));
+    const frac = Math.max(0, 1 - (Date.now() - (this.turnStart || Date.now())) / (this.turnMs || 35000));
     ring.style.strokeDashoffset = (182 * (1 - frac)).toFixed(1); ring.parentNode.classList.toggle('low', frac < .3);
     if (H.cur === this.mySeat() && frac < .3 && !this._warned) { this._warned = true; Snd.tone(0, 660, { dur: .12, gain: .05 }); }
     if (H.cur !== this.mySeat()) this._warned = false;
@@ -5072,7 +5084,7 @@ class PokerView {
       if (msg) msg.textContent = s.sitout ? (busted ? 'You are out of chips. Add chips to keep playing.' : 'You are sitting out.') : this.inRound() ? 'Waiting for the next hand…' : others ? 'The next hand is about to start…' : 'Waiting for players: the casino\'s regulars are on their way.';
     }
     if (this.deck._h !== html) { this.deck._h = html; this.deck.innerHTML = html; }
-    this.el.classList.toggle('myturn', this.myTurn());
+    this.el.classList.toggle('myturn', this.myTurn()); this.renderRack();
     // the deck height can change: refit the table
     const dh = this.el.querySelector('.pkdeck').getBoundingClientRect().height; if (Math.abs((this._dh || 0) - dh) > 4) { this._dh = dh; this.fit(); }
   }
@@ -5081,7 +5093,7 @@ class PokerView {
     if (k === 'fold') { if (T && !T.toCall) { toast('You can check for free. Tap Fold again to fold anyway.'); if (this._foldAsk && Date.now() - this._foldAsk < 3000) { this.play('fold'); this._foldAsk = 0; } else this._foldAsk = Date.now(); return; } return this.play('fold'); }
     if (k === 'check' || k === 'call') return this.play(k);
     if (k === 'raise') return this.play('raise', this.raiseTo || T.minTo);
-    if (k.startsWith('s-') && T) { const f = k.slice(2); this.setRaise(f === 'min' ? T.minTo : f === 'all' ? T.maxTo : this.potRaise(+f)); this.deck._h = ''; this.controls(); return; }
+    if (k.startsWith('s-') && T) { const f = k.slice(2); this.chipBuilt = false; this.setRaise(f === 'min' ? T.minTo : f === 'all' ? T.maxTo : this.potRaise(+f)); this.deck._h = ''; this.controls(); return; }
     if (k.startsWith('pre-')) { const v = k.slice(4); this.pre = this.pre === v ? null : v; this.controls(); return; }
     if (k === 'sitout') { this.act('sitout', { on: true }); toast('You\'ll sit out from the next hand.', true); return; }
     if (k === 'back') { if (!(this.myChips() > 0)) return this.addChips(true); this.act('sitout', { on: false }); return; }

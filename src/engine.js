@@ -1906,7 +1906,7 @@ function slotLineRtp(M, strips, mults) {
 
 const Engine = {
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, slotLineRtp,
-  RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, shuffle, setRng, getRng, Shoe,
+  RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
   BJ_VARIANTS, BJ_SIDES, MMM_PAYS, DDM_SUITED_BJ, mmmResult, warResult, ddmAdvise, ddmEdge, bjAdvise, bjEdge, BJ_VARIANT_EDGE, bjRules, bjVariant, matchResult, sideOdds, bjSideEdge, bjSolveEdge, bjSolver, dealerDist, dealerFromUp, dealerFinal22,
   MATCH_PAYS, BJM_PAYS, BJM_MAX, PUSH22_PAYS, bjMatchResult, push22Result, push22Odds,

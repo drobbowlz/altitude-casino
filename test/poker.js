@@ -114,11 +114,11 @@ ok(probs === 0, 'in every recent hand the winnings equal the losses minus the ra
 // a player times out: checks if they can, folds otherwise, and is sat out
 if (!T.players.has(a.pid)) { L.handle(a.pid, { t: 'join', id: T.id, buyIn: 1000 }); run(2000); }
 if (T.players.get(a.pid).stack <= 0) L.handle(a.pid, { t: 'act', a: 'rebuy', amount: 1000 }); L.handle(a.pid, { t: 'act', a: 'sitout', on: false }); run(1000);
-a.auto = false; run(120000); const sa = T.players.get(a.pid); ok(sa && sa.sitout, 'a player who stops acting is sat out after timing out');
+a.auto = false; run(300000); const sa = T.players.get(a.pid); ok(sa && sa.sitout, 'a player who stops acting is sat out after timing out');
 ok(T.handN > 0 && !T.inRound() || T.inRound(), 'the game goes on without them');
 // leaving in the middle of a hand folds you and pays your stack back
 if (T.players.get(b.pid).stack < 300) L.handle(b.pid, { t: 'act', a: 'rebuy', amount: 600 }); L.handle(b.pid, { t: 'act', a: 'sitout', on: false }); run(30000);
-b.auto = false; let tries = 0; while (!(T.inRound() && T.hand.p[T.players.get(b.pid).seat] && !T.hand.p[T.players.get(b.pid).seat].folded && T.hand.street >= 1) && tries++ < 400) run(500);
+let tries = 0; while (!(T.inRound() && T.hand.p[T.players.get(b.pid).seat] && !T.hand.p[T.players.get(b.pid).seat].folded && T.hand.street >= 1) && tries++ < 1200) run(500); b.auto = false; // keep playing until b is in a hand past the flop
 const sb0 = T.stackOf(T.players.get(b.pid).seat); L.handle(b.pid, { t: 'leave' }); run(100);
 ok(b.left === sb0 / 100 && b.left > 0 && !T.players.has(b.pid), `leaving mid-hand folds and pays back the stack behind ($${b.left})`);
 // a disconnected player comes back to their seat

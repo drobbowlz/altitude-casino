@@ -608,7 +608,7 @@ class Table {
    hundred regulars in poker.js. A bot decides from PokerHand.viewFor(its seat): its own two cards and what the whole
    table has seen. It never sees the deck or anyone else's cards. Stacks are kept in cents. */
 const PK = (typeof module !== 'undefined' && module.exports) ? require('./poker.js') : G.Poker;
-const PK_T = { turn: 22000, disco: 4000, between: 3000, showdown: 2600, reconnect: 90000, botFirst: [700, 3000], botNext: [7000, 28000], sitoutHands: 60 };
+const PK_T = { turn: 35000, disco: 8000, between: 3800, showdown: 3200, reconnect: 90000, botFirst: [700, 3000], botNext: [7000, 28000], sitoutHands: 60 };
 const ct = d => Math.round(d * 100), dl = c => Math.round(c) / 100;
 const BOTS_BUSY = new Set(); // a regular sits at one table at a time
 // Which regulars turn up at each stakes level: the small games are full of recreational players, the big ones of pros.
@@ -766,7 +766,7 @@ class PokerTable {
     const i = H.cur, s = this.seats[i], key = H.n + ':' + H.log.length + ':' + i;
     if (!s || s.pid !== H.p[i].id) { this.timer = this.clock.set(() => { this.timer = null; if (this.inRound() && H.cur === i) this.flow(H.foldOut(i)); }, 300); return; }
     if (s.bot) {
-      const d = PK.botDecide(s.bot, H.viewFor(i), s.mem, this.rnd); const ms = Math.round(d.think * (this.T.bb >= 1000 ? 1.15 : 1));
+      const d = PK.botDecide(s.bot, H.viewFor(i), s.mem, this.rnd); const ms = Math.round(d.think * 1.3 * (this.T.bb >= 1000 ? 1.15 : 1)); // a touch more deliberate than the raw brain
       this.deadline = this.clock.now() + PK_T.turn; this.turnKey = key;
       this.timer = this.clock.set(() => { this.timer = null; if (!this.inRound() || H.cur !== i || this.turnKey !== key) return; this.flow(H.act(i, d.a, d.to)); }, ms);
       return;

@@ -5,7 +5,7 @@ PICTURE: the table itself fills the screen; every card and chip travels from sho
 COLOUR and TYPE: emerald felt (blackjack), cobalt felt (hold'em), oxblood leather, antique gold; Cinzel for felt print, Barlow Condensed for cards and controls.
 LAYOUT: a fixed table "stage" scaled to the window, with a landscape and a portrait cloth; lobby is a responsive page.
 */
-:root{color-scheme:dark;--gold:#d9b25c;--gold2:#a8813a;--ink:#f1e9d8;--mute:#a89c8a;--bg:#0b0908;--panel:#15110e;--line:rgba(217,178,92,.26);--hair:rgba(255,240,210,.08);--win:#45c97f;--lose:#f0604f;--cw:84px;--ch:118px;--ease:cubic-bezier(.2,.7,.2,1)}
+:root{color-scheme:dark;--gold:#d9b25c;--gold2:#a8813a;--ink:#f1e9d8;--mute:#a89c8a;--bg:#0b0908;--panel:#15110e;--line:rgba(217,178,92,.26);--hair:rgba(255,240,210,.08);--win:#45c97f;--lose:#f0604f;--cw:98px;--ch:138px;--ease:cubic-bezier(.2,.7,.2,1)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Barlow",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit}
@@ -893,3 +893,29 @@ body>.promo{position:fixed}
 .port .betsum{min-height:0}.port .bp{padding:3px 8px;font-size:13px}.port .bp i{font-size:10px}
 .port .act.db{width:66px;gap:2px}.port .db .cap{width:50px;height:50px}.port .db .cap svg{width:23px;height:23px}.port .db .cap em{font-size:20px}.port .db b{font-size:13px}.port .db small{font-size:11.5px}
 .port .db.mini{width:54px}.port .db.mini .cap{width:40px;height:40px}.port .db.big{width:76px}.port .db.big .cap{width:62px;height:62px}.port .db kbd{display:none}
+/* ===== 1.15 screen-sized controls: the top bar and the button deck sit outside the scaled felt ===== */
+.ui{position:absolute;inset:0;pointer-events:none;z-index:30}
+.ui>*{pointer-events:auto}
+.ui>.hud,.ui>.panel{zoom:var(--z,1)}
+.ui>.hud{position:absolute}.ui>.panel{position:absolute;left:0;right:0;bottom:0}
+.ui .sess{position:fixed}
+/* phone top bar: the essentials only */
+.ui.port .hud{gap:6px;padding:0 8px;height:52px}
+.ui.port .hud .ttl{display:none}
+.ui.port .hud .hb{padding:0 9px;min-width:0}.ui.port .hud .hb .t{display:none}
+.ui.port .hud .hb.jp,.ui.port .hud .hb.sessb{padding:3px 8px}
+.ui.port .hud .mecard{margin-left:auto}.ui.port .hud .mecard .mn,.ui.port .hud .mecard .cashv{display:none}
+.ui.port .hud [data-k="sound"]{display:none}.ui.port .hud .hb.jp span{display:none}.ui.port .hud .hb.jp b{font-size:15px}
+.ui.port .hud .hb.code{font-size:13px;padding:0 8px}
+/* side-bet chips are a touch smaller than main bets, and smaller still on a full table held upright */
+.stack.sidest{transform:scale(.74)}.stack.sidest.tight{transform:scale(.5)}
+/* phone on its side: one slim row (rack | dealer's display | buttons); the chip tabs float above the deck */
+.ui.short>.hud{height:44px}.ui.short .hud .ttl small,.ui.short .hud .tierbadge{display:none}.ui.short .hud .hb .t{display:none}.ui.short .hud .hb{padding:0 9px}
+.ui.short .panel.deck{grid-template-columns:auto minmax(120px,1fr) auto;gap:12px;padding:6px 12px 6px;overflow:visible}
+.ui.short .deck .betsum{display:none}.ui.short .deck .info{min-height:0;padding:5px 10px;font-size:13px}.ui.short .deck .info b{font-size:16px;display:inline;margin-right:6px}
+.ui.short .racktabs{position:absolute;left:12px;bottom:100%;margin-bottom:2px}
+.ui.short .act.db{width:64px;gap:2px}.ui.short .db .cap{width:48px;height:48px}.ui.short .db .cap svg{width:22px;height:22px}.ui.short .db b{font-size:13px}.ui.short .db small{font-size:11px}.ui.short .db kbd{display:none}
+.ui.short .db.mini{width:52px}.ui.short .db.mini .cap{width:38px;height:38px}.ui.short .db.big{width:72px;margin-left:4px}.ui.short .db.big .cap{width:58px;height:58px}
+.ui.short .rack .slot{transform:scale(.85);margin:-4px -3px}
+/* on touch screens every betting spot answers a finger a little outside its ring */
+.touch .spot::after,.touch #stage [data-k]::after{content:"";position:absolute;inset:-10px;border-radius:50%}

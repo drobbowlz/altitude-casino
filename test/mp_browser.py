@@ -57,13 +57,15 @@ async def main():
             print(name, 'chips', info['chips'], 'players', info['players'], 'phase', info['phase'])
         # chip colors: what Danny has on the felt must look the same on everyone's screen
         for name, ctx, pg in pages: await pg.evaluate('clearInterval(window.__auto)')
-        for _ in range(60):
+        for attempt in range(4): # the others may have pressed Ready already: if the betting timer sweeps Danny's bet away, try the next hand
+          for _ in range(90):
             if not await d.evaluate('window.__casino.game.inRound() || window.__casino.game.pumping'): break
             await d.wait_for_timeout(500)
-        await d.evaluate("""(() => { const g = window.__casino.game; if (g.myPending()) return; if (g.game === 'craps') { g.sel = 5; g.place('field'); g.sel = 1; g.place('field'); return; }
+          await d.evaluate("""(() => { const g = window.__casino.game; if (g.myPending()) return; if (g.game === 'craps') { g.sel = 5; g.place('field'); g.sel = 1; g.place('field'); return; }
           if (g.game === 'bac') { g.sel = 25; g.place('player'); g.sel = 5; g.place('player'); return; } if (g.game === 'rou') { g.sel = 25; g.place('red'); g.sel = 1; g.place('red'); return; }
           if (g.game === 'bj') { const i = g.seats.indexOf(g.me); g.sel = 25; g.addChip(i); g.sel = 5; g.addChip(i); return; } g.sel = 25; g.clickBet(g.seats.indexOf(g.me), 'ante'); g.sel = 5; g.clickBet(g.seats.indexOf(g.me), 'ante'); })()""")
-        await d.wait_for_timeout(1500)
+          await d.wait_for_timeout(1500)
+          if await d.evaluate('window.__casino.game.myPending() > 0 && !window.__casino.game.inRound()'): break
         mine = await d.evaluate('JSON.stringify(window.__casino.game.lookNow())'); dpid = await d.evaluate('window.__casino.game.me')
         theirs = [await pg.evaluate(f"JSON.stringify(window.__casino.game.looks['{dpid}'] || {{}})") for _, _, pg in pages[1:]]
         good = all(t == mine for t in theirs)  # the same everywhere (a rebet without chip records draws the default mix on every screen)

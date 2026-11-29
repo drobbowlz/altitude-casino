@@ -15,6 +15,8 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     **{f'sl-{m}-{y}': ('slsym', 220, 220, f'{m}:{y}', 86) for m in ('dragon', 'goal') for y in ('A', 'K', 'Q', 'J', 'T', 'N', 'O')},
     **{f'sl-fire-{y}': ('slsym', 220, 220, f'fire:{y}', 86) for y in ('Or', 'Og', 'Ob', 'Oy')},
     **{f'sl-pot-{c}': ('slpot', 260, 260, c, 86) for c in 'rgb'}, **{f'sl-bg-{m}': ('slbg', 1600, 1000, m, 72) for m in ('dragon', 'fire', 'goal')}, 'cover-slots': ('slcover', 1600, 900, None, 80),
+    'cover-poker': ('pkcover', 1600, 900, None, 80),
+    **{f'pk-{t}-{o}': ('pktable', 1500 if o == 'L' else 940, 940 if o == 'L' else 1500, f'{t}:{o}', 74) for t in ('low', 'main', 'high', 'salon') for o in 'LP'},
     **{f'btn-{c}': ('button', 256, 256, c, 90) for c in ('green', 'red', 'gold', 'blue', 'slate', 'teal', 'ivory', 'violet')}, 'mode-solo': ('modesolo', 1400, 820, None, 80), 'mode-multi': ('modemulti', 1400, 820, None, 80), 'puck-on': ('puck', 128, 128, 'on', 90), 'puck-off': ('puck', 128, 128, 'off', 90),
 }
 def fonts_css():

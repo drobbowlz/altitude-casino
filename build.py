@@ -8,7 +8,7 @@ _cards=_j.loads((s/'cards.json').read_text())
 ART_JS=('const ART=(()=>{const b='+_j.dumps(_art,separators=(',',':'))+',o={};for(const k in b){const t=atob(b[k]),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);'
   'o[k]=URL.createObjectURL(new Blob([u],{type:"image/webp"}));}return o})();\n'
   'const CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
-html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text()).replace('/*ART*/',ART_JS)
+html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text()).replace('/*ART*/',ART_JS)
 pathlib.Path('dist').mkdir(exist_ok=True)
 pathlib.Path('dist/index.html').write_text(html)
 print('built', len(html)//1024, 'KB')

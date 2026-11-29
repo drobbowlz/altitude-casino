@@ -686,6 +686,47 @@ function symbolLights(scene, goal) {
 }
 async function loadSla() { if (!SLA) SLA = await (await fetch('/art/slotart.json')).json(); }
 Object.assign(SCENES, {
+  // The lobby tile for poker: a flop, two hole cards, stacks and the dealer button on green felt (1.17).
+  async pkcover(w, h) {
+    rng = 51; const { r, scene } = stage(w, h);
+    scene.add(felt('#0a5a3a', 60, null, 6));
+    const rl = rail(17, Math.PI * .9, '#1e0e06'); rl.position.set(0, 0, -6.2); rl.rotation.y = Math.PI; scene.add(rl);
+    const bd = [C('A', 's'), C('K', 's'), C('9', 'h'), C('Q', 's'), null];
+    for (let i = 0; i < 5; i++) { const c = await card(bd[i]); c.position.set(-2.6 + i * 1.3, .02 + i * .001, -1.6); c.rotation.z = (rnd() - .5) * .04; scene.add(c); }
+    const h1 = await card(C('J', 's')); h1.position.set(-.5, .03, 2.3); h1.rotation.z = .16; scene.add(h1);
+    const h2 = await card(C('T', 's')); h2.position.set(.45, .04, 2.2); h2.rotation.z = -.1; scene.add(h2);
+    scene.add(stack([100, 100, 100, 100, 100, 25, 25], -4.4, 2.6), stack([500, 500, 500, 100, 100], 4.2, 2.4), stack([25, 25, 25, 25, 25, 25, 25, 25], 5.4, 1.2), stack([1000, 1000, 500, 500], -5.6, 1.0), stack([100, 100, 100, 25, 25, 25, 5, 5], .1, .6));
+    const db = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .12, 64), new THREE.MeshPhysicalMaterial({ color: '#f4f1ea', roughness: .3, clearcoat: .8 })); db.position.set(2.3, .06, 1.6); db.castShadow = true; scene.add(db);
+    lamp(scene, 0, 16, 7, 0, 1, 900, .45); scene.add(new THREE.HemisphereLight('#ffe9c9', '#04110a', .06));
+    const cam = new THREE.PerspectiveCamera(32, w / h, .1, 200); cam.position.set(0, 9.5, 12); cam.lookAt(0, 0, .4);
+    return finish(r, scene, cam, w, h, 13, .00022);
+  },
+  // A poker table seen from above: an oval of felt in a padded leather rail with a wooden racetrack (1.17).
+  // arg 'main:L' (landscape) or 'high:P' (portrait). The felt colors follow the stakes levels.
+  async pktable(w, h, arg) {
+    const [look, o] = arg.split(':'), P = o === 'P'; rng = 41;
+    const C = { low: ['#127a44', '#3b1c0e', '#5a3218'], main: ['#0e6e5a', '#2a1208', '#4a2410'], high: ['#173a6e', '#111114', '#2a1a10'], salon: ['#4a1424', '#0b0908', '#6a4a1a'] }[look];
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .8; scene.environmentIntensity = .08;
+    const A = P ? 3.3 : 5.6, B = P ? 5.6 : 3.3; // half-axes in world units (x across, z down the screen)
+    const ell = (a, b, n = 256) => { const sh = new THREE.Shape(); for (let i = 0; i <= n; i++) { const t = i / n * TAU; const x = a * Math.cos(t), y = b * Math.sin(t); i ? sh.lineTo(x, y) : sh.moveTo(x, y); } return sh; };
+    const ftex = tex(feltCanvas(C[0], 2048, 2048), true, 3);
+    const felt = new THREE.Mesh(new THREE.ShapeGeometry(ell(A, B)), new THREE.MeshStandardMaterial({ map: ftex, roughness: .96 })); felt.rotation.x = -Math.PI / 2; felt.receiveShadow = true; scene.add(felt);
+    // the wooden racetrack around the felt
+    const wt = tex(woodCanvas(1024, 256, '#2a1408', C[2]), true); wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(8, 1);
+    const tr = new THREE.Shape(); { const o2 = ell(A + .42, B + .42); tr.curves = o2.curves; tr.holes.push(new THREE.Path(ell(A + .02, B + .02).getPoints(256).reverse())); }
+    const track = new THREE.Mesh(new THREE.ExtrudeGeometry(tr, { depth: .06, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 3, curveSegments: 64 }), new THREE.MeshPhysicalMaterial({ color: C[2], roughness: .32, clearcoat: .9, clearcoatRoughness: .15 }));
+    track.rotation.x = -Math.PI / 2; track.position.y = 0; track.receiveShadow = true; scene.add(track);
+    // the padded rail: a closed tube of leather
+    const pts = []; for (let i = 0; i < 400; i++) { const t = i / 400 * TAU; pts.push(new THREE.Vector3((A + .95) * Math.cos(t), .28, (B + .95) * Math.sin(t))); }
+    const lt = tex(leatherCanvas(1024, 1024, C[1]), true); lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.repeat.set(36, 2);
+    const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 600, .55, 40, true), new THREE.MeshPhysicalMaterial({ map: lt, roughness: .5, clearcoat: .45, clearcoatRoughness: .4, sheen: .3 }));
+    rail.scale.y = .55; rail.castShadow = rail.receiveShadow = true; scene.add(rail);
+    // a faint printed line where the bets go
+    const line = new THREE.Mesh(new THREE.RingGeometry(1, 1.012, 256), new THREE.MeshBasicMaterial({ color: '#f3dfa0', transparent: true, opacity: .16 })); line.scale.set(A * .62, B * .62, 1); line.rotation.x = -Math.PI / 2; line.position.y = .004; scene.add(line);
+    lamp(scene, 0, 16, 2, 0, 0, 300, .62); lamp(scene, -6, 12, -4, 0, 0, 60, .9, '#ffd9a0'); scene.add(new THREE.HemisphereLight('#fff1dc', '#100804', .05));
+    const hw = A + 1.6, hh = B + 1.6, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, .1, 50); cam.position.set(0, 20, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  },
   // One reel symbol, seen face on with a slight tilt: "dragon:P1", "fire:Or", "goal:A" …
   async slsym(w, h, arg) {
     await loadSla(); const [m, sym] = arg.split(':'); const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .82; scene.environmentIntensity = .4;

@@ -603,6 +603,284 @@ class Table {
   }
 }
 
+/* ---------- poker (1.17): players against each other, with bots filling seats. Online only. ----------
+   The table referee for Texas Hold'em. Bots sit as players: up to five per table (of eight seats), chosen from the
+   hundred regulars in poker.js. A bot decides from PokerHand.viewFor(its seat): its own two cards and what the whole
+   table has seen. It never sees the deck or anyone else's cards. Stacks are kept in cents. */
+const PK = (typeof module !== 'undefined' && module.exports) ? require('./poker.js') : G.Poker;
+const PK_T = { turn: 22000, disco: 4000, between: 3000, showdown: 2600, reconnect: 90000, botFirst: [700, 3000], botNext: [7000, 28000], sitoutHands: 60 };
+const ct = d => Math.round(d * 100), dl = c => Math.round(c) / 100;
+const BOTS_BUSY = new Set(); // a regular sits at one table at a time
+// Which regulars turn up at each stakes level: the small games are full of recreational players, the big ones of pros.
+const BOT_MIX = [
+  { fish: 5, station: 4, maniac: 3, weaktight: 2, rock: 2, oldschool: 2, tilter: 2, tag: 1.5, trapper: 1.5, lag: 1, shark: .4 },
+  { fish: 4, station: 3, maniac: 2, weaktight: 2, rock: 2, oldschool: 2, tilter: 2, tag: 2.5, trapper: 1.5, lag: 1.5, shark: .7 },
+  { fish: 2.5, station: 2, maniac: 2, weaktight: 2, rock: 2, oldschool: 2, tilter: 2, tag: 3, trapper: 1.5, lag: 2.5, shark: 1 },
+  { fish: 2, station: 1.5, maniac: 1.5, weaktight: 1.5, rock: 2, oldschool: 1.5, tilter: 2, tag: 3.5, trapper: 1.5, lag: 3, shark: 1.5 },
+  { fish: 2.5, station: 1, maniac: 2, weaktight: 1, rock: 1.5, oldschool: 1, tilter: 2, tag: 3.5, trapper: 1.5, lag: 3, shark: 2 }, // the whales are back at the top
+];
+const MONEY_KEYS = ['amt', 'stack', 'bet', 'to', 'pot', 'toCall', 'minTo', 'maxTo', 'high', 'rake', 'sb', 'bb'];
+function pkMoney(e) { // engine events in cents → dollars for the players
+  const o = Object.assign({}, e); for (const k of MONEY_KEYS) if (typeof o[k] === 'number') o[k] = dl(o[k]);
+  if (o.pay) { const p = {}; for (const k in o.pay) p[k] = dl(o.pay[k]); o.pay = p; }
+  if (Array.isArray(o.stacks)) o.stacks = o.stacks.map(x => x == null ? null : dl(x));
+  if (Array.isArray(o.pots)) o.pots = o.pots.map(p => ({ amt: dl(p.amt), seats: p.seats }));
+  return o;
+}
+class PokerTable {
+  constructor(opts, clock) {
+    this.id = opts.id; this.code = opts.code; this.game = 'poker'; this.clock = clock; this.solo = false; this.isPublic = !!opts.isPublic;
+    this.tierIdx = Math.max(0, Math.min(PK.PK_TIERS.length - 1, opts.limitIdx | 0)); const T = this.T = PK.PK_TIERS[this.tierIdx];
+    const r = opts.rules || {}; this.botTarget = Math.max(0, Math.min(PK.PK_MAX_BOTS, r.bots == null ? 3 : r.bots | 0));
+    this.name = cleanText(opts.name).slice(0, 32) || `${T.name} $${T.sb}/$${T.bb}`;
+    this.rules = { tier: this.tierIdx, tierName: T.name, sb: T.sb, bb: T.bb, min: T.min, max: T.max, bots: this.botTarget, rake: PK.PK_RAKE, rakeCap: T.cap, seats: PK.PK_SEATS, look: T.look };
+    this.seats = Array(PK.PK_SEATS).fill(null); this.players = new Map(); this.hand = null; this.handN = 0; this.button = -1;
+    this.timer = null; this.deadline = 0; this.nextT = null; this.fillT = null; this.talkT = []; this.turnKey = '';
+    this.chat = []; this.hist = []; this.out = () => {}; this.onLeft = () => {}; this.emptySince = clock.now(); this.created = clock.now(); this.closed = false;
+    this.rnd = n => E.getRng()(n); this.rounds = 0; this.log = []; this.seq = 0;
+  }
+  // ---------- info ----------
+  humans() { return this.seats.filter(s => s && !s.bot); }
+  botsSeated() { return this.seats.filter(s => s && s.bot).length; }
+  summary() {
+    const T = this.T; return { id: this.id, code: this.isPublic ? this.code : undefined, game: 'poker', name: this.name, isPublic: this.isPublic, min: T.sb, max: T.bb, blinds: `$${T.sb.toLocaleString('en-US')}/$${T.bb.toLocaleString('en-US')}`, tier: this.tierIdx,
+      seated: this.seats.filter(Boolean).length, seats: PK.PK_SEATS, humans: this.humans().length, bots: this.botsSeated(), open: this.seats.filter(s => !s).length, players: this.seats.filter(Boolean).map(s => s.name) };
+  }
+  inRound() { return !!(this.hand && !this.hand.done); }
+  stackOf(i) { const s = this.seats[i]; if (!s) return 0; const hp = this.hand && !this.hand.done && this.hand.p[i] && this.hand.p[i].id === s.pid ? this.hand.p[i] : null; return hp ? hp.stack : s.stack; }
+  seatView(i) { const s = this.seats[i]; return s && { seat: i, pid: s.pid, name: s.name, avatar: s.avatar, stack: dl(this.stackOf(i)), bot: !!s.bot, connected: s.connected, sitout: !!s.sitout, post: !!s.mustPost, rebuy: dl(s.pendingRebuy || 0) }; }
+  handView(pid) {
+    const H = this.hand; if (!H) return null; const mine = this.seats.findIndex(s => s && s.pid === pid);
+    const bets = H.p.map(p => p ? dl(p.bet) : 0), total = H.p.reduce((a, p) => a + (p ? p.total : 0), 0), cur = H.p.reduce((a, p) => a + (p ? p.bet : 0), 0);
+    return { n: H.n, button: H.button, sbSeat: H.sbSeat, bbSeat: H.bbSeat, board: H.board.slice(), street: H.street, done: H.done, pot: dl(total - cur - (H.done ? 0 : 0)), bets,
+      dealt: H.p.map(p => !!p), folded: H.p.map(p => !!(p && p.folded)), allin: H.p.map(p => !!(p && p.allin)), hole: mine >= 0 && H.p[mine] && H.p[mine].id === pid ? H.p[mine].hole.slice() : null,
+      cur: H.done ? -1 : H.cur, turn: !H.done && H.cur >= 0 ? pkMoney(H.turnEv()) : null, deadline: this.deadline, now: this.clock.now(), shown: this.shown || {} };
+  }
+  snapshot(pid) {
+    return { table: Object.assign(this.summary(), { code: this.code, rules: this.rules, solo: false, timers: PK_T }), you: pid, players: [], seats: this.seats.map((s, i) => this.seatView(i)),
+      button: this.button, hand: this.handView(pid), chat: this.chat.slice(-30), hist: this.hist.slice(0, 15), now: this.clock.now(), phase: this.inRound() ? 'turn' : 'idle', bets: [], sides: [], looks: {} };
+  }
+  // ---------- messages: each player sees their own cards only ----------
+  send(pid, evs) { this.out({ t: 'ev', seq: ++this.seq, at: this.clock.now(), evs }, pid); }
+  broadcast(evs) {
+    if (!evs.length) return;
+    for (const s of this.humans()) if (s.connected) this.send(s.pid, evs.map(e => e.t === 'hole' && this.seats[e.seat] !== s ? Object.assign({}, e, { cards: null }) : e));
+  }
+  say(seat, text) { const s = this.seats[seat]; if (!s || !text) return; const msg = { t: 'chat', pid: s.pid, name: s.name, text, at: this.clock.now(), bot: !!s.bot }; this.chat.push(msg); if (this.chat.length > 60) this.chat.shift(); for (const h of this.humans()) if (h.connected) this.out(msg, h.pid); }
+  later(ms, fn) { const id = this.clock.set(() => { this.talkT = this.talkT.filter(x => x !== id); if (!this.closed) fn(); }, ms); this.talkT.push(id); }
+  // ---------- seats ----------
+  freeSeats() { return this.seats.map((s, i) => s ? -1 : i).filter(i => i >= 0); }
+  join(info, buyIn) {
+    const pid = info.pid, ex = this.players.get(pid);
+    if (ex) { ex.connected = true; ex.discoAt = 0; this.broadcast([{ t: 'seat', seat: ex.seat, p: this.seatView(ex.seat) }]); if (this.inRound() && this.hand.cur === ex.seat) this.armTurn(); this.maybeStart(); return { ok: true, snap: this.snapshot(pid) }; }
+    buyIn = money(+buyIn || 0); const T = this.T;
+    if (!(buyIn === 0 || (buyIn >= T.min - 1e-9 && buyIn <= T.max + 1e-9))) return { err: `The buy-in at this table is $${T.min.toLocaleString('en-US')} to $${T.max.toLocaleString('en-US')}.` }; // 0: sit first, buy in at the table
+    const free = this.freeSeats(); if (!free.length) return { err: 'That table is full.' };
+    const want = info.seat != null && free.includes(info.seat) ? info.seat : free[this.rnd(free.length)];
+    const s = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), bot: null, stack: ct(buyIn), seat: want, connected: true, sitout: !buyIn, mustPost: this.handN > 0, timeouts: 0, sitHands: 0, pendingRebuy: 0, discoAt: 0 };
+    this.seats[want] = s; this.players.set(pid, s); this.emptySince = 0;
+    this.broadcast([{ t: 'seat', seat: want, p: this.seatView(want) }]);
+    if (!this.started) { this.started = true; this.fill(true); } else this.fill(false);
+    this.maybeStart(); return { ok: true, snap: this.snapshot(pid) };
+  }
+  leave(pid) {
+    const s = this.players.get(pid); if (!s) return; const i = s.seat;
+    if (this.inRound() && this.hand.p[i] && this.hand.p[i].id === pid && !this.hand.p[i].folded) this.flow(this.hand.foldOut(i)); // leaving folds your hand
+    const stack = this.stackOf(i) + (s.pendingRebuy || 0);
+    this.seats[i] = null; this.players.delete(pid);
+    this.broadcast([{ t: 'seat', seat: i, p: null }]); this.onLeft(pid, dl(stack));
+    if (!this.humans().length) { this.emptySince = this.clock.now(); this.pause(); }
+    else this.fill(false);
+  }
+  disconnect(pid) {
+    const s = this.players.get(pid); if (!s) return; s.connected = false; s.discoAt = this.clock.now();
+    this.broadcast([{ t: 'seat', seat: s.seat, p: this.seatView(s.seat) }]);
+    if (this.inRound() && this.hand.cur === s.seat) this.armTurn();
+    this.clock.set(() => { const q = this.players.get(pid); if (q && !q.connected && this.clock.now() - q.discoAt >= PK_T.reconnect - 5) this.leave(pid); }, PK_T.reconnect);
+  }
+  // ---------- what players do ----------
+  action(pid, m) {
+    const s = this.players.get(pid); if (!s) return 'You are not at this table.';
+    switch (m.a) {
+      case 'look': return null;
+      case 'pk': {
+        const H = this.hand; if (!this.inRound() || H.cur !== s.seat || !H.p[s.seat] || H.p[s.seat].id !== pid) return 'Not your turn.';
+        const a = ['fold', 'check', 'call', 'raise'].includes(m.do) ? m.do : 'fold'; s.timeouts = 0;
+        if (s.sitout && a !== 'fold') { s.sitout = false; this.broadcast([{ t: 'seat', seat: s.seat, p: this.seatView(s.seat) }]); }
+        this.clearTurn(); this.flow(H.act(s.seat, a, ct(+m.to || 0))); return null;
+      }
+      case 'sitout': {
+        s.sitout = !!m.on; if (!s.sitout) { s.timeouts = 0; s.sitHands = 0; }
+        this.broadcast([{ t: 'seat', seat: s.seat, p: this.seatView(s.seat) }]); this.maybeStart(); return null;
+      }
+      case 'rebuy': {
+        const amt = money(+m.amount || 0), now = this.stackOf(s.seat) + (s.pendingRebuy || 0);
+        if (!(amt > 0) || now + ct(amt) > ct(this.T.max) + 1) return `You can have up to $${this.T.max.toLocaleString('en-US')} at this table.`;
+        if (now <= 0 && amt < this.T.min - 1e-9) return `The buy-in at this table is at least $${this.T.min.toLocaleString('en-US')}.`;
+        if (this.inRound() && this.hand.p[s.seat] && this.hand.p[s.seat].id === pid && !this.hand.p[s.seat].folded) s.pendingRebuy = (s.pendingRebuy || 0) + ct(amt); // added when this hand is over
+        else { s.stack += ct(amt); if (this.inRound() && this.hand.p[s.seat] && this.hand.p[s.seat].id === pid) this.hand.p[s.seat].stack += ct(amt); }
+        this.broadcast([{ t: 'seat', seat: s.seat, p: this.seatView(s.seat) }]); this.maybeStart(); return null;
+      }
+      case 'seat': { // move to another empty seat between your hands
+        const to = m.seat | 0; if (to < 0 || to >= PK.PK_SEATS || this.seats[to]) return 'That seat is taken.';
+        if (this.inRound() && this.hand.p[s.seat] && this.hand.p[s.seat].id === pid && !this.hand.p[s.seat].folded) return 'Wait for this hand to finish.';
+        const from = s.seat; this.seats[from] = null; this.seats[to] = s; s.seat = to; s.mustPost = this.handN > 0;
+        this.broadcast([{ t: 'seat', seat: from, p: null }, { t: 'seat', seat: to, p: this.seatView(to) }]); return null;
+      }
+      default: return 'Unknown action.';
+    }
+  }
+  // ---------- the hand ----------
+  eligible() { return this.seats.map((s, i) => s && !s.sitout && !s.leaving && s.stack > 0 && (s.bot || true) ? i : -1).filter(i => i >= 0); }
+  maybeStart(wait) {
+    if (this.closed || this.inRound() || this.nextT) return;
+    const el = this.eligible(); if (el.length < 2 || !el.some(i => !this.seats[i].bot && this.seats[i].connected)) return;
+    this.nextT = this.clock.set(() => { this.nextT = null; this.startHand(); }, wait == null ? 1200 : wait);
+  }
+  startHand() {
+    if (this.closed || this.inRound()) return; const el = this.eligible();
+    if (el.length < 2 || !el.some(i => !this.seats[i].bot && this.seats[i].connected)) return;
+    let b = this.button; do b = (b + 1 + PK.PK_SEATS) % PK.PK_SEATS; while (!el.includes(b)); this.button = b;
+    const seats = this.seats.map((s, i) => el.includes(i) ? { id: s.pid, stack: s.stack } : null);
+    const T = this.T, H = new PK.PokerHand({ seats, button: b, sb: ct(T.sb), bb: ct(T.bb), unit: Math.max(50, ct(T.sb) / 2), rakePct: PK.PK_RAKE, rakeCap: ct(T.cap), n: ++this.handN });
+    this.hand = H; this.shown = {}; this.rounds++;
+    let evs = H.start();
+    // newcomers post a big blind to come in (unless they are in the blinds already)
+    const posts = [];
+    for (const i of el) { const s = this.seats[i]; if (!H.done && s.mustPost && i !== H.sbSeat && i !== H.bbSeat && H.p[i] && !H.p[i].allin && H.p[i].bet === 0) { const a = H.put(i, H.bb); posts.push({ t: 'post', seat: i, kind: 'new', amt: a, stack: H.p[i].stack, allin: H.p[i].allin }); } s.mustPost = false; s.hands = (s.hands || 0) + 1; }
+    if (posts.length) { const k = evs.findIndex(e => e.t === 'hole'); evs.splice(k, 0, ...posts); const last = evs[evs.length - 1]; if (last.t === 'turn') evs[evs.length - 1] = H.turnEv(); }
+    this.flow(evs);
+  }
+  flow(evs) {
+    const H = this.hand; if (!H) return;
+    for (const e of evs) { if (e.t === 'show') this.shown[e.seat] = e.cards; if (e.t === 'allin') for (const x of e.hands) this.shown[x.seat] = x.cards; }
+    const out = evs.map(pkMoney); const last = out[out.length - 1];
+    if (!H.done && last && last.t === 'turn') { this.armTurn(true); last.deadline = this.deadline; last.now = this.clock.now(); }
+    this.broadcast(out);
+    if (H.done) this.endHand(evs);
+  }
+  clearTurn() { if (this.timer) this.clock.clear(this.timer); this.timer = null; this.deadline = 0; }
+  // Whoever's turn it is: a bot thinks for a while and acts; a player has the turn timer.
+  armTurn(fresh) {
+    const H = this.hand; this.clearTurn(); if (!this.inRound() || H.cur < 0) return;
+    const i = H.cur, s = this.seats[i], key = H.n + ':' + H.log.length + ':' + i;
+    if (!s || s.pid !== H.p[i].id) { this.timer = this.clock.set(() => { this.timer = null; if (this.inRound() && H.cur === i) this.flow(H.foldOut(i)); }, 300); return; }
+    if (s.bot) {
+      const d = PK.botDecide(s.bot, H.viewFor(i), s.mem, this.rnd); const ms = Math.round(d.think * (this.T.bb >= 1000 ? 1.15 : 1));
+      this.deadline = this.clock.now() + PK_T.turn; this.turnKey = key;
+      this.timer = this.clock.set(() => { this.timer = null; if (!this.inRound() || H.cur !== i || this.turnKey !== key) return; this.flow(H.act(i, d.a, d.to)); }, ms);
+      return;
+    }
+    const ms = s.connected ? PK_T.turn : PK_T.disco; this.deadline = this.clock.now() + ms;
+    this.timer = this.clock.set(() => {
+      this.timer = null; if (!this.inRound() || H.cur !== i) return; const L = H.legal(i);
+      if (L.check) this.flow(H.act(i, 'check')); else { this.flow(H.act(i, 'fold')); }
+      if (s.connected) { s.timeouts = (s.timeouts || 0) + 1; if (!L.check || s.timeouts >= 2) { s.sitout = true; this.broadcast([{ t: 'seat', seat: s.seat, p: this.seatView(s.seat) }, { t: 'sitout', seat: s.seat, why: 'time' }]); } }
+    }, ms);
+  }
+  endHand(evs) {
+    const H = this.hand; this.clearTurn();
+    // stacks come back from the hand to the seats (if the same player is still sitting there)
+    for (const i of H.order) { const s = this.seats[i]; if (s && s.pid === H.p[i].id) s.stack = H.p[i].stack; }
+    // the hand history everyone can see
+    const name = i => (this.seats[i] && this.seats[i].pid === H.p[i].id ? this.seats[i].name : H.p[i] && H.p[i].id) || '?';
+    const wins = evs.filter(e => e.t === 'win'), shows = evs.filter(e => e.t === 'show');
+    const rec = { n: H.n, board: H.board.slice(), rake: dl(H.rake), pot: dl(H.p.reduce((a, p) => a + (p ? p.total : 0), 0)),
+      winners: wins.map(w => ({ names: (w.seats || [w.seat]).map(name), amt: dl(w.amt), desc: w.desc || '', side: !!w.side, uncontested: !!w.uncontested })),
+      shown: shows.map(e => ({ name: name(e.seat), cards: e.cards, desc: e.desc })), players: H.order.map(i => ({ name: name(i), net: dl(H.p[i].stack - H.p[i].start) })) };
+    this.hist.unshift(rec); this.hist.length = Math.min(this.hist.length, 30);
+    this.log.push({ n: H.n, at: this.clock.now(), board: rec.board, winners: rec.winners, players: rec.players }); if (this.log.length > 60) this.log.shift();
+    // the bots take note of what they saw, and react
+    const bigBB = 40 * H.bb;
+    for (const i of H.order) {
+      const s = this.seats[i]; if (!s || !s.bot || s.pid !== H.p[i].id) continue;
+      const net = PK.botObserve(s.bot, s.mem, H, s.pid, H.bb); s.sessNet = (s.sessNet || 0) + net;
+      const won = wins.some(w => (w.seats || [w.seat]).includes(i)), pot = rec.pot * 100;
+      let line = null;
+      if (won && pot >= bigBB) line = PK.botChat(s.bot, 'bigwin', this.rnd);
+      else if (!won && net <= -bigBB / 2 && shows.some(e => e.seat === i && E.catOf(e.score) >= 2)) line = PK.botChat(s.bot, 'badbeat', this.rnd);
+      else if (!won && shows.length && pot >= bigBB && !H.p[i].folded) line = PK.botChat(s.bot, 'nh', this.rnd);
+      if (line) this.later(700 + this.rnd(2200), () => this.say(i, line));
+    }
+    this.broadcast([{ t: 'hist', rec }]);
+    const wait = PK_T.between + (shows.length ? PK_T.showdown : 0) + (evs.some(e => e.t === 'runout') ? 2500 : 0);
+    this.after = this.clock.set(() => { this.after = null; this.tidy(); }, Math.min(wait, PK_T.between + 400));
+    this.maybeStart(wait);
+  }
+  // Between hands: rebuys, busted players, bots coming and going.
+  tidy() {
+    const evs = [];
+    for (let i = 0; i < PK.PK_SEATS; i++) {
+      const s = this.seats[i]; if (!s) continue;
+      if (s.pendingRebuy) { s.stack += s.pendingRebuy; s.pendingRebuy = 0; evs.push({ t: 'seat', seat: i, p: this.seatView(i) }); }
+      if (s.bot && s.leaving) { this.later(300, () => this.botLeave(i, 'leave')); continue; }
+      if (!s.bot) {
+        if (s.stack <= 0 && !s.sitout) { s.sitout = true; evs.push({ t: 'seat', seat: i, p: this.seatView(i) }, { t: 'sitout', seat: i, why: 'bust' }); }
+        if (s.sitout && ++s.sitHands > PK_T.sitoutHands) { this.later(10, () => this.leave(s.pid)); }
+        continue;
+      }
+      // a bot decides whether to rebuy, top up, call it a night or hit and run
+      const b = s.bot, bb = ct(this.T.bb), inBB = s.stack / bb;
+      if (s.stack < bb) {
+        if (this.rnd(1000) < b.rebuy * 1000) { s.stack = this.botBuyIn(b); evs.push({ t: 'seat', seat: i, p: this.seatView(i) }); }
+        else { this.later(400 + this.rnd(1500), () => this.botLeave(i, 'bust')); }
+      } else if (s.hands >= s.budget || (s.stack >= 2 * s.buyIn && this.rnd(1000) < b.hitRun * 300)) this.later(500 + this.rnd(2500), () => this.botLeave(i, 'leave'));
+      else if (inBB < 40 && b.buyIn === 'max' && this.rnd(3) === 0) { s.stack = Math.max(s.stack, this.botBuyIn(b)); evs.push({ t: 'seat', seat: i, p: this.seatView(i) }); }
+    }
+    this.broadcast(evs); this.fill(false);
+  }
+  // ---------- bots ----------
+  botBuyIn(b) { const T = this.T, bb = ct(T.bb), lo = ct(T.min), hi = ct(T.max); const v = b.buyIn === 'max' ? hi : b.buyIn === 'min' ? lo : lo + (hi - lo) * (.35 + this.rnd(30) / 100); return Math.round(v / bb) * bb; }
+  fill(first) { // bring bots up to the number this table asked for, a few seconds apart, while players are here
+    if (this.fillT || this.closed || !this.humans().length) return;
+    if (this.botsSeated() >= this.botTarget || !this.freeSeats().length) return;
+    const [a, b] = first ? PK_T.botFirst : PK_T.botNext;
+    this.fillT = this.clock.set(() => { this.fillT = null; this.addBot(); this.fill(first); }, a + this.rnd(b - a));
+  }
+  addBot() {
+    if (this.closed || this.botsSeated() >= this.botTarget) return; const free = this.freeSeats(); if (!free.length) return;
+    const mix = BOT_MIX[this.tierIdx], here = new Set(this.seats.filter(Boolean).map(s => s.pid));
+    const pool = PK.BOTS.filter(b => !BOTS_BUSY.has(b.id) && !here.has(b.id)), use = pool.length ? pool : PK.BOTS.filter(b => !here.has(b.id));
+    let tot = 0; for (const b of use) tot += mix[b.kind] || 1; let x = this.rnd(Math.max(1, Math.round(tot * 1000))) / 1000, bot = use[0];
+    for (const b of use) { x -= mix[b.kind] || 1; if (x < 0) { bot = b; break; } }
+    BOTS_BUSY.add(bot.id); const i = free[this.rnd(free.length)];
+    const st = this.botBuyIn(bot);
+    this.seats[i] = { pid: bot.id, name: bot.name, avatar: bot.avatar, bot, stack: st, buyIn: st, seat: i, connected: true, sitout: false, mustPost: this.handN > 0, mem: { opp: {} }, hands: 0, budget: 40 + this.rnd(220) };
+    this.broadcast([{ t: 'seat', seat: i, p: this.seatView(i) }]);
+    const hi = PK.botChat(bot, 'hello', this.rnd); if (hi) this.later(1500 + this.rnd(4000), () => this.say(i, hi));
+    this.maybeStart();
+  }
+  botLeave(i, why) {
+    const s = this.seats[i]; if (!s || !s.bot) return;
+    if (this.inRound() && this.hand.p[i] && this.hand.p[i].id === s.pid && !this.hand.p[i].folded) { s.leaving = true; return; } // finishes the hand first
+    const line = PK.botChat(s.bot, why, this.rnd); if (line) this.say(i, line);
+    this.seats[i] = null; BOTS_BUSY.delete(s.pid); this.broadcast([{ t: 'seat', seat: i, p: null }]); this.fill(false);
+  }
+  // Nobody left but bots: stop, and call off a hand in progress (the bots get back what they put in).
+  pause() {
+    this.clearTurn(); for (const k of ['nextT', 'fillT']) if (this[k]) { this.clock.clear(this[k]); this[k] = null; }
+    if (this.inRound()) { const H = this.hand; for (const i of H.order) { const s = this.seats[i]; if (s && s.pid === H.p[i].id) s.stack = H.p[i].stack + H.p[i].total; } H.done = true; this.hand = null; }
+  }
+  clearTimer() { // the table is closing: stop everything and let the bots go
+    this.closed = true; this.clearTurn(); for (const id of [this.nextT, this.fillT, this.after, ...this.talkT]) if (id) this.clock.clear(id);
+    for (const s of this.seats) if (s && s.bot) BOTS_BUSY.delete(s.pid);
+  }
+  // ---------- the developer console ----------
+  adminView(n = 40) {
+    return { id: this.id, code: this.code, game: 'poker', name: this.name, variant: this.T.name, min: this.T.sb, max: this.T.bb, solo: false, isPublic: this.isPublic, phase: this.inRound() ? 'turn' : 'idle', rounds: this.handN, luck: 0, luckP: {}, force: null,
+      players: this.seats.filter(Boolean).map(s => ({ pid: s.pid, name: s.name + (s.bot ? ' (bot)' : ''), chips: dl(this.stackOf(s.seat)), connected: s.connected, seats: [s.seat] })), log: this.log.slice(-n) };
+  }
+  adminCmd(c) {
+    const pid = c.pid ? String(c.pid) : null, s = pid ? this.seats.find(x => x && x.pid === pid) : null;
+    switch (c.op) {
+      case 'chips': { if (!s) return 'No such player at this table.'; const v = ct(+c.value || 0); const to = Math.max(0, c.set ? v : s.stack + v); s.stack = to; if (this.inRound() && this.hand.p[s.seat] && this.hand.p[s.seat].id === s.pid) this.hand.p[s.seat].stack = to; this.broadcast([{ t: 'seat', seat: s.seat, p: this.seatView(s.seat) }]); return null; }
+      case 'kick': if (!s) return 'No such player at this table.'; if (s.bot) this.botLeave(s.seat, 'leave'); else this.leave(s.pid); return null;
+      case 'close': for (const q of [...this.players.keys()]) this.leave(q); return null;
+      default: return 'Not at poker tables.';
+    }
+  }
+}
+
 class Lobby {
   constructor(clock, opts) {
     this.clock = clock; this.opts = opts || {}; this.tables = new Map(); this.byCode = new Map();
@@ -636,7 +914,7 @@ class Lobby {
   makeTable(opts) {
     if (this.tables.size >= (this.opts.maxTables || 300)) return null;
     const id = 't' + (++this.n) + Math.random().toString(36).slice(2, 7), code = this.code();
-    const t = new Table(Object.assign({}, opts, { id, code }), this.clock);
+    const t = opts.game === 'poker' ? new PokerTable(Object.assign({}, opts, { id, code }), this.clock) : new Table(Object.assign({}, opts, { id, code }), this.clock);
     t.out = (msg, pid) => this.send(pid, msg);
     t.onLeft = (pid, chips) => {
       this.where.delete(pid);
@@ -670,6 +948,7 @@ class Lobby {
         if (cur) return err('Leave your current table first.');
         let t;
         if (m.t === 'create') {
+          if (m.game === 'poker' && m.solo) return err('Poker tables are online: connect to the casino to play.');
           t = this.makeTable({ game: m.game, name: m.name, isPublic: !!m.isPublic, limitIdx: m.limitIdx | 0, rules: m.rules, solo: !!(this.opts.allowSolo && m.solo) });
           if (!t) return err('The casino is full right now. Try again soon.');
         } else {
@@ -677,7 +956,7 @@ class Lobby {
           t = this.tables.get(id);
           if (!t || t.solo || (!t.isPublic && !m.code)) return err(m.code ? 'No table has that code.' : 'That table has closed.');
         }
-        const r = t.join({ pid, name: c.name, avatar: c.avatar }, m.buyIn);
+        const r = t.join({ pid, name: c.name, avatar: c.avatar, seat: m.seat == null ? null : m.seat | 0 }, m.buyIn);
         if (r.err) { if (!t.players.size && m.t === 'create') this.drop(t); return err(r.err); }
         this.where.set(pid, t.id); return reply({ t: 'joined', snap: r.snap });
       }
@@ -779,6 +1058,6 @@ class Lobby {
 }
 
 const realClock = { now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
-const Host = { Table, Lobby, LIMITS, SEATS, TIMERS, JACKPOT, ANIM, GAMES, GAME_NAME, LAYOUT_GAMES, realClock, cleanName, cleanText };
+const Host = { Table, PokerTable, PK_T, Lobby, LIMITS, SEATS, TIMERS, JACKPOT, ANIM, GAMES, GAME_NAME, LAYOUT_GAMES, realClock, cleanName, cleanText };
 if (typeof module !== 'undefined' && module.exports) module.exports = Host; else G.Host = Host;
 })(typeof window !== 'undefined' ? window : globalThis);

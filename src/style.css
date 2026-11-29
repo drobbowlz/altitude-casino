@@ -998,7 +998,7 @@ body>.promo{position:fixed}
 @keyframes coinfall{from{transform:translateY(-60vh) rotate(0)}to{transform:translateY(80vh) rotate(720deg)}}
 .sdeck{position:absolute;left:0;right:0;bottom:0;z-index:4;display:grid;grid-template-columns:1fr auto 1fr;grid-template-areas:"win spin bet" "opt spin max";align-items:center;gap:6px 12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.88) 32%)}
 .sdeck .winbox{grid-area:win;justify-self:end}.sdeck .sbtn.spin{grid-area:spin}.sdeck .betbox{grid-area:bet;justify-self:start}.sdeck [data-k="max"]{grid-area:max;justify-self:start}
-.sdeck [data-k="turbo"]{grid-area:opt;justify-self:end;margin-right:62px}.sdeck [data-k="auto"]{grid-area:opt;justify-self:end}
+.sdeck [data-k="speed"]{grid-area:opt;justify-self:end;margin-right:62px}.sdeck [data-k="auto"]{grid-area:opt;justify-self:end}
 .sbtn{border:0;cursor:pointer;background:none;color:var(--ink)}
 .sbtn.mini{height:40px;min-width:54px;padding:0 12px;border-radius:20px;background:linear-gradient(#3a2c22,#1a120d);border:1px solid var(--line);font:700 15px "Barlow Condensed",sans-serif;letter-spacing:.08em;text-transform:uppercase;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 .sbtn.mini.on{background:linear-gradient(#80601f,#3d2b0c);color:#ffe9a8;border-color:#e9c26a}
@@ -1015,7 +1015,7 @@ body>.promo{position:fixed}
 .slotroom.wide .jpl{height:auto;min-height:44px;padding:6px 12px;flex-direction:column;align-items:flex-start;gap:0}
 .slotroom.wide .jpl span{font-size:clamp(12px,calc(var(--side)*.07),18px)}.slotroom.wide .jpl b{font-size:clamp(18px,calc(var(--side)*.12),32px)}.slotroom.wide .jpl.j-grand b{font-size:clamp(22px,calc(var(--side)*.15),40px)}
 .slotroom.wide .sdeck{left:auto;right:16px;top:50%;bottom:auto;transform:translateY(-50%);width:var(--side);background:none;grid-template-columns:1fr 1fr;grid-template-areas:"win win" "bet bet" "spin spin" "max opt" "auto auto";justify-items:center;gap:10px 8px;padding:0;zoom:var(--dz,1);width:calc(var(--side) / var(--dz,1));right:calc(16px / var(--dz,1))}
-.slotroom.wide .sdeck .winbox,.slotroom.wide .sdeck .betbox{justify-self:center}.slotroom.wide .sdeck [data-k="max"]{justify-self:center}.slotroom.wide .sdeck [data-k="turbo"]{grid-area:opt;margin:0;justify-self:center}.slotroom.wide .sdeck [data-k="auto"]{grid-area:auto;justify-self:center}
+.slotroom.wide .sdeck .winbox,.slotroom.wide .sdeck .betbox{justify-self:center}.slotroom.wide .sdeck [data-k="max"]{justify-self:center}.slotroom.wide .sdeck [data-k="speed"]{grid-area:opt;margin:0;justify-self:center}.slotroom.wide .sdeck [data-k="auto"]{grid-area:auto;justify-self:center}
 .slotroom.wide .sbtn.spin{width:min(120px,calc(var(--side)*.55));height:min(120px,calc(var(--side)*.55))}
 /* the machine picker */
 .smachs{display:grid;gap:12px}
@@ -1026,4 +1026,5 @@ body>.promo{position:fixed}
 .paytab td{vertical-align:middle}.paytab .psym,.tb .psym{width:34px;height:34px;vertical-align:middle;object-fit:contain}
 .tile.g-slots .tcover img{object-position:center}
 
-@media (max-width:520px){.sbar .hb .t{display:none}.sbar .ttl{font-size:17px}.sdeck{gap:6px 8px;padding-left:8px;padding-right:8px}.betbox{gap:3px}.betbox .sbtn.mini{min-width:34px;height:36px}.betbox div{min-width:50px}.sbtn.spin{width:92px;height:92px}.sdeck [data-k="turbo"]{margin-right:58px}}
+@media (max-width:520px){.sbar .hb .t{display:none}.sbar .ttl{font-size:17px}.sdeck{gap:6px 8px;padding-left:8px;padding-right:8px}.betbox{gap:3px}.betbox .sbtn.mini{min-width:34px;height:36px}.betbox div{min-width:50px}.sbtn.spin{width:92px;height:92px}.sdeck [data-k="speed"]{margin-right:58px}}
+.sbtn.spd{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;min-width:64px;padding:0 10px}.sbtn.spd small{font:600 9px "Barlow Condensed",sans-serif;letter-spacing:.14em;color:var(--mute)}

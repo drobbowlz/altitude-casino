@@ -13,7 +13,7 @@ def server(): return subprocess.Popen(['node', 'server/server.js'], cwd=ROOT, en
 async def player(b, name):
     ctx = await b.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True)
     pg = await ctx.new_page(); pg.errs = []; pg.on('pageerror', lambda e: pg.errs.append(str(e)))
-    await pg.add_init_script("if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('altcasino.wallet', '20000'); localStorage.setItem('altcasino.settings', JSON.stringify({ sound: false, slotTurbo: true })); localStorage.setItem('altcasino.profile', JSON.stringify({ name: '%s', avatar: 1 })); }" % name)
+    await pg.add_init_script("if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('altcasino.wallet', '20000'); localStorage.setItem('altcasino.settings', JSON.stringify({ sound: false, slotSpeed: 'fast' })); localStorage.setItem('altcasino.profile', JSON.stringify({ name: '%s', avatar: 1 })); }" % name)
     await pg.goto(URL); await pg.wait_for_function("window.__casino.Net.status === 'online'", timeout=15000); return pg
 async def open_machine(pg, m):
     if await pg.locator('#modal:not(.hidden)').count(): await pg.keyboard.press('Escape')
@@ -24,7 +24,7 @@ async def spin(pg, force=''):
     await pg.evaluate("document.querySelector('.sbtn.spin').click()"); await pg.wait_for_timeout(200)
     for _ in range(600):
         if not await pg.evaluate("window.__casino.game.busy"): break
-        await pg.evaluate("document.querySelector('.cab').click()"); await pg.wait_for_timeout(200)
+        await pg.evaluate("window.__casino.game.hurry = true"); await pg.wait_for_timeout(200)
 async def main():
     subprocess.run(['pkill', '-f', f'PORT={PORT}'], check=False); srv = server(); time.sleep(1.2)
     try:

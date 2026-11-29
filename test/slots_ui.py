@@ -17,7 +17,7 @@ async def until_idle(pg, ms=120000):
     while t < ms:
         busy = await pg.evaluate("!!(window.__casino.game && window.__casino.game.busy)")
         if not busy: return True
-        await pg.evaluate("const c = document.querySelector('.cab'); if (c) c.click()")  # tapping the machine hurries the show
+        await pg.evaluate("window.__casino.game && (window.__casino.game.hurry = true)")  # what STOP does: hurries the show
         await pg.wait_for_timeout(250); t += 250
     return False
 async def visible(pg, sel):  # inside the window and not covered at its centre
@@ -28,7 +28,7 @@ async def run(p, name, W, H, touch):
     b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = await b.new_context(viewport={'width': W, 'height': H}, has_touch=touch, is_mobile=touch and W < H)
     pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
-    await pg.add_init_script("if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('altcasino.wallet', '5000'); localStorage.setItem('altcasino.settings', JSON.stringify({ sound: false, slotTurbo: true })); }")
+    await pg.add_init_script("if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('altcasino.wallet', '5000'); localStorage.setItem('altcasino.settings', JSON.stringify({ sound: false, slotSpeed: 'fast' })); }")
     await pg.goto(URL); await pg.wait_for_timeout(900)
     for m in MACHINES:
         label = f'{name} {m}'
@@ -47,6 +47,11 @@ async def run(p, name, W, H, touch):
         b0 = await pg.evaluate("window.__casino.game.bet"); up = pg.locator('.betbox [data-k="up"]'); await (up.tap() if touch else up.click())
         b1 = await pg.evaluate("window.__casino.game.bet"); ok(b1 > b0, f'{label}: + raises the bet ({b0} → {b1})')
         dn = pg.locator('.betbox [data-k="down"]'); await (dn.tap() if touch else dn.click())
+        # the speed switch: Normal → Fast → Slow → Normal, remembered
+        sp0 = await pg.evaluate("window.__casino.game.speed"); spd = pg.locator('[data-k="speed"]'); seen = []
+        for _ in range(3): await (spd.tap() if touch else spd.click()); seen.append(await pg.evaluate("window.__casino.game.speed"))
+        ok(sorted(seen) == ['fast', 'normal', 'slow'] and seen[-1] == sp0, f'{label}: the speed switch cycles through Slow, Normal and Fast ({sp0} → {seen})')
+        ok(await pg.evaluate("JSON.parse(localStorage.getItem('altcasino.settings')).slotSpeed") == sp0, f'{label}: the speed is remembered')
         feats = ['line', 'hs', 'fg'] + (['burst', 'gold'] if m == 'fire' else [])
         for f in feats:
             cash0 = await pg.evaluate("window.__casino.money().cash"); spins0 = await pg.evaluate("(window.__casino.stats().slots || {spins: 0}).spins")
@@ -58,6 +63,7 @@ async def run(p, name, W, H, touch):
             ok(done and len(paid) == 1 and abs(cash1 - exp) < 0.005, f'{label} {f}: cash {cash0} → {cash1} (bet {paid[0][0] if paid else "?"}, won {paid[0][1] if paid else "?"})')
             ok(await pg.evaluate("window.__casino.game.shownCash") == cash1, f'{label} {f}: the cash meter shows the result ({shown})')
             ok(await pg.evaluate("window.__casino.stats().slots.spins") == spins0 + 1, f'{label} {f}: counted in your stats')
+            if f == 'line': ok(await pg.evaluate("document.querySelector('.reels').classList.contains('show') && document.querySelectorAll('.cell.hit').length > 0 && /Win/.test(document.querySelector('.smsg').textContent)"), f'{label}: a win stays lit on the reels after the spin ends')
             ok(await pg.evaluate("document.querySelector('.hsg').classList.contains('hidden') && !document.querySelector('.slotroom').classList.contains('infg') && !document.querySelector('.fburst')"), f'{label} {f}: back to the reels afterwards')
         await pg.evaluate(FORCE, '')
         # auto play: a few spins, then off

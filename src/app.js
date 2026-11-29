@@ -4428,12 +4428,13 @@ function wireOnline(L) {
 const SLOT_KEYS = ['dragon', 'fire', 'goal'];
 const SL_ART = (m, s) => { if (s === 'O') return ART['sl-' + m + '-O']; if (s[0] === 'O') return ART['sl-fire-' + s]; if (m === 'fire' && 'AKQJTN'.includes(s)) return ART['sl-dragon-' + s]; return ART['sl-' + m + '-' + s]; };
 const SL_JPNAME = { mini: 'MINI', minor: 'MINOR', major: 'MAJOR', grand: 'GRAND' };
+const SL_SPEEDS = { slow: { name: 'Slow', k: 1.7, tip: 'Wins stay up longer.' }, normal: { name: 'Normal', k: 1, tip: '' }, fast: { name: 'Fast', k: .5, tip: 'Quick spins.' } };
 const SL_MOD = { spin: ['EXTRA SPIN', 'Respins reset to 4'], boost: ['BOOST', 'Every firecracker gets a bonus'], row: ['BIG GRID', 'An extra row: 20 spots'] };
 const slShort = v => v >= 1e6 ? '$' + (Math.round(v / 1e5) / 10) + 'M' : v >= 1e4 ? '$' + (Math.round(v / 100) / 10) + 'K' : v >= 100 ? '$' + Math.round(v) : '$' + (Math.round(v * 100) / 100).toFixed(v % 1 ? 2 : 0);
 function slotStats() { return stats.slots || (stats.slots = { spins: 0, wagered: 0, won: 0, best: 0, hs: 0, fg: 0, bursts: 0, gold: 0, jp: { mini: 0, minor: 0, major: 0, grand: 0 }, by: {} }); }
 class SlotView {
   constructor(m) {
-    this.m = m; this.M = E.SLOT_MACHINES[m]; this.game = 'slots'; this.solo = false; this.busy = false; this.auto = false; this.turbo = !!settings.slotTurbo; this.hurry = false;
+    this.m = m; this.M = E.SLOT_MACHINES[m]; this.game = 'slots'; this.solo = false; this.busy = false; this.auto = false; this.speed = SL_SPEEDS[settings.slotSpeed] ? settings.slotSpeed : settings.slotTurbo ? 'fast' : 'normal'; this.hurry = false;
     const bets = E.SLOT_BETS; settings.slotBet = settings.slotBet || {}; this.bi = Math.max(0, Math.min(bets.length - 1, settings.slotBet[m] != null ? settings.slotBet[m] : 1));
     this.st = (econ.slots = econ.slots || {})[m] || (econ.slots[m] = {}); this.sess = { start: m2(wallet), spins: 0 }; this.shownCash = wallet;
   }
@@ -4459,12 +4460,12 @@ class SlotView {
       <div class="sdeck">
         <div class="betbox"><button class="sbtn mini" data-k="down" aria-label="Lower bet">−</button><div><span>Bet</span><b id="slbet"></b></div><button class="sbtn mini" data-k="up" aria-label="Raise bet">+</button></div>
         <button class="sbtn mini" data-k="max">Max</button>
-        <button class="sbtn mini${this.turbo ? ' on' : ''}" data-k="turbo" aria-pressed="${this.turbo}">Turbo</button>
+        <button class="sbtn mini spd" data-k="speed" title="How fast the reels spin and wins are shown"><small>Speed</small>${SL_SPEEDS[this.speed].name}</button>
         <button class="sbtn mini" data-k="auto" aria-pressed="false">Auto</button>
         <button class="sbtn spin" data-k="spin" aria-label="Spin"><span>SPIN</span></button>
         <div class="winbox"><span>Win</span><b id="slwin">$0</b></div>
       </div>`;
-    el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) return this.press(b.dataset.k, b); if (this.busy && e.target.closest('.cab')) this.hurry = true; });
+    el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) return this.press(b.dataset.k, b); });
     this.reelsEl = el.querySelector('.reels'); this.hsEl = el.querySelector('.hsg'); this.fxEl = el.querySelector('.sfx');
     this.grid = this.st.last && this.st.last.length === 15 ? this.st.last : this.randomGrid(); this.drawGrid(this.grid, null);
     this.renderBet(); this.renderCash(); this.onMeters(); this.renderPots(); this.fit();
@@ -4513,13 +4514,14 @@ class SlotView {
   }
   msg(label, value) { const m = this.el.querySelector('.smsg'); m.querySelector('.ml').textContent = label || ''; m.querySelector('.mv').textContent = value || ''; }
   setWin(v) { const w = this.el.querySelector('#slwin'); if (w) w.textContent = money(v); }
-  wait(ms) { const k = (this.turbo ? .5 : 1) * (this.hurry ? .15 : 1); return new Promise(r => setTimeout(r, ms * k)); }
+  get pace() { return SL_SPEEDS[this.speed].k; }
+  wait(ms) { const k = this.pace * (this.hurry ? .15 : 1); return new Promise(r => setTimeout(r, ms * k)); }
   // ---------- controls ----------
   press(k, b) {
     if (k === 'lobby') return this.leave();
     if (k === 'sound') { settings.sound = !settings.sound; save(); b.innerHTML = settings.sound ? IC.snd : IC.mute; return; }
     if (k === 'rules') return openModal(this.M.name, slotRulesTabs(this.m, this.bet));
-    if (k === 'turbo') { this.turbo = !this.turbo; settings.slotTurbo = this.turbo; save(); b.classList.toggle('on', this.turbo); b.setAttribute('aria-pressed', this.turbo); return; }
+    if (k === 'speed') { const o = Object.keys(SL_SPEEDS); this.speed = o[(o.indexOf(this.speed) + 1) % o.length]; settings.slotSpeed = this.speed; delete settings.slotTurbo; save(); b.innerHTML = `<small>Speed</small>${SL_SPEEDS[this.speed].name}`; toast(`Speed: ${SL_SPEEDS[this.speed].name}. ${SL_SPEEDS[this.speed].tip}`, true); return; }
     if (k === 'auto') { this.auto = !this.auto; b.classList.toggle('on', this.auto); b.setAttribute('aria-pressed', this.auto); if (this.auto && !this.busy) this.spin(); return; }
     if (k === 'spin') { if (this.busy) { this.hurry = true; if (this.auto) { this.auto = false; this.syncAuto(); } return; } return this.spin(); }
     if (this.busy) return;
@@ -4553,7 +4555,7 @@ class SlotView {
     this.shownCash = wallet; this.renderCash(); this.onMeters(); this.renderPots();
     this.busy = false; this.el.classList.remove('busy');
     if (this.leaving) return this.leave();
-    if (this.auto && !this.dead) setTimeout(() => { if (this.auto && !this.busy && !this.dead) this.spin(); }, res.win > 0 ? 500 : 200);
+    if (this.auto && !this.dead) setTimeout(() => { if (this.auto && !this.busy && !this.dead) this.spin(); }, (res.win <= 0 ? 350 : res.hs || res.fg || res.mult >= 15 ? 2600 : 1500) * this.pace); // time to see a win before auto play spins again
   }
   record(res) {
     const s = slotStats(), B = res.bet; s.spins++; s.wagered = m2(s.wagered + B); s.won = m2(s.won + res.win); if (res.win > s.best) s.best = res.win;
@@ -4573,16 +4575,17 @@ class SlotView {
   async play(res) {
     await this.spinReels(res, false);
     this.lastOrbs = res.orbs;
-    await this.showWins(res, res.lineMult);
+    await this.showWins(res, res.lineMult, !res.hs && !res.fg);
     if (res.potAdd) await this.potsAfter(res);
     if (res.hs) await this.holdSpin(res, res.hs);
     if (res.fg) await this.freeGames(res);
-    const tot = res.win;
+    const tot = res.win; this.hurry = false; // STOP skips the show, never the result
     if (tot > 0) { this.msg(res.fg || res.hs ? 'Total win' : 'Win', money(tot)); this.setWin(tot); if (res.mult >= 15) await this.bigWin(tot, res.mult); }
     else this.msg(this.auto ? 'Auto play' : 'Spin again', '');
   }
   async spinReels(s, free) {
-    const R = E.slotReels(this.M)[free ? 'free' : 'base'], grid = s.grid, n = 14 + (this.turbo ? 0 : 6);
+    const R = E.slotReels(this.M)[free ? 'free' : 'base'], grid = s.grid, n = 14 + (this.speed === 'fast' ? 0 : 6);
+    this.reelsEl.classList.remove('show'); this.cells().forEach(x => x.classList.remove('hit')); // the last win stays lit until the next spin
     Snd.burst(0, { f0: 500, f1: 1400, q: .7, dur: .25, gain: .06, attack: .02 });
     const reels = [...this.reelsEl.children]; const c = parseFloat(getComputedStyle(this.el).getPropertyValue('--ch')) || 100;
     // anticipation: two scatters on reels 1 and 3, or 4+ orbs, slow the reels still to come
@@ -4595,7 +4598,7 @@ class SlotView {
       const strip = reel.querySelector('.strip'); strip.innerHTML = fin + rand.join('') + old;
       const rows = 3 + rand.length; strip.style.transition = 'none'; strip.style.transform = `translateY(${-rows * c}px)`; strip.classList.add('blur');
       const ant = (r === 4 && scatBy(4) >= 2) || (r >= 3 && orbBy(r) >= 3 && orbBy(r) < 6);
-      const dur = (this.turbo ? 380 : 650) + r * (this.turbo ? 120 : 230) + (ant ? 1200 : 0); t = Math.max(t, dur);
+      const dur = (650 + r * 230) * Math.max(.6, this.pace) + (ant ? 1200 : 0); t = Math.max(t, dur);
       return new Promise(done => {
         requestAnimationFrame(() => requestAnimationFrame(() => {
           if (ant) setTimeout(() => reel.classList.add('ant'), dur - 1300);
@@ -4608,17 +4611,18 @@ class SlotView {
     await Promise.all(tasks);
   }
   orbSound() { if (this.m === 'fire') { Snd.burst(0, { f0: 3000, f1: 600, q: .8, dur: .12, gain: .14 }); Snd.burst(.05, { f0: 2200, q: 1, dur: .08, gain: .08 }); } else { Snd.tone(0, 110, { dur: .25, gain: .06, type: 'triangle' }); Snd.burst(0, { f0: 2400, f1: 5000, q: 2, dur: .2, gain: .04 }); } }
-  async showWins(s, mult) {
+  async showWins(s, mult, keep) {
     if (!s.wins || !s.wins.length) { if (s.scat >= 3) { this.cells().forEach((c, k) => c.classList.toggle('hit', s.grid[k] === 'S')); this.reelsEl.classList.add('show'); await this.wait(900); this.reelsEl.classList.remove('show'); } return; }
     const set = new Set(); s.wins.forEach(w => w.cells.forEach(k => set.add(k)));
     this.cells().forEach((c, k) => c.classList.toggle('hit', set.has(k))); this.reelsEl.classList.add('show');
     const amt = mult * this.bet; const best = s.wins.slice().sort((a, b) => b.mult - a.mult)[0];
     this.msg(`${best.n} × ${slName(this.m, best.s)}${s.wins.length > 1 ? ` + ${s.wins.length - 1} more` : ''}`, '');
     await this.countUp(amt, mult);
-    await this.wait(mult >= 2 ? 650 : 350); this.reelsEl.classList.remove('show'); this.cells().forEach(c => c.classList.remove('hit'));
+    if (keep) return; // nothing follows: the win stays lit until the next spin
+    await this.wait(mult >= 2 ? 1300 : 800); this.reelsEl.classList.remove('show'); this.cells().forEach(c => c.classList.remove('hit'));
   }
   async countUp(amt, mult) { // adds to the win meter, ticking
-    const from = this.paid, to = m2(from + amt), dur = Math.min(2600, 300 + 260 * Math.sqrt(Math.max(0, mult))) * (this.turbo ? .5 : 1);
+    const from = this.paid, to = m2(from + amt), dur = Math.min(3400, 500 + 320 * Math.sqrt(Math.max(0, mult))) * this.pace;
     if (mult >= 1) Snd.win(); else Snd.chip(2);
     const t0 = performance.now(); let lastTick = 0;
     await new Promise(done => { const f = now => { const k = Math.min(1, (now - t0) / (this.hurry ? dur * .1 : dur)); const v = from + (to - from) * (1 - Math.pow(1 - k, 2)); this.setWin(v); const w = this.el.querySelector('.smsg .mv'); if (w) w.textContent = money(v); if (now - lastTick > 90 && k < 1) { lastTick = now; Snd.burst(0, { f0: 2600, q: 6, dur: .03, gain: .025 }); } if (k < 1 && !this.dead) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); });
@@ -4704,7 +4708,7 @@ class SlotView {
     const tier = mult >= 100 ? 'EPIC WIN' : mult >= 40 ? 'MEGA WIN' : 'BIG WIN';
     const ov = h('div', 'bigwin t' + (mult >= 100 ? 3 : mult >= 40 ? 2 : 1), `<b>${tier}</b><span class="bwv">${money(amount)}</span>`);
     for (let i = 0; i < 26; i++) { const c = h('i', 'coin'); c.style.left = (Math.random() * 100) + '%'; c.style.animationDelay = (Math.random() * 1.6) + 's'; c.style.setProperty('--d', (1.4 + Math.random()) + 's'); ov.appendChild(c); }
-    this.fxEl.appendChild(ov); Snd.jackpot(true); await this.wait(2600); ov.classList.add('out'); setTimeout(() => ov.remove(), 500);
+    this.fxEl.appendChild(ov); Snd.jackpot(true); await this.wait(3400); ov.classList.add('out'); setTimeout(() => ov.remove(), 500);
   }
 }
 const SL_NAMES = { dragon: { P1: 'Tiger', P2: 'Turtle', P3: 'Pagoda', P4: 'Lantern' }, fire: { P1: 'Lotus', P2: 'Fan', P3: 'Gold coin', P4: 'Lantern' }, goal: { P1: 'Orange car', P2: 'Blue car', P3: 'Ball', P4: 'Boost gauge' } };

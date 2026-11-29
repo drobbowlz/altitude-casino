@@ -1,0 +1,23 @@
+"""Builds art/slotart.json for the slot machine art: letter outlines from the casino's own fonts and symbol shapes from
+game-icons.net (Lorc, Delapouite and contributors, CC BY 3.0). Usage: python3 art/slotart.py path/to/@iconify-json/game-icons/icons.json"""
+import json, re, sys, pathlib
+from fontTools.ttLib import TTFont
+from fontTools.pens.svgPathPen import SVGPathPen
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+icons = json.load(open(sys.argv[1]))['icons']
+NAMES = ['spiked-dragon-head', 'tiger-head', 'turtle', 'pagoda', 'asian-lantern', 'gong', 'dragon-spiral', 'fluffy-flame', 'gold-bar', 'drum', 'lotus-flower', 'handheld-fan', 'crown-coin', 'lantern', 'dynamite', 'laurels-trophy', 'soccer-field', 'city-car', 'soccer-ball', 'speedometer', 'fire', 'lightning-helix', 'sparkles', 'coins-pile', 'checkered-flag']
+out = {'icons': {}, 'fonts': {}, 'credit': 'Symbol shapes: game-icons.net (Lorc, Delapouite and contributors), CC BY 3.0'}
+for n in NAMES:
+    ic = icons[n]; ds = re.findall(r'\sd="([^"]+)"', ic['body'])
+    out['icons'][n] = {'w': ic.get('width', 512), 'h': ic.get('height', 512), 'd': ds}
+for key, fam, w in [('serif', 'cinzel', 900), ('cond', 'barlow-condensed', 800)]:
+    f = next((ROOT / 'desktop/fontpkgs').glob(f'*/package/files/{fam}-latin-{w}-normal.woff'))
+    font = TTFont(str(f)); gs = font.getGlyphSet(); cmap = font.getBestCmap(); upm = font['head'].unitsPerEm
+    chars = {}
+    for ch in 'AKQJ10987WILDBONUSFREGMTVPXH!':
+        g = cmap.get(ord(ch));
+        if not g: continue
+        pen = SVGPathPen(gs); gs[g].draw(pen); chars[ch] = {'d': pen.getCommands(), 'adv': gs[g].width}
+    out['fonts'][key] = {'upm': upm, 'asc': font['hhea'].ascent, 'cap': getattr(font['OS/2'], 'sCapHeight', 700), 'chars': chars}
+(ROOT / 'art/slotart.json').write_text(json.dumps(out, separators=(',', ':')))
+print('ok', len(out['icons']), {k: len(v['chars']) for k, v in out['fonts'].items()}, (ROOT / 'art/slotart.json').stat().st_size)

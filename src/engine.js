@@ -1694,7 +1694,218 @@ function crapsEdges(r) {
   return e;
 }
 
+/* ---------- Slot machines (1.16) ----------
+   Three hold-and-spin video slots: 5 reels × 3 rows, 243 ways (matching symbols on adjacent reels from the left, any
+   row). Fire orbs carry cash values (multiples of the total bet) or a jackpot; six or more start Hold & Spin: the orbs
+   lock, every empty spot spins on its own, three respins that reset whenever a new orb lands, and a full screen wins the
+   Grand. Three scatters start free games. Mini and Minor are fixed; Major and Grand are progressive meters (multiples
+   of the bet, shared online), grown by a small part of every spin.
+   The machines are tuned to pay back 95% (SLOT_RTP), checked by test/slots.js: the line wins are worked out exactly
+   from the reel strips, the features by simulation. Most of the return sits in the features, so they come often. */
+const SLOT_BETS = [0.5, 1, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000, 2500, 5000, 10000];
+const SLOT_RTP = 0.95;
+const SLOT_FIXED = { mini: 10, minor: 30 };
+const SLOT_SEED = { major: 250, grand: 2000 };
+const SLOT_GROW = { major: 0.004, grand: 0.003 }; // added to each meter per spin, in multiples of the bet
+const SLOT_JPS = ['grand', 'major', 'minor', 'mini'];
+const sm2 = n => Math.round(n * 100) / 100;
+const slr = n => rint(n);
+function slPick(tab) { // tab: [[value, weight], ...] with integer weights
+  let tot = tab._t; if (!tot) { tot = 0; for (const e of tab) tot += e[1]; tab._t = tot; }
+  let x = slr(tot); for (const e of tab) { x -= e[1]; if (x < 0) return e[0]; } return tab[tab.length - 1][0];
+}
+// Reel strips are built once from a recipe with a fixed seed (the same strips on every computer).
+function slStrip(recipe, seed) {
+  let s = seed >>> 0 || 1; const rnd = n => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s % n; };
+  for (let tries = 0; tries < 500; tries++) {
+    const blocks = [];
+    for (const [sym, n, stack] of recipe) for (let i = 0; i < n; i++) blocks.push(Array(stack || 1).fill(sym));
+    for (let i = blocks.length - 1; i > 0; i--) { const j = rnd(i + 1); [blocks[i], blocks[j]] = [blocks[j], blocks[i]]; }
+    const st = [].concat(...blocks), L = st.length; let ok = true;
+    for (let i = 0; i < L && ok; i++) { // never two scatters (or two blocks of one premium) in one window
+      if (st[i] !== 'S') continue; for (let d = 1; d < 3; d++) if (st[(i + d) % L] === 'S') ok = false;
+    }
+    if (ok) return st;
+  }
+  throw new Error('slot strip');
+}
+const SL_LOW = ['A', 'K', 'Q', 'J', 'T', 'N'];
+function slRecipe(reel, o) { // o: counts for this machine/mode; reel 0..4
+  const r = [];
+  for (const [sym, n, st] of o.prem) r.push([sym, n[reel], st]);
+  for (let i = 0; i < SL_LOW.length; i++) r.push([SL_LOW[i], o.low[i][reel], 1]);
+  if (o.wild[reel]) r.push(['W', o.wild[reel], o.wildStack || 1]);
+  if (o.scat[reel]) r.push(['S', o.scat[reel], 1]);
+  r.push(['O', o.orb[reel], 1]);
+  if (o.orb2 && o.orb2[reel]) r.push(['O', o.orb2[reel], 2]);
+  return r;
+}
+// Orb values (multiples of the total bet) and how often each lands; jackpots are orbs too.
+const SL_VALUES = [[0.5, 300], [1, 380], [1.5, 230], [2, 210], [2.5, 130], [3, 120], [4, 85], [5, 70], [7.5, 38], [10, 24], [15, 12], [25, 6]];
+const SLOT_MACHINES = {
+  dragon: {
+    name: 'Jade Dragon Link', short: 'Jade Dragon', fg: 6, fgName: 'Dragon Free Games',
+    blurb: 'Six fireballs start Hold & Spin. Fill the screen for the Grand. Three gongs: free games with stacked dragon wilds.',
+    pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
+    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [8, 8, 8, 8, 8] },
+    free: { prem: [['P1', [3, 3, 3, 3, 3], 3], ['P2', [3, 3, 3, 3, 3], 3], ['P3', [4, 4, 4, 4, 4], 2], ['P4', [4, 4, 4, 4, 4], 2]], low: [[4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4]], wild: [0, 5, 5, 5, 0], wildStack: 3, scat: [4, 0, 4, 0, 4], orb: [15, 15, 15, 15, 15] },
+    hs: { respins: 3, q: 0.05, qEnd: 0.7, jp: [['mini', 26], ['minor', 6], ['major', 0.22]] },
+    scale: 1, vscale: 1.245, seed: 101,
+  },
+  fire: {
+    name: 'Firecracker Festival', short: 'Firecracker', fg: 8, fgName: 'Festival Free Games', pots: true,
+    blurb: 'Red, green and blue firecrackers fill three pots. A full pot bursts into Hold & Spin with a power-up, and a golden firecracker opens the Fortune Burst.',
+    pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
+    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [7, 7, 7, 7, 7] },
+    free: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [11, 11, 11, 11, 11] },
+    hs: { respins: 3, q: 0.05, qEnd: 0.7, jp: [['mini', 26], ['minor', 6], ['major', 0.22]], gold: 0.012 },
+    pot: { cap: 150, half: 0.5 }, burst: { respins: 3, q: 0.12, start: 3, mult: 1.5 },
+    scale: 0.9, vscale: 0.772, seed: 202,
+  },
+  goal: {
+    name: 'Turbo Strikers Link', short: 'Turbo Strikers', fg: 6, fgName: 'Overtime Free Games',
+    blurb: 'Rocket cars and boost orbs. Six boost orbs start Hold & Spin; fill the field for a GOAL and the Grand. Overtime free games bring 2× and 3× wilds.',
+    pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
+    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [9, 9, 9, 9, 9] },
+    free: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4]], wild: [0, 6, 6, 6, 0], scat: [4, 0, 4, 0, 4], orb: [13, 13, 13, 13, 13] },
+    wildMult: [[1, 50], [2, 35], [3, 15]], // Overtime: each wild in the free games multiplies the ways through it
+    hs: { respins: 3, q: 0.05, qEnd: 0.7, jp: [['mini', 26], ['minor', 6], ['major', 0.22]] },
+    scale: 1, vscale: 1.228, seed: 303,
+  },
+};
+function slotReels(M) { // build (and keep) the reel strips and per-reel stats
+  if (M._r) return M._r;
+  const mk = (o, k) => [0, 1, 2, 3, 4].map(i => slStrip(slRecipe(i, o), M.seed * 31 + k * 7 + i));
+  M._r = { base: mk(M.base, 1), free: mk(M.free, 2) }; return M._r;
+}
+const SL_PAYING = ['P1', 'P2', 'P3', 'P4', 'A', 'K', 'Q', 'J', 'T', 'N'];
+function slOrb(M, B, jpTab) { // a new orb: a cash value or a jackpot
+  const t = M._otab || (M._otab = SL_VALUES.map(([v, w]) => [{ v }, w * 10]).concat((jpTab || M.hs.jp).map(([j, w]) => [{ j }, Math.round(w * 10 * 10)])));
+  const o = Object.assign({}, slPick(t)); if (o.v) o.v = o.v * (M.vscale || 1);
+  if (M.pots) o.col = 'rgb'[slr(3)];
+  return o;
+}
+// The 243-ways line wins on a grid (cells: reel * rows + row). mults: optional per-cell multipliers (Overtime wilds).
+function slotWays(M, grid, rows, mults) {
+  const wins = []; let total = 0;
+  for (const s of SL_PAYING) {
+    let ways = 1, n = 0; const cells = [];
+    for (let r = 0; r < 5; r++) {
+      let c = 0; const here = [];
+      for (let y = 0; y < rows; y++) { const k = r * rows + y, g = grid[k]; if (g === s || g === 'W') { c += mults && mults[k] ? mults[k] : 1; here.push(k); } }
+      if (!c) break; ways *= c; n++; cells.push(...here);
+    }
+    const p = n >= 3 ? M.pays[s][n - 1] * M.scale : 0;
+    if (p > 0) { const w = p * ways; total += w; wins.push({ s, n, ways, mult: w, cells }); }
+  }
+  return { wins, mult: total };
+}
+function slSpinGrid(M, strips, B) {
+  const grid = [], orbs = [];
+  for (let r = 0; r < 5; r++) { const st = strips[r], p = slr(st.length); for (let y = 0; y < 3; y++) grid.push(st[(p + y) % st.length]); }
+  for (let k = 0; k < 15; k++) orbs.push(grid[k] === 'O' ? slOrb(M, B) : null);
+  return { grid, orbs };
+}
+// Hold & Spin. start: orbs by cell (null = empty), rows 3 (or 4 with the blue power-up). Returns the respins in order.
+function slotHS(M, B, start, ctx, mods) {
+  mods = mods || {}; const rows = mods.row ? 4 : 3, N = 5 * rows, cells = Array(N).fill(null);
+  for (let r = 0; r < 5; r++) for (let y = 0; y < 3; y++) { const o = start[r * 3 + y]; if (o) cells[r * rows + y + (mods.row ? 1 : 0)] = Object.assign({}, o); }
+  const respins = M.hs.respins + (mods.spin ? 1 : 0), steps = []; let left = respins;
+  const boost = o => { if (mods.boost && o.v) { o.boost = [0.5, 1, 1, 2, 2, 3, 5][slr(7)] * (M.vscale || 1); o.v = sm2(o.v + o.boost); } return o; };
+  if (mods.boost) for (const o of cells) if (o) boost(o);
+  const init = cells.map(c => c ? Object.assign({}, c) : null);
+  while (left > 0 && cells.some(c => !c)) {
+    left--; const land = [], have = cells.filter(Boolean).length;
+    const q = M.hs.q * (1 - (1 - (M.hs.qEnd == null ? 1 : M.hs.qEnd)) * have / N); // the last spots are the hardest to fill
+    for (let k = 0; k < N; k++) {
+      if (cells[k] || slr(100000) >= q * 100000) continue;
+      let o = slOrb(M, B);
+      if (M.hs.gold && slr(100000) < M.hs.gold * 100000) o = slotBurst(M, B, ctx);
+      cells[k] = boost(o); land.push([k, o]);
+    }
+    if (land.length) left = respins;
+    steps.push({ land, left });
+  }
+  const full = cells.every(Boolean); let mult = 0; const jps = [];
+  for (const o of cells) { if (!o) continue; if (o.v) mult += o.v; else if (o.j) { const a = slJp(o.j, ctx); o.amt = a; mult += a; jps.push(o.j); } else if (o.burst) mult += o.burst.mult; }
+  let grandMult = 0; if (full) { grandMult = slJp('grand', ctx); mult += grandMult; jps.push('grand'); }
+  return { rows, mods, init, cells, grandMult, steps, full, mult, jps, respins };
+}
+// The Fortune Burst (Firecracker Festival): a golden firecracker opens a 3 × 3 Hold & Spin with bigger values;
+// filling all nine spots adds the Major. Its total becomes the golden firecracker's value.
+function slotBurst(M, B, ctx) {
+  const P = M.burst, cells = Array(9).fill(null), steps = []; let left = P.respins;
+  const orb = () => { const o = slOrb(M, B, [['mini', 30], ['minor', 9]]); if (o.v) o.v = o.v * P.mult; delete o.col; return o; };
+  const first = []; for (let i = 0; i < P.start; i++) { let k; do k = slr(9); while (cells[k]); cells[k] = orb(); first.push([k, cells[k]]); }
+  while (left > 0 && cells.some(c => !c)) {
+    left--; const land = [];
+    for (let k = 0; k < 9; k++) if (!cells[k] && slr(1000) < P.q * 1000) { cells[k] = orb(); land.push([k, cells[k]]); }
+    if (land.length) left = P.respins; steps.push({ land, left });
+  }
+  let mult = 0; const jps = [];
+  for (const o of cells) { if (!o) continue; if (o.v) mult += o.v; else { const a = slJp(o.j, ctx); o.amt = a; mult += a; jps.push(o.j); } }
+  const full = cells.every(Boolean); if (full) { const a = slJp('major', ctx); mult += a; jps.push('major'); }
+  return { col: 'y', burst: { first, steps, cells, full, mult, jps } };
+}
+// A jackpot hit: fixed ones pay their multiple; Major and Grand pay the meter and reset it to the seed.
+function slJp(j, ctx) {
+  if (SLOT_FIXED[j]) return SLOT_FIXED[j];
+  const a = ctx.meters[j]; ctx.meters[j] = SLOT_SEED[j]; ctx.hits.push({ j, mult: a }); return a;
+}
+// One spin. st: this machine's saved state ({pots: {bet: [r, g, b]}}), meters: {major, grand} (multiples of the bet).
+// Everything that happens (free games, Hold & Spin, bursts) is decided now, so the money can be settled at once and
+// the screen plays it back.
+function slotSpin(key, B, st, meters) {
+  const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] };
+  for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
+  const res = { m: key, bet: B, mult: 0 };
+  const pk = String(B); let pots = null;
+  if (M.pots) { st.pots = st.pots || {}; pots = (st.pots[pk] || [0, 0, 0]).slice(); res.potsBefore = pots.slice(); }
+  const one = (strips, free) => {
+    const s = slSpinGrid(M, strips, B);
+    let mults = null; if (free && M.wildMult) { mults = s.grid.map(g => g === 'W' ? slPick(M.wildMult) : 0); s.wmult = mults; }
+    const w = slotWays(M, s.grid, 3, mults); s.wins = w.wins; s.lineMult = w.mult;
+    const n = s.orbs.filter(Boolean).length; s.scat = s.grid.filter(g => g === 'S').length;
+    const mods = {}; const burst = [];
+    if (pots) { // colored firecrackers fill their pots; a full pot bursts into Hold & Spin with its power-up
+      s.potAdd = [0, 0, 0]; for (const o of s.orbs) if (o) { const i = 'rgb'.indexOf(o.col); pots[i]++; s.potAdd[i]++; }
+      for (let i = 0; i < 3; i++) if (pots[i] >= M.pot.cap) burst.push(i);
+      if (n >= 6 || burst.length) for (let i = 0; i < 3; i++) if (!burst.includes(i) && pots[i] >= M.pot.cap * M.pot.half) burst.push(i);
+      for (const i of burst) { pots[i] = 0; mods[['spin', 'boost', 'row'][i]] = true; }
+      if (burst.length) s.burst = burst.slice().sort();
+      s.pots = pots.slice();
+    }
+    if (n >= 6 || burst.length) {
+      const start = s.orbs.slice(); let have = n;
+      if (have < 4) { s.added = []; while (have < 4) { const k = slr(15); if (!start[k]) { start[k] = slOrb(M, B); s.added.push([k, start[k]]); have++; } } }
+      s.hs = slotHS(M, B, start, ctx, mods);
+    }
+    s.mult = s.lineMult + (s.hs ? s.hs.mult : 0);
+    return s;
+  };
+  const base = one(R.base, false); Object.assign(res, base);
+  let mult = base.mult;
+  if (base.scat >= 3) {
+    const fg = { spins: [], left: M.fg, total: 0 }; let left = M.fg, guard = 0;
+    while (left > 0 && guard++ < 300) { left--; const s = one(R.free, true); if (s.scat >= 3) { left += M.fg; s.retrigger = M.fg; } fg.spins.push(s); fg.total += s.mult; }
+    res.fg = fg; mult += fg.total;
+  }
+  if (pots) st.pots[pk] = pots;
+  res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters;
+  return res;
+}
+// Exact line-win return of one set of strips (no features), as a fraction of the bet.
+function slotLineRtp(M, strips, mults) {
+  const S = 5, stats = strips.map(st => { const L = st.length, m = {}; for (const s of SL_PAYING) m[s] = { e: 0, z: 0 };
+    for (let p = 0; p < L; p++) { const w = [st[p], st[(p + 1) % L], st[(p + 2) % L]]; for (const s of SL_PAYING) { let c = 0; for (const g of w) if (g === s) c++; else if (g === 'W') c += mults ? mults : 1; m[s].e += c / L; if (!c) m[s].z += 1 / L; } }
+    return m; });
+  let tot = 0;
+  for (const s of SL_PAYING) { let e = 1; for (let n = 1; n <= S; n++) { e *= stats[n - 1][s].e; if (n >= 3) tot += M.pays[s][n - 1] * M.scale * e * (n < S ? stats[n][s].z : 1); } }
+  return tot;
+}
+
 const Engine = {
+  SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, shuffle, setRng, getRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
   BJ_VARIANTS, BJ_SIDES, MMM_PAYS, DDM_SUITED_BJ, mmmResult, warResult, ddmAdvise, ddmEdge, bjAdvise, bjEdge, BJ_VARIANT_EDGE, bjRules, bjVariant, matchResult, sideOdds, bjSideEdge, bjSolveEdge, bjSolver, dealerDist, dealerFromUp, dealerFinal22,

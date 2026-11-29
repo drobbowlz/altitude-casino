@@ -7,6 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 
 const TAU = Math.PI * 2;
 let rng = 1; const rnd = () => (rng = (rng * 16807) % 2147483647) / 2147483647; // repeatable randomness
@@ -551,5 +552,202 @@ const SCENES = {
     r.render(scene, cam); return r.domElement.toDataURL('image/png');
   },
 };
+/* ---------------- slot machines (1.16): symbols, orbs, pots and backdrops ----------------
+   Symbol shapes are extruded from art/slotart.json (game-icons.net silhouettes, CC BY 3.0, and the casino's own
+   fonts), then lit like the rest of the casino's props. */
+let SLA = null;
+const P = (c, o = {}) => new THREE.MeshPhysicalMaterial(Object.assign({ color: c, roughness: .26, clearcoat: 1, clearcoatRoughness: .08 }, o));
+const GOLD = () => new THREE.MeshPhysicalMaterial({ color: '#f2c45a', metalness: 1, roughness: .2, clearcoat: .6, clearcoatRoughness: .1 });
+const CHROME = () => new THREE.MeshPhysicalMaterial({ color: '#dfe6ee', metalness: 1, roughness: .12, clearcoat: .8 });
+const GLOW = (c, i = 1.4) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: .4 });
+function shapesFromPaths(ds, flip) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg">${ds.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+  const data = new SVGLoader().parse(svg), out = [];
+  for (const p of data.paths) for (const s of SVGLoader.createShapes(p)) out.push(s);
+  out.flip = !!flip; return out;
+}
+function extrudeFit(shapes, size, depth, mat, bevel, center = true) { // scaled so the larger side is `size`, centred at the origin, facing +z
+  const geo = new THREE.ExtrudeGeometry(shapes, { depth: 1, bevelEnabled: false, curveSegments: 14 });
+  geo.computeBoundingBox(); const b = geo.boundingBox, w = b.max.x - b.min.x, h = b.max.y - b.min.y, s = size / Math.max(w, h);
+  const g2 = new THREE.ExtrudeGeometry(shapes, { depth: depth / s, bevelEnabled: bevel > 0, bevelThickness: bevel / s, bevelSize: bevel / s * .7, bevelSegments: 5, curveSegments: 14 });
+  g2.scale(s, s, s);
+  if (shapes.flip) { // SVG y points down: mirror, then turn every triangle back the right way round
+    g2.scale(1, -1, 1); for (const name of ['position', 'uv']) { const at = g2.attributes[name]; if (!at) continue; const n = at.itemSize, a = at.array; for (let i = 0; i < at.count; i += 3) for (let k = 0; k < n; k++) { const t = a[(i + 1) * n + k]; a[(i + 1) * n + k] = a[(i + 2) * n + k]; a[(i + 2) * n + k] = t; } }
+  }
+  g2.computeBoundingBox(); const c = new THREE.Vector3(); g2.boundingBox.getCenter(c);
+  if (center) g2.translate(-c.x, -c.y, -g2.boundingBox.min.z); g2.computeVertexNormals();
+  const m = new THREE.Mesh(g2, mat); m.castShadow = m.receiveShadow = true; m.userData.w = w * s; m.userData.h = h * s; return m;
+}
+function iconMesh(name, size, depth, mat, bevel = .03) { const ic = SLA.icons[name], sh = shapesFromPaths(ic.d, true); return extrudeFit(sh, size, depth, mat, bevel); }
+function textShapes(str, font) { // glyph outlines in font units, y up, laid out left to right
+  const F = SLA.fonts[font], out = []; let x = 0;
+  for (const ch of str) { const g = F.chars[ch]; if (!g) { x += F.upm * .3; continue; }
+    const sh = shapesFromPaths([g.d], false); for (const s of sh) { s.curves.forEach(c => ['v0', 'v1', 'v2', 'v3'].forEach(k => c[k] && (c[k].x += x))); s.holes.forEach(hh => hh.curves.forEach(c => ['v0', 'v1', 'v2', 'v3'].forEach(k => c[k] && (c[k].x += x)))); out.push(s); }
+    x += g.adv + F.upm * .02; }
+  return out;
+}
+function textMesh(str, font, height, depth, mat, bevel = .02, maxW = 9) { // height = cap height
+  const sh = textShapes(str, font); const m = extrudeFit(sh, 1, depth, mat, bevel); const k = Math.min(height / m.userData.h, maxW / m.userData.w);
+  m.scale.set(k, k, 1); m.userData.w *= k; m.userData.h *= k; return m;
+}
+// A rimmed medallion: enamel face, a gold (or chrome) rim.
+function medallion(r, face, rimMat, faceMat) {
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .16, 96), faceMat || P(new THREE.Color(face).multiplyScalar(.55), { roughness: .5, clearcoat: .25, clearcoatRoughness: .35 })); disc.rotation.x = Math.PI / 2; disc.position.z = -.08; disc.receiveShadow = true; g.add(disc);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r, .075, 24, 120), rimMat || GOLD()); rim.castShadow = true; g.add(rim);
+  const inner = new THREE.Mesh(new THREE.TorusGeometry(r * .86, .018, 12, 120), rimMat || GOLD()); inner.position.z = .01; g.add(inner);
+  return g;
+}
+function banner(text, font, col, txtMat, w = 1.9) { // a lacquered bar with raised letters, across the bottom of a symbol
+  const g = new THREE.Group();
+  const bar = new THREE.Mesh(new RoundedBoxGeometry(w, .5, .14, 4, .07), P(col, { roughness: .28 })); bar.castShadow = true; g.add(bar);
+  const t = textMesh(text, font, .3, .06, txtMat || GOLD(), .012, w - .25); t.position.z = .07; g.add(t);
+  return g;
+}
+const LOW_COL = { gold: { A: '#d3262b', K: '#2a6bd6', Q: '#1f9e57', J: '#8a3cc9', T: '#e07a12', N: '#14a0a6' }, neon: { A: '#ff7a1a', K: '#2f8bff', Q: '#7bdc2a', J: '#ff3fa6', T: '#ffd21f', N: '#22e0e6' } };
+const LOW_TXT = { A: 'A', K: 'K', Q: 'Q', J: 'J', T: '10', N: '9' };
+function lowSymbol(sym, style) {
+  const g = new THREE.Group(), col = LOW_COL[style][sym], font = style === 'neon' ? 'cond' : 'serif', ht = style === 'neon' ? 1.55 : 1.35;
+  const front = textMesh(LOW_TXT[sym], font, ht, .2, style === 'neon' ? P(col, { emissive: col, emissiveIntensity: .25, roughness: .18 }) : P(col, { roughness: .2 }), .035, 1.75);
+  const back = textMesh(LOW_TXT[sym], font, ht, .1, style === 'neon' ? CHROME() : GOLD(), .09, 1.75); back.position.z = -.06;
+  g.add(back, front); return g;
+}
+const SL_THEME = {
+  dragon: { prem: { P1: ['tiger-head', '#b0261c'], P2: ['turtle', '#127a55'], P3: ['pagoda', '#1f4fa8'], P4: ['asian-lantern', '#6c2a9e'] }, low: 'gold',
+    W: ['spiked-dragon-head', '#0f6b4a', 'WILD', '#b3171d'], S: ['gong', '#8f1015', 'BONUS', '#0f5c40'] },
+  fire: { prem: { P1: ['lotus-flower', '#c2186b'], P2: ['handheld-fan', '#0f7f86'], P3: ['crown-coin', '#b3261e'], P4: ['lantern', '#2b4fb0'] }, low: 'gold',
+    W: ['gold-bar', '#9c1218', 'WILD', '#1d1d1f'], S: ['drum', '#1a1a2e', 'BONUS', '#b3171d'] },
+  goal: { prem: { P1: ['city-car', '#ff7a1a'], P2: ['city-car', '#2f8bff'], P3: ['soccer-ball', '#f4f6fa'], P4: ['speedometer', '#ffd21f'] }, low: 'neon',
+    W: ['laurels-trophy', '#10204a', 'WILD', '#0b1330'], S: ['soccer-field', '#0b3a1e', 'OVERTIME', '#0b1330'] },
+};
+function premSymbol(m, sym) {
+  const T = SL_THEME[m], [ic, col] = T.prem[sym], g = new THREE.Group();
+  if (m === 'goal') { // neon arena tokens: carbon disc, chrome rim, glossy coloured icon with a glow
+    g.add(medallion(1.12, '#101622', CHROME(), new THREE.MeshPhysicalMaterial({ color: '#141a26', roughness: .5, clearcoat: .6 })));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.98, .03, 12, 120), GLOW(col, 2.2)); ring.position.z = .02; g.add(ring);
+    if (ic === 'city-car') {
+      const car = iconMesh(ic, 1.75, .3, P(col, { roughness: .16, emissive: col, emissiveIntensity: .12 }), .03); if (sym === 'P2') car.scale.x *= -1; car.position.set(sym === 'P2' ? -.05 : .05, .02, .02); g.add(car);
+      for (let i = 0; i < 2; i++) { const fl = iconMesh('fire', .62 - i * .2, .08, GLOW(i ? '#fff2a8' : '#ff8a1f', 2.2), .01); fl.rotation.z = (sym === 'P2' ? -1 : 1) * Math.PI / 2; fl.position.set((sym === 'P2' ? 1 : -1) * (.98 - i * .08), -.12, .05 + i * .05); g.add(fl); }
+    } else { const im = iconMesh(ic, 1.5, .26, ic === 'soccer-ball' ? P('#f4f6fa', { roughness: .22 }) : P(col, { roughness: .18, emissive: col, emissiveIntensity: .1 }), .03); im.position.z = .02; g.add(im); }
+    return g;
+  }
+  g.add(medallion(1.12, col));
+  const im = iconMesh(ic, 1.48, .22, GOLD(), .03); im.position.z = .02; g.add(im);
+  return g;
+}
+function specialSymbol(m, sym) { // the wild and the scatter: a big medallion and a lettered banner
+  const [ic, face, word, bar] = SL_THEME[m][sym], g = new THREE.Group(), goal = m === 'goal';
+  g.add(medallion(1.12, face, goal ? CHROME() : GOLD()));
+  if (goal) { const ring = new THREE.Mesh(new THREE.TorusGeometry(.98, .035, 12, 120), GLOW(sym === 'W' ? '#ffd21f' : '#2bff88', 2.4)); ring.position.z = .02; g.add(ring); }
+  const im = iconMesh(ic, 1.5, .26, goal && sym === 'S' ? GLOW('#3cff8e', 1.6) : GOLD(), .03); im.position.set(0, .16, .02); g.add(im);
+  const b = banner(word, goal ? 'cond' : 'serif', bar, goal ? GLOW(sym === 'W' ? '#ffd21f' : '#3cff8e', 1.2) : GOLD(), word.length > 6 ? 2.15 : 1.75); b.position.set(0, -.78, .3); g.add(b);
+  return g;
+}
+function fireTex(seed, hot = ['#fff6c8', '#ffb238', '#ff5a12', '#a8160a']) { // swirling flame on a sphere (equirectangular)
+  rng = seed; const [c, g] = cv(1024, 512);
+  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, hot[2]); gr.addColorStop(.5, hot[1]); gr.addColorStop(1, hot[2]); g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < 900; i++) { const x = rnd() * 1024, y = rnd() * 512, r = 6 + rnd() * 40; const rg = g.createRadialGradient(x, y, 0, x, y, r); const cc = rnd() < .45 ? hot[0] : rnd() < .6 ? hot[1] : hot[3]; rg.addColorStop(0, cc + 'cc'); rg.addColorStop(1, cc + '00'); g.fillStyle = rg; g.beginPath(); g.ellipse(x, y, r * 1.8, r * .6, (rnd() - .5) * .8, 0, TAU); g.fill(); }
+  return tex(c);
+}
+function orbSymbol(m, col) {
+  const g = new THREE.Group();
+  if (m === 'dragon') { // a fireball: a hot core under licking flames
+    const ft = fireTex(5, ['#ffd25a', '#ff7a12', '#c8260a', '#5a0802']);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU + .1; const fl = iconMesh('fluffy-flame', .7 + (i % 3) * .14, .06, GLOW(i % 2 ? '#ff7a12' : '#ffb21a', 1.3), .01); fl.position.set(Math.cos(a) * .78, Math.sin(a) * .78, -.25); fl.rotation.z = a - Math.PI / 2; g.add(fl); }
+    const core = new THREE.Mesh(new THREE.SphereGeometry(.86, 96, 64), new THREE.MeshStandardMaterial({ map: ft, emissiveMap: ft, emissive: '#ffffff', emissiveIntensity: .5, roughness: .6 })); core.rotation.set(.3, .6, .2); g.add(core);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(.95, 64, 32), new THREE.MeshBasicMaterial({ color: '#ff3a0a', transparent: true, opacity: .35, side: THREE.BackSide })); g.add(halo);
+    return g;
+  }
+  if (m === 'goal') { // a boost orb: glowing blue core, the ball in front and two energy rings
+    const core = new THREE.Mesh(new THREE.SphereGeometry(.9, 64, 32), new THREE.MeshPhysicalMaterial({ color: '#0b3c9e', emissive: '#1a63ff', emissiveIntensity: .9, roughness: .15, clearcoat: 1 })); g.add(core);
+    const ball = iconMesh('soccer-ball', 1.3, .16, P('#ffffff', { roughness: .25, emissive: '#cfefff', emissiveIntensity: .25 }), .025); ball.position.z = .8; g.add(ball);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, .045, 16, 160), GLOW('#4ff0ff', 2.6)); ring.rotation.x = .25; g.add(ring);
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.06, .03, 16, 160), GLOW('#ff8a1f', 2.2)); ring2.rotation.set(-.3, .2, .4); g.add(ring2);
+    return g;
+  }
+  // fire: a bundle of firecrackers in red, green, blue or gold, with a lit fuse
+  const C = { r: '#d81f26', g: '#18a34a', b: '#2563eb', y: '#f2c45a' }[col];
+  const dy = iconMesh('dynamite', 1.9, .32, col === 'y' ? GOLD() : P(C, { roughness: .2 }), .04); dy.rotation.z = -.05; g.add(dy);
+  const spark = new THREE.Mesh(new THREE.SphereGeometry(.12, 24, 16), GLOW('#fff3b0', 4)); spark.position.set(.78, -.72, .2); g.add(spark);
+  const sp = iconMesh('sparkles', .55, .03, GLOW('#ffd24a', 3), .005); sp.position.set(.78, -.72, .25); g.add(sp);
+  return g;
+}
+function slotSymbol(m, sym) {
+  if (sym[0] === 'O') return orbSymbol(m, sym[1]);
+  if (sym === 'W' || sym === 'S') return specialSymbol(m, sym);
+  if (sym[0] === 'P') return premSymbol(m, sym);
+  return lowSymbol(sym, SL_THEME[m].low);
+}
+function symbolLights(scene, goal) {
+  const key = new THREE.DirectionalLight('#fff1dc', 2.6); key.position.set(-3, 4, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0004; scene.add(key);
+  const fill = new THREE.DirectionalLight(goal ? '#9fd8ff' : '#ffd9a8', .9); fill.position.set(4, -1, 4); scene.add(fill);
+  const rim = new THREE.DirectionalLight('#ffffff', 1.4); rim.position.set(2, 5, -4); scene.add(rim);
+  scene.add(new THREE.HemisphereLight('#fff6e6', '#1a1410', .3));
+}
+async function loadSla() { if (!SLA) SLA = await (await fetch('/art/slotart.json')).json(); }
+Object.assign(SCENES, {
+  // One reel symbol, seen face on with a slight tilt: "dragon:P1", "fire:Or", "goal:A" …
+  async slsym(w, h, arg) {
+    await loadSla(); const [m, sym] = arg.split(':'); const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .82; scene.environmentIntensity = .4;
+    const g = slotSymbol(m, sym); g.rotation.set(-.12, .1, 0); scene.add(g); symbolLights(scene, m === 'goal');
+    const cam = new THREE.PerspectiveCamera(22, w / h, .1, 100); cam.position.set(0, 0, 6.4); cam.lookAt(0, 0, 0);
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  },
+  // A firecracker pot above the Firecracker Festival reels (red, green or blue lacquer, gold bands).
+  async slpot(w, h, col) {
+    await loadSla(); const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = 1.0; scene.environmentIntensity = .55;
+    const C = { r: '#c8141c', g: '#13863f', b: '#1f4fd0' }[col], g = new THREE.Group();
+    const prof = []; for (let i = 0; i <= 40; i++) { const t = i / 40, y = -1 + t * 1.9; const rr = .55 + .62 * Math.sin(Math.PI * Math.min(1, t * 1.05)) * (1 - .25 * t) + (t > .9 ? .1 : 0); prof.push(new THREE.Vector2(Math.max(.3, rr), y)); }
+    const pot = new THREE.Mesh(new THREE.LatheGeometry(prof, 128), P(C, { roughness: .18 })); pot.castShadow = true; g.add(pot);
+    for (const [y, rr] of [[-.95, .62], [.2, 1.04], [.88, .78]]) { const band = new THREE.Mesh(new THREE.TorusGeometry(rr, .05, 16, 120), GOLD()); band.rotation.x = Math.PI / 2; band.position.y = y; g.add(band); }
+    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, dy = iconMesh('dynamite', .7, .12, P(i % 2 ? C : '#f2c45a', { roughness: .2 }), .02); dy.position.set(Math.cos(a) * .35, 1.12 + (i % 3) * .08, Math.sin(a) * .35); dy.rotation.set(-.4, a, .3); g.add(dy); }
+    const coin = iconMesh('crown-coin', .7, .08, GOLD(), .02); coin.position.set(0, .05, 1.0); g.add(coin);
+    g.rotation.x = .18; scene.add(g); symbolLights(scene, false);
+    const cam = new THREE.PerspectiveCamera(24, w / h, .1, 100); cam.position.set(0, .2, 7.2); cam.lookAt(0, .1, 0);
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  },
+  // The room behind each machine.
+  async slbg(w, h, m) {
+    await loadSla(); rng = { dragon: 3, fire: 4, goal: 5 }[m]; const { r, scene } = stage(w, h); r.toneMappingExposure = .9; scene.environmentIntensity = .3;
+    const T = { dragon: ['#06261c', '#0b3b2b', '#e9b949'], fire: ['#2a0406', '#4a0b0e', '#ffcc4a'], goal: ['#050b1e', '#0c1a3e', '#4fd8ff'] }[m];
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 34), new THREE.MeshStandardMaterial({ color: T[1], roughness: .9 })); wall.position.z = -8; wall.receiveShadow = true; scene.add(wall);
+    scene.background = new THREE.Color(T[0]); scene.fog = new THREE.Fog(T[0], 8, 30);
+    if (m === 'dragon') {
+      for (let i = 0; i < 9; i++) { const d = iconMesh('dragon-spiral', 4 + rnd() * 3, .3, GOLD(), .05); d.position.set(-16 + i * 4 + rnd(), -6 + rnd() * 12, -7.5); d.rotation.z = rnd() * TAU; d.material = new THREE.MeshPhysicalMaterial({ color: '#9b7a2c', metalness: 1, roughness: .45 }); scene.add(d); }
+      for (let i = 0; i < 14; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(.7 + rnd() * .5, 32, 16), GLOW(i % 3 ? '#ff3a1a' : '#ffb03a', 1.2 + rnd())); l.scale.y = 1.25; l.position.set(-14 + rnd() * 28, 2 + rnd() * 6, -3 - rnd() * 4); scene.add(l); const cap = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, .2, 24), GOLD()); cap.position.set(l.position.x, l.position.y + l.geometry.parameters.radius * 1.25, l.position.z); scene.add(cap); }
+      const big = iconMesh('spiked-dragon-head', 9, .6, GOLD(), .1); big.position.set(9.5, -1, -5); big.rotation.y = -.3; scene.add(big);
+      const big2 = iconMesh('spiked-dragon-head', 9, .6, GOLD(), .1); big2.scale.x = -1; big2.position.set(-9.5, -1, -5); big2.rotation.y = .3; scene.add(big2);
+    } else if (m === 'fire') {
+      for (let k = 0; k < 7; k++) { const x = -15 + k * 5; for (let i = 0; i < 9; i++) { const d = iconMesh('dynamite', .9, .18, P(i % 2 ? '#d81f26' : '#f2c45a', { roughness: .2 }), .02); d.position.set(x + Math.sin(i * .8) * .3, 9 - i * 1.25 - (k % 2) * .6, -4 - (k % 3)); d.rotation.z = i * .7; scene.add(d); } }
+      for (let i = 0; i < 26; i++) { const c = iconMesh('crown-coin', .8 + rnd(), .1, GOLD(), .02); c.position.set(-15 + rnd() * 30, -9 + rnd() * 6, -3 - rnd() * 3); c.rotation.set(rnd() * 2, rnd() * 2, 0); scene.add(c); }
+      for (let i = 0; i < 10; i++) { const s = iconMesh('sparkles', 1.4 + rnd() * 2, .05, GLOW('#ffd24a', 2), .01); s.position.set(-15 + rnd() * 30, -4 + rnd() * 12, -6); scene.add(s); }
+    } else {
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 40), new THREE.MeshPhysicalMaterial({ color: '#0a1838', roughness: .35, clearcoat: .6 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -5; floor.receiveShadow = true; scene.add(floor);
+      const field = iconMesh('soccer-field', 26, .02, GLOW('#3cff8e', .9), .002); field.rotation.x = -Math.PI / 2; field.position.set(0, -4.97, -4); scene.add(field);
+      for (let i = 0; i < 2; i++) { const c = iconMesh('city-car', 4.5, .9, P(i ? '#2f8bff' : '#ff7a1a', { roughness: .15 }), .08); if (i) c.scale.x = -1; c.position.set(i ? 6.5 : -6.5, -3.6, -2); c.rotation.y = i ? .5 : -.5; scene.add(c);
+        for (let j = 0; j < 3; j++) { const fl = iconMesh('fire', 1.8 - j * .4, .2, GLOW(j ? '#fff2a8' : '#ff8a1f', 2.4), .02); fl.rotation.z = (i ? -1 : 1) * Math.PI / 2; fl.position.set((i ? 1 : -1) * (9.7 - j * .6), -3.9, -2.5); scene.add(fl); } }
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(2.2, 64, 32), P('#e9eef7', { roughness: .3 })); ball.position.set(0, -2.6, -6); scene.add(ball);
+      for (let i = 0; i < 40; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(.18, 12, 8), GLOW(i % 3 ? '#cfe8ff' : '#4fd8ff', 4)); l.position.set(-20 + i, 10 + Math.sin(i) * .6, -7.6); scene.add(l); }
+    }
+    for (let i = 0; i < 60; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(.06 + rnd() * .12, 8, 6), GLOW(T[2], 2 + rnd() * 2)); s.position.set(-20 + rnd() * 40, -10 + rnd() * 22, -6 - rnd() * 1.5); scene.add(s); }
+    const key = new THREE.SpotLight('#fff1dc', 900, 0, .9, .8, 1.6); key.position.set(0, 12, 10); key.target.position.set(0, 0, -6); key.castShadow = true; scene.add(key, key.target);
+    scene.add(new THREE.HemisphereLight('#fff6e6', '#100808', .4));
+    const cam = new THREE.PerspectiveCamera(50, w / h, .1, 200); cam.position.set(0, 0, 12); cam.lookAt(0, 0, -4);
+    return finish(r, scene, cam, w, h, 9, .0012);
+  },
+  // The lobby tile: the three machines' wild symbols and a few orbs.
+  async slcover(w, h) {
+    await loadSla(); rng = 9; const { r, scene } = stage(w, h); r.toneMappingExposure = 1; scene.environmentIntensity = .45; scene.background = new THREE.Color('#0d0608');
+    const row = [['dragon', 'W', -3.1], ['fire', 'W', 0], ['goal', 'W', 3.1]];
+    for (const [m, s, x] of row) { const g = slotSymbol(m, s); g.position.set(x, .25, 0); g.rotation.y = -x * .06; scene.add(g); }
+    const orbs = [['dragon', 'O', -4.9, -1.6], ['fire', 'Or', -1.5, -1.9], ['fire', 'Oy', 1.6, -1.9], ['goal', 'O', 4.9, -1.6]];
+    for (const [m, s, x, y] of orbs) { const g = slotSymbol(m, s); g.scale.setScalar(.62); g.position.set(x, y, .6); scene.add(g); }
+    for (let i = 0; i < 40; i++) { const c = iconMesh('crown-coin', .5 + rnd() * .4, .08, GOLD(), .02); c.position.set(-7 + rnd() * 14, -3.6 + rnd() * 1.2, -1 - rnd() * 3); c.rotation.set(rnd() * 3, rnd() * 3, 0); scene.add(c); }
+    for (let i = 0; i < 50; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(.04 + rnd() * .1, 8, 6), GLOW(i % 2 ? '#ffcc4a' : '#ff5a3a', 2 + rnd() * 2)); s.position.set(-9 + rnd() * 18, -4 + rnd() * 9, -4 - rnd() * 2); scene.add(s); }
+    symbolLights(scene, false);
+    const cam = new THREE.PerspectiveCamera(36, w / h, .1, 100); cam.position.set(0, .4, 11); cam.lookAt(0, -.2, 0);
+    return finish(r, scene, cam, w, h, 11, .0006);
+  },
+});
 window.renderScene = async (name, w, h, arg) => { if (!CARDS) CARDS = await (await fetch('/src/cards.json')).json(); await document.fonts.ready; return SCENES[name](w, h, arg); };
 window.studioReady = true;

@@ -99,7 +99,7 @@ async def main(shots):
         pg = await b.new_page(viewport={'width': 1440, 'height': 900}); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage['altcasino.wallet'] = '40000'; localStorage['altcasino.settings'] = JSON.stringify({speed: 0.25})")
         await pg.reload(); await pg.wait_for_timeout(1200)
-        n = await pg.locator('.tile [data-play]').count(); ok(n == 6, f'the lobby shows {n} games')
+        n = await pg.locator('.tile [data-play]').count(); ok(n == 7, f'the lobby shows {n} games (six tables and the slot machines)')
         if shots: await pg.screenshot(path='/tmp/ng-lobby.png', full_page=True)
         for v in ('pb', 'ez'): await baccarat(pg, v, shots)
         for v in ('six',): await threecard(pg, v, shots)

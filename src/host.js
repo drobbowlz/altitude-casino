@@ -20,6 +20,7 @@ const TIMERS = { betting: 30000, insurance: 10000, turn: 20000, reconnect: 90000
 // and a winner reports the win. The server keeps nothing on disk, so players' games also report the last meter they
 // saw (with its win count n): after a restart the meter picks up from the highest report.
 const JACKPOT = { seed: 2500000, max: 1e8, every: 2000 };
+const SLJ = ['mini', 'minor', 'major', 'grand'];
 // How long a client spends animating each event (ms); timers start after the animation so nobody loses thinking time.
 const ANIM = { shuffle: 1700, burn: 550, card: 480, peek: 1000, reveal: 800, insBet: 450, insResult: 900, split: 900, double: 500, settle: 650, clearHand: 1100, dealerDone: 500, play: 700, fold: 400, check: 250, showdown: 1000, end: 2800, result: 1200, roll: 2200, move: 300, point: 400, shooterDone: 600 };
 const animMs = evs => evs.reduce((s, e) => s + (ANIM[e.t] || 0), 0);
@@ -607,6 +608,7 @@ class Lobby {
     this.clock = clock; this.opts = opts || {}; this.tables = new Map(); this.byCode = new Map();
     this.conns = new Map(); this.secrets = new Map(); this.refunds = new Map(); this.where = new Map(); this.n = 0;
     this.jp = { meter: JACKPOT.seed, n: 0, last: null }; this.jpAt = 0; this.jpT = null;
+    this.sl = {}; for (const k of Object.keys(E.SLOT_MACHINES)) this.sl[k] = { major: E.SLOT_SEED.major, grand: E.SLOT_SEED.grand, n: 0 }; this.slWins = []; this.slAt = 0; this.slT = null; // slot machine meters and recent big wins
     this.reps = new Map(); this.adminFails = 0; this.hot = null; // players' reports to the developer console; today's hot number override
   }
   code() { let c; do { c = ''; for (let i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; } while (this.byCode.has(c)); return c; }
@@ -620,7 +622,7 @@ class Lobby {
     this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar) });
     const refund = this.refunds.get(pid) || 0; this.refunds.delete(pid);
     const tid = this.where.get(pid); const t = tid && this.tables.get(tid);
-    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, jp: this.jpView(), hot: this.hot });
+    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, jp: this.jpView(), hot: this.hot }); send(this.slView());
     if (t) { const r = t.join({ pid }, 0); if (r.ok) send({ t: 'joined', snap: r.snap }); }
     return { ok: true, pid };
   }
@@ -651,6 +653,7 @@ class Lobby {
       case 'ping': return reply({ t: 'pong', now: this.clock.now() });
       case 'list': return reply({ t: 'tables', list: this.list() });
       case 'jp': return this.jpMsg(c, m);
+      case 'sl': return this.slMsg(c, m);
       case 'rep': { // what a player's game reports for the developer console: money, where they are, their solo table
         const r = m && typeof m === 'object' ? m : {}; const num = x => (typeof x === 'number' && isFinite(x) ? money(x) : 0);
         this.reps.set(pid, { at: this.clock.now(), cash: num(r.cash), chips: num(r.chips), debt: num(r.debt), savings: num(r.savings), save: cleanText(r.save).slice(0, 32), jpBet: !!r.jpBet, game: cleanText(r.game).slice(0, 8), solo: r.solo && typeof r.solo === 'object' ? r.solo : null });
@@ -699,7 +702,7 @@ class Lobby {
     const now = this.clock.now(), players = [];
     for (const [pid, c] of this.conns) { if (c.admin) continue; const r = this.reps.get(pid) || {}, t = this.tables.get(this.where.get(pid)); players.push(Object.assign({ pid, name: c.name, table: t ? t.id : null, tableName: t ? t.name : null }, r, { solo: undefined, soloTable: r.solo ? r.solo.id : null })); }
     const solo = []; for (const [pid, r] of this.reps) if (r.solo && this.conns.has(pid) && now - r.at < 20000) solo.push(Object.assign({}, r.solo, { owner: pid, ownerName: (this.conns.get(pid) || {}).name, solo: true, reported: r.at }));
-    return { now, tables: [...this.tables.values()].filter(t => !t.solo).map(t => t.adminView()), solo, players, jp: this.jpView(), hot: this.hot };
+    return { now, tables: [...this.tables.values()].filter(t => !t.solo).map(t => t.adminView()), solo, players, jp: this.jpView(), hot: this.hot, slots: this.sl };
   }
   // A developer command. Online tables are changed here; a solo table (and money in a player's own game) is changed by
   // that player's game, so the command is passed on to it.
@@ -743,6 +746,31 @@ class Lobby {
     const wait = now ? 0 : Math.max(0, this.jpAt + JACKPOT.every - this.clock.now());
     const go = () => { this.jpT = null; this.jpAt = this.clock.now(); const msg = this.jpView(); for (const pid of this.conns.keys()) this.send(pid, msg); };
     if (wait) this.jpT = this.clock.set(go, wait); else go();
+  }
+  // ---------- slot machines: one Major and one Grand meter per machine for everyone, and a feed of big wins ----------
+  slView() { return { t: 'sl', meters: this.sl, wins: this.slWins }; }
+  slMsg(c, m) {
+    const now = this.clock.now(), key = String(m.m || ''), mt = this.sl[key]; if (!mt) return;
+    const seed = E.SLOT_SEED, cap = { major: 5e4, grand: 5e5 };
+    if (m.known && typeof m.known === 'object') { // the meters as this player last saw them (the server forgets them on a restart)
+      const kn = m.known.n | 0, ok = j => +m.known[j] >= seed[j] && +m.known[j] <= cap[j];
+      if (ok('major') && ok('grand') && kn >= 0 && kn < 1e6 && (kn > mt.n || (kn === mt.n && +m.known.grand > mt.grand))) { mt.grand = +m.known.grand; mt.major = +m.known.major; mt.n = kn; }
+    }
+    const spins = Math.max(0, Math.min(1e5, m.spins | 0));
+    for (const j of ['major', 'grand']) mt[j] = Math.min(cap[j], Math.round((mt[j] + spins * E.SLOT_GROW[j]) * 1e4) / 1e4);
+    let now1 = false;
+    for (const j of Array.isArray(m.hits) ? m.hits.slice(0, 4) : []) if (j === 'major' || j === 'grand') { mt[j] = seed[j]; if (j === 'grand') mt.n++; now1 = true; }
+    if (m.big && typeof m.big === 'object') { // a win worth showing everyone on the slot floor
+      const amt = money(+m.big.amount || 0), what = cleanText(m.big.what).slice(0, 40);
+      if (amt > 0 && amt <= 1e9 && what) { this.slWins.unshift({ name: c.name, m: key, what, amount: amt, mult: Math.round(+m.big.mult || 0), jp: SLJ.includes(m.big.jp) ? m.big.jp : null, at: now }); this.slWins.length = Math.min(this.slWins.length, 15); now1 = true; }
+    }
+    this.slOut(now1);
+  }
+  slOut(now) {
+    if (this.slT) { if (!now) return; this.clock.clear(this.slT); this.slT = null; }
+    const wait = now ? 0 : Math.max(0, this.slAt + JACKPOT.every - this.clock.now());
+    const go = () => { this.slT = null; this.slAt = this.clock.now(); const msg = this.slView(); for (const pid of this.conns.keys()) this.send(pid, msg); };
+    if (wait) this.slT = this.clock.set(go, wait); else go();
   }
   drop(t) { this.tables.delete(t.id); this.byCode.delete(t.code); t.clearTimer(); }
   sweep() { // close tables that have been empty for 2 minutes

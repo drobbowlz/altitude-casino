@@ -179,7 +179,7 @@ function xpPill() {
   const I = Prog.info(), pct = I.max ? 100 : Math.floor(I.into / I.need * 100);
   return `<span class="xppill" title="${I.max ? 'Top level' : `${I.into.toLocaleString('en-US')} / ${I.need.toLocaleString('en-US')} XP to level ${I.level + 1}`}">${lvBadge(I.level)}<i class="xpb"><i style="width:${pct}%"></i></i></span>`;
 }
-function renderXP() { for (const el of document.querySelectorAll('.xppill')) el.outerHTML = xpPill(); const lc = $('#llvl'); if (lc) lc.outerHTML = lvlChipHTML(); wireLvlChip(); }
+function renderXP() { for (const el of document.querySelectorAll('.xppill')) el.outerHTML = xpPill(); const lc = $('#llvl'); if (lc && lc.classList.contains('sm-climb')) return renderLobbyIfOpen(); if (lc) lc.outerHTML = lvlChipHTML(); wireLvlChip(); }
 function lvlChipHTML() {
   const I = Prog.info(), pct = I.max ? 100 : Math.floor(I.into / I.need * 100);
   return `<button class="lvlchip" id="llvl" title="Your level and unlocks">${lvBadge(I.level, 'big')}<span><b>Level ${I.level}</b><i class="xpb"><i style="width:${pct}%"></i></i><small>${I.max ? 'Top level' : `${I.into.toLocaleString('en-US')} / ${I.need.toLocaleString('en-US')} XP`}</small></span></button>`;
@@ -4548,22 +4548,34 @@ function markerTab(view) {
     after: el => el.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { const got = Card.draw(+b.dataset.mk, 'Marker at a table'); if (!got) return toast(Card.why() || 'The marker was refused.'); closeModal(); Snd.cash(); view.buyChips(got); toast(`Marker signed: ${money(got)} in chips. You owe ${money(Card.owed())}.`, true); }) };
 }
 
+function stacksHTML(c) {
+  const vs = Object.keys(c).map(Number).filter(v => c[v] > 0).sort((a, b) => b - a);
+  return `<div class="smc-st2">${vs.map(v => { const n = c[v], show = Math.min(n, 12), img = ART['chipv-' + v];
+    return `<div class="smc-stk" style="--n:${show}">${img ? Array.from({ length: show }, (_, i) => `<img src="${img}" alt="" style="bottom:calc(24px + ${i} * var(--cs) * .105)">`).join('') : `<span class="smc-flat">${money(v)}</span>`}<em>${n} × ${money(v).replace(',000', 'K')}</em></div>`; }).join('')}</div>`;
+}
 const MIXES = [['up', 'Fewest chips (colored up)'], ['5', 'For a $5–$10 table'], ['15', 'For a $15–$25 table'], ['100', 'For a $100 table']];
 const mixFor = (k, a) => k === 'up' ? colorUp(a) : tableMix(a, +k);
 const utcDay = t => new Date(t).toISOString().slice(0, 10);
 const dayKey = t => new Date(t).toDateString();
 function openCashier(first) {
   const tabs = [
-    { name: 'Buy chips', html: () => `<div class="cagebar"><span>Cash <b>${money(wallet)}</b></span><span>Chips <b>${money(chipsTotal(chips))}</b></span></div>
-      <div class="row2"><label class="fld">Cash to change<input id="cb-amt" type="number" min="1" step="1" value="${Math.min(Math.floor(wallet), 500)}"></label>
-      <label class="fld">Chip mix<select id="cb-mix">${MIXES.map(([k, t]) => `<option value="${k}"${k === '15' ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
-      <div class="row">${[100, 500, 1000, 5000].map(v => `<button class="btn-o" data-v="${v}">${money(v)}</button>`).join('')}<button class="btn-o" data-v="all">All cash</button></div>
-      <h4>You get</h4><div id="cb-prev"></div><div class="row"><button class="btn-g" id="cb-go">Buy chips</button></div>`,
+    { name: 'Buy chips', html: () => `<div class="smc"><div class="smc-bals"><div><small>Cash</small><b>${money(wallet)}</b></div><i>${SM_IC.play}</i><div><small>Chips</small><b>${money(chipsTotal(chips))}</b></div></div>
+      <div class="smc-amt"><button class="smc-st" data-step="-1" aria-label="Less">−</button><label><span>$</span><input id="cb-amt" type="number" min="1" step="1" value="${Math.min(Math.floor(wallet), 500)}" aria-label="Cash to change"></label><button class="smc-st" data-step="1" aria-label="More">+</button></div>
+      <p class="smc-note" id="cb-note"></p>
+      <div class="smc-pre">${[100, 500, 1000, 5000, 25000].map(v => `<button data-v="${v}">${money(v).replace(',000', 'K')}</button>`).join('')}<button data-v="all">All</button></div>
+      <div class="smc-tray"><span class="smc-lbl">YOU GET</span><span class="smc-cnt" id="cb-cnt"></span><div id="cb-prev"></div></div>
+      <label class="smc-mix"><span>Chip mix</span><select id="cb-mix">${MIXES.map(([k, t]) => `<option value="${k}"${k === '15' ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <button class="smc-go" id="cb-go"><i>${SM_IC.play}</i><span id="cb-lbl">Buy chips</span></button></div>`,
       after: el => {
         const inp = el.querySelector('#cb-amt'), mix = el.querySelector('#cb-mix'); inp.addEventListener('keydown', e => e.stopPropagation());
         const amt = () => Math.max(0, Math.min(Math.floor(wallet), Math.floor(+inp.value || 0)));
-        const upd = () => { const a = amt(); el.querySelector('#cb-prev').innerHTML = a ? trayHTML(mixFor(mix.value, a)) : '<p class="note">Enter an amount of cash.</p>'; el.querySelector('#cb-go').disabled = !a; };
-        el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { inp.value = b.dataset.v === 'all' ? Math.floor(wallet) : b.dataset.v; upd(); });
+        const upd = () => { const a = amt(), c = a ? mixFor(mix.value, a) : null; inp.style.width = (String(inp.value || '0').length + .4) + 'ch';
+          el.querySelector('#cb-prev').innerHTML = a ? stacksHTML(c) : '<p class="note">Enter an amount of cash.</p>'; el.querySelector('#cb-cnt').textContent = a ? `${chipCount(c)} chips` : '';
+          el.querySelector('#cb-note').textContent = a ? `You’ll have ${money(m2(wallet - a))} cash and ${money(m2(chipsTotal(chips) + a))} in chips` : `You have ${money(wallet)} in cash`;
+          el.querySelector('#cb-lbl').textContent = a ? `Buy ${money(a)} in chips` : 'Buy chips'; el.querySelector('#cb-go').disabled = !a;
+          el.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === 'all' ? a === Math.floor(wallet) && a > 0 : +b.dataset.v === a)); };
+        el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { inp.value = b.dataset.v === 'all' ? Math.floor(wallet) : Math.min(+b.dataset.v, Math.floor(wallet)); upd(); });
+        el.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { const a = amt(), st = a < 1000 ? 100 : a < 10000 ? 1000 : 5000; inp.value = Math.max(0, Math.min(Math.floor(wallet), a + st * +b.dataset.step)); upd(); });
         inp.oninput = upd; mix.onchange = upd; upd();
         el.querySelector('#cb-go').onclick = () => { const a = amt(); if (!a) return; wallet = m2(wallet - a); addChips(chips, mixFor(mix.value, a)); chips = cleanChips(chips); save(); Snd.cash(); setTimeout(() => Snd.chip(4), 160); toast(`Bought ${money(a)} in chips.`, true); openCashier(0); renderLobby(); };
       } },
@@ -5524,49 +5536,110 @@ function gameTile(g, mode) {
     <div class="tbody"><span class="tcat">${(CATS.find(c => c.k === g.cat) || {}).name}</span><h3>${g.name}</h3><p>${g.blurb}</p><ul class="facts">${g.facts.map(f => `<li>${f}</li>`).join('')}</ul>
       <div class="cta">${locked ? `<button class="btn-o lockbtn" data-locked="${need}">${IC_LOCK}Level ${need}</button>` : mode === 'multi' ? `<button class="btn-g" data-host="${g.k}">Host a table</button>` : `<button class="btn-g" data-play="${g.k}">Play</button>`}<button class="btn-o" data-odds="${g.k}">How to play</button></div></div></article>`;
 }
+// 2.0 "Summit" main menu: the lodge on the mountain behind glass panels, your level as altitude.
+const SM_IC = {
+  mtn: '<svg viewBox="0 0 24 24"><path d="m2.5 19.5 6.5-11 4 6 2.5-3.5 6 8.5z"/><path d="m7.6 11 1.4 1.4 1.4-1.2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg>',
+  users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="8" r="2.8"/><path d="M17.5 13.5a5 5 0 0 1 4 5"/></svg>',
+  home: '<svg viewBox="0 0 24 24"><path d="M3 11 12 3.5 21 11"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>',
+  cards: '<svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="10" height="14" rx="1.6" transform="rotate(-12 8.5 13)"/><rect x="10" y="4" width="10" height="14" rx="1.6" transform="rotate(10 15 11)"/></svg>',
+  live: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14"/></svg>',
+  trophy: '<svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4"/></svg>',
+  bank: '<svg viewBox="0 0 24 24"><path d="M3 9.5 12 4l9 5.5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3.5 20.5h17"/></svg>',
+  gift: '<svg viewBox="0 0 24 24"><rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20h14v-7.5M12 8.5V20M12 8.5C10 4 6.5 5 7.5 7.5c.6 1.3 4.5 1 4.5 1zM12 8.5c2-4.5 5.5-3.5 4.5-1-.6 1.3-4.5 1-4.5 1z"/></svg>',
+  flame: '<svg viewBox="0 0 24 24"><path d="M12 21c-4 0-6.5-2.6-6.5-6.2 0-3.8 3.5-5.6 3.5-9.3 2.6 1.2 4 3.6 4 5.6 1-.6 1.6-1.8 1.7-3 2.2 1.8 3.8 4.3 3.8 6.8C18.5 18.4 16 21 12 21z"/></svg>',
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+  slots: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v16"/></svg>',
+  spade: '<svg viewBox="0 0 24 24"><path d="M12 3c3 4 7 6.2 7 10a3.6 3.6 0 0 1-6.2 2.5L13.5 20h-3l.7-4.5A3.6 3.6 0 0 1 5 13c0-3.8 4-6 7-10z" fill="currentColor" stroke="none"/></svg>',
+};
+const SM_SUB = { bj: '5 ways to play', uth: 'Raise 4× pre-flop', tcp: 'Pair Plus & 6 Card Bonus', bac: 'Dragon Bonus · Panda 8', rou: 'Hot number', craps: 'Free odds up to 100×', poker: 'Real players & regulars', slots: '3 machines · 4 jackpots' };
+const SM_SHORT = { uth: 'Ultimate Hold’em', poker: 'Texas Hold’em', tcp: 'Three Card Poker' };
+function smGreeting() { const h = new Date().getHours(); return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
+// the climb: a mountain profile from level 1 to 100, solid up to your level, dotted beyond, camps at each stakes level
+function smClimb(lv) {
+  const W = 560, H = 70, pts = []; const rr = v => { const q = Math.sin(v * 12.9898) * 43758.5453; return q - Math.floor(q); };
+  for (let l = 1, k = 0; l <= 100; l += 3, k++) { const x = (l - 1) / 99 * W, base = H - 8 - (l - 1) / 99 * (H - 18), j = (k % 2 ? -1 : 1) * (2 + rr(l) * 7); pts.push([x, Math.max(3, Math.min(H - 3, base + j))]); }
+  pts.push([W, 4]); const xNow = (lv - 1) / 99 * W, path = a => a.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const done = pts.filter(p => p[0] <= xNow); const yNow = (() => { const i = pts.findIndex(p => p[0] > xNow); if (i <= 0) return pts[pts.length - 1][1]; const [a, b] = [pts[i - 1], pts[i]]; return a[1] + (b[1] - a[1]) * (xNow - a[0]) / (b[0] - a[0]); })(); done.push([xNow, yNow]);
+  const CN = ['Base camp', 'Ridge', 'Summit', 'Peak'], camps = PROG.tiers.map((t, i) => ({ l: t.level, n: CN[i] || t.name, t: `${t.name} tables` })).concat([{ l: 100, n: 'Apex', t: 'Level 100' }]);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="smg" x1="0" x2="1"><stop offset="0" stop-color="#ffd58a"/><stop offset="1" stop-color="#ff9e3d"/></linearGradient><linearGradient id="smf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,190,94,.32)"/><stop offset="1" stop-color="rgba(255,190,94,0)"/></linearGradient></defs>
+    <path d="${path(pts)}" fill="none" stroke="rgba(207,226,255,.32)" stroke-width="2" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>
+    <path d="${path(done)} L ${xNow.toFixed(1)} ${H} L 0 ${H} Z" fill="url(#smf)"/><path d="${path(done)}" fill="none" stroke="url(#smg)" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+    <i class="sm-dot" style="left:${(xNow / W * 100).toFixed(2)}%;top:${(yNow / H * 100).toFixed(2)}%"></i>
+    <div class="sm-camps">${camps.map(c => `<span class="${lv >= c.l ? 'on' : ''}" title="${c.t} open at level ${c.l}" style="left:${((c.l - 1) / 99 * 100).toFixed(2)}%">${c.n}</span>`).join('')}</div>`;
+}
+function smNext(lv) { for (let l = lv + 1; l <= 100; l++) { const o = E.unlocksAt(l); if (o.length) return { l, o: o[0] }; } return null; }
+function smNear() { // the achievement closest to its next step
+  const T = Ach.T(); let best = null;
+  for (const a of E.ACH) { const p = E.achProgress(a, T); if (p.done || !p.next) continue; const r = p.n / p.next; if (r < 1 && (!best || r > best.r)) best = { a, p, r }; }
+  return best;
+}
 function renderLobby() {
   const L = $('#lobby');
-  if (!SLOT) { L.innerHTML = `<div class="lob"><header class="nav">${LOGO}</header><section class="hero2"><div class="hero-c"><span class="eyebrow">Welcome</span><h1 class="brand">Altitude Casino</h1><p>Real casino rules and real odds. Play money only.</p></div></section></div>`; if ($('#modal').classList.contains('hidden')) openSaveEditor({}); return; }
-  const bj = stats.bj, ut = stats.uth, me = curSave(), mode = settings.mode === 'multi' ? 'multi' : 'solo', cat = CATS.some(c => c.k === settings.cat) ? settings.cat : 'all';
-  L.innerHTML = `<div class="lob">
-    <header class="nav">${LOGO}
-      <div class="cage">
-        <button class="mechip" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}<span><b>${esc(me.name)}</b><small>Switch save</small></span></button>${lvlChipHTML()}
-        <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div>${escrow() ? `<div class="esc" title="Chips you left at a table. They come back when the casino server answers."><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}${econ.savings ? `<div class="savings" title="Money in your Vault, safe from the tables"><span>Vault</span><b>${money(econ.savings)}</b></div>` : ''}${econ.debt ? `<div class="debt" title="What you owe on your Altitude Card"><span>${Card.info().name} card</span><b>${money(econ.debt)}</b></div>` : ''}</div>
-        <button class="btn-o" id="atm" title="Your Vault and your Altitude Card">Bank</button><button class="btn-g" id="cashier">Cashier</button>
-        <div class="ibtns"><button class="hb" id="lach" title="Achievements" aria-label="Achievements">${IC.trophy}</button><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></header>
-    <section class="modes" aria-label="How do you want to play?">
-      <div class="jpstrip"><span>Altitude Jackpot</span><b class="jpv">${jpMoney()}</b><em>One jackpot for every player · $5 Jackpot bet at any table</em></div>
-      ${['solo', 'multi'].map(m => `<button class="mode m-${m}${mode === m ? ' on' : ''}" data-mode="${m}" style="--bg:url(${ART['mode-' + m]})" aria-pressed="${mode === m}">
-        <span class="mtag">${m === 'solo' ? 'Your own table' : TEST ? 'Test lobby' : WEB || DESKTOP || settings.server ? `<i class="ldot ${Net.status === 'online' ? 'on' : ''}"></i>${Net.status === 'online' ? 'Casino online' : 'Connecting to the casino'}` : 'Desktop and web app'}</span>
-        <b>${m === 'solo' ? 'Single player' : 'Multiplayer'}</b>
-        <span class="mdesc">${m === 'solo' ? 'A private table just for you. Play at your own pace: no waiting, no timers.' : 'Sit down with friends or anyone online. Your tables are public so others can join, or make them private with a join code.'}</span>
-        <span class="mgo">${mode === m ? 'Selected' : 'Choose'} <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span></button>`).join('')}
-    </section>
+  if (!SLOT) { L.classList.remove('summit'); L.innerHTML = `<div class="lob"><header class="nav">${LOGO}</header><section class="hero2"><div class="hero-c"><span class="eyebrow">Welcome</span><h1 class="brand">Altitude Casino</h1><p>Real casino rules and real odds. Play money only.</p></div></section></div>`; if ($('#modal').classList.contains('hidden')) openSaveEditor({}); return; }
+  L.classList.add('summit');
+  const me = curSave(), mode = settings.mode === 'multi' ? 'multi' : 'solo', cat = CATS.some(c => c.k === settings.cat) ? settings.cat : 'all';
+  const I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100), nx = smNext(lv), near = smNear();
+  const last = GAMES_INFO.find(g => g.k === settings.lastGame && tileLevel(g.k) <= lv) || GAMES_INFO[0];
+  const lastL = last.k === 'slots' ? null : last.k === 'poker' ? null : LIMITS[last.k];
+  const today = dayKey(Date.now()) === dayKey(econ.lastDaily || 0), hot = Promos.hotNumber();
+  const tile = g => {
+    const need = tileLevel(g.k), locked = lv < need, host = mode === 'multi' && g.k !== 'slots' && g.k !== 'poker';
+    const sub = g.k === 'rou' ? `Hot number ${R_.label(hot)}` : SM_SUB[g.k];
+    return `<article class="tile sm-g g-${g.k}${locked ? ' locked' : ''}">${locked ? `<button class="sm-gb" data-locked="${need}">` : host ? `<button class="sm-gb" data-host="${g.k}">` : `<button class="sm-gb" data-play="${g.k}">`}
+      <span class="sm-im"><img src="${ART['cover-' + g.k]}" alt="" draggable="false" loading="lazy">${locked ? `<em class="sm-lk">${IC_LOCK}Level ${need}</em>` : g.k === 'poker' ? '<em class="sm-bd live"><i></i>Players</em>' : ''}</span>
+      <span class="sm-tx"><b>${SM_SHORT[g.k] || g.name}</b><small>${locked ? `Opens at level ${need}` : host ? 'Host a table' : sub}</small></span></button>
+      <button class="sm-info" data-odds="${g.k}" title="How to play" aria-label="How to play">${SM_IC.info}</button></article>`;
+  };
+  L.innerHTML = `<div class="lob sum">
+    <header class="sm-nav sm-glass">
+      <div class="sm-brand"><i>${SM_IC.mtn}</i><span>ALTITUDE</span></div>
+      <nav class="sm-links"><button class="on" data-go="top">Home</button><button data-go="floor">Tables</button><button data-go="slots">Slots</button><button data-go="poker">Poker</button><button data-go="live">Live<i class="sm-ld"></i></button><button id="lach">Rewards</button><button id="atm">Bank</button></nav>
+      <div class="sm-sp"></div>
+      ${escrow() ? `<div class="sm-cur esc" title="Chips you left at a table"><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}
+      <button class="sm-cur" id="cashier" title="Cashier: buy chips, cash out, daily bonus"><img src="${ART['chip-1000']}" alt=""><span><small>Cash</small><b>${money(wallet)}</b></span><i>${SM_IC.plus}</i></button>
+      <button class="sm-cur c2" id="cashier2" title="Your chips"><img src="${ART['chip-25']}" alt=""><span><small>Chips</small><b>${money(chipsTotal(chips))}</b></span></button>
+      <div class="sm-ib"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div>
+      <button class="sm-me" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}${lvBadge(lv, 'corner')}</button>
+    </header>
     ${DESKTOP ? '<div id="upd" class="upd hidden" role="status" aria-live="polite"></div>' : ''}
-    ${mode === 'multi' ? onlineHTML() : ''}
-    <section class="library" id="floor" aria-labelledby="lib-h">
-      <div class="lib-head"><h2 id="lib-h">${mode === 'multi' ? 'Host a table' : 'Choose a game'}</h2>
-        <div class="cats" role="tablist">${CATS.map(c => `<button role="tab" class="cat${cat === c.k ? ' on' : ''}" data-cat="${c.k}" aria-selected="${cat === c.k}">${c.name}<i>${c.k === 'all' ? GAMES_INFO.filter(g => !g.soon).length : GAMES_INFO.filter(g => g.cat === c.k && !g.soon).length || 'soon'}</i></button>`).join('')}</div></div>
-      <div class="games2">${GAMES_INFO.filter(g => cat === 'all' || g.cat === cat).map(g => gameTile(g, mode)).join('')}</div>
+    <section class="sm-main">
+      <div class="sm-hi"><small class="sm-eyb">${smGreeting()}</small><h1>${esc(me.name)}, the summit<br>is waiting.</h1>
+        <p>${nx ? `${nx.l - lv === 1 ? 'One level' : `${nx.l - lv} levels`} to ${unlockName(nx.o)}. Pick up where you left off, or find a seat online.` : 'You’ve reached the top. Every table in the casino is yours.'}</p>
+        <button class="sm-climb sm-glass" id="llvl" title="Your level and unlocks"><span class="sm-ct"><b>Level ${lv} · <em>${(lv * 100).toLocaleString('en-US')} m</em></b><span>${I.max ? 'Top level' : `${I.into.toLocaleString('en-US')} / ${I.need.toLocaleString('en-US')} XP to level ${lv + 1}`}</span></span><span class="sm-path">${smClimb(lv)}</span></button>
+        <div class="sm-cta"><button class="sm-b1" id="lcont"><i>${SM_IC.play}</i><span>${mode === 'multi' ? 'Host' : 'Play'} · ${SM_SHORT[last.k] || last.name}<small>${lastL ? `${money(lastL[0][0])} – ${money(lastL[lastL.length - 1][1])}` : last.k === 'slots' ? 'Jade Dragon, Firecracker, Turbo Strikers' : 'The poker room'}</small></span></button>
+          <div class="sm-modes sm-glass" role="tablist">${['solo', 'multi'].map(m => `<button class="mode${mode === m ? ' on' : ''}" data-mode="${m}" aria-pressed="${mode === m}">${m === 'solo' ? 'Single player' : `<i class="sm-ld"></i>Online`}</button>`).join('')}</div></div></div>
+      <div class="sm-side">
+        <div class="sm-jp sm-glass"><small>ALTITUDE JACKPOT</small><b class="jpv">${jpMoney()}</b><span>Royal in spades wins it all · ${money(JP_BET)} Jackpot bet at any table</span></div>
+        <div class="sm-today sm-glass"><h3>Today <button class="linkbtn" id="lpromos">Promotions</button></h3>
+          <div class="sm-row"><i class="sm-ri g">${SM_IC.gift}</i><span><b>Daily bonus</b><small>${today ? 'Claimed · back tomorrow' : `${money(DAILY)} ready at the Cashier`}</small></span>${today ? '<em class="ok">✓</em>' : '<button class="sm-claim" id="lday">Claim</button>'}</div>
+          <div class="sm-row"><i class="sm-ri r">${SM_IC.flame}</i><span><b>Hot number</b><small>Roulette lucky pocket of the day</small></span><span class="rn ${R_.color(hot)}">${R_.label(hot)}</span></div>
+          ${near ? `<button class="sm-row sm-ach" id="lnear"><img src="${ART['ach-' + Ach.medal(near.a, near.p.step)]}" alt=""><span><b>${esc(near.a.name)}</b><small>${near.p.n.toLocaleString('en-US')} / ${near.p.next.toLocaleString('en-US')} to ${Ach.stepName(near.a, near.p.step + 1)}</small><i class="xpb"><i style="width:${Math.floor(near.r * 100)}%"></i></i></span></button>` : ''}</div></div>
     </section>
-    <section class="promos-l"><div class="jpbox"><span>Altitude Jackpot</span><b class="jpv">${jpMoney()}</b><small>One jackpot shared by every player in the casino. Switch on the ${money(JP_BET)} Jackpot bet at any table: a royal flush in spades on your Jackpot hand wins it all.</small></div>
-      <div class="pl-r"><div class="hotnum">Today’s hot number <span class="rn ${R_.color(Promos.hotNumber())} big">${R_.label(Promos.hotNumber())}</span></div><p>Lucky hands pay cash bonuses at every game: suited blackjacks, 7-7-7, four of a kind, straight flushes and more.</p><button class="btn-o" id="lpromos">See all promotions</button></div></section>
-    <section class="mytray" aria-label="Your chips"><div class="mt-h"><b>Your chips</b><span>${chipCount(chips) ? `${chipCount(chips)} chips · ${money(chipsTotal(chips))}` : ''}</span></div>
+    ${mode === 'multi' ? `<div class="sm-online">${onlineHTML()}</div>` : ''}
+    <section class="library sm-lib" id="floor" aria-labelledby="lib-h">
+      <div class="sm-lh"><h2 id="lib-h">${mode === 'multi' ? 'Host a table' : 'All games'}</h2>
+        <div class="sm-chips" role="tablist">${CATS.map(c => `<button role="tab" class="cat${cat === c.k ? ' on' : ''}" data-cat="${c.k}" aria-selected="${cat === c.k}">${c.name.replace(' games', '')}</button>`).join('')}</div></div>
+      <div class="sm-shelf">${GAMES_INFO.filter(g => !g.soon && (cat === 'all' || g.cat === cat)).map(tile).join('')}</div>
+    </section>
+    <section class="sm-tray sm-glass" aria-label="Your chips"><div class="mt-h"><b>Your chips</b><span>${chipCount(chips) ? `${chipCount(chips)} chips · ${money(chipsTotal(chips))}` : ''}</span></div>
       ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
-
-    <h2 class="sect">Your career</h2>
-    <div class="lobstats">
-      <div><b>${bj.rounds.toLocaleString()}</b><span>Blackjack rounds</span></div><div><b class="${sgn(bj.net)}">${signed(bj.net)}</b><span>Blackjack result</span></div>
-      <div><b>${ut.hands.toLocaleString()}</b><span>Hold’em hands</span></div><div><b class="${sgn(ut.net)}">${signed(ut.net)}</b><span>Hold’em result</span></div>
-      <div><b>${stats.rou.spins.toLocaleString()}</b><span>Roulette spins</span></div><div><b class="${sgn(stats.rou.net)}">${signed(stats.rou.net)}</b><span>Roulette result</span></div>
-      <div><b>${stats.craps.rolls.toLocaleString()}</b><span>Craps rolls</span></div><div><b class="${sgn(stats.craps.net)}">${signed(stats.craps.net)}</b><span>Craps result</span></div>
-      <div><b>${stats.bac.hands.toLocaleString()}</b><span>Baccarat hands</span></div><div><b class="${sgn(stats.bac.net)}">${signed(stats.bac.net)}</b><span>Baccarat result</span></div>
-      <div><b>${stats.tcp.hands.toLocaleString()}</b><span>Three Card Poker hands</span></div><div><b class="${sgn(stats.tcp.net)}">${signed(stats.tcp.net)}</b><span>Three Card Poker result</span></div></div>
-    <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel and tables rendered in-house. For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p></div>`;
-  L.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { const was = settings.mode; settings.mode = b.dataset.mode; save(); renderLobby(); if (was !== settings.mode || true) setTimeout(() => { const f = $('#floor'); if (f && settings.mode === 'solo') f.scrollIntoView({ behavior: 'smooth', block: 'start' }); else { const o = $('.online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 30); });
-  L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = scrollY; renderLobby(); scrollTo(0, y); });
-  L.querySelectorAll('[data-host]').forEach(b => b.onclick = () => openSetup({ game: b.dataset.host, mode: 'host' }));
+    <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel, tables and the mountain rendered in-house. For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p>
+    <nav class="sm-tabbar sm-glass"><button class="on" data-go="top">${SM_IC.home}<span>Home</span></button><button data-go="floor">${SM_IC.cards}<span>Games</span></button><button data-go="live">${SM_IC.live}<span>Live</span></button><button data-go="ach">${SM_IC.trophy}<span>Rewards</span></button><button data-go="bank">${SM_IC.bank}<span>Bank</span></button></nav>
+  </div>`;
+  const play = k => { settings.lastGame = k; save(); return k === 'slots' ? openSlots() : k === 'poker' ? openPoker() : openSetup({ game: k, mode: mode === 'multi' ? 'host' : 'solo' }); };
+  L.querySelector('#lcont').onclick = () => play(last.k);
+  L.querySelector('#cashier2').onclick = () => openCashier(1);
+  const ld = L.querySelector('#lday'); if (ld) ld.onclick = () => openCashier(2);
+  const ln = L.querySelector('#lnear'); if (ln) ln.onclick = () => openAchievements(near.a.cat);
+  L.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const g = b.dataset.go;
+    if (g === 'top') L.scrollTo({ top: 0, behavior: 'smooth' }); else if (g === 'floor') $('#floor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (g === 'slots') play('slots'); else if (g === 'poker') play('poker'); else if (g === 'ach') openAchievements(); else if (g === 'bank') openBank();
+    else if (g === 'live') { settings.mode = 'multi'; save(); renderLobby(); setTimeout(() => { const o = $('.sm-online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); } });
+  L.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; save(); renderLobby(); if (settings.mode === 'multi') setTimeout(() => { const o = $('.sm-online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); });
+  L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = L.scrollTop; renderLobby(); L.scrollTop = y; });
+  L.querySelectorAll('[data-host]').forEach(b => b.onclick = () => { settings.lastGame = b.dataset.host; save(); openSetup({ game: b.dataset.host, mode: 'host' }); });
   L.querySelector('#lme').onclick = () => openSaves();
   L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#atm').onclick = () => openBank(); wireLvlChip(); L.querySelector('#lach').onclick = () => openAchievements(); setTimeout(() => Ach.show(), 400);
   if (TEST && !$('#testbtn')) { const t = h('button', 'testbtn', 'TEST BUILD · tools'); t.id = 'testbtn'; t.onclick = openTestTools; document.body.appendChild(t); }
@@ -5578,7 +5651,7 @@ function renderLobby() {
   if (econ.migrated) { delete econ.migrated; save(); }
   if (me.migrated) { delete me.migrated; raw.set('saves', saves); setTimeout(() => toast(`New: saves. Your progress is in the save “${me.name}”. Click your name to start a new save or switch.`, true), 700); }
   if (DESKTOP) { L.querySelector('#llaunch').onclick = toLauncher; L.querySelector('#lfull').onclick = toggleFull; L.querySelector('#lquit').onclick = quitApp; const c = L.querySelector('#lcheck'); if (c) c.onclick = () => Upd.check(true); Upd.render(); }
-  L.querySelectorAll('[data-play]').forEach(b => b.onclick = () => b.dataset.play === 'slots' ? openSlots() : b.dataset.play === 'poker' ? openPoker() : openSetup({ game: b.dataset.play, mode: 'solo' }));
+  L.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { settings.lastGame = b.dataset.play; save(); b.dataset.play === 'slots' ? openSlots() : b.dataset.play === 'poker' ? openPoker() : openSetup({ game: b.dataset.play, mode: 'solo' }); });
   wireOnline(L);
   const howTo = { bj: () => bjOddsTabs(settings.bj), uth: () => uthOddsTabs(settings.uth), rou: () => rouOddsTabs(Object.assign({}, E.ROU.DEFAULT, settings.rou)),
     bac: () => bacOddsTabs(Object.assign({}, E.BAC_DEFAULT, settings.bac)), tcp: () => tcpOddsTabs(Object.assign({}, E.TCP_DEFAULT, settings.tcp)), craps: () => crapsOddsTabs(Object.assign({}, E.CRAPS_DEFAULT, settings.craps)), slots: () => slotRulesTabs('dragon', 1), poker: () => pokerRulesTabs(Object.assign({}, Poker.PK_TIERS[0], { tierName: Poker.PK_TIERS[0].name })) };

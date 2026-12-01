@@ -19,10 +19,10 @@ fp=pathlib.Path('desktop/fontpkgs')
 if not any(fp.glob('*/package/files')):
     import subprocess
     fp.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['npm','pack','@fontsource/cinzel@5.3.0','@fontsource/barlow@5.3.0','@fontsource/barlow-condensed@5.3.0'],cwd=fp,check=True,capture_output=True)
+    subprocess.run(['npm','pack','@fontsource/cinzel@5.3.0','@fontsource/barlow@5.3.0','@fontsource/barlow-condensed@5.3.0','@fontsource/outfit@5.3.0'],cwd=fp,check=True,capture_output=True)
     for t in fp.glob('*.tgz'):
         d=fp/t.stem; d.mkdir(exist_ok=True); subprocess.run(['tar','-xzf',str(t),'-C',str(d)],check=True)
-faces=[('Cinzel','fontsource-cinzel-5.3.0','cinzel',[500,700]),('Barlow','fontsource-barlow-5.3.0','barlow',[400,500,600]),('Barlow Condensed','fontsource-barlow-condensed-5.3.0','barlow-condensed',[500,600,700,800])]
+faces=[('Cinzel','fontsource-cinzel-5.3.0','cinzel',[500,700]),('Barlow','fontsource-barlow-5.3.0','barlow',[400,500,600]),('Barlow Condensed','fontsource-barlow-condensed-5.3.0','barlow-condensed',[500,600,700,800]),('Outfit','fontsource-outfit-5.3.0','outfit',[400,500,600,700,800])]
 css=''
 for fam,pkg,slug,ws in faces:
     for w in ws:

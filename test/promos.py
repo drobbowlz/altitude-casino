@@ -69,7 +69,7 @@ async def main():
         c8 = await cash(); await pg.evaluate(f"{P}.craps(null, 6, 25)"); ok(abs(await cash() - c8 - 1250) < 0.01, 'craps: all six points with $25 on the Pass Line: Grand Bonus 50×')
         await pg.wait_for_timeout(1500)  # let the browser finish writing storage before reloading
         await pg.goto(URL); await pg.wait_for_timeout(600)
-        ok(await pg.evaluate("document.querySelector('.promos-l .jpv').textContent") == '$2,500,000', 'lobby shows the shared jackpot meter')
+        ok(await pg.evaluate("document.querySelector('.sm-jp .jpv').textContent") == '$2,500,000', 'lobby shows the shared jackpot meter')
         await pg.click('#lpromos'); await pg.wait_for_timeout(300); await pg.screenshot(path='/tmp/promo_list.png')
         n = await pg.evaluate("document.querySelectorAll('.pri').length"); ok(n == 16, f'promotions list shows all {n} promos')
         print('page errors:', errs or 'none'); print('ALL PASSED' if not fails and not errs else f'{fails} FAILED')

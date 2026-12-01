@@ -88,7 +88,7 @@ async def main():
         st = await m.evaluate("localStorage.getItem(Object.keys(localStorage).find(k => k.endsWith('.escrow')))")
         ok(st and json.loads(st)['amount'] > 0, f'the chips at the table are saved the moment you sit ({st})')
         await m.close(); m = await mctx.new_page(); await m.goto(URL); await m.wait_for_timeout(2500)
-        txt = await m.inner_text('.money')
+        txt = await m.inner_text('.sm-nav')  # 2.0: the main menu's top bar
         ok('at a table' in txt.lower(), 'reopened with the server down: the lobby shows the chips still at the table')
         srv = server(); time.sleep(1.0)
         for _ in range(40):

@@ -706,11 +706,12 @@ const S = {
 function flyStack(amount, from, to, dur = 430, comp) {
   return new Promise(res => {
     if (!amount || !from || !to) { res(); return; }
-    const st = pos(h('div', 'stack'), from.x, from.y); renderStack(st, amount, comp); S.fx.appendChild(st); Snd.chip(2);
+    const st = pos(h('div', 'stack'), from.x, from.y); renderStack(st, amount, comp); S.fx.appendChild(st); const n = st.children.length;
     const dx = to.x - from.x, dy = to.y - from.y, lift = Math.min(60, Math.hypot(dx, dy) * 0.12);
     // chips slide in a low arc, overshoot a touch and settle
     const a = st.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx * 0.55}px,${dy * 0.55 - lift}px) scale(1.06)`, offset: 0.5 },
       { transform: `translate(${dx * 1.02}px,${dy * 1.02}px) scale(1)`, offset: 0.86 }, { transform: `translate(${dx}px,${dy}px) scale(1)` }], { duration: dur * settings.speed * 1.1, easing: 'cubic-bezier(.35,.55,.3,1)' });
+    Snd.play(n <= 1 ? 'chip_lay' : n <= 4 ? 'chip_stack' : 'chip_collide', { at: dur * settings.speed * 1.1 * 0.8 / 1000, vol: 0.8, pan: Snd.panOf((to.x * S.scale) + S.el.getBoundingClientRect().left) });
     a.onfinish = () => { st.remove(); res(); }; a.oncancel = a.onfinish;
   });
 }
@@ -750,7 +751,7 @@ async function flyCard(el, from, o = {}) {
   const rot = o.rot || 0, sc = o.sc || 1, dur = (o.dur || 400) * settings.speed, own = o.scale && o.scale !== 1 ? ` scale(${o.scale})` : '';
   el.style.transform = `rotate(${rot}deg)${own}`;
   const to = S.pt(el); const dx = (from.x - to.x) / sc, dy = (from.y - to.y) / sc;
-  Snd.card();
+  Snd.card(el); Snd.play('card_place', { at: dur * 0.9 / 1000, vol: 0.32, el });
   // a pitched card: leaves the shoe low, rises slightly as it spins across the felt, then lands flat and slides to rest
   const k = o.scale || 1;
   const a = el.animate([
@@ -2374,7 +2375,7 @@ class RouView extends TableView {
     this.layHost.addEventListener('contextmenu', e => { const z = e.target.closest('[data-k]'); if (z) { e.preventDefault(); this.takeBack(z.dataset.k); } });
     this.layHost.addEventListener('pointerover', e => { const t = e.target.closest('[data-nb]'); if (t) return this.hover('nb:' + t.dataset.nb); const z = e.target.closest('[data-k]'); this.hover(z ? z.dataset.k : null); });
     this.layHost.addEventListener('pointerleave', () => this.hover(null));
-    let last = performance.now(); const frame = now => { if (this.dead) return; const dt = Math.min(64, now - last); last = now; this.frame(now, dt); requestAnimationFrame(frame); }; requestAnimationFrame(frame);
+    this.drift();
   }
   seatEls(i) { return [this.plates[i]]; }
   seatXY(i) { return this.L().plates[i]; }
@@ -2386,7 +2387,7 @@ class RouView extends TableView {
       ${P ? '' : `<text x="${b.x + b.w / 2}" y="${b.y + b.h + 28}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="15" fill="rgba(255,248,225,.8)">Inside bets ${money(this.r.min)} total · each outside bet ${money(this.r.min)}–${money(this.r.max)} · straight up to ${money(R_.straightMax(this.r))}${this.r.surrender ? ' · even-money bets lose half on 0 and 00' : ''}</text>`}`;
     const rr = P ? 34 : 62, RP = o => `M${fx0 - o + rr} ${fy0 - o}H${fx1 + o - rr}A${rr + o} ${rr + o} 0 0 1 ${fx1 + o} ${fy0 - o + rr}V${fy1 + o - rr}A${rr + o} ${rr + o} 0 0 1 ${fx1 + o - rr} ${fy1 + o}H${fx0 - o + rr}A${rr + o} ${rr + o} 0 0 1 ${fx0 - o} ${fy1 + o - rr}V${fy0 - o + rr}A${rr + o} ${rr + o} 0 0 1 ${fx0 - o + rr} ${fy0 - o}Z`;
     this.clothHost.innerHTML = `<svg class="cloth" viewBox="0 0 ${L.W} ${L.H}" aria-hidden="true">${tierCloth('rou', this.tier, o => RP(o * 0.75))}${print}</svg>`;
-    const [wx, wy, wr] = L.wheel; Object.assign(this.wheelEl.style, { left: wx - wr + 'px', top: wy - wr + 'px', width: wr * 2 + 'px', height: wr * 2 + 'px' }); this.wpx = wr * 2;
+    const [wx, wy, wr] = L.wheel; Object.assign(this.wheelEl.style, { left: wx - wr + 'px', top: wy - wr + 'px', width: wr * 2 + 'px', height: wr * 2 + 'px' }); this.wpx = wr * 2; if (this.driftA) this.drift();
     pos(this.trayEl, L.tray[0] - L.tray[2] / 2, L.tray[1]); this.trayEl.style.width = L.tray[2] + 'px'; pos(this.sayEl, L.say[0], L.say[1]);
     const [bx, by, bw, bh] = L.board; Object.assign(this.boardEl.style, { left: bx + 'px', top: by + 'px', width: bw + 'px', height: bh + 'px' }); this.boardEl.classList.toggle('strip', P);
     this.plates.forEach((p, i) => { pos(p, L.plates[i][0], L.plates[i][1]); p.classList.toggle('mini', P); });
@@ -2555,8 +2556,19 @@ class RouView extends TableView {
   glowCell(el) { this.unglow(); const r = (el.querySelector('rect') || el).getBoundingClientRect(), s = S.el.getBoundingClientRect(), k = S.scale || 1;
     const g = h('div', 'rglow'); Object.assign(g.style, { left: (r.left - s.left) / k + 'px', top: (r.top - s.top) / k + 'px', width: r.width / k + 'px', height: r.height / k + 'px' }); S.fx.appendChild(g); this.glowEl = g; }
   unglow() { if (this.glowEl) { this.glowEl.remove(); this.glowEl = null; } }
-  clearResult() { this.unglow(); if (this.dolly == null && this.ballAt == null) return; this.dolly = null; this.ballAt = null; this.ball.style.display = 'none'; for (const k in this.cellEls) this.cellEls[k].classList.remove('win'); this.drawDolly(); }
+  clearResult() { this.unglow(); if (this.dolly == null && this.ballAt == null) return; this.dolly = null; this.ballAt = null; this.ball.style.display = 'none'; if (!this.spinA) this.drift(); for (const k in this.cellEls) this.cellEls[k].classList.remove('win'); this.drawDolly(); }
   // ---------- the wheel ----------
+  // Idle: the rotor (and a ball resting in its pocket) turn by an endless GPU animation, 12° a second, with no
+  // per-frame script. A spin takes over from the exact angle the drift had reached and runs the frame loop.
+  drift() {
+    this.stopDrift(); const w0 = this.wAng, k = (this.wpx || 200) / 200, opt = { duration: 30000, iterations: Infinity };
+    this.driftT0 = performance.now(); this.driftW0 = w0;
+    this.driftA = [this.rotor.animate([{ transform: `rotate(${w0}deg)` }, { transform: `rotate(${w0 - 360}deg)` }], opt)];
+    if (this.ballAt != null) { const b = w0 + this.ballAt; this.driftA.push(this.ball.animate([{ transform: `rotate(${b}deg) translateY(${-61 * k}px)` }, { transform: `rotate(${b - 360}deg) translateY(${-61 * k}px)` }], opt)); }
+  }
+  stopDrift() { if (!this.driftA) return; this.wAng = this.driftW0 - ((performance.now() - this.driftT0) % 30000) / 30000 * 360; for (const a of this.driftA) a.cancel(); this.driftA = null; this.rotor.style.transform = `rotate(${this.wAng.toFixed(2)}deg)`; }
+  runLoop() { this.stopDrift(); if (this.looping) return; this.looping = true; let last = performance.now();
+    const f = now => { if (this.dead) return; const dt = Math.min(64, now - last); last = now; this.frame(now, dt); if (this.spinA) requestAnimationFrame(f); else { this.looping = false; this.drift(); } }; requestAnimationFrame(f); }
   frame(now, dt) {
     const A = this.spinA;
     if (!A) { this.wAng -= dt * 0.012; this.rotor.style.transform = `rotate(${this.wAng.toFixed(3)}deg)`; if (this.ballAt != null) this.putBall(this.wAng + this.ballAt, 61); return; }
@@ -2574,7 +2586,7 @@ class RouView extends TableView {
     return new Promise(res => {
       const T = Math.max(2800, 6200 * settings.speed);
       this.ball.style.display = ''; this.dolly = null; this.drawDolly(); for (const k in this.cellEls) this.cellEls[k].classList.remove('win');
-      this.spinA = { t0: performance.now(), T, w0: this.wAng, spin: 280 + Math.random() * 160, theta: spot * 360 / 38, rel0: -(3 * 360 + Math.random() * 360), bounce: -1, done: res };
+      this.stopDrift(); this.spinA = { t0: performance.now(), T, w0: this.wAng, spin: 280 + Math.random() * 160, theta: spot * 360 / 38, rel0: -(3 * 360 + Math.random() * 360), bounce: -1, done: res }; this.runLoop();
       Snd.roll(T * 0.82 / 1000);
     });
   }

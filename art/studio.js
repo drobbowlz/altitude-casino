@@ -747,11 +747,23 @@ Object.assign(SCENES, {
     return finish(r, scene, cam, w, h, 0);
   },
   // Level badges (1.18): a medallion per stakes band, the level number goes on top in the page.
-  async medal(w, h, band) {
-    const B = { normal: { rim: '#aeb5bf', face: '#26303c', metal: 1 }, high: { rim: '#d4af37', face: '#18181c', metal: 1 }, mega: { rim: '#e6bf5a', face: '#6e0f20', metal: 1 }, pres: { rim: '#f3d27a', face: '#08080a', metal: 1 } }[band];
+  async medal(w, h, arg) {
+    const [band, emblem] = String(arg).split(':');
+    const B = { normal: { rim: '#aeb5bf', face: '#26303c', metal: 1 }, high: { rim: '#d4af37', face: '#18181c', metal: 1 }, mega: { rim: '#e6bf5a', face: '#6e0f20', metal: 1 }, pres: { rim: '#f3d27a', face: '#08080a', metal: 1 },
+      // achievement medals (2.0): one metal per step, a violet enamel for feats, dark for locked
+      bronze: { rim: '#c07a3e', face: '#3a2212', metal: 1 }, silver: { rim: '#cfd3da', face: '#28303c', metal: 1 }, gold: { rim: '#e9be52', face: '#3b2a08', metal: 1 }, platinum: { rim: '#eef2f6', face: '#123c4a', metal: 1 }, feat: { rim: '#f3d27a', face: '#3c135c', metal: 1 }, locked: { rim: '#4a4b52', face: '#151517', metal: 1 } }[band];
     rng = 61; const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .85; scene.environmentIntensity = .5;
     const rimM = new THREE.MeshPhysicalMaterial({ color: B.rim, metalness: 1, roughness: .24, clearcoat: .4 });
-    const faceM = new THREE.MeshPhysicalMaterial({ color: B.face, roughness: .5, clearcoat: .45, clearcoatRoughness: .35 });
+    let faceM = new THREE.MeshPhysicalMaterial({ color: B.face, roughness: .5, clearcoat: .45, clearcoatRoughness: .35 });
+    if (emblem) { // an engraved emblem on the enamel: which game the achievement belongs to
+      const [ec, g] = cv(512, 512); const gr = g.createRadialGradient(256, 220, 40, 256, 256, 260); gr.addColorStop(0, B.face); gr.addColorStop(1, '#000'); g.fillStyle = B.face; g.fillRect(0, 0, 512, 512); g.globalAlpha = .55; g.fillStyle = gr; g.fillRect(0, 0, 512, 512); g.globalAlpha = 1;
+      const ink = B.rim; g.save(); g.translate(256, 262); g.shadowColor = 'rgba(0,0,0,.75)'; g.shadowBlur = 10; g.shadowOffsetY = 6; g.fillStyle = ink; g.strokeStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const txt = (t, size, font = 'Cinzel, Georgia, serif') => { g.font = `700 ${size}px ${font}`; g.fillText(t, 0, 8); };
+      if (emblem === 'bj') txt('21', 190); else if (emblem === 'uth') txt('\u2660', 230, 'DejaVu Sans, serif'); else if (emblem === 'tcp') txt('\u2666', 230, 'DejaVu Sans, serif'); else if (emblem === 'bac') txt('9', 230);
+      else if (emblem === 'rou') { g.lineWidth = 22; g.beginPath(); g.arc(0, 0, 120, 0, Math.PI * 2); g.stroke(); g.lineWidth = 12; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(Math.cos(a) * 30, Math.sin(a) * 30); g.lineTo(Math.cos(a) * 112, Math.sin(a) * 112); g.stroke(); } g.beginPath(); g.arc(0, 0, 34, 0, Math.PI * 2); g.fill(); }
+      else if (emblem === 'craps') { const r = 26; g.lineWidth = 18; g.beginPath(); g.roundRect(-120, -120, 240, 240, 36); g.stroke(); for (const [x, y] of [[-62, -62], [62, -62], [0, 0], [-62, 62], [62, 62]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); } }
+      else txt(emblem.slice(0, 2).toUpperCase(), 170);
+      g.restore(); const t = tex(ec, true, 1); t.center.set(.5, .5); t.rotation = Math.PI / 2; faceM = new THREE.MeshPhysicalMaterial({ map: t, roughness: .45, clearcoat: .5, clearcoatRoughness: .3, metalness: .1 }); }
     const g = new THREE.Group();
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .14, 128), faceM); disc.rotation.x = Math.PI / 2; g.add(disc);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(1.02, .1, 32, 160), rimM); g.add(rim);
@@ -759,7 +771,7 @@ Object.assign(SCENES, {
     // a laurel of small leaves between the rings, open at the top
     const leafG = new THREE.SphereGeometry(.075, 16, 10); leafG.scale(1, 2.1, .5);
     for (const side of [-1, 1]) for (let i = 0; i < 9; i++) { const a = Math.PI * (1.5 + side * (.1 + i * .085)); const lf = new THREE.Mesh(leafG, rimM); lf.position.set(Math.cos(a) * .9, Math.sin(a) * .9, .09); lf.rotation.z = a + side * .55; g.add(lf); }
-    if (band === 'pres' || band === 'mega') { // a star on top
+    if (band === 'pres' || band === 'mega' || band === 'platinum' || band === 'feat') { // a star on top
       const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const rr = i % 2 ? .07 : .17, a = Math.PI / 2 + i * Math.PI / 5; const x = Math.cos(a) * rr, y = Math.sin(a) * rr; i ? st.lineTo(x, y) : st.moveTo(x, y); }
       const sm = new THREE.Mesh(new THREE.ExtrudeGeometry(st, { depth: .05, bevelEnabled: true, bevelSize: .015, bevelThickness: .015 }), rimM); sm.position.set(0, .9, .07); g.add(sm);
     }

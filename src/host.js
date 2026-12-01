@@ -409,7 +409,7 @@ class Table {
         const sides = this.sides.map((sd, i) => bets[i] && sd ? Object.assign({}, sd) : null);
         evs = this.deal(x => x.start(bets, owners, sides));
       } else if (this.game === 'craps') {
-        this.layBefore = this.layTotals();
+        this.layBefore = this.layTotals(); this.rollShooter = this.shooterSeat(); this.rollShooterRolls = this.g.shooterRolls || 0;
         const bets = this.returnBadBets(this.bets.map((b, i) => (b && this.seats[i]) ? { pid: this.seats[i], spots: Object.assign({}, b) } : null));
         if (!bets.some(Boolean) && !g.anyBets()) { this.phase = 'idle'; this.broadcast([this.phaseEv()]); return; }
         const seatOf = {}; this.seats.forEach((p, i) => { if (p) seatOf[p] = i; });
@@ -455,8 +455,8 @@ class Table {
     for (const p of this.players.values()) if (p.pid in g.banks) p.chips = money(g.banks[p.pid]);
     const done = g.state === 'betting';
     if (done) {
-      this.clearTimer(); this.phase = 'idle'; const xp = this.xpAwards(); this.logRound();
-      evs.push({ t: 'chips', chips: this.chipMap(), shoe: this.shoeInfo() }, this.phaseEv()); if (xp) evs.push(xp);
+      this.clearTimer(); this.phase = 'idle'; const xp = this.xpAwards(), ach = this.achEvent(); this.logRound();
+      evs.push({ t: 'chips', chips: this.chipMap(), shoe: this.shoeInfo() }, this.phaseEv()); if (xp) evs.push(xp); if (ach) evs.push(ach);
       this.broadcast(evs);
       for (const p of [...this.players.values()]) if (p.leaving) this.finishLeave(p.pid);
       return;
@@ -560,6 +560,17 @@ class Table {
       profit = money(profit); const xp = E.xpFor(profit, tier); if (xp) awards[pid] = { xp, profit };
     }
     return Object.keys(awards).length ? { t: 'xp', id: `${this.id}:${this.rounds}`, game: this.game, tier, awards } : null;
+  }
+  // Achievement facts (2.0) for everyone at the table, worked out from the engine as the round settles.
+  achEvent() {
+    const end = (this.roundEvs || []).find(e => e.t === 'end'); if (!end) return null;
+    const nets = end.nets || {}, out = {}, layNow = this.game === 'craps' ? this.layTotals() : null;
+    for (const pid of this.players.keys()) {
+      let profit = +nets[pid] || 0; if (layNow) profit += (layNow[pid] || 0) - ((this.layBefore || {})[pid] || 0);
+      const f = E.achFacts(this.game, this.g, this.roundEvs, pid, this.seats.indexOf(pid), this.rules.variant || '', money(profit), this.game === 'craps' ? this.rollShooter : -1, (this.rollShooterRolls || 0) + 1);
+      if (f) out[pid] = f;
+    }
+    return Object.keys(out).length ? { t: 'ach', id: `${this.id}:${this.rounds}`, game: this.game, variant: this.rules.variant || '', facts: out } : null;
   }
   layTotals() { const o = {}, lay = (this.g && this.g.lay) || {}; for (const pid in lay) o[pid] = money(Object.values(lay[pid] || {}).reduce((a, b) => a + (+b || 0), 0)); return o; }
   // ---------- the hand log the developer console shows ----------

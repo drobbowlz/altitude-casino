@@ -1965,7 +1965,119 @@ function unlocksAt(lv) {
   return out;
 }
 
+/* ---------- Achievements (2.0): facts about a settled round, worked out by the referee from the engine ----------
+   achFacts() reads one player's round and returns counters (c), bests (mx), streak steps (st: 1 = kept going, 0 = broke)
+   and sets (set). The achievement list (ACH) turns those into progress. Pure, so the server can run it later. */
+function achFacts(game, g, evs, pid, seat, variant, profit, shooterSeat, shooterRolls) {
+  const F = { c: {}, mx: {}, st: {}, set: {} }, add = (k, n = 1) => { if (n) F.c[k] = (F.c[k] || 0) + n; };
+  const won = profit > 0.004, mine = e => e.pid === pid || (e.seat != null && e.seat === seat) || (e.spot != null && g.spots && g.spots[e.spot] && g.spots[e.spot].pid === pid);
+  if (game === 'bj') {
+    const spots = (g.spots || []).map((sp, i) => [sp, i]).filter(([sp]) => sp && sp.pid === pid); if (!spots.length) return null;
+    const dbj = g.dealer && g.dealer.length === 2 && bjTotal(g.dealer).total === 21;
+    for (const [sp, s] of spots) {
+      let allWin = sp.hands.length > 1;
+      for (const hd of sp.hands) {
+        const st = evs.find(e => e.t === 'settle' && e.spot === s && e.hand === sp.hands.indexOf(hd)); if (!st) { allWin = false; continue; }
+        const w = st.ret > st.bet + 1e-9; add('bj.hand'); if (!w) allWin = false; if (!w) continue;
+        add('bj.won'); if (variant === 'dx') add('bj.dx');
+        if (st.result === 'bj') { add('bj.bj'); const c = hd.cards; if (c.some(x => rankOf(x) === 12 && suitOf(x) === 0) && c.some(x => rankOf(x) === 9 && (suitOf(x) === 0 || suitOf(x) === 3))) add('bj.real'); }
+        if (hd.doubled) add('bj.dbl'); if (hd.cards.length >= 6) add('bj.six'); if ((hd.free || 0) > 0) add('bj.free');
+        if (variant === 'ddm' && hd.bet >= hd.base * 8 - 1e-9) add('bj.ddm3');
+      }
+      if (allWin) { add('bj.split2'); if (sp.hands.length >= 4) add('bj.split4'); }
+      if (sp.ins > 0 && dbj) add('bj.ins');
+      for (const e of evs) if (e.t === 'side' && e.spot === s && e.win) add('bj.side.' + e.key);
+    }
+    F.st['bj.streak'] = won ? 1 : 0;
+  } else if (game === 'uth' || game === 'tcp') {
+    const sd = evs.find(e => e.t === 'showdown' && e.seat === seat); if (!sd && !evs.some(e => e.t === 'settle' && e.seat === seat)) return null;
+    add(game + '.hand'); if (won) add(game + '.won');
+    if (sd && !sd.folded) {
+      if (game === 'uth') { const cat = catOf(sd.ps); if (cat === 9) add('uth.royal'); if (cat === 7) add('uth.quads'); if (cat === 8) add('uth.sf');
+        const pl = evs.find(e => e.t === 'play' && e.seat === seat); if (pl && won) { if (pl.mult === 4) add('uth.4x'); if (pl.mult === 1) add('uth.river'); } }
+      else { const h = sd.ps || {}; if (h.cat === 5 && h.high === 12 && h.ranks && h.ranks[1] === 11) add('tcp.mini'); if (h.cat >= 3) add('tcp.ab'); if (sd.sixCat >= 6) add('tcp.sixfh'); }
+    }
+    for (const e of evs) if (e.t === 'settle' && e.seat === seat && e.result === 'win') { if (e.bet === 'trips') add('uth.trips'); if (e.bet === 'pp') add('tcp.pp'); if (e.bet === 'six') add('tcp.six'); }
+  } else if (game === 'rou') {
+    const sp = evs.find(e => e.t === 'spin'); let any = false;
+    for (const e of evs) if (e.t === 'settle' && e.pid === pid) { any = true; if (e.result !== 'win') continue; const k = e.key;
+      if (/^n:/.test(k)) { add('rou.straight'); (F.set['rou.pockets'] = F.set['rou.pockets'] || []).push(k.slice(2)); if (sp && sp.label === '00') add('rou.00'); F.hot = +k.slice(2); }
+      if (['red', 'black', 'even', 'odd', 'low', 'high', 'lo', 'hi'].includes(k)) add('rou.even'); if (/^(doz|col):/.test(k)) add('rou.dc'); }
+    if (!any) return null; add('rou.spin'); if (won) add('rou.won');
+  } else if (game === 'bac') {
+    const r = evs.find(e => e.t === 'result'); let any = false;
+    for (const e of evs) if (e.t === 'settle' && e.pid === pid) { any = true; if (e.result !== 'win') continue;
+      if (r && ((e.key === 'player' && r.pNat) || (e.key === 'banker' && r.bNat))) add('bac.nat'); if (e.key === 'tie') add('bac.tie'); if (e.key === 'd7') add('bac.d7'); if (e.key === 'p8') add('bac.p8'); if (e.key === 'dp' || e.key === 'db') add('bac.dragon'); }
+    if (!any) return null; add('bac.coup'); if (won) add('bac.won');
+  } else if (game === 'craps') {
+    let any = false; for (const e of evs) if (e.t === 'settle' && e.pid === pid) { any = true; if (e.result !== 'win') continue; if (/^h\d+$/.test(e.key)) add('craps.hard'); if (e.key === 'fire') add('craps.fire'); if (e.key === 'pass') add('craps.pass'); if (e.key === 'field') add('craps.field'); }
+    if (seat === shooterSeat) { F.mx['craps.hand'] = shooterRolls || 0; any = true; }
+    if (!any) return null; if (won) add('craps.won');
+  } else return null;
+  return F;
+}
+// The achievements. kind: 'count' (a counter reaching each step), 'max' (a best reaching it), 'streak' (in a row), 'set' (collect them all).
+// Steps are Bronze, Silver, Gold, Platinum; a feat has one step. Points per step: 5, 10, 25, 50; a feat 25 (rare ones 50).
+const ACH_PTS = [5, 10, 25, 50];
+const ACH = [
+  // Blackjack (all five games)
+  { id: 'bj-club', cat: 'bj', name: 'Twenty-One Club', desc: 'Get blackjacks', key: 'bj.bj', steps: [10, 100, 1000, 10000] },
+  { id: 'bj-wins', cat: 'bj', name: 'Dealer’s Nightmare', desc: 'Win blackjack hands', key: 'bj.won', steps: [25, 250, 2500, 25000] },
+  { id: 'bj-dbl', cat: 'bj', name: 'Double Trouble', desc: 'Win doubled hands', key: 'bj.dbl', steps: [10, 100, 1000, 5000] },
+  { id: 'bj-split2', cat: 'bj', name: 'Split Decision', desc: 'Win every hand after a split', key: 'bj.split2', steps: [5, 50, 500, 2500] },
+  { id: 'bj-split4', cat: 'bj', name: 'Split Personality', desc: 'Split to four hands and win all four', key: 'bj.split4', steps: [1], pts: 50 },
+  { id: 'bj-six', cat: 'bj', name: 'Six-Card Wonder', desc: 'Win a hand holding six or more cards', key: 'bj.six', steps: [1] },
+  { id: 'bj-real', cat: 'bj', name: 'The Real Blackjack', desc: 'Blackjack with the ace of spades and a black jack', key: 'bj.real', steps: [1], pts: 50 },
+  { id: 'bj-ins', cat: 'bj', name: 'Covered', desc: 'Win an insurance bet', key: 'bj.ins', steps: [5, 25, 100, 500] },
+  { id: 'bj-streak', cat: 'bj', name: 'Hot Shoe', desc: 'Win blackjack rounds in a row', kind: 'streak', key: 'bj.streak', steps: [5, 7, 10, 13] },
+  { id: 'bj-free', cat: 'bj', name: 'Free Ride', desc: 'Win a hand with free money in it at Free Bet Blackjack', key: 'bj.free', steps: [10, 100, 1000, 5000] },
+  { id: 'bj-p22', cat: 'bj', name: 'Push It', desc: 'Win the Push 22 side bet', key: 'bj.side.p22', steps: [1, 10, 50, 200] },
+  { id: 'bj-match', cat: 'bj', name: 'Perfect Match', desc: 'Win Match the Dealer at Blackjack Match', key: 'bj.side.match', steps: [10, 100, 1000, 5000] },
+  { id: 'bj-dx', cat: 'bj', name: 'Full Exposure', desc: 'Win hands at Double Exposure', key: 'bj.dx', steps: [25, 250, 2500, 25000] },
+  { id: 'bj-ddm', cat: 'bj', name: 'Mad Doubler', desc: 'Double three times in one Double Down Madness hand and win', key: 'bj.ddm3', steps: [1], pts: 50 },
+  // Ultimate Texas Hold'em
+  { id: 'uth-wins', cat: 'uth', name: 'Hold’em Hero', desc: 'Win Ultimate Texas Hold’em hands', key: 'uth.won', steps: [25, 250, 2500, 25000] },
+  { id: 'uth-4x', cat: 'uth', name: 'All In Early', desc: 'Win a 4× Play bet', key: 'uth.4x', steps: [10, 100, 1000, 5000] },
+  { id: 'uth-river', cat: 'uth', name: 'River Rat', desc: 'Win after betting 1× on the river', key: 'uth.river', steps: [25, 250, 2500, 10000] },
+  { id: 'uth-trips', cat: 'uth', name: 'Trips Tripper', desc: 'Win the Trips bet', key: 'uth.trips', steps: [10, 100, 1000, 5000] },
+  { id: 'uth-quads', cat: 'uth', name: 'Quad Squad', desc: 'Make four of a kind', key: 'uth.quads', steps: [1, 5, 25, 100] },
+  { id: 'uth-royal', cat: 'uth', name: 'Royal Treatment', desc: 'Make a royal flush', key: 'uth.royal', steps: [1], pts: 50 },
+  // Three Card Poker
+  { id: 'tcp-wins', cat: 'tcp', name: 'Three’s Company', desc: 'Win Three Card Poker hands', key: 'tcp.won', steps: [25, 250, 2500, 25000] },
+  { id: 'tcp-pp', cat: 'tcp', name: 'Pair Plus Pro', desc: 'Win the Pair Plus bet', key: 'tcp.pp', steps: [10, 100, 1000, 5000] },
+  { id: 'tcp-ab', cat: 'tcp', name: 'Ante Up', desc: 'Earn the Ante Bonus with a straight or better', key: 'tcp.ab', steps: [10, 100, 1000, 5000] },
+  { id: 'tcp-six', cat: 'tcp', name: 'Six Pack', desc: 'Win the 6 Card Bonus with a full house or better', key: 'tcp.sixfh', steps: [1], pts: 25 },
+  { id: 'tcp-mini', cat: 'tcp', name: 'Mini Royal', desc: 'Hold ace, king, queen of one suit', key: 'tcp.mini', steps: [1], pts: 50 },
+  // Roulette
+  { id: 'rou-straight', cat: 'rou', name: 'Straight Shooter', desc: 'Win straight-up bets', key: 'rou.straight', steps: [5, 50, 500, 2500] },
+  { id: 'rou-even', cat: 'rou', name: 'Red or Black', desc: 'Win even-money bets', key: 'rou.even', steps: [25, 250, 2500, 25000] },
+  { id: 'rou-doz', cat: 'rou', name: 'By the Dozen', desc: 'Win dozen or column bets', key: 'rou.dc', steps: [10, 100, 1000, 5000] },
+  { id: 'rou-hot', cat: 'rou', name: 'Hot Number', desc: 'Win straight up on the hot number of the day', key: 'rou.hot', steps: [1, 5, 25, 100] },
+  { id: 'rou-00', cat: 'rou', name: 'Double Zero Hero', desc: 'Win a straight-up bet on 00', key: 'rou.00', steps: [1], pts: 25 },
+  { id: 'rou-circle', cat: 'rou', name: 'Full Circle', desc: 'Win straight up on every pocket, 0 and 00 included', kind: 'set', key: 'rou.pockets', steps: [38], pts: 50 },
+  // Baccarat
+  { id: 'bac-wins', cat: 'bac', name: 'Punto Banco', desc: 'Win baccarat coups', key: 'bac.won', steps: [25, 250, 2500, 25000] },
+  { id: 'bac-nat', cat: 'bac', name: 'Natural Talent', desc: 'Win on a natural 8 or 9', key: 'bac.nat', steps: [10, 100, 1000, 5000] },
+  { id: 'bac-tie', cat: 'bac', name: 'Tie Breaker', desc: 'Win a Tie bet', key: 'bac.tie', steps: [5, 25, 100, 500] },
+  { id: 'bac-d7', cat: 'bac', name: 'Dragon Tamer', desc: 'Win the Dragon 7 at EZ Baccarat', key: 'bac.d7', steps: [1, 5, 25, 100] },
+  { id: 'bac-p8', cat: 'bac', name: 'Panda Power', desc: 'Win the Panda 8 at EZ Baccarat', key: 'bac.p8', steps: [1, 5, 25, 100] },
+  // Craps
+  { id: 'craps-pass', cat: 'craps', name: 'Right Way', desc: 'Win Pass Line bets', key: 'craps.pass', steps: [10, 100, 1000, 5000] },
+  { id: 'craps-hard', cat: 'craps', name: 'Hardway Hero', desc: 'Win hardway bets', key: 'craps.hard', steps: [5, 50, 500, 2500] },
+  { id: 'craps-hand', cat: 'craps', name: 'Hot Hand', desc: 'Keep the dice for many rolls in one turn', kind: 'max', key: 'craps.hand', steps: [10, 20, 30, 50] },
+  { id: 'craps-fire', cat: 'craps', name: 'Fire Starter', desc: 'Win the Fire Bet', key: 'craps.fire', steps: [1, 5, 25, 100] },
+];
+const ACH_CATS = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', tcp: 'Three Card Poker', rou: 'Roulette', bac: 'Baccarat', craps: 'Craps' };
+// Progress of one achievement from a player's tallies: { n, step (reached, -1 none), next, of, done }
+function achProgress(a, T) {
+  const v = a.kind === 'set' ? ((T.set && T.set[a.key]) || []).length : a.kind === 'max' ? (T.mx && T.mx[a.key]) || 0 : a.kind === 'streak' ? ((T.sk && T.sk[a.key]) || {}).best || 0 : (T.c && T.c[a.key]) || 0;
+  let step = -1; a.steps.forEach((x, i) => { if (v >= x) step = i; });
+  return { n: v, step, next: a.steps[step + 1], of: a.steps.length, done: step === a.steps.length - 1 };
+}
+const achPts = (a, step) => a.steps.length === 1 ? (a.pts || 25) : ACH_PTS[step] || 0;
+
 const Engine = {
+  achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,

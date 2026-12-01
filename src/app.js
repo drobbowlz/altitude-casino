@@ -208,6 +208,56 @@ function unlockName(o) {
   if (o.game === 'slot') return `Slots: <b>${E.SLOT_MACHINES[o.variant].name}</b>`;
   return `<b>${({ uth: 'Ultimate Texas Hold’em', bac: 'Baccarat', craps: 'Craps', tcp: 'Three Card Poker', rou: 'Roulette', poker: 'Texas Hold’em poker' })[o.game] || o.game}</b>`;
 }
+
+/* ---------- Achievements (2.0): tallies from the referee's facts, banners, the Achievements screen ---------- */
+const ACH_STEP = ['Bronze', 'Silver', 'Gold', 'Platinum'];
+const Ach = {
+  q: [], busy: false,
+  T() { const T = econ.ach || (econ.ach = {}); for (const k of ['c', 'mx', 'sk', 'set', 'got']) T[k] = T[k] || {}; T.pts = T.pts || 0; T.pins = T.pins || []; T.ids = T.ids || []; return T; },
+  onEvent(e) { // facts for one settled round, counted once per round id
+    if (!e || !SLOT) return; const f = e.facts && e.facts[profile().pid]; if (!f) return; const T = this.T(); if (T.ids.includes(e.id)) return;
+    T.ids.push(e.id); if (T.ids.length > 300) T.ids.splice(0, T.ids.length - 300);
+    for (const k in f.c || {}) T.c[k] = (T.c[k] || 0) + f.c[k];
+    for (const k in f.mx || {}) T.mx[k] = Math.max(T.mx[k] || 0, f.mx[k]);
+    for (const k in f.st || {}) { const x = T.sk[k] || { cur: 0, best: 0 }; x.cur = f.st[k] ? x.cur + 1 : 0; x.best = Math.max(x.best, x.cur); T.sk[k] = x; }
+    for (const k in f.set || {}) T.set[k] = [...new Set((T.set[k] || []).concat(f.set[k]))];
+    if (f.hot != null && f.hot === Promos.hotNumber()) T.c['rou.hot'] = (T.c['rou.hot'] || 0) + 1;
+    this.check(); save();
+  },
+  check(quiet) { const T = this.T();
+    for (const a of E.ACH) { const p = E.achProgress(a, T), had = T.got[a.id] != null ? T.got[a.id] : -1;
+      if (p.step > had) { for (let s = had + 1; s <= p.step; s++) T.pts += E.achPts(a, s); T.got[a.id] = p.step; if (!quiet) this.q.push({ a, step: p.step }); } }
+  },
+  medal(a, step) { return a.cat + '-' + (a.steps.length === 1 ? (step >= 0 ? 'feat' : 'locked') : step >= 0 ? ['bronze', 'silver', 'gold', 'platinum'][step] : 'locked'); },
+  stepName(a, step) { return a.steps.length === 1 ? 'Feat' : ACH_STEP[step]; },
+  // the gold banner, one at a time, when the table reaches the round that earned it
+  show() {
+    if (this.busy || !this.q.length) return; this.busy = true; const { a, step } = this.q.shift();
+    const el = h('div', 'achban'); el.innerHTML = `<img src="${ART['ach-' + this.medal(a, step)]}" alt=""><div><span class="eyebrow">Achievement · ${this.stepName(a, step)}</span><b>${esc(a.name)}</b><small>${esc(a.desc)} · +${E.achPts(a, step)} points</small></div>`;
+    document.body.appendChild(el); Snd.tone && Snd.tone(1318, .12, .06); setTimeout(() => Snd.tone && Snd.tone(1760, .16, .06), 120);
+    el.onclick = () => { el.remove(); openAchievements(a.cat); };
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); this.busy = false; this.show(); }, 400); }, 4200);
+  },
+  pin(id) { const T = this.T(), i = T.pins.indexOf(id); if (i >= 0) T.pins.splice(i, 1); else { if (T.pins.length >= 3) T.pins.shift(); T.pins.push(id); } save(); },
+};
+function achCard(a) {
+  const T = Ach.T(), p = E.achProgress(a, T), med = Ach.medal(a, p.step), pinned = T.pins.includes(a.id);
+  const goal = p.done ? a.steps[a.steps.length - 1] : p.next, pct = p.done ? 100 : Math.min(100, Math.floor(p.n / goal * 100));
+  const pips = a.steps.length > 1 ? `<span class="pips">${a.steps.map((x, i) => `<i class="${i <= p.step ? ['b', 's', 'g', 'p'][i] : ''}" title="${ACH_STEP[i]}: ${x.toLocaleString('en-US')}"></i>`).join('')}</span>` : '';
+  return `<div class="achc${p.step >= 0 ? ' got' : ''}${p.done ? ' done' : ''}"><img src="${ART['ach-' + med]}" alt="">
+    <div class="achb"><b>${esc(a.name)}</b><span>${esc(a.desc)}</span>
+      <div class="achp"><i class="xpb"><i style="width:${pct}%"></i></i><em>${p.done ? 'Complete' : `${Math.min(p.n, goal).toLocaleString('en-US')} / ${goal.toLocaleString('en-US')}`}</em></div>
+      <div class="achf">${pips}<span class="apts">${a.steps.length === 1 ? `${a.pts || 25} pts` : `${E.achPts(a, Math.min(p.step + 1, 3))} pts next`}</span>${p.step >= 0 ? `<button class="pin${pinned ? ' on' : ''}" data-pin="${a.id}" title="${pinned ? 'Unpin from your profile' : 'Pin to your profile'}">★</button>` : ''}</div></div></div>`;
+}
+function openAchievements(cat) {
+  Ach.check(true); const T = Ach.T(), cats = Object.keys(E.ACH_CATS), tab = Math.max(0, cats.indexOf(cat || ''));
+  const total = E.ACH.reduce((n, a) => n + a.steps.length, 0), got = E.ACH.reduce((n, a) => n + ((T.got[a.id] != null ? T.got[a.id] : -1) + 1), 0);
+  const head = `<div class="achhead"><div><span class="eyebrow">Achievement points</span><b>${T.pts.toLocaleString('en-US')}</b></div><div><span class="eyebrow">Steps earned</span><b>${got} / ${total}</b></div>
+    <div class="pinned"><span class="eyebrow">Pinned to your profile</span>${T.pins.length ? T.pins.map(id => { const a = E.ACH.find(x => x.id === id); return a ? `<img src="${ART['ach-' + Ach.medal(a, T.got[a.id])]}" title="${esc(a.name)}">` : ''; }).join('') : '<small>Tap ★ on an earned achievement</small>'}</div></div>`;
+  openModal('Achievements', cats.map(c => ({ name: E.ACH_CATS[c].replace('Ultimate Texas Hold’em', 'Hold’em').replace('Three Card Poker', 'Three Card'),
+    html: () => head + `<div class="achgrid">${E.ACH.filter(a => a.cat === c).map(achCard).join('')}</div>`,
+    after: el => el.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => { Ach.pin(b.dataset.pin); openAchievements(c); }) })), tab);
+}
 // Your profile: level, XP and everything the climb opens.
 function openProfile(tab = 0) {
   const I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100);
@@ -221,9 +271,9 @@ function openProfile(tab = 0) {
   openModal('Your profile', [
     { name: 'Overview', html: () => `<div class="prof">${lvBadge(lv, 'huge')}<div><span class="eyebrow">${esc(curSave().name)}</span><h2>Level ${lv}</h2><i class="xpb big"><i style="width:${pct}%"></i></i>
         <p class="note">${I.max ? 'You reached the top level.' : `${I.into.toLocaleString('en-US')} of ${I.need.toLocaleString('en-US')} XP to level ${lv + 1}`}</p></div></div>
-      <div class="tiles">${tile((econ.xp || 0).toLocaleString('en-US'), 'Lifetime XP')}${tile((econ.wins || 0).toLocaleString('en-US'), 'Winning rounds')}${tile(money(econ.bigWin || 0), 'Biggest win (profit)')}${tile(Card.info().name, 'Altitude Card')}</div>
+      <div class="tiles">${tile((econ.xp || 0).toLocaleString('en-US'), 'Lifetime XP')}${tile((econ.wins || 0).toLocaleString('en-US'), 'Winning rounds')}${tile(money(econ.bigWin || 0), 'Biggest win (profit)')}${tile(Card.info().name, 'Altitude Card')}${tile((Ach.T().pts || 0).toLocaleString('en-US'), 'Achievement points')}</div>${Ach.T().pins.length ? `<h4>Pinned achievements</h4><div class="pinrow">${Ach.T().pins.map(id => { const a = E.ACH.find(x => x.id === id); return a ? `<span class="pinb"><img src="${ART['ach-' + Ach.medal(a, Ach.T().got[a.id])]}" alt=""><b>${esc(a.name)}</b><small>${Ach.stepName(a, Ach.T().got[a.id])}</small></span>` : ''; }).join('')}</div>` : ''}<div class="row"><button class="btn-o" id="pf-ach">All achievements</button></div>
       <h4>How XP works</h4><p class="note">Win a round, finish it with more money than you started, and you earn XP: 25 for the win plus about 100 more every time your profit doubles. Higher stakes multiply it: ${PROG.tiers.map(t => `${t.name} ${t.mult}×`).join(', ')}. Losses, pushes and ties earn nothing.</p>
-      ${(econ.xplog || []).length ? `<h4>Recent XP</h4><div class="scroll"><table class="t">${econ.xplog.slice(0, 12).map(x => `<tr><td>${GN[x.game] || x.game}</td><td>${signed$(x.profit || 0)}</td><td class="pos">+${x.xp.toLocaleString('en-US')} XP</td></tr>`).join('')}</table></div>` : ''}` },
+      ${(econ.xplog || []).length ? `<h4>Recent XP</h4><div class="scroll"><table class="t">${econ.xplog.slice(0, 12).map(x => `<tr><td>${GN[x.game] || x.game}</td><td>${signed$(x.profit || 0)}</td><td class="pos">+${x.xp.toLocaleString('en-US')} XP</td></tr>`).join('')}</table></div>` : ''}`, after: el => { const b = el.querySelector('#pf-ach'); if (b) b.onclick = () => openAchievements(); } },
     { name: 'Unlocks', html: () => `<div class="unl">${rows.map(r => `<div class="ur${lv >= r.l ? ' open' : ''}">${lvBadge(r.l, 'mini')}<span>${r.name}</span><em>${lv >= r.l ? 'Open' : `${IC_LOCK}${(E.xpToReach(r.l) - (econ.xp || 0)).toLocaleString('en-US')} XP to go`}</em></div>`).join('')}</div>` },
   ], tab);
 }
@@ -245,6 +295,7 @@ function openTestTools() {
     <h4>Level</h4><div class="row"><input id="tt-lv" type="number" min="1" max="100" value="${Prog.level()}" class="fld"><button class="btn-g" id="tt-set">Set level</button>${[5, 15, 35, 65, 100].map(l => `<button class="btn-o sm" data-lv="${l}">${l}</button>`).join('')}<button class="btn-o sm" id="tt-xp">+5,000 XP</button></div>
     <h4>Money</h4><div class="row">${[10000, 1000000, 100000000].map(v => `<button class="btn-o sm" data-cash="${v}">+${money(v)} cash</button>`).join('')}</div>
     <h4>Altitude Card</h4><div class="row"><button class="btn-o sm" id="tt-wait">Skip the 5-minute wait</button><button class="btn-o sm" id="tt-late">Make open draws late</button><button class="btn-o sm" id="tt-clear">Clear the balance</button></div>
+    <h4>Achievements</h4><div class="row"><button class="btn-o sm" id="tt-near">Bring every achievement one win from its next step</button><button class="btn-o sm" id="tt-achclear">Clear achievements</button></div>
     <h4>This save</h4><div class="row"><button class="btn-o sm bad" id="tt-fresh">Run the fresh start again</button></div>`,
     after: el => {
       const lvTo = l => { Prog.set(E.xpToReach(Math.max(1, Math.min(100, l)))); toast(`Now level ${Prog.level()}.`, true); closeModal(); renderLobby(); };
@@ -255,6 +306,8 @@ function openTestTools() {
       el.querySelector('#tt-wait').onclick = () => { Card.st().last = 0; save(); toast('Card wait cleared.', true); };
       el.querySelector('#tt-late').onclick = () => { for (const d of Card.st().open || []) d.at = Date.now() - CARD.onTime - 1000; Card.sweep(); save(); toast('Open draws are now late: the streak resets.', true); };
       el.querySelector('#tt-clear').onclick = () => { econ.debt = 0; Card.st().open = []; Card.st().frozen = false; save(); toast('Card balance cleared.', true); renderLobby(); };
+      el.querySelector('#tt-near').onclick = () => { const T = Ach.T(); Ach.check(true); for (const a of E.ACH) { const p = E.achProgress(a, T); if (p.done) continue; const g = p.next - 1; if (a.kind === 'max') T.mx[a.key] = g; else if (a.kind === 'streak') T.sk[a.key] = { cur: g, best: g }; else if (a.kind === 'set') T.set[a.key] = Array.from({ length: g }, (_, i) => String(i)); else T.c[a.key] = g; } save(); toast('Every achievement is one step away.', true); };
+      el.querySelector('#tt-achclear').onclick = () => { econ.ach = null; save(); toast('Achievements cleared.', true); };
       el.querySelector('#tt-fresh').onclick = () => { econ.season = 0; save(); loadSlot(); closeModal(); renderLobby(); };
     } }]);
 }
@@ -591,6 +644,7 @@ function toast(msg, ok) { const t = $('#toast'); t.textContent = msg; t.classLis
 
 /* ---------- icons ---------- */
 const IC = {
+  trophy: '<svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M8.5 20h7M10 17h4"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   coach: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.6.5.8 1.3.8 2.4h6c0-1.1.2-1.9.8-2.4A6 6 0 0 0 12 3z"/></svg>',
   count: '<svg viewBox="0 0 24 24"><path d="M5 4v16M19 4v16M5 8h14M5 16h14"/><circle cx="9" cy="8" r="1.6"/><circle cx="14" cy="16" r="1.6"/></svg>',
@@ -760,7 +814,7 @@ const Net = {
   },
   onMsg(m, conn) {
     const mine = this.view && this.view.conn === conn;
-    const xevs = m && m.t === 'ev' ? m.evs : Array.isArray(m) ? m : null; if (xevs) for (const e of xevs) if (e && e.t === 'xp') Prog.award(e);
+    const xevs = m && m.t === 'ev' ? m.evs : Array.isArray(m) ? m : null; if (xevs) for (const e of xevs) { if (e && e.t === 'xp') Prog.award(e); if (e && e.t === 'ach') Ach.onEvent(e); }
     switch (m.t) {
       case '_status': if (conn === this.conn) { this.status = m.status; renderOnline(); } if (mine) this.view.netStatus(m.status); return;
       case 'welcome': return this.onWelcome(m, conn);
@@ -997,6 +1051,7 @@ class TableView {
     // balances: your bets come off as you place them; from the deal until the round settles, winnings wait
     if (e.t === 'round') { this.jpStart(e); this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(e.chips && p.pid in e.chips ? e.chips[p.pid] : p.chips); this.roundLooks = JSON.parse(JSON.stringify(this.looks)); }
     if (e.t === 'xp') { const a = e.awards && e.awards[this.me]; if (a) xpFloat(a.xp); return; }
+    if (e.t === 'ach') { setTimeout(() => Ach.show(), 700); return; }
     if (e.t === 'side' || e.t === 'settle') this.sessSide(e);
     if (e.t === 'end' && e.wageredBy && e.wageredBy[this.me] > 0 && this.sess) this.sess.hands++;
     switch (e.t) {
@@ -1272,7 +1327,7 @@ class TableView {
     for (let i = 0; i < this.plates.length; i++) {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
       el.className = 'plate' + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
-      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `${avatarHTML(p && p.avatar)}<span class="pn">${p && p.lvl ? lvBadge(p.lvl, 'mini') : ''}${esc(p ? p.name : '…')}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
+      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `<span class="avw">${avatarHTML(p && p.avatar)}${p && p.lvl ? lvBadge(p.lvl, 'corner') : ''}</span><span class="pn">${esc(p ? p.name : '…')}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
       el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : '';
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
       // Only seats with someone in them are drawn; open seats appear only while you're standing, so you can sit.
@@ -5477,7 +5532,7 @@ function renderLobby() {
         <button class="mechip" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}<span><b>${esc(me.name)}</b><small>Switch save</small></span></button>${lvlChipHTML()}
         <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div>${escrow() ? `<div class="esc" title="Chips you left at a table. They come back when the casino server answers."><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}${econ.savings ? `<div class="savings" title="Money in your Vault, safe from the tables"><span>Vault</span><b>${money(econ.savings)}</b></div>` : ''}${econ.debt ? `<div class="debt" title="What you owe on your Altitude Card"><span>${Card.info().name} card</span><b>${money(econ.debt)}</b></div>` : ''}</div>
         <button class="btn-o" id="atm" title="Your Vault and your Altitude Card">Bank</button><button class="btn-g" id="cashier">Cashier</button>
-        <div class="ibtns"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></header>
+        <div class="ibtns"><button class="hb" id="lach" title="Achievements" aria-label="Achievements">${IC.trophy}</button><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></header>
     <section class="modes" aria-label="How do you want to play?">
       <div class="jpstrip"><span>Altitude Jackpot</span><b class="jpv">${jpMoney()}</b><em>One jackpot for every player · $5 Jackpot bet at any table</em></div>
       ${['solo', 'multi'].map(m => `<button class="mode m-${m}${mode === m ? ' on' : ''}" data-mode="${m}" style="--bg:url(${ART['mode-' + m]})" aria-pressed="${mode === m}">
@@ -5511,7 +5566,7 @@ function renderLobby() {
   L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = scrollY; renderLobby(); scrollTo(0, y); });
   L.querySelectorAll('[data-host]').forEach(b => b.onclick = () => openSetup({ game: b.dataset.host, mode: 'host' }));
   L.querySelector('#lme').onclick = () => openSaves();
-  L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#atm').onclick = () => openBank(); wireLvlChip();
+  L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#atm').onclick = () => openBank(); wireLvlChip(); L.querySelector('#lach').onclick = () => openAchievements(); setTimeout(() => Ach.show(), 400);
   if (TEST && !$('#testbtn')) { const t = h('button', 'testbtn', 'TEST BUILD · tools'); t.id = 'testbtn'; t.onclick = openTestTools; document.body.appendChild(t); }
   if (SLOT && econ.welcomed === false || SLOT && econ.fresh) setTimeout(() => { if ($('#modal').classList.contains('hidden') && !S.game) openWelcome(); }, 300);
   L.querySelectorAll('[data-locked]').forEach(b => b.onclick = () => { Snd.no && Snd.no(); toast(`Reach level ${b.dataset.locked} to play this. You're level ${Prog.level()}: win rounds to earn XP.`); });

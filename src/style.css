@@ -1433,3 +1433,118 @@ body:has(#tableWrap:not(.hidden)) .testbtn{display:none}
 .cl-end{flex:none;width:30vw}
 .unl-open{display:flex;flex-direction:column;align-items:flex-start;gap:12px}.unl-open .smc-go{width:100%;max-width:420px}
 @media (max-width:700px){.cl-h{flex-direction:column;align-items:flex-start;padding-top:18px}.cl-nav{position:absolute;top:14px;right:14px}.cl-nav .cl-arr{display:none}.cl-c{width:72vw}.cl-im{height:38vh}}
+
+/* ================= 2.0 "Summit" table skin ================= */
+/* The table chrome matches the new main menu: frosted navy glass, Outfit type, crisp modern buttons. Everything that
+   moves is a transform or opacity; glass blur is only on panels that sit still. */
+body.sm{--sk:#eef3ff;--sm:#9fb0cf;--amb:#ffbf5e;--ice:#cfe2ff;--aur:#5ef0b0;--gl:rgba(14,22,42,.66);--gline:rgba(190,215,255,.16)}
+body.sm .hud{height:72px;padding:0 28px;background:none;isolation:isolate;font-family:Outfit,Barlow,sans-serif}
+body.sm .hud::before{content:"";position:absolute;inset:8px 12px;border-radius:20px;background:var(--gl);border:1px solid var(--gline);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 14px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.07);z-index:-1}
+body.sm .hud .ttl{font:800 20px Outfit,sans-serif;letter-spacing:-.01em;color:var(--sk);display:flex;align-items:center;gap:10px}
+body.sm .hud .ttl small{font:600 13px Outfit,sans-serif;color:var(--sk);margin:0;padding:4px 10px;border-radius:9px;background:rgba(255,255,255,.08);border:1px solid var(--gline)}
+body.sm .hud .tierbadge{font:700 10.5px Outfit,sans-serif;letter-spacing:.16em;padding:4px 9px;border-radius:8px}
+body.sm .hb{height:42px;border-radius:13px;border:1px solid var(--gline);background:rgba(255,255,255,.05);color:var(--sk);font:600 14px Outfit,sans-serif;transition:background .15s,border-color .15s}
+body.sm .hb:hover{background:rgba(255,255,255,.1);border-color:rgba(207,226,255,.35)}
+body.sm .hb.on{background:var(--ice);border-color:var(--ice);color:#0b1630}
+body.sm .hb svg{stroke-width:1.9}
+body.sm .hb.jp{border-color:rgba(94,240,176,.3);background:linear-gradient(120deg,rgba(94,240,176,.12),rgba(140,90,255,.1))}
+body.sm .hb.jp span{font:600 10px Outfit,sans-serif;color:var(--aur);letter-spacing:.2em}
+body.sm .hb.jp b{font:800 16px Outfit,sans-serif;color:var(--sk)}
+body.sm .hb.sessb span{font:600 10px Outfit,sans-serif;letter-spacing:.2em;color:var(--sm)}body.sm .hb.sessb b{font:800 16px Outfit,sans-serif}
+body.sm .mecard{background:rgba(255,255,255,.05);border:1px solid var(--gline);border-radius:16px}
+body.sm .mecard .mn{font:500 12px Outfit,sans-serif;color:var(--sm)}
+body.sm .mecard .bank{font:800 20px Outfit,sans-serif;color:var(--sk)}body.sm .mecard .bank em{font:500 11px Outfit,sans-serif;color:var(--sm)}
+body.sm .mecard .cashv{font:500 11.5px Outfit,sans-serif;color:var(--sm)}body.sm .mecard .cashv b{color:var(--aur)}
+body.sm .xppill{background:rgba(255,255,255,.05);border-color:var(--gline)}
+body.sm .hmenu{background:rgba(14,22,42,.94);border:1px solid var(--gline);border-radius:16px;backdrop-filter:blur(18px);font-family:Outfit,sans-serif}
+body.sm .hmenu button{color:var(--sk);border-radius:10px}body.sm .hmenu button:hover{background:rgba(255,255,255,.07)}
+/* the deck: a glass dock floating over the bottom of the room */
+body.sm .panel.deck{background:none;border:0;box-shadow:none;isolation:isolate;padding:14px 30px 16px;font-family:Outfit,Barlow,sans-serif}
+body.sm .panel.deck::before{content:"";position:absolute;inset:0 12px 10px;top:0;height:auto;border-radius:24px;background:var(--gl);border:1px solid var(--gline);backdrop-filter:blur(20px) saturate(1.3);-webkit-backdrop-filter:blur(20px) saturate(1.3);box-shadow:0 -10px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.07);z-index:-1}
+body.sm .tier-high .panel.deck,body.sm .tier-salon .panel.deck,body.sm .tier-pres .panel.deck{background:none}
+body.sm .deck .info{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(0,0,0,.18));border:1px solid var(--gline);border-radius:16px;color:var(--sm);font:500 15px/1.3 Outfit,sans-serif}
+body.sm .deck .info b{font:700 21px Outfit,sans-serif;color:var(--sk);text-shadow:0 0 18px rgba(207,226,255,.25);letter-spacing:-.005em}
+body.sm .bp{background:rgba(255,255,255,.05);border:1px solid var(--gline);font:600 14px/1 Outfit,sans-serif}
+body.sm .bp i{font:600 10.5px Outfit,sans-serif;letter-spacing:.14em;color:var(--sm)}body.sm .bp b{color:var(--sk)}
+body.sm .bp.side{border-color:rgba(167,139,250,.45)}body.sm .bp.side b{color:#d9ccff}
+body.sm .bp.bp-tot{background:rgba(255,191,94,.12);border-color:rgba(255,191,94,.5)}body.sm .bp.bp-tot b{color:var(--amb)}
+body.sm .rack{background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.15));border:1px solid var(--gline);border-radius:16px;box-shadow:inset 0 2px 8px rgba(0,0,0,.45)}
+body.sm .rtab{height:28px;border:1px solid var(--gline);border-bottom:0;border-radius:11px 11px 0 0;background:rgba(255,255,255,.06);color:var(--sk);font:600 12.5px Outfit,sans-serif}
+body.sm .rtab:hover:not(:disabled){color:#fff;border-color:rgba(207,226,255,.4)}body.sm .rtab b{color:var(--aur)}
+body.sm .rackempty{font-family:Outfit,sans-serif}
+/* buttons: crisp glossy discs in the Summit colors; the press is a transform, nothing repaints */
+body.sm .db{font-family:Outfit,sans-serif}
+body.sm .db .cap{--c1:#7a8aa8;--c2:#46536e;--c3:#2a3247;background:radial-gradient(120% 120% at 50% 0%,var(--c1),var(--c2) 55%,var(--c3))!important;filter:none;
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),inset 0 -3px 6px rgba(0,0,0,.25),0 0 0 1px rgba(255,255,255,.08),0 8px 18px rgba(0,0,0,.45);transition:transform .14s cubic-bezier(.22,.8,.26,1)}
+body.sm .db .cap::before{content:"";position:absolute;inset:6%;border-radius:50%;border:1px solid rgba(255,255,255,.28);pointer-events:none}
+body.sm .db .cap{position:relative}
+body.sm .db.c-green .cap{--c1:#8ff0bd;--c2:#2fbf7c;--c3:#11704a}
+body.sm .db.c-red .cap{--c1:#ffa595;--c2:#f0604f;--c3:#9c2a22}
+body.sm .db.c-gold .cap{--c1:#ffe2a6;--c2:#ffb547;--c3:#b86d12}
+body.sm .db.c-blue .cap{--c1:#b4c6ff;--c2:#5f7dff;--c3:#2a3fb0}
+body.sm .db.c-teal .cap{--c1:#a6f3f6;--c2:#36c3cc;--c3:#16727a}
+body.sm .db.c-slate .cap{--c1:#9aa8c2;--c2:#56627d;--c3:#2b3348}
+body.sm .db.c-ivory .cap{--c1:#ffffff;--c2:#cfe2ff;--c3:#7f9cc9}
+body.sm .db .cap svg{stroke:#fff;filter:none;stroke-width:2.3}body.sm .db .cap em{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35);font-family:Outfit,sans-serif;font-weight:800}
+body.sm .db.c-ivory .cap svg,body.sm .db.c-gold .cap svg{stroke:#1b2440}body.sm .db.c-ivory .cap em,body.sm .db.c-gold .cap em{color:#1b2440;text-shadow:none}
+body.sm .db:hover:not(:disabled) .cap{filter:none;transform:translateY(-2px) scale(1.04)}
+body.sm .db:active:not(:disabled) .cap{filter:none;transform:translateY(1px) scale(.94);transition-duration:.06s}
+body.sm .db b{font:600 14px Outfit,sans-serif;color:var(--sk);text-shadow:none;letter-spacing:0;text-transform:none}
+body.sm .db small{font:500 12px Outfit,sans-serif;color:var(--sm)}
+body.sm .db kbd{background:rgba(14,22,42,.9);border-color:var(--gline);color:var(--sm);font-family:Outfit,sans-serif}
+body.sm .db:disabled .cap{filter:saturate(.25) brightness(.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 4px 10px rgba(0,0,0,.35)}
+body.sm .db.big .cap{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),inset 0 -3px 6px rgba(0,0,0,.2),0 0 0 1px rgba(255,255,255,.1),0 10px 26px rgba(0,0,0,.45),0 0 34px rgba(207,226,255,.22)}
+body.sm .db.tip .cap{box-shadow:0 0 0 3px var(--amb),0 8px 18px rgba(0,0,0,.45)}body.sm .db.tip .cap::after{box-shadow:0 0 26px 8px rgba(255,191,94,.6)}
+/* seat plates */
+body.sm .plate{background:rgba(12,18,34,.78);border:1px solid var(--gline);font:600 15px/1.1 Outfit,sans-serif;color:var(--sk)}
+body.sm .plate .pc{color:var(--amb)}
+body.sm .plate.me{border-color:rgba(255,191,94,.55);background:rgba(28,22,12,.82);box-shadow:0 0 0 1px rgba(255,191,94,.25),0 6px 18px rgba(0,0,0,.45)}
+body.sm .plate.turn{border-color:var(--amb);box-shadow:0 0 0 2px rgba(255,191,94,.45),0 0 18px rgba(255,191,94,.35)}
+body.sm .plate .tbar{background:linear-gradient(90deg,var(--amb),var(--aur))}
+body.sm .plate.rdy{box-shadow:0 0 0 2px var(--aur),0 0 14px rgba(94,240,176,.4)}
+/* messages */
+body.sm #toast{font-family:Outfit,sans-serif;font-weight:500;background:rgba(14,22,42,.92);border:1px solid rgba(255,107,90,.55);border-radius:14px;color:var(--sk);box-shadow:0 14px 34px rgba(0,0,0,.45)}
+body.sm #toast.ok{background:rgba(14,22,42,.92);border-color:rgba(94,240,176,.45);border-left:3px solid var(--aur);color:var(--sk)}
+body.sm .xpfloat{font-family:Outfit,sans-serif}
+/* phones */
+body.sm .ui.port .hud{height:60px;padding:0 16px}body.sm .ui.port .hud::before{inset:6px 8px;border-radius:17px}
+body.sm .ui.port .panel.deck{padding:12px 16px 14px}body.sm .ui.port .panel.deck::before{inset:0 6px 6px;border-radius:22px}
+body.sm .ui.short>.hud{height:50px;padding:0 14px}body.sm .ui.short .hud::before{inset:4px 6px;border-radius:14px}
+body.sm .ui.short .panel.deck::before{inset:0 6px 4px;border-radius:18px}
+body.sm .plate .pn,body.sm .plate .pc{font-family:Outfit,sans-serif}
+body.sm .say{font:600 19px/1.2 Outfit,sans-serif;color:var(--sk);background:rgba(12,18,34,.85);border:1px solid var(--gline);box-shadow:0 10px 26px rgba(0,0,0,.45)}
+body.sm .hand .tot,body.sm .tot{font-family:Outfit,sans-serif}
+body.sm .ui.port .hud{gap:5px;padding:0 14px}
+body.sm .ui.port .hud .hb{height:38px;padding:0 8px;border-radius:12px;min-width:38px}
+body.sm .ui.port .hud .xppill .xpb{display:none}body.sm .ui.port .hud .xppill{padding:0;background:none;border:0}
+body.sm .ui.port .hud .hb.jp b{font-size:13.5px}body.sm .ui.port .hud .hb.sessb span{display:none}body.sm .ui.port .hud .hb.sessb b{font-size:14px}
+body.sm .ui.port .hud .mecard{padding:2px 8px 2px 2px;height:40px;gap:5px}body.sm .ui.port .hud .mecard .av{width:34px;height:34px}body.sm .ui.port .hud .mecard .bank{font-size:15px}body.sm .ui.port .hud .mecard .bank em{display:none}
+body.sm .ui.short .hud .hb.jp b{font-size:14px}body.sm .ui.short .hud .mecard .bank{font-size:16px}
+body.sm .ui.port .hud .hb.jp{justify-content:center}
+/* poker room and slot machines in the Summit look */
+body.sm .pkbar,body.sm .sbar{height:66px;padding:0 24px;background:none;isolation:isolate;font-family:Outfit,Barlow,sans-serif}
+body.sm .pkbar::before,body.sm .sbar::before{content:"";position:absolute;inset:7px 10px;border-radius:19px;background:var(--gl);border:1px solid var(--gline);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 14px 30px rgba(0,0,0,.35);z-index:-1}
+body.sm .pkbar .ttl,body.sm .sbar .ttl{font:800 18px/1.1 Outfit,sans-serif;color:var(--sk);letter-spacing:-.01em}
+body.sm .pkbar .ttl small{font:500 12px Outfit,sans-serif;color:var(--sm)}body.sm .sbar .ttl small{font:600 10.5px Outfit,sans-serif;letter-spacing:.16em;color:var(--sm)}
+body.sm .pkme,body.sm .scash{border:1px solid var(--gline);background:rgba(255,255,255,.05);border-radius:14px;font-family:Outfit,sans-serif}
+body.sm .pkme b,body.sm .scash b{font:800 19px Outfit,sans-serif;color:var(--sk)}body.sm .scash span,body.sm .pkme span{font:600 10px Outfit,sans-serif;color:var(--sm)}
+body.sm .pkdeck{background:none;isolation:isolate;font-family:Outfit,sans-serif}
+body.sm .pkdeck::before{content:"";position:absolute;inset:8px 12px calc(8px + env(safe-area-inset-bottom));border-radius:24px;background:var(--gl);border:1px solid var(--gline);backdrop-filter:blur(20px) saturate(1.3);-webkit-backdrop-filter:blur(20px) saturate(1.3);box-shadow:0 -10px 40px rgba(0,0,0,.35);z-index:-1}
+body.sm .pkinfo{font:500 15px Outfit,sans-serif;color:var(--sm)}body.sm .pkinfo b{color:var(--sk);font-family:Outfit,sans-serif}
+body.sm .pkb{font:700 19px Outfit,sans-serif;letter-spacing:.02em;text-transform:none;border:0;border-radius:18px;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.35),0 8px 20px rgba(0,0,0,.4);transition:transform .12s cubic-bezier(.22,.8,.26,1)}
+body.sm .pkb:hover{transform:translateY(-2px)}body.sm .pkb:active{transform:translateY(1px) scale(.97)}
+body.sm .pkb.fold{background:linear-gradient(180deg,#ff8d7d,#e0503f 60%,#a8352a)}
+body.sm .pkb.call{background:linear-gradient(180deg,#8ff0bd,#2fbf7c 60%,#16805a);color:#04170d}
+body.sm .pkb.raise{background:linear-gradient(180deg,#ffe2a6,#ffb547 60%,#c97a18);color:#2a1300}
+body.sm .pks,body.sm .pkp,body.sm .sbtn.mini{border:1px solid var(--gline);background:rgba(255,255,255,.06);color:var(--sk);font:600 14px Outfit,sans-serif;letter-spacing:0;text-transform:none;box-shadow:none}
+body.sm .pkp.on,body.sm .sbtn.mini.on{background:var(--ice);border-color:var(--ice);color:#0b1630}
+body.sm .pkamt{border:1px solid var(--gline);background:rgba(0,0,0,.3);font:700 16px Outfit,sans-serif;border-radius:12px}
+body.sm .pkslider{accent-color:#ffbf5e}
+body.sm .ps{font-family:Outfit,sans-serif;font-weight:800;font-size:20px;color:var(--amb)}
+body.sm .sbtn.spin{background:radial-gradient(120% 120% at 50% 0%,#8ff0bd,#2fbf7c 55%,#11704a);font:800 22px Outfit,sans-serif;letter-spacing:.08em;box-shadow:inset 0 2px 0 rgba(255,255,255,.5),inset 0 -4px 8px rgba(0,0,0,.25),0 0 0 6px rgba(255,255,255,.06),0 12px 30px rgba(0,0,0,.5),0 0 40px rgba(94,240,176,.25);transition:transform .12s cubic-bezier(.22,.8,.26,1)}
+body.sm .sbtn.spin:hover{transform:scale(1.03)}body.sm .sbtn.spin:active{transform:scale(.95)}
+body.sm .slotroom.busy .sbtn.spin{filter:none;background:radial-gradient(120% 120% at 50% 0%,#ffa595,#f0604f 55%,#9c2a22)}
+body.sm .betbox span,body.sm .winbox span{font:600 10.5px Outfit,sans-serif;color:var(--sm)}body.sm .betbox b,body.sm .winbox b{font:800 20px Outfit,sans-serif}body.sm .winbox b{color:var(--amb)}
+body.sm .smsg{font-family:Outfit,sans-serif;font-weight:700;letter-spacing:.06em}
+body.sm .jpl{background:linear-gradient(180deg,rgba(20,28,52,.92),rgba(8,12,24,.94));border:1px solid color-mix(in srgb,var(--jc) 55%,transparent);box-shadow:inset 0 0 18px color-mix(in srgb,var(--jc) 22%,transparent),0 10px 24px rgba(0,0,0,.4)}
+body.sm .jpl span{font-family:Outfit,sans-serif;font-weight:800;letter-spacing:.14em}body.sm .jpl b{font-family:Outfit,sans-serif;font-weight:800}

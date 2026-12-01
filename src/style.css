@@ -1557,15 +1557,16 @@ body.sm .jpl span{font-family:Outfit,sans-serif;font-weight:800;letter-spacing:.
 .sndo .sndp{padding:7px 10px}
 
 /* slots on wide screens (2.0): a normal cabinet. Jackpots in a row on top, the button panel along the bottom. */
-.slotroom.wide .cab{margin:auto 0 calc(150px + env(safe-area-inset-bottom))}
-.slotroom.wide .jps{position:static;transform:none;width:calc(var(--c)*5.2);grid-template-columns:1.35fr 1.15fr 1fr 1fr;gap:calc(var(--c)*.06)}
-.slotroom.wide .jpl,.slotroom.wide .jpl.j-grand,.slotroom.wide .jpl.j-major{grid-column:auto;height:calc(var(--c)*.62);min-height:0;padding:0 calc(var(--c)*.14);flex-direction:column;align-items:center;justify-content:center;gap:0}
-.slotroom.wide .jpl span{font-size:calc(var(--c)*.13)}.slotroom.wide .jpl b{font-size:calc(var(--c)*.22)}.slotroom.wide .jpl.j-grand b{font-size:calc(var(--c)*.27)}.slotroom.wide .jpl.j-major b{font-size:calc(var(--c)*.24)}
-.slotroom.wide .sdeck{left:50%;right:auto;top:auto;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(980px,calc(100% - 24px));height:auto;
+.slotroom.cabl .cab{margin:auto 0 calc(150px + env(safe-area-inset-bottom))}
+.slotroom.cabl .jps{position:static;transform:none;width:calc(var(--c)*5.2);grid-template-columns:1.35fr 1.15fr 1fr 1fr;gap:calc(var(--c)*.06)}
+.slotroom.cabl .jpl,.slotroom.cabl .jpl.j-grand,.slotroom.cabl .jpl.j-major{grid-column:auto;height:calc(var(--c)*.62);min-height:0;padding:0 calc(var(--c)*.14);flex-direction:column;align-items:center;justify-content:center;gap:0}
+.slotroom.cabl .jpl span{font-size:calc(var(--c)*.13)}.slotroom.cabl .jpl b{font-size:calc(var(--c)*.22)}.slotroom.cabl .jpl.j-grand b{font-size:calc(var(--c)*.27)}.slotroom.cabl .jpl.j-major b{font-size:calc(var(--c)*.24)}
+.slotroom.cabl .sdeck{left:50%;right:auto;top:auto;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(980px,calc(100% - 24px));height:auto;
   grid-template-columns:1fr auto auto auto auto auto 1fr;grid-template-areas:"win bet max spin auto opt .";align-items:center;justify-items:center;gap:10px 22px;padding:14px 26px;border-radius:26px}
-.slotroom.wide .sdeck .winbox{grid-area:win;justify-self:start}.slotroom.wide .sdeck .betbox{grid-area:bet}.slotroom.wide .sdeck [data-k="max"]{grid-area:max;justify-self:center}
-.slotroom.wide .sdeck [data-k="speed"]{grid-area:opt;margin:0;justify-self:center}.slotroom.wide .sdeck [data-k="auto"]{grid-area:auto;margin:0;justify-self:center}
-.slotroom.wide .sbtn.spin{width:104px;height:104px;margin:-40px 0 -6px}
-body.sm .slotroom.wide .sdeck{background:var(--gl);border:1px solid var(--gline);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.slotroom.cabl .sdeck .winbox{grid-area:win;justify-self:start}.slotroom.cabl .sdeck .betbox{grid-area:bet}.slotroom.cabl .sdeck [data-k="max"]{grid-area:max;justify-self:center}
+.slotroom.cabl .sdeck [data-k="speed"]{grid-area:opt;margin:0;justify-self:center}.slotroom.cabl .sdeck [data-k="auto"]{grid-area:auto;margin:0;justify-self:center}
+.slotroom.cabl .sbtn.spin{width:104px;height:104px;margin:-40px 0 -6px}
+body.sm .slotroom.cabl .sdeck{background:var(--gl);border:1px solid var(--gline);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 14px 34px rgba(0,0,0,.45)}
 @media (max-width:600px){body.sm .sbar{padding:0 16px;gap:6px}body.sm .sbar .xppill .xpb,body.sm .pkbar .xppill .xpb{display:none}body.sm .sbar .xppill,body.sm .pkbar .xppill{padding:0;background:none;border:0}
   body.sm .scash{min-width:0;padding:3px 10px}body.sm .scash b{font-size:16px}body.sm .sbar .ttl{font-size:15px}}
+.slotroom.cabl .slogo{display:none}

@@ -5002,16 +5002,20 @@ class SlotView {
   randomGrid() { const R = E.slotReels(this.M).base, g = []; for (let r = 0; r < 5; r++) { const s = R[r], p = Math.floor(Math.random() * s.length); for (let y = 0; y < 3; y++) g.push(s[(p + y) % s.length] === 'O' ? 'P4' : s[(p + y) % s.length]); } return g; }
   // ---------- layout: the cabinet grows to fit the screen; phones held sideways get side panels ----------
   fit() {
-    const vw = innerWidth, vh = innerHeight, wide = vw / vh > 1.25, el = this.el; if (!el) return;
-    el.classList.toggle('wide', wide); const rows = this.rows || 3, pots = this.M.pots ? 1 : 0; el.style.setProperty('--rows', rows);
-    const side = 0; // a real cabinet: jackpots across the top, the controls along the bottom
+    const vw = innerWidth, vh = innerHeight, land = vw / vh > 1.25, el = this.el; if (!el) return;
+    // a computer screen: a real cabinet (jackpots across the top, controls along the bottom); a phone on its side has
+    // no height to spare, so its jackpots and controls go to the sides
+    const cabl = land && vh >= 600, wide = land && !cabl;
+    el.classList.toggle('wide', wide); el.classList.toggle('cabl', cabl); const rows = this.rows || 3, pots = this.M.pots ? 1 : 0; el.style.setProperty('--rows', rows);
+    const side = wide ? Math.max(150, Math.min(270, vw * .2)) : 0;
     let c, ch;
-    if (wide) { c = Math.min((vw - 80) / 5.2, (vh - 66 - 150) / (rows + 1.5 + pots)); c = Math.max(40, Math.min(c, 210)); ch = c; }
+    if (cabl) { c = Math.min((vw - 80) / 5.2, (vh - 66 - 150) / (rows + 1.5 + pots)); c = Math.max(40, Math.min(c, 210)); ch = c; }
+    else if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
     else { // upright: the reels take the width; symbols grow taller into the spare height
       c = Math.max(40, Math.min((vw - 14) / 5.2, 150)); const over = c * (.62 + .5 + .5 + .3 + .5 + pots) + 52 + 128 + 30;
       ch = Math.max(c, Math.min(c * 1.32, (vh - over) / rows));
     }
-    el.style.setProperty('--c', c.toFixed(1) + 'px'); el.style.setProperty('--ch', ch.toFixed(1) + 'px'); el.style.setProperty('--side', side + 'px'); el.style.setProperty('--dz', 1);
+    el.style.setProperty('--c', c.toFixed(1) + 'px'); el.style.setProperty('--ch', ch.toFixed(1) + 'px'); el.style.setProperty('--side', side + 'px'); el.style.setProperty('--dz', wide ? Math.max(.85, Math.min(1.35, side / 200, vh / 520)).toFixed(2) : 1);
   }
   // ---------- drawing ----------
   cellHTML(sym, orb, mult) {

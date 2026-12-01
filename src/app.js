@@ -5009,7 +5009,8 @@ class SlotView {
     el.classList.toggle('wide', wide); el.classList.toggle('cabl', cabl); const rows = this.rows || 3, pots = this.M.pots ? 1 : 0; el.style.setProperty('--rows', rows);
     const side = wide ? Math.max(150, Math.min(270, vw * .2)) : 0;
     let c, ch;
-    if (cabl) { c = Math.min((vw - 80) / 5.2, (vh - 66 - 150) / (rows + 1.5 + pots)); c = Math.max(40, Math.min(c, 210)); ch = c; }
+    const dkz = cabl ? Math.max(1, Math.min(1.45, vh / 960, vw / 1500)) : 1; el.style.setProperty('--dkz', dkz.toFixed(3));
+    if (cabl) { c = Math.min((vw - 80) / 5.2, (vh - 66 - 210 * dkz - vh * .04) / (rows + 1.45 + pots)); c = Math.max(40, Math.min(c, 210)); ch = c; }
     else if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
     else { // upright: the reels take the width; symbols grow taller into the spare height
       c = Math.max(40, Math.min((vw - 14) / 5.2, 150)); const over = c * (.62 + .5 + .5 + .3 + .5 + pots) + 52 + 128 + 30;
@@ -5180,19 +5181,18 @@ class SlotView {
     Snd.jackpot(false); await this.banner('HOLD & SPIN', H.mods && Object.keys(H.mods).length ? Object.keys(H.mods).map(k => SL_MOD[k][0]).join(' · ') : `${H.respins} respins · every new ${this.orbWord()} resets them`, 'hs', 1700);
     const rows = H.rows, g = this.hsEl; this.rows = rows; this.fit();
     g.style.setProperty('--rows', rows); g.classList.remove('hidden'); this.reelsEl.classList.add('dim'); this.el.classList.add('inhs');
-    const cells = H.init.slice(); const put = (k, o, fresh) => { const c = g.children[k]; c.className = 'hcell full' + (fresh ? ' pop' : '') + (o.j ? ' jpc j-' + o.j : '') + (o.burst ? ' goldc' : ''); c.innerHTML = this.orbInner(o); };
+    const cells = H.init.slice(); const put = (k, o, fall) => { const c = g.children[k]; c.className = 'hcell full' + (o.j ? ' jpc j-' + o.j : '') + (o.burst ? ' goldc' : ''); c.innerHTML = `<div class="hdrop">${this.orbInner(o)}</div>`; if (fall) this.drop(c); };
     g.innerHTML = Array.from({ length: 5 * rows }, () => '<div class="hcell"></div>').join('');
     // in the grid, cells run reel by reel (column-major): place them with CSS grid order
     [...g.children].forEach((c, k) => { c.style.gridColumn = (Math.floor(k / rows) + 1); c.style.gridRow = (k % rows + 1); });
-    cells.forEach((o, k) => o && put(k, o));
+    // the fireballs that started it drop into their spots one after another, reel by reel
+    for (let k = 0; k < cells.length; k++) if (cells[k]) { put(k, cells[k], true); await this.wait(110); }
     const lamps = n => this.msg('Respins left', '●'.repeat(n) + '○'.repeat(Math.max(0, H.respins - n)));
-    lamps(H.respins); await this.wait(500);
+    lamps(H.respins); await this.wait(650);
+    const decoy = SL_ART(this.m, this.m === 'fire' ? 'Or' : 'O');
     for (const st of H.steps) {
-      [...g.children].forEach(c => { if (!c.classList.contains('full')) c.classList.add('roll'); }); Snd.burst(0, { f0: 900, f1: 1600, q: 1, dur: .3, gain: .03 });
-      await this.wait(650);
-      [...g.children].forEach(c => c.classList.remove('roll'));
-      for (const [k, o] of st.land) { put(k, o, true); this.orbSound(); if (o.j) { this.flashJp(o.j); } await this.wait(220); if (o.burst) await this.burst(o, k); }
-      lamps(st.left); if (st.land.length) await this.wait(300);
+      await this.respin(g, st.land, put, decoy, async (k, o) => { if (o.j) this.flashJp(o.j); if (o.burst) await this.burst(o, k); });
+      lamps(st.left); await this.wait(st.land.length ? 420 : 260);
     }
     await this.wait(400);
     if (H.full) { this.flashJp('grand'); Snd.jackpot(true); await this.banner(this.m === 'goal' ? 'GOAL!!!' : 'GRAND!', `Every spot filled · ${money(this.hitAmount(H))}`, 'grand', 2600); }
@@ -5209,6 +5209,34 @@ class SlotView {
     g.classList.add('hidden'); g.innerHTML = ''; this.reelsEl.classList.remove('dim'); this.el.classList.remove('inhs'); this.rows = 3; this.fit();
     this.msg('Hold & Spin win', money(H.mult * this.bet)); await this.wait(900);
   }
+  // A respin: every empty spot spins like its own little reel (symbols falling past), the spots stop one at a time,
+  // reel by reel, and a prize that lands drops into its spot under gravity, squashes on impact and settles.
+  async respin(g, land, put, decoy, after) {
+    const L = new Map(land), empty = [...g.children].map((c, k) => [c, k]).filter(([c]) => !c.classList.contains('full'));
+    const strip = Array.from({ length: 6 }, (_, i) => `<i>${i % 3 === 1 ? `<img src="${decoy}" alt="" draggable="false">` : ''}</i>`).join('');
+    for (const [c] of empty) { c.classList.add('spinning'); c.innerHTML = `<div class="hwin"><div class="hstrip">${strip}</div></div>`;
+      const st = c.querySelector('.hstrip'); st._a = st.animate([{ transform: 'translateY(-50%)' }, { transform: 'translateY(0)' }], { duration: 230 + Math.random() * 50, iterations: Infinity }); }
+    Snd.burst(0, { f0: 900, f1: 1600, q: 1, dur: .3, gain: .03 });
+    await this.wait(480);
+    for (const [c, k] of empty) {
+      const st = c.querySelector('.hstrip'); if (st && st._a) st._a.cancel(); c.classList.remove('spinning'); const o = L.get(k);
+      if (o) { put(k, o, true); await this.wait(150); if (after) await after(k, o); }
+      else { c.innerHTML = ''; c.animate([{ transform: 'translateY(-3%)' }, { transform: 'none' }], { duration: 120, easing: 'cubic-bezier(.2,.8,.3,1)' }); await this.wait(55); }
+    }
+  }
+  // The ball comes in from above the window and falls down its reel, past the spots above, to land in its own spot.
+  drop(c) {
+    const d = c.querySelector('.hdrop'); if (!d) return;
+    const h = c.offsetHeight || 80, fall = c.offsetTop + h + 8, rowsFell = fall / h;          // distance in spots
+    const T = Math.max(220, (250 + 120 * Math.sqrt(rowsFell)) * this.pace * (this.hurry ? .4 : 1)), hit = .62;
+    c.classList.add('falling');
+    d.animate([
+      { transform: `translateY(${-fall}px)`, easing: 'cubic-bezier(.5,0,1,.6)' },                     // gravity: slow start, speeding up
+      { transform: 'translateY(0) scale(1.08,.86)', offset: hit, easing: 'cubic-bezier(0,.6,.4,1)' },   // hits the bottom of its spot and squashes
+      { transform: `translateY(${-h * .1}px) scale(.97,1.04)`, offset: .82, easing: 'cubic-bezier(.6,0,1,.6)' }, // a small bounce
+      { transform: 'translateY(0) scale(1)' }], { duration: T });
+    setTimeout(() => { if (this.dead) return; c.classList.remove('falling', 'land'); this.orbSound(); void c.offsetWidth; c.classList.add('land'); }, T * hit);
+  }
   hitAmount(H) { return (H.grandMult || 0) * this.bet; }
   orbWord() { return { dragon: 'fireball', fire: 'firecracker', goal: 'boost orb' }[this.m]; }
   flashJp(j) { const p = this.el.querySelector('.jpl.j-' + j); if (p) { p.classList.remove('flash'); void p.offsetWidth; p.classList.add('flash'); } }
@@ -5216,9 +5244,9 @@ class SlotView {
   async burst(o, k) {
     const B = o.burst; Snd.jackpot(true); await this.banner('FORTUNE BURST', 'A golden firecracker!', 'gold', 1500);
     const ov = h('div', 'fburst'); ov.innerHTML = `<div class="fbh">FORTUNE BURST</div><div class="fbg">${Array.from({ length: 9 }, () => '<div class="hcell"></div>').join('')}</div><div class="fbm"></div>`; this.fxEl.appendChild(ov);
-    const gg = ov.querySelector('.fbg'), put = (i, x, fresh) => { const c = gg.children[i]; c.className = 'hcell full' + (fresh ? ' pop' : '') + (x.j ? ' jpc j-' + x.j : ''); c.innerHTML = `<img src="${SL_ART('fire', 'Oy')}" alt="">${this.orbLabel(x)}`; };
-    for (const [i, x] of B.first) { put(i, x, true); this.orbSound(); await this.wait(250); }
-    for (const st of B.steps) { [...gg.children].forEach(c => { if (!c.classList.contains('full')) c.classList.add('roll'); }); await this.wait(600); [...gg.children].forEach(c => c.classList.remove('roll')); for (const [i, x] of st.land) { put(i, x, true); this.orbSound(); await this.wait(220); } ov.querySelector('.fbm').textContent = 'Respins left ' + '●'.repeat(st.left); }
+    const gg = ov.querySelector('.fbg'), put = (i, x, fall) => { const c = gg.children[i]; c.className = 'hcell full' + (x.j ? ' jpc j-' + x.j : ''); c.innerHTML = `<div class="hdrop"><img src="${SL_ART('fire', 'Oy')}" alt="">${this.orbLabel(x)}</div>`; if (fall) this.drop(c); };
+    for (const [i, x] of B.first) { put(i, x, true); await this.wait(150); }
+    for (const st of B.steps) { await this.respin(gg, st.land, put, SL_ART('fire', 'Oy')); ov.querySelector('.fbm').textContent = 'Respins left ' + '●'.repeat(st.left); }
     if (B.full) { this.flashJp('major'); await this.banner('MAJOR!', 'Fortune Burst filled', 'jp j-major', 1800); }
     ov.querySelector('.fbm').textContent = 'Fortune Burst: ' + money(B.mult * this.bet); Snd.win(); await this.wait(1400);
     ov.classList.add('out'); setTimeout(() => ov.remove(), 400);

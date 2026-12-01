@@ -20,7 +20,9 @@ const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto
 const PUB = path.join(__dirname, 'public'), TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const FILES = new Map();
 for (const f of fs.existsSync(PUB) ? fs.readdirSync(PUB) : []) {
-  const body = fs.readFileSync(path.join(PUB, f)), type = TYPES[path.extname(f)]; if (!type) continue;
+  let body = fs.readFileSync(path.join(PUB, f)); const type = TYPES[path.extname(f)]; if (!type) continue;
+  // A playtest server (PLAYTEST=1 on its host) turns on the test tools in the page it serves
+  if (process.env.PLAYTEST && f === 'index.html') body = Buffer.from(body.toString('utf8').replace('window.__WEB=true;', 'window.__WEB=true;window.__PLAYTEST=true;'));
   FILES.set('/' + f, { body, gz: /html|json|manifest/.test(type) ? zlib.gzipSync(body, { level: 9 }) : null, type, etag: '"' + crypto.createHash('sha1').update(body).digest('hex').slice(0, 16) + '"' });
 }
 let VERSION = ''; try { VERSION = JSON.parse(fs.readFileSync(path.join(PUB, 'version.json'), 'utf8')).version; } catch (e) { /* no web build */ }

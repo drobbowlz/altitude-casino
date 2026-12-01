@@ -1,0 +1,22 @@
+# Render Blueprint for the PRIVATE 2.0 playtest server (separate from the live casino).
+# It deploys the test-1.18 branch only, so pushes to main never touch it and it never touches the live game.
+# In Render: New -> Blueprint -> this repo, branch test-1.18, Blueprint path render-playtest.yaml.
+services:
+  - type: web
+    name: altitude-playtest
+    runtime: node
+    plan: free
+    branch: test-1.18
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PLAYTEST
+        value: "1"
+    buildFilter:
+      paths:
+        - server/**
+        - src/host.js
+        - src/engine.js

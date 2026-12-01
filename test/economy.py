@@ -86,7 +86,7 @@ async def main():
         await pg.click('#rw-day'); await pg.wait_for_timeout(300)
         w3 = await pg.evaluate(WORTH); ok(abs(w3['cash'] - w2['cash'] - 250) < 0.01 and await pg.is_disabled('#rw-day'), 'daily allowance: $250 once per day, per save')
         # the Altitude Card: a draw adds the 5% fee to what you owe; paying it back clears it
-        await pg.click('[data-x]'); await pg.click('#atm'); await pg.wait_for_timeout(300)
+        await pg.click('[data-x]'); await pg.evaluate("__casino.Prog.set(0)"); await pg.click('#atm'); await pg.wait_for_timeout(300)  # level 1: the Silver card
         await pg.click('[data-draw]'); await pg.wait_for_timeout(300)
         c = await pg.evaluate("({cash: __casino.money().cash, owed: __casino.econ().debt})"); drawn = round(c['cash'] - w3['cash'], 2)
         ok(drawn >= 1 and abs(c['owed'] - drawn * 1.05) < 0.01, f"a card draw gives cash and adds a 5% fee ({c}, drew {drawn})")

@@ -133,7 +133,7 @@ function loadSlot() {
     wallet = START_CASH; chips = {}; store.set('stats', freshStats()); store.del('escrow'); raw.del('abandon'); store.set('wallet', wallet); store.set('chips', {}); store.set('econ', econ);
     if (econ.slots) delete econ.slots;
   }
-  if (econ.debt == null && SLOT) { const st = ((saves.list || []).find(x => x.id === SLOT) || {}).start || START_CASH; econ.debt = st; econ.bank = [{ t: Date.now(), amount: st, why: 'Starting cash' }]; } // saves from before the ATM
+  if (econ.debt == null && SLOT) econ.debt = 0; // 1.18: nothing is owed until you use the Altitude Card
   const s = store.get('stats', null), f = freshStats();
   stats = !s ? f : { bj: Object.assign(f.bj, s.bj), uth: Object.assign(f.uth, s.uth), rou: Object.assign(f.rou, s.rou), bac: Object.assign(f.bac, s.bac), tcp: Object.assign(f.tcp, s.tcp), craps: Object.assign(f.craps, s.craps), slots: s.slots, poker: s.poker, history: s.history || [] };
 }
@@ -278,7 +278,7 @@ const Card = {
     this.sweep(); if ((econ.savings || 0) > 0.004) return 'Your Vault comes first: take cash out of it.';
     if (this.frozen()) return `Your card is maxed out. Pay it below ${money(this.line() * CARD.resume)} to draw again.`;
     if (this.room() < 1) return 'Your credit line is full.';
-    const w = this.waitLeft(); if (w > 0) return `Next draw in ${Math.floor(w / 60000)}:${String(Math.ceil(w / 1000) % 60).padStart(2, '0')}.`;
+    const w = this.waitLeft(); if (w > 0) { const sec = Math.ceil(w / 1000); return `Next draw in ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}.`; }
     return null;
   },
   limit() { return Math.min(this.maxDraw(), this.room()); },
@@ -4757,7 +4757,7 @@ class SlotView {
       this.auto = false; this.syncAuto();
       let i = this.bi; while (i > 0 && this.bets[i] > wallet) i--;
       if (this.bets[i] <= wallet && i !== this.bi) { this.bi = i; settings.slotBet[this.bk] = i; this.renderBet(); toast(`Bet lowered to ${money(this.bets[i])}: that's what your cash covers.`); return; }
-      toast(chipsTotal(chips) > 0 ? 'Out of cash. Cash in chips at the Cashier in the lobby.' : 'Out of cash. Visit the ATM in the lobby.'); return;
+      toast(chipsTotal(chips) > 0 ? 'Out of cash. Cash in chips at the Cashier in the lobby.' : 'Out of cash. Visit the Bank in the lobby for your Altitude Card.'); return;
     }
     this.busy = true; this.hurry = false; this.el.classList.add('busy');
     // the money: bet out, the whole result in, saved at once

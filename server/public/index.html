@@ -1207,6 +1207,8 @@ i.mini{font-style:normal;display:inline-block;padding:0 4px;margin:0 1px;border-
 
 .slroom{display:block;font:600 11px "Barlow Condensed",sans-serif;letter-spacing:.14em;color:var(--mute,#a89878);text-transform:uppercase;margin-top:1px}
 body:has(#tableWrap:not(.hidden)) .testbtn{display:none}
+.lvb>b{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:0;line-height:1;font-family:"Barlow Condensed",sans-serif}
+.bank{min-width:0}.bank .note{white-space:normal;overflow-wrap:anywhere}
 
 </style>
 </head>
@@ -4879,7 +4881,7 @@ function loadSlot() {
     wallet = START_CASH; chips = {}; store.set('stats', freshStats()); store.del('escrow'); raw.del('abandon'); store.set('wallet', wallet); store.set('chips', {}); store.set('econ', econ);
     if (econ.slots) delete econ.slots;
   }
-  if (econ.debt == null && SLOT) { const st = ((saves.list || []).find(x => x.id === SLOT) || {}).start || START_CASH; econ.debt = st; econ.bank = [{ t: Date.now(), amount: st, why: 'Starting cash' }]; } // saves from before the ATM
+  if (econ.debt == null && SLOT) econ.debt = 0; // 1.18: nothing is owed until you use the Altitude Card
   const s = store.get('stats', null), f = freshStats();
   stats = !s ? f : { bj: Object.assign(f.bj, s.bj), uth: Object.assign(f.uth, s.uth), rou: Object.assign(f.rou, s.rou), bac: Object.assign(f.bac, s.bac), tcp: Object.assign(f.tcp, s.tcp), craps: Object.assign(f.craps, s.craps), slots: s.slots, poker: s.poker, history: s.history || [] };
 }
@@ -5024,7 +5026,7 @@ const Card = {
     this.sweep(); if ((econ.savings || 0) > 0.004) return 'Your Vault comes first: take cash out of it.';
     if (this.frozen()) return `Your card is maxed out. Pay it below ${money(this.line() * CARD.resume)} to draw again.`;
     if (this.room() < 1) return 'Your credit line is full.';
-    const w = this.waitLeft(); if (w > 0) return `Next draw in ${Math.floor(w / 60000)}:${String(Math.ceil(w / 1000) % 60).padStart(2, '0')}.`;
+    const w = this.waitLeft(); if (w > 0) { const sec = Math.ceil(w / 1000); return `Next draw in ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}.`; }
     return null;
   },
   limit() { return Math.min(this.maxDraw(), this.room()); },
@@ -9503,7 +9505,7 @@ class SlotView {
       this.auto = false; this.syncAuto();
       let i = this.bi; while (i > 0 && this.bets[i] > wallet) i--;
       if (this.bets[i] <= wallet && i !== this.bi) { this.bi = i; settings.slotBet[this.bk] = i; this.renderBet(); toast(`Bet lowered to ${money(this.bets[i])}: that's what your cash covers.`); return; }
-      toast(chipsTotal(chips) > 0 ? 'Out of cash. Cash in chips at the Cashier in the lobby.' : 'Out of cash. Visit the ATM in the lobby.'); return;
+      toast(chipsTotal(chips) > 0 ? 'Out of cash. Cash in chips at the Cashier in the lobby.' : 'Out of cash. Visit the Bank in the lobby for your Altitude Card.'); return;
     }
     this.busy = true; this.hurry = false; this.el.classList.add('busy');
     // the money: bet out, the whole result in, saved at once
@@ -10227,7 +10229,7 @@ function renderLobby() {
     <section class="modes" aria-label="How do you want to play?">
       <div class="jpstrip"><span>Altitude Jackpot</span><b class="jpv">${jpMoney()}</b><em>One jackpot for every player · $5 Jackpot bet at any table</em></div>
       ${['solo', 'multi'].map(m => `<button class="mode m-${m}${mode === m ? ' on' : ''}" data-mode="${m}" style="--bg:url(${ART['mode-' + m]})" aria-pressed="${mode === m}">
-        <span class="mtag">${m === 'solo' ? 'Your own table' : TEST ? 'Test lobby: runs in this page' : WEB || DESKTOP || settings.server ? `<i class="ldot ${Net.status === 'online' ? 'on' : ''}"></i>${Net.status === 'online' ? 'Casino online' : 'Connecting to the casino'}` : 'Desktop and web app'}</span>
+        <span class="mtag">${m === 'solo' ? 'Your own table' : TEST ? 'Test lobby' : WEB || DESKTOP || settings.server ? `<i class="ldot ${Net.status === 'online' ? 'on' : ''}"></i>${Net.status === 'online' ? 'Casino online' : 'Connecting to the casino'}` : 'Desktop and web app'}</span>
         <b>${m === 'solo' ? 'Single player' : 'Multiplayer'}</b>
         <span class="mdesc">${m === 'solo' ? 'A private table just for you. Play at your own pace: no waiting, no timers.' : 'Sit down with friends or anyone online. Your tables are public so others can join, or make them private with a join code.'}</span>
         <span class="mgo">${mode === m ? 'Selected' : 'Choose'} <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span></button>`).join('')}

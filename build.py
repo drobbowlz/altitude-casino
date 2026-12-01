@@ -5,8 +5,10 @@ html=(s/'index.html').read_text()
 import base64 as _b, json as _j
 _art={f.stem:_b.b64encode(f.read_bytes()).decode() for f in sorted((s/'img').glob('*.webp'))}
 _cards=_j.loads((s/'cards.json').read_text())
+_sfx={f.stem:_b.b64encode(f.read_bytes()).decode() for f in sorted((s/'sfx').glob('*.mp3'))}  # audio/sfx.py
 ART_JS=('const ART=(()=>{const b='+_j.dumps(_art,separators=(',',':'))+',o={};for(const k in b){const t=atob(b[k]),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);'
   'o[k]=URL.createObjectURL(new Blob([u],{type:"image/webp"}));}return o})();\n'
+  'const SFX='+_j.dumps(_sfx,separators=(',',':'))+';\n'
   'const CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
 html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text()).replace('/*ART*/',ART_JS)
 pathlib.Path('dist').mkdir(exist_ok=True)

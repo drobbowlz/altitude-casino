@@ -3,7 +3,20 @@
 const E = window.Engine, Host = window.Host;
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-const pos = (el, x, y) => { el.style.left = x + 'px'; el.style.top = y + 'px'; return el; };
+// Positions: left/top place a thing; when a placed card, hand, puck or button moves, it glides there on the GPU
+// (the old place → new place as a `translate` animation), so the browser never re-lays out the table mid-animation.
+const GLIDE = /(^|\s)(hand|card|puck|pdb|pk-btn)(\s|$)/;
+const pos = (el, x, y) => {
+  const ox = parseFloat(el.style.left), oy = parseFloat(el.style.top); el.style.left = x + 'px'; el.style.top = y + 'px';
+  if (el.isConnected && !el._noGlide && GLIDE.test(el.className) && isFinite(ox) && (Math.abs(ox - x) > 0.5 || Math.abs(oy - y) > 0.5)) glide(el, ox - x, oy - y);
+  return el;
+};
+function glide(el, dx, dy, ms) {
+  const prev = el._glide; let fx = dx, fy = dy;
+  if (prev && prev.playState === 'running') { const k = Math.max(0, 1 - (prev.currentTime || 0) / prev.effect.getTiming().duration); fx += (prev._dx || 0) * k; fy += (prev._dy || 0) * k; prev.cancel(); } // retarget mid-glide without a jump
+  const d = (ms || (/(^|\s)hand(\s|$)/.test(el.className) ? 360 : /(^|\s)pdb(\s|$)/.test(el.className) ? 560 : 320)) * Math.max(0.35, settings.speed);
+  const a = el.animate([{ translate: `${fx}px ${fy}px` }, { translate: '0px 0px' }], { duration: d, easing: 'cubic-bezier(.22,.8,.26,1)' }); a._dx = fx; a._dy = fy; el._glide = a; return a;
+}
 const money = n => { if (n >= 1e12) return 'No limit'; n = Math.round(n * 100) / 100; const neg = n < 0; n = Math.abs(n);
   const s = n % 1 ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n.toLocaleString('en-US');
   return (neg ? '−$' : '$') + s; };
@@ -187,7 +200,7 @@ function lvlChipHTML() {
 function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => b.classList.contains('sm-climb') ? openUnlocks() : openProfile(); }
 // "+125 XP" rising from the middle of the table when a winning round settles
 function xpFloat(xp) {
-  const el = h('div', 'xpfloat', `<b>+${xp.toLocaleString('en-US')}</b> XP`); document.body.appendChild(el); Snd.tone && Snd.tone(880, .08, .05);
+  const el = h('div', 'xpfloat', `<b>+${xp.toLocaleString('en-US')}</b> XP`); document.body.appendChild(el); Snd.tick(6);
   setTimeout(() => el.remove(), 1900);
 }
 // Level up: a banner per level, with what it opens
@@ -199,7 +212,7 @@ const LevelUp = {
   next() {
     if (this.busy || !this.q.length) return; if (this.held()) { clearTimeout(this._t); this._t = setTimeout(() => this.next(), 250); return; } this.busy = true; const lvs = this.q.splice(0), lv = lvs[lvs.length - 1], opens = lvs.flatMap(l => E.unlocksAt(l)); // several levels at once: one banner
     const el = h('div', 'lvup'); el.innerHTML = `<div class="lvin">${lvBadge(lv, 'huge')}<span class="eyebrow">Level up</span><h2>Level ${lv}</h2>${opens.length ? `<ul>${opens.map(o => `<li>${unlockName(o)}</li>`).join('')}</ul>` : '<p>Keep climbing.</p>'}<button class="btn-g" id="lvok">${opens.length ? 'Nice' : 'Continue'}</button></div>`;
-    document.body.appendChild(el); Snd.win && Snd.win(); const done = () => { el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); };
+    document.body.appendChild(el); Snd.level(); const done = () => { el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); };
     el.querySelector('#lvok').onclick = done; setTimeout(() => { if (el.isConnected) done(); }, opens.length ? 9000 : 3500);
   },
 };
@@ -239,7 +252,7 @@ const Ach = {
   show() {
     if (this.busy || !this.q.length) return; this.busy = true; const { a, step, pts } = this.q.shift(), xp = (pts || E.achPts(a, step)) * (PROG.achXp || 0);
     const el = h('div', 'achban'); el.innerHTML = `<img src="${ART['ach-' + this.medal(a, step)]}" alt=""><div><span class="eyebrow">Achievement · ${this.stepName(a, step)}</span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small><span class="achrw"><i>+${pts || E.achPts(a, step)} points</i>${xp ? `<i class="x">+${xp.toLocaleString('en-US')} XP</i>` : ''}</span></div>`;
-    document.body.appendChild(el); Snd.tone && Snd.tone(1318, .12, .06); setTimeout(() => Snd.tone && Snd.tone(1760, .16, .06), 120);
+    document.body.appendChild(el); Snd.ach();
     el.onclick = () => { el.remove(); openAchievements(a.cat); };
     setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); this.busy = false; this.show(); }, 400); }, 4200);
   },
@@ -430,60 +443,123 @@ class TestConn {
 }
 function earnComps(theo, wagered) { const c = Math.max(0, Math.min(wagered * COMP_PER_BET, theo * COMP_CAP)); econ.comps = Math.round((econ.comps + c) * 10000) / 10000; }
 
-/* ---------- sound: soft synthesised effects through one gentle master bus ---------- */
+/* ---------- sound (2.0): real recordings and designed sounds through a small mixing desk ----------
+   Samples (audio/sfx.py → src/sfx, packed as SFX) are decoded once into AudioBuffers. Every sound is scheduled on the
+   audio clock (sample-accurate), varied slightly in pitch and level so repeats never sound mechanical, panned to where
+   it happens on screen, and mixed through buses: effects and interface → a soft room reverb → glue compressor →
+   limiter → your volume. Loops (the roulette ball, the wheel, slot reels) are voices you can steer while they play. */
 const Snd = {
-  ctx: null, bus: null, nb: null,
+  ctx: null, buf: {}, vars: {}, voices: [], last: {}, ready: null,
   ok() {
     if (!settings.sound) return null;
-    if (!this.ctx) {
-      try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
-      const c = this.ctx;
-      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500; lp.Q.value = 0.5;
-      const comp = c.createDynamicsCompressor(); comp.threshold.value = -22; comp.knee.value = 18; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
-      this.vol = c.createGain(); this.vol.gain.value = settings.volume;
-      lp.connect(comp).connect(this.vol).connect(c.destination); this.bus = lp;
-      const n = c.sampleRate, b = c.createBuffer(1, n, n), d = b.getChannelData(0); let last = 0;
-      for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; last = (last + 0.04 * w) / 1.04; d[i] = w * 0.6 + last * 2.2; } // slightly pink noise
-      this.nb = b;
-    }
+    if (!this.ctx) this.init(); if (!this.ctx) return null;
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
   },
-  setVolume(v) { settings.volume = v; if (this.vol) this.vol.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); },
+  init() {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { this.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { try { this.ctx = new AC(); } catch (x) { return; } }
+    const c = this.ctx, g = v => { const n = c.createGain(); n.gain.value = v; return n; };
+    this.master = g(settings.volume);
+    const glue = c.createDynamicsCompressor(); Object.assign(glue, {}); glue.threshold.value = -16; glue.knee.value = 12; glue.ratio.value = 2.5; glue.attack.value = 0.004; glue.release.value = 0.16;
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.06;
+    const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 9000; air.gain.value = 1.5; // a touch of air: keeps it crisp after compression
+    air.connect(glue).connect(lim).connect(this.master).connect(c.destination);
+    this.bus = { sfx: g(0.9), ui: g(0.55), music: g(0.55) }; for (const k in this.bus) this.bus[k].connect(air);
+    // a small, warm room: a few hundred milliseconds of shaped noise (the casino around the table)
+    const len = Math.floor(c.sampleRate * 0.75), ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { const t = i / c.sampleRate, w = Math.random() * 2 - 1; lp += (w - lp) * (0.55 - 0.45 * Math.min(1, t / 0.5)); d[i] = lp * Math.exp(-t * 7.5) * (t < 0.006 ? t / 0.006 : 1); } }
+    this.verb = c.createConvolver(); this.verb.buffer = ir; this.verbIn = g(0.22); this.verbIn.connect(this.verb).connect(air);
+    // decode every sample once; trim the codec's silent lead-in so a sound starts the moment it's scheduled
+    const jobs = Object.entries(typeof SFX === 'object' ? SFX : {}).map(([k, b64]) => {
+      const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return new Promise(res => c.decodeAudioData(u.buffer, ab => res([k, ab]), () => res([k, null]))).then(([k, ab]) => { if (!ab) return;
+        const loop = /loop/.test(k), d = ab.getChannelData(0); let s = 0; if (!loop) while (s < d.length - 1 && Math.abs(d[s]) < 1e-3) s++;
+        const out = s > 0 ? c.createBuffer(ab.numberOfChannels, ab.length - s, ab.sampleRate) : ab; if (s > 0) for (let ch = 0; ch < ab.numberOfChannels; ch++) out.copyToChannel(ab.getChannelData(ch).subarray(s), ch);
+        this.buf[k] = out; const m = k.match(/^(.*)_(\d+)$/); const base = m ? m[1] : k; (this.vars[base] || (this.vars[base] = [])).push(k); });
+    });
+    this.ready = Promise.all(jobs).then(() => { for (const k in SFX) delete SFX[k]; }); // the encoded copies aren't needed once decoded
+    const unlock = () => { if (c.state !== 'running') c.resume().catch(() => {}); const b = c.createBuffer(1, 1, c.sampleRate), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(); };
+    for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, unlock, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (!this.ctx) return; if (document.hidden) this.ctx.suspend().catch(() => {}); else if (settings.sound) this.ctx.resume().catch(() => {}); });
+  },
+  setVolume(v) { settings.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03); },
+  panOf(x) { if (x == null) return 0; if (typeof x === 'object' && x.getBoundingClientRect) { const r = x.getBoundingClientRect(); x = r.left + r.width / 2; } return Math.max(-1, Math.min(1, (x / innerWidth) * 2 - 1)) * 0.55; },
+  // play('chip_stack', { at: seconds from now, vol: 0..1, rate, pan or x/el (screen position), bus, verb, vary })
+  play(name, o = {}) {
+    const c = this.ok(); if (!c) return null; const list = this.vars[name] || (this.buf[name] ? [name] : null); if (!list) return null;
+    let k = list[Math.floor(Math.random() * list.length)]; if (list.length > 1 && k === this.last[name]) k = list[(list.indexOf(k) + 1) % list.length]; this.last[name] = k;
+    const t = c.currentTime + Math.max(0, o.at || 0), vary = o.vary !== false && (o.bus || 'sfx') === 'sfx';
+    // the same sound piling up within 25 ms (a burst of chips) gets quieter instead of louder
+    const key = name + '@' + Math.round(t * 40), dup = (this._dup = this._dup || new Map()), n = (dup.get(key) || 0) + 1; dup.set(key, n); if (dup.size > 200) dup.clear();
+    const s = c.createBufferSource(); s.buffer = this.buf[k]; s.playbackRate.value = (o.rate || 1) * (vary ? 0.97 + Math.random() * 0.06 : 1);
+    const gn = c.createGain(); gn.gain.value = (o.vol == null ? 1 : o.vol) * (vary ? 0.85 + Math.random() * 0.15 : 1) / Math.sqrt(n);
+    let node = s.connect(gn); const pan = o.pan != null ? o.pan : this.panOf(o.el || o.x);
+    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; node = node.connect(p); }
+    node.connect(this.bus[o.bus || 'sfx']); const send = o.verb != null ? o.verb : (o.bus || 'sfx') === 'sfx' ? 1 : 0.4;
+    if (send) { const sg = c.createGain(); sg.gain.value = send; node.connect(sg).connect(this.verbIn); }
+    s.start(t); const v = { s, g: gn, end: t + s.buffer.duration / s.playbackRate.value }; this.voices.push(v);
+    s.onended = () => { const i = this.voices.indexOf(v); if (i >= 0) this.voices.splice(i, 1); };
+    if (this.voices.length > 40) { const old = this.voices.shift(); try { old.g.gain.setTargetAtTime(0, c.currentTime, 0.01); old.s.stop(c.currentTime + 0.05); } catch (e) { /* done */ } }
+    return v;
+  },
+  // a steerable loop: const v = Snd.loop('ball_loop'); v.to({ rate, vol }, seconds); v.stop(fadeSeconds)
+  loop(name, o = {}) {
+    const c = this.ok(); if (!c || !this.buf[name]) return { to() {}, stop() {} };
+    const s = c.createBufferSource(); s.buffer = this.buf[name]; s.loop = true; s.playbackRate.value = o.rate || 1;
+    const gn = c.createGain(), t = c.currentTime + (o.at || 0); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, o.vol || 0.5), t + (o.fade || 0.12));
+    s.connect(gn).connect(this.bus[o.bus || 'sfx']); if (o.verb !== 0) { const sg = c.createGain(); sg.gain.value = o.verb || 0.6; gn.connect(sg).connect(this.verbIn); }
+    s.start(t, Math.random() * s.buffer.duration * 0.5);
+    return {
+      to(p, sec = 0.2, at = 0) { const t0 = c.currentTime + at; if (p.rate != null) { s.playbackRate.setValueAtTime(s.playbackRate.value, t0); s.playbackRate.linearRampToValueAtTime(p.rate, t0 + sec); } if (p.vol != null) { gn.gain.setValueAtTime(Math.max(0.0001, gn.gain.value), t0); gn.gain.exponentialRampToValueAtTime(Math.max(0.0001, p.vol), t0 + sec); } },
+      stop(sec = 0.15, at = 0) { const t0 = c.currentTime + at; gn.gain.setValueAtTime(Math.max(0.0001, gn.gain.value), t0); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + sec); try { s.stop(t0 + sec + 0.02); } catch (e) { /* stopped */ } },
+    };
+  },
+  // ---- the game's vocabulary (kept from 1.x so every table speaks the same language) ----
+  card(el) { this.play('card_deal', { vol: 0.75, el }); },
+  place(el) { this.play('card_place', { vol: 0.6, el }); },
+  flip(el) { this.play('card_flip', { vol: 0.7, el }); },
+  muck(el) { this.play('card_shove', { vol: 0.55, el }); },
+  shuffle() { this.play('card_shuffle', { vol: 0.6 }); },
+  chip(n = 2, el) { n <= 1 ? this.play('chip_lay', { vol: 0.85, el }) : n <= 3 ? this.play('chip_stack', { vol: 0.8, el }) : n <= 6 ? this.play('chip_collide', { vol: 0.8, el }) : this.play('chip_handle', { vol: 0.75, el }); },
+  win(big) { this.play(big === 2 ? 'win_3' : big ? 'win_2' : 'win_1', { bus: 'music', vol: 0.8 }); },
+  lose() { this.play('lose', { bus: 'music', vol: 0.5 }); },
+  cash() { this.play('cash', { bus: 'ui', vol: 0.9 }); },
+  click() { this.play('ui_click', { bus: 'ui', vol: 0.7 }); },
+  open() { this.play('ui_open', { bus: 'ui', vol: 0.6 }); },
+  no() { this.play('ui_error', { bus: 'ui', vol: 0.8 }); },
+  tick(i = 0) { this.play('tick', { bus: 'ui', vol: 0.5, rate: 1 + Math.min(i, 24) * 0.012 }); },
+  level() { this.play('levelup', { bus: 'music', vol: 0.9 }); },
+  ach() { this.play('ach', { bus: 'music', vol: 0.85 }); },
+  jackpot(big) { this.play(big ? 'jackpot' : 'win_2', { bus: 'music', vol: 0.9 }); },
+  dice() { this.play('dice_throw', { vol: 0.85 }); },
+  shake() { this.play('dice_shake', { vol: 0.6 }); },
+  ballClick(v = 0.6, el) { this.play('ball_click', { vol: 0.35 + 0.5 * v, el }); },
+  ballDrop() { this.play('ball_drop', { vol: 0.8 }); },
+  reelStop(i = 0) { this.play('reel_stop', { vol: 0.75, pan: (i - 2) * 0.18 }); },
+  orb(i = 0) { this.play('orb', { bus: 'music', vol: 0.6, rate: 1 + (i % 5) * 0.06 }); },
+  knock() { this.play('reel_stop', { vol: 0.45, rate: 0.8 }); this.play('reel_stop', { vol: 0.4, rate: 0.82, at: 0.11 }); },
+  turn() { this.play('orb', { bus: 'ui', vol: 0.4, rate: 0.9 }); },
+  // the roulette ball's whole run: launched fast, slowing around the track, then dropping in after `sec`
+  roll(sec) {
+    const ball = this.loop('ball_loop', { vol: 0.32, rate: 1.25 }), wheel = this.loop('wheel_loop', { vol: 0.22, rate: 1.1, verb: 0.3 });
+    ball.to({ rate: 0.72, vol: 0.2 }, sec * 0.95); wheel.to({ rate: 0.8 }, sec); ball.stop(0.12, sec); wheel.stop(0.9, sec + 0.4);
+  },
+  clack(v = 0.5) { this.ballClick(v); },
+  // 1.x synth calls still work (a few slot cues use them), but through the new desk
+  tone(at, freq, { dur = 0.5, gain = 0.04, attack = 0.012, type = 'sine' } = {}) {
+    const c = this.ok(); if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * 1.6, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(this.bus.music); o.start(t); o.stop(t + dur + 0.05);
+  },
   burst(at, { f0, f1, q = 1, dur = 0.08, gain = 0.2, attack = 0.003 }) {
     const c = this.ok(); if (!c) return; const t = c.currentTime + at;
-    const s = c.createBufferSource(); s.buffer = this.nb; s.playbackRate.value = 0.9 + Math.random() * 0.2;
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, t); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    if (!this.nb) { const n = c.sampleRate, b = c.createBuffer(1, n, n), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; this.nb = b; }
+    const s = c.createBufferSource(); s.buffer = this.nb; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, t); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(g).connect(this.bus); s.start(t, Math.random() * 0.5, dur + 0.05);
+    s.connect(f).connect(g).connect(this.bus.sfx); s.start(t, Math.random() * 0.5, dur + 0.05);
   },
-  tone(at, freq, { dur = 0.5, gain = 0.04, attack = 0.012, type = 'sine' } = {}) {
-    const c = this.ok(); if (!c) return; const t = c.currentTime + at;
-    const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = freq;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.bus); o.start(t); o.stop(t + dur + 0.05);
-  },
-  card() { this.burst(0, { f0: 2200, f1: 700, q: 0.7, dur: 0.11, gain: 0.16, attack: 0.006 }); },
-  flip() { this.burst(0, { f0: 1600, f1: 900, q: 0.9, dur: 0.07, gain: 0.1 }); },
-  chip(n = 2) { // clay chips touching: short, rounded clicks
-    let at = 0;
-    for (let i = 0; i < Math.min(n, 4); i++) { const f = 2300 + Math.random() * 500; this.burst(at, { f0: f, q: 5, dur: 0.045, gain: 0.12, attack: 0.002 }); this.burst(at + 0.004, { f0: 900, q: 1.2, dur: 0.035, gain: 0.05 }); at += 0.035 + Math.random() * 0.03; }
-  },
-  shuffle() { for (let i = 0; i < 22; i++) { const env = Math.sin(Math.PI * i / 22); this.burst(i * 0.032, { f0: 1900 + Math.random() * 500, q: 1, dur: 0.03, gain: 0.03 + 0.05 * env }); } },
-  win() { [523.25, 659.25, 783.99].forEach((f, i) => this.tone(i * 0.09, f, { dur: 0.7, gain: 0.035 })); this.tone(0.27, 1046.5, { dur: 0.9, gain: 0.02 }); },
-  lose() { this.tone(0, 196, { dur: 0.22, gain: 0.025, attack: 0.02 }); },
-  cash() { this.burst(0, { f0: 1200, f1: 2400, q: 0.6, dur: 0.18, gain: 0.07, attack: 0.03 }); },
-  roll(sec) { // a roulette ball circling the wooden track, slowing down
-    const c = this.ok(); if (!c) return; const t = c.currentTime;
-    const s = c.createBufferSource(); s.buffer = this.nb; s.loop = true;
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(380, t + sec);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.25); g.gain.setValueAtTime(0.05, t + sec * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + sec);
-    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.setValueAtTime(9, t); lfo.frequency.linearRampToValueAtTime(2.2, t + sec); lg.gain.value = 0.018; lfo.connect(lg).connect(g.gain);
-    s.connect(f).connect(g).connect(this.bus); s.start(t); s.stop(t + sec + 0.1); lfo.start(t); lfo.stop(t + sec + 0.1);
-  },
-  clack(v = 0.5) { this.burst(0, { f0: 3200, f1: 1800, q: 2.5, dur: 0.035, gain: 0.05 + 0.1 * v }); this.burst(0.018, { f0: 2400, q: 2, dur: 0.03, gain: 0.04 * v }); },
-  jackpot(big) { const notes = big ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568] : [659.25, 783.99, 1046.5]; notes.forEach((f, i) => this.tone(i * 0.08, f, { dur: 0.6, gain: 0.03 })); if (big) for (let i = 0; i < 14; i++) this.burst(0.5 + i * 0.07, { f0: 3500 + Math.random() * 1500, q: 3, dur: 0.05, gain: 0.03 }); },
 };
+if (typeof SFX === 'object') setTimeout(() => { if (settings.sound) Snd.init(); }, 0); // decode early, play on the first tap
 
 /* ---------- cards: a real casino deck ---------- */
 // Faces are a traditional English-pattern deck (Adrian Kennard's public-domain artwork, CC0) with big casino
@@ -506,6 +582,10 @@ function cardFace(c) {
   return cardURL[k];
 }
 function cardSVG(c) { return `<img class="cimg" src="${cardFace(c)}" alt="" draggable="false">`; }
+// Decode all 52 faces ahead of time (in idle moments), so the first time a card turns over costs nothing on screen.
+const warmCards = (() => { let done = false; const keep = []; return () => { if (done) return; done = true; let i = 0;
+  const step = dl => { while (i < 52 && (!dl || dl.timeRemaining() > 2)) { const im = new Image(); im.src = cardFace(i++); if (im.decode) im.decode().catch(() => {}); keep.push(im); } if (i < 52) (window.requestIdleCallback || (f => setTimeout(() => f(null), 16)))(step); };
+  (window.requestIdleCallback || (f => setTimeout(() => f(null), 16)))(step); }; })();
 // The back: an original Altitude design. A fine engraved rosette on the house color, a white border,
 // and the mountain mark in a medallion, like a casino's own branded decks.
 const backURL = {};
@@ -1001,7 +1081,7 @@ class TableView {
     this.phase = snap.phase; this.deadline = snap.deadline; this.turn = snap.turn; this.chat = (snap.chat || []).slice();
     this.shoe = snap.shoe; this.snap = snap;
   }
-  mount() {
+  mount() { warmCards();
     S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'room-' + this.tier;
     S.el = h('div', 'tier-' + this.tier); S.el.id = 'stage'; wrap.appendChild(S.el); S.el.dataset.o = ''; S.orient = S.orient || 'L';
     S.ui = h('div', 'ui tier-' + this.tier); wrap.appendChild(S.ui);
@@ -1398,9 +1478,9 @@ class TableView {
       const bar = p.querySelector('.tbar'); if (!bar) return;
       if (on && this.deadline) {
         const left = Math.max(0, this.deadline - this.off - Date.now()), total = this.t.timers.turn + 4000;
-        bar.style.transition = 'none'; bar.style.width = Math.min(100, 100 * left / total) + '%'; void bar.offsetWidth;
-        bar.style.transition = `width ${left}ms linear`; bar.style.width = '0%';
-      } else { bar.style.transition = 'none'; bar.style.width = '0'; }
+        const f = Math.min(1, left / total); if (bar._a) bar._a.cancel();
+        bar._a = bar.animate([{ transform: `scaleX(${f})` }, { transform: 'scaleX(0)' }], { duration: left, easing: 'linear', fill: 'forwards' });
+      } else { if (bar._a) { bar._a.cancel(); bar._a = null; } bar.style.transform = 'scaleX(0)'; }
     });
   }
   secsLeft() { return this.deadline ? Math.max(0, Math.ceil((this.deadline - this.off - Date.now()) / 1000)) : 0; }
@@ -1487,7 +1567,7 @@ class BJView extends TableView {
   }
   build() {
     document.title = (this.solo ? E.BJ_VARIANTS[this.variant].name : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
+    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
     S.el.append(this.clothHost, this.furniture());
     this.plaque = h('div', 'plaque'); this.furn.appendChild(this.plaque);
     this.payEl = h('div', 'paycard'); this.furn.appendChild(this.payEl); // side-bet pay tables, printed on the felt
@@ -1948,7 +2028,7 @@ class UTHView extends TableView {
   }
   build() {
     document.title = (this.solo ? "Ultimate Texas Hold'em" : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
+    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
     S.el.append(this.clothHost, this.furniture(true));
     this.spotLayer = h('div', 'layer'); this.cardLayer = h('div', 'layer'); this.cardLayer.style.pointerEvents = 'none'; S.el.append(this.spotLayer, this.cardLayer);
     this.cl = []; // per-seat cluster: circles, stacks, pays, badge
@@ -2250,18 +2330,11 @@ function rouGeo(o) {
   const unit = Math.min(g.sa, g.sb);
   return { P, cells, zones, anchors, M, R, unit, box: R(0, 0, AT, BT), grid: R(Z, 0, Z + 12, 3) };
 }
-function wheelSVG(id = 'tw') { // id keeps each wheel's colors separate (a hidden copy's would not draw)
-  // A rendered wheel (art/studio.js): the bowl stays still, the rotor image turns. Pocket i sits i*360/38 degrees
-  // clockwise from the top, exactly where the game's spin math expects it.
-  return `<svg viewBox="-100 -100 200 200" aria-hidden="true"><defs>
-    <radialGradient id="${id}Ball" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#ececec"/><stop offset="1" stop-color="#8d8d8d"/></radialGradient>
-    <radialGradient id="${id}Gloss" cx=".42" cy=".18" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient>
-    <filter id="${id}Soft" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.1"/></filter></defs>
-    <circle r="99" fill="#000" opacity=".55" transform="translate(0 5)" filter="url(#${id}Soft)"/>
-    <image href="${ART['wheel-bowl']}" x="-100" y="-100" width="200" height="200"/>
-    <g class="rotor"><image href="${ART['wheel-rotor']}" x="-100" y="-100" width="200" height="200"/></g>
-    <circle r="99" fill="url(#${id}Gloss)" pointer-events="none"/>
-    <g class="ball" style="display:none"><circle cx="1.2" cy="1.6" r="3.4" fill="#000" opacity=".45" filter="url(#${id}Soft)"/><circle r="3.3" fill="url(#${id}Ball)"/><circle cx="-1.1" cy="-1.2" r=".9" fill="#fff" opacity=".9"/></g></svg>`;
+// The wheel as layers: the bowl, shadow and glass are painted once; the rotor and the ball are GPU layers moved by
+// transform only, so a spin costs no painting at any frame rate. Pocket i sits at i·360/38° clockwise from the top.
+function wheelHTML() {
+  return `<div class="rw-sh"></div><img class="rw-bowl" src="${ART['wheel-bowl']}" alt="" draggable="false"><img class="rw-rotor" src="${ART['wheel-rotor']}" alt="" draggable="false">
+    <div class="rw-gloss"></div><div class="rw-ball" style="display:none"><i></i></div>`;
 }
 function layChip(x, y, amt, ring, k = 1, comp) {
   const bd = sameTotal(comp, amt) ? compList(comp).map(v => typeof v === 'string' ? 0.5 : v) : breakdown(amt), top = typeof bd[0] === 'number' ? bd[0] : 1, D = DENOMS.find(d => d.v === top) || DENOMS[6], n = Math.min(3, bd.length - 1), r = 14 * k;
@@ -2290,8 +2363,8 @@ class RouView extends TableView {
   mySeat() { return this.seats.indexOf(this.me); }
   build() {
     document.title = (this.solo ? 'Roulette' : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
-    this.wheelEl = h('div', 'rwheel', wheelSVG()); this.rotor = this.wheelEl.querySelector('.rotor'); this.ball = this.wheelEl.querySelector('.ball');
+    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
+    this.wheelEl = h('div', 'rwheel', wheelHTML()); this.rotor = this.wheelEl.querySelector('.rw-rotor'); this.ball = this.wheelEl.querySelector('.rw-ball');
     this.trayEl = h('div', 'tray'); this.trayEl.innerHTML = ['#f3f1ea', '#c41f2f', '#c41f2f', '#1e8a3d', '#1e8a3d', '#1e8a3d', '#1b1b1d', '#1b1b1d', '#6b2d8f', '#e7b622'].map(c => `<i style="--c:${c}"></i>`).join('');
     this.boardEl = h('div', 'rboard'); this.layHost = h('div', 'layer rlay'); this.sayEl = h('div', 'say rsay');
     S.el.append(this.clothHost, this.trayEl, this.wheelEl, this.boardEl, this.layHost);
@@ -2313,7 +2386,7 @@ class RouView extends TableView {
       ${P ? '' : `<text x="${b.x + b.w / 2}" y="${b.y + b.h + 28}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="15" fill="rgba(255,248,225,.8)">Inside bets ${money(this.r.min)} total · each outside bet ${money(this.r.min)}–${money(this.r.max)} · straight up to ${money(R_.straightMax(this.r))}${this.r.surrender ? ' · even-money bets lose half on 0 and 00' : ''}</text>`}`;
     const rr = P ? 34 : 62, RP = o => `M${fx0 - o + rr} ${fy0 - o}H${fx1 + o - rr}A${rr + o} ${rr + o} 0 0 1 ${fx1 + o} ${fy0 - o + rr}V${fy1 + o - rr}A${rr + o} ${rr + o} 0 0 1 ${fx1 + o - rr} ${fy1 + o}H${fx0 - o + rr}A${rr + o} ${rr + o} 0 0 1 ${fx0 - o} ${fy1 + o - rr}V${fy0 - o + rr}A${rr + o} ${rr + o} 0 0 1 ${fx0 - o + rr} ${fy0 - o}Z`;
     this.clothHost.innerHTML = `<svg class="cloth" viewBox="0 0 ${L.W} ${L.H}" aria-hidden="true">${tierCloth('rou', this.tier, o => RP(o * 0.75))}${print}</svg>`;
-    const [wx, wy, wr] = L.wheel; Object.assign(this.wheelEl.style, { left: wx - wr + 'px', top: wy - wr + 'px', width: wr * 2 + 'px', height: wr * 2 + 'px' });
+    const [wx, wy, wr] = L.wheel; Object.assign(this.wheelEl.style, { left: wx - wr + 'px', top: wy - wr + 'px', width: wr * 2 + 'px', height: wr * 2 + 'px' }); this.wpx = wr * 2;
     pos(this.trayEl, L.tray[0] - L.tray[2] / 2, L.tray[1]); this.trayEl.style.width = L.tray[2] + 'px'; pos(this.sayEl, L.say[0], L.say[1]);
     const [bx, by, bw, bh] = L.board; Object.assign(this.boardEl.style, { left: bx + 'px', top: by + 'px', width: bw + 'px', height: bh + 'px' }); this.boardEl.classList.toggle('strip', P);
     this.plates.forEach((p, i) => { pos(p, L.plates[i][0], L.plates[i][1]); p.classList.toggle('mini', P); });
@@ -2476,23 +2549,27 @@ class RouView extends TableView {
     if (!this.dollyG) return; const p = this.dolly; if (p == null) { this.dollyG.innerHTML = ''; return; }
     const a = this.geo.anchors['n:' + p]; if (!a) return;
     this.dollyG.innerHTML = `<g transform="translate(${a[0]} ${a[1] - 6})" class="dollyg"><ellipse cy="16" rx="13" ry="4" fill="#000" opacity=".35"/><path d="M-9 14v-14a9 4 0 0 1 18 0v14a9 4 0 0 1-18 0z" fill="#f6f2e6" stroke="#b9b09a"/><ellipse rx="9" ry="4" fill="#fff"/><path d="M-6 -2l2-9 4 5 4-5 2 9z" fill="${GOLD}" stroke="#8a6420" stroke-width=".8"/></g>`;
-    const el = this.cellEls['n:' + p]; if (el) el.classList.add('win');
+    const el = this.cellEls['n:' + p]; if (el) { el.classList.add('win'); this.glowCell(el); }
   }
-  clearResult() { if (this.dolly == null && this.ballAt == null) return; this.dolly = null; this.ballAt = null; this.ball.style.display = 'none'; for (const k in this.cellEls) this.cellEls[k].classList.remove('win'); this.drawDolly(); }
+  // the winning number glows from a GPU layer over the felt, so the layout drawing never repaints for it
+  glowCell(el) { this.unglow(); const r = (el.querySelector('rect') || el).getBoundingClientRect(), s = S.el.getBoundingClientRect(), k = S.scale || 1;
+    const g = h('div', 'rglow'); Object.assign(g.style, { left: (r.left - s.left) / k + 'px', top: (r.top - s.top) / k + 'px', width: r.width / k + 'px', height: r.height / k + 'px' }); S.fx.appendChild(g); this.glowEl = g; }
+  unglow() { if (this.glowEl) { this.glowEl.remove(); this.glowEl = null; } }
+  clearResult() { this.unglow(); if (this.dolly == null && this.ballAt == null) return; this.dolly = null; this.ballAt = null; this.ball.style.display = 'none'; for (const k in this.cellEls) this.cellEls[k].classList.remove('win'); this.drawDolly(); }
   // ---------- the wheel ----------
   frame(now, dt) {
     const A = this.spinA;
-    if (!A) { this.wAng -= dt * 0.012; this.rotor.setAttribute('transform', `rotate(${this.wAng.toFixed(2)})`); if (this.ballAt != null) this.putBall(this.wAng + this.ballAt, 61); return; }
+    if (!A) { this.wAng -= dt * 0.012; this.rotor.style.transform = `rotate(${this.wAng.toFixed(3)}deg)`; if (this.ballAt != null) this.putBall(this.wAng + this.ballAt, 61); return; }
     const t = Math.min(1, (now - A.t0) / A.T), w = A.w0 - A.spin * (1 - (1 - t) ** 2) - (now - A.t0) * 0.012;
-    this.wAng = w; this.rotor.setAttribute('transform', `rotate(${w.toFixed(2)})`);
+    this.wAng = w; this.rotor.style.transform = `rotate(${w.toFixed(3)}deg)`;
     const te = Math.min(1, t / 0.86), e = 1 - (1 - te) ** 3;
     let rel = A.rel0 * (1 - e); const d = Math.max(0, Math.min(1, (e - 0.8) / 0.19)), sm = d * d * (3 - 2 * d);
     let r = 85 - (85 - 61) * sm;
-    if (d > 0 && d < 1) { r += 5 * Math.abs(Math.sin(d * Math.PI * 3)) * (1 - d); rel += 10 * Math.sin(d * Math.PI * 4) * (1 - d); const b = Math.floor(d * 3); if (b !== A.bounce) { A.bounce = b; Snd.clack(0.6 - b * 0.15); } }
+    if (d > 0 && d < 1) { r += 5 * Math.abs(Math.sin(d * Math.PI * 3)) * (1 - d); rel += 10 * Math.sin(d * Math.PI * 4) * (1 - d); const b = Math.floor(d * 3); if (b !== A.bounce) { A.bounce = b; Snd.ballClick(0.6 - b * 0.15); } }
     this.putBall(w + A.theta + rel, r);
     if (t >= 1) { this.spinA = null; this.ballAt = A.theta; A.done(); }
   }
-  putBall(deg, r) { const t = deg * Math.PI / 180; this.ball.setAttribute('transform', `translate(${(r * Math.sin(t)).toFixed(2)} ${(-r * Math.cos(t)).toFixed(2)})`); }
+  putBall(deg, r) { const k = (this.wpx || 200) / 200; this.ball.style.transform = `rotate(${deg.toFixed(2)}deg) translateY(${(-r * k).toFixed(2)}px)`; }
   spinTo(spot) {
     return new Promise(res => {
       const T = Math.max(2800, 6200 * settings.speed);
@@ -2522,7 +2599,7 @@ class RouView extends TableView {
         this.renderBets(); this.renderSeats(); this.updBank(); this.say('No more bets', 1200); this.controls(); return;
       }
       case 'spin': {
-        this.controls(); await this.spinTo(e.spot); Snd.clack(0.3);
+        this.controls(); await this.spinTo(e.spot);
         this.dolly = e.pocket; this.drawDolly(); this.history.push(e.pocket); this.renderBoard();
         const p = e.pocket, tags = p === 0 || p === 37 ? ['Green'] : [p % 2 ? 'Odd' : 'Even', p <= 18 ? '1 to 18' : '19 to 36', ['1st', '2nd', '3rd'][(p - 1) / 12 | 0] + ' dozen'];
         this.say(`${e.label} ${e.color === 'green' ? '' : e.color[0].toUpperCase() + e.color.slice(1)} · ${tags.join(' · ')}`.replace('  ', ' '), 2600);
@@ -2605,7 +2682,7 @@ class BacView extends TableView {
   mySeat() { return this.seats.indexOf(this.me); }
   build() {
     document.title = (this.solo ? E.BAC_VARIANTS[this.variant].name : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
+    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
     S.el.append(this.clothHost, this.furniture());
     this.layHost = h('div', 'layer rlay'); this.cardLayer = h('div', 'layer'); this.cardLayer.style.pointerEvents = 'none';
     this.roadEl = h('div', 'bacroad'); this.ptot = h('div', 'tot btot p'); this.btot = h('div', 'tot btot b');
@@ -2869,7 +2946,7 @@ class TCPView extends TableView {
   get sixT() { return E.SIX_TABLES[this.r.six] ? this.r.six : 'A'; }
   build() {
     document.title = (this.solo ? E.TCP_VARIANTS[this.variant].name : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
+    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
     S.el.append(this.clothHost, this.furniture(true));
     this.spotLayer = h('div', 'layer'); this.cardLayer = h('div', 'layer'); this.cardLayer.style.pointerEvents = 'none'; S.el.append(this.spotLayer, this.cardLayer);
     const kinds = ['pp', 'ante', 'play'].concat(this.variant === 'six' ? ['six'] : []), label = { pp: 'PAIR<br>PLUS', ante: 'ANTE', play: 'PLAY', six: '6 CARD<br>BONUS', bonus: '' };
@@ -3274,7 +3351,7 @@ class CrapsView extends TableView {
   build() {
     const nm = E.CRAPS_VARIANTS[this.cl ? 'crapless' : 'std'].name;
     document.title = (this.solo ? nm : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
+    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
     this.trayEl = h('div', 'tray'); this.trayEl.innerHTML = ['#f3f1ea', '#c41f2f', '#c41f2f', '#1e8a3d', '#1e8a3d', '#1e8a3d', '#1b1b1d', '#1b1b1d', '#6b2d8f', '#e7b622'].map(c => `<i style="--c:${c}"></i>`).join('');
     this.layHost = h('div', 'layer rlay'); this.sayEl = h('div', 'say rsay');
     this.histEl = h('div', 'crhist'); this.puck = h('div', 'puck off', '<b>OFF</b>');
@@ -3494,7 +3571,7 @@ class CrapsView extends TableView {
   async throwDice(d) {
     const G = this.G, from = this.cs.shooter >= 0 && this.plates[this.cs.shooter] ? S.pt(this.plates[this.cs.shooter]) : { x: G.dice[0], y: G.H - 80 };
     const T = 1300 * Math.max(0.5, settings.speed), land = [G.dice[0] + (Math.random() - 0.5) * (G.P ? 70 : 260), G.dice[1] + (Math.random() - 0.5) * 16];
-    Snd.roll(T / 1000 * 0.6);
+    Snd.play('dice_throw', { at: T * 0.56 / 1000, vol: 0.95 }); // the dice hit the felt and the back wall
     await Promise.all(this.diceEl.map((el, i) => {
       el._thrown = true; const x = land[0] + (i - 0.5) * 58 + (Math.random() - 0.5) * 10, y = land[1] + (i ? 8 : -6), cube = el.firstChild;
       pos(el, x, y); const dx = from.x - x, dy = from.y - y;
@@ -3505,7 +3582,6 @@ class CrapsView extends TableView {
       return el.animate([{ transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1.25)` }, { transform: `translate(calc(-50% + ${dx * 0.08}px), calc(-50% - 22px)) scale(1.05)`, offset: 0.62 },
         { transform: 'translate(-50%,-50%) translateY(6px) scale(1)', offset: 0.82 }, { transform: 'translate(-50%,-50%)' }], { duration: T, easing: 'cubic-bezier(.3,.6,.35,1)', fill: 'forwards' }).finished.catch(() => {});
     }));
-    Snd.clack(0.5);
   }
   // ---------- the round ----------
   renderAll() { this.renderSeats(); this.renderState(); this.renderBets(); this.updBank(); this.markTurn(); }
@@ -5282,13 +5358,13 @@ class PokerView {
       case 'turn': {
         H.cur = e.seat; H.turn = e; H.deadline = e.deadline; this.turnStart = Date.now(); this.turnMs = Math.max(1000, (e.deadline || 0) - (e.now || 0)) || 35000;
         this.renderStateClasses();
-        if (e.seat === me) { this.chipBuilt = false; if (this.autoPre()) return 0; Snd.tone(0, 880, { dur: .18, gain: .05 }); Snd.tone(.12, 1175, { dur: .22, gain: .045 }); this.setRaise(e.minTo); }
+        if (e.seat === me) { this.chipBuilt = false; if (this.autoPre()) return 0; Snd.turn(); this.setRaise(e.minTo); }
         this.controls(); return 0;
       }
       case 'act': {
         if (H.cur === e.seat) H.cur = -1;
-        if (e.a === 'fold') { H.folded[e.seat] = true; this.foldCards(e.seat); Snd.flip(); }
-        else if (e.a === 'check') Snd.burst(0, { f0: 420, q: 2, dur: .05, gain: .12 }), Snd.burst(.09, { f0: 420, q: 2, dur: .05, gain: .1 });
+        if (e.a === 'fold') { H.folded[e.seat] = true; this.foldCards(e.seat); Snd.muck(); }
+        else if (e.a === 'check') Snd.knock();
         else { H.bets[e.seat] = e.bet; this.setBet(e.seat, e.bet); this.stackSet(e.seat, e.stack); Snd.chip(e.a === 'call' ? 2 : 3); }
         if (e.allin) H.allin[e.seat] = true;
         const word = e.allin && e.a !== 'fold' ? 'All in' : PK_DESC[e.a] + (e.a === 'bet' || e.a === 'raise' ? ' ' + money(e.to) : e.a === 'call' ? ' ' + money(e.amt) : '');
@@ -5378,7 +5454,7 @@ class PokerView {
     const ring = this.seatEl[H.cur].querySelector('.pring circle'); if (!ring) return;
     const frac = Math.max(0, 1 - (Date.now() - (this.turnStart || Date.now())) / (this.turnMs || 35000));
     ring.style.strokeDashoffset = (182 * (1 - frac)).toFixed(1); ring.parentNode.classList.toggle('low', frac < .3);
-    if (H.cur === this.mySeat() && frac < .3 && !this._warned) { this._warned = true; Snd.tone(0, 660, { dur: .12, gain: .05 }); }
+    if (H.cur === this.mySeat() && frac < .3 && !this._warned) { this._warned = true; Snd.play('tick', { bus: 'ui', vol: .7, rate: .7 }); Snd.play('tick', { bus: 'ui', vol: .6, rate: .7, at: .14 }); }
     if (H.cur !== this.mySeat()) this._warned = false;
   }
   // ---------- your moves ----------
@@ -5779,7 +5855,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { CW, CH, jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { Snd, CW, CH, jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash) || null;

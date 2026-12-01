@@ -24,7 +24,7 @@ function sim(game, rounds, rules) {
       if (m.t === 'left') { b.wallet += m.chips; b.at = false; }
       if (m.t === 'welcome') { if (m.refund) b.wallet += m.refund; b.at = !!m.at; }
     };
-    L.hello({ pid: b.pid, secret: 'secret-secret-secret-' + i, name: 'Bot ' + i }, b.send); bots.push(b);
+    L.hello({ lvl: 100, pid: b.pid, secret: 'secret-secret-secret-' + i, name: 'Bot ' + i }, b.send); bots.push(b);
   }
   L.handle(bots[0].pid, { t: 'create', game, isPublic: true, limitIdx: 0, buyIn: 2000, rules }); bots[0].wallet -= 2000;
   const table = [...L.tables.values()][0];
@@ -41,7 +41,7 @@ function sim(game, rounds, rules) {
     stall++; if (stall > rounds * 400) { console.log('STALL', table.phase, JSON.stringify([...table.players.values()].map(p => [p.pid.slice(0, 4), p.chips, p.connected, p.leaving])), 'seats', JSON.stringify(table.seats.map(x => x && x.slice(0, 4))), 'bets', JSON.stringify(table.bets), 'wallets', bots.map(x => x.wallet), 'rounds', table.rounds); throw new Error('table stalled in phase ' + table.phase); }
     const b = bots[rnd(bots.length)];
     const roll = Math.random(); var lastAct = { roll: roll.toFixed(3), online: b.online, at: b.at, phase: table.phase };
-    if (!b.online) { if (roll < 0.3) { b.online = true; L.hello({ pid: b.pid, secret: 'secret-secret-secret-' + bots.indexOf(b), name: 'x' }, b.send); } }
+    if (!b.online) { if (roll < 0.3) { b.online = true; L.hello({ lvl: 100, pid: b.pid, secret: 'secret-secret-secret-' + bots.indexOf(b), name: 'x' }, b.send); } }
     else if (!b.at) { if (roll < 0.5 && b.wallet >= 500) { b.wallet -= 500; L.handle(b.pid, { t: 'join', id: table.id, buyIn: 500 }); if (!b.at) b.wallet += 500; } }
     else if (roll < 0.004) { b.online = false; L.disconnect(b.pid, b.send); }
     else if (roll < 0.008) L.handle(b.pid, { t: 'leave' });
@@ -84,7 +84,7 @@ function sim(game, rounds, rules) {
     void inRoundStake;
   }
   // everyone leaves; let timers run so in-round leavers finish
-  for (const b of bots) { if (!b.online) { b.online = true; L.hello({ pid: b.pid, secret: 'secret-secret-secret-' + bots.indexOf(b), name: 'x' }, b.send); } L.handle(b.pid, { t: 'leave' }); }
+  for (const b of bots) { if (!b.online) { b.online = true; L.hello({ lvl: 100, pid: b.pid, secret: 'secret-secret-secret-' + bots.indexOf(b), name: 'x' }, b.send); } L.handle(b.pid, { t: 'leave' }); }
   for (let k = 0; k < 50 && table.players.size; k++) { runUntilIdle(now + 60000); for (const b of bots) if (table.players.has(b.pid) && b.wallet >= 200) { const ti = table.turnInfo(); if (table.phase === 'betting') L.handle(b.pid, { t: 'act', a: 'deal' }); } }
   const wallets = bots.reduce((a, b) => a + b.wallet, 0);
   // house result straight from the engine ledger

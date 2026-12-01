@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? 'PASS ' 
 
 function table(game, rules) {
   const L = new H.Lobby(clock, {}), inbox = {};
-  const who = ['aaaaaaaa1', 'bbbbbbbb2', 'cccccccc3'].map(pid => { inbox[pid] = []; L.hello({ pid, secret: 'secret-secret-secret-' + pid, name: pid.slice(0, 1) }, m => inbox[pid].push(m)); return pid; });
+  const who = ['aaaaaaaa1', 'bbbbbbbb2', 'cccccccc3'].map(pid => { inbox[pid] = []; L.hello({ lvl: 100, pid, secret: 'secret-secret-secret-' + pid, name: pid.slice(0, 1) }, m => inbox[pid].push(m)); return pid; });
   L.handle(who[0], { t: 'create', game, limitIdx: 0, rules: rules || {}, buyIn: 1000 });
   const t = [...L.tables.values()][0];
   for (const pid of who.slice(1)) L.handle(pid, { t: 'join', code: t.code, buyIn: 1000 });

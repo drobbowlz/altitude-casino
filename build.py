@@ -34,6 +34,10 @@ d=d[:start]+'<link rel="icon" type="image/png" href="/favicon.ico">\n<style>\n'+
 web=html[:start]+'<style>\n'+css+'</style>'+html[end:]  # the web build carries its own fonts too, so it looks the same offline or behind a strict network
 pathlib.Path('dist/index.html').write_text(web)
 print('web page with fonts', len(web)//1024, 'KB')
+# ---- a separate test build (dist/test.html): its own saves, "online" tables run inside the page, test tools on ----
+test=web.replace('<title>Altitude Casino</title>', '<title>Altitude Casino · TEST</title>\n<script>window.__TEST=true;</script>', 1)
+assert '__TEST' in test
+pathlib.Path('dist/test.html').write_text(test)
 d=d.replace('<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">','<meta name="viewport" content="width=device-width, initial-scale=1">')
 assert 'fonts.googleapis' not in d
 pathlib.Path('desktop/launcher').mkdir(parents=True,exist_ok=True)

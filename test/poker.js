@@ -72,7 +72,7 @@ const L = new H.Lobby(clock, {});
 const humans = {}, leaks = [];
 function human(pid, name) {
   const me = { pid, name, inbox: [], seat: -1, hole: null, paid: 0, left: null, auto: true };
-  L.hello({ pid, secret: 'x'.repeat(20), name }, m => {
+  L.hello({ lvl: 100, pid, secret: 'x'.repeat(20), name }, m => {
     me.inbox.push(m);
     if (m.t === 'joined') me.seat = m.snap.seats.findIndex(s => s && s.pid === pid);
     if (m.t === 'left') me.left = m.chips;
@@ -117,13 +117,14 @@ if (T.players.get(a.pid).stack <= 0) L.handle(a.pid, { t: 'act', a: 'rebuy', amo
 a.auto = false; run(300000); const sa = T.players.get(a.pid); ok(sa && sa.sitout, 'a player who stops acting is sat out after timing out');
 ok(T.handN > 0 && !T.inRound() || T.inRound(), 'the game goes on without them');
 // leaving in the middle of a hand folds you and pays your stack back
+if (!T.players.has(b.pid)) { L.handle(b.pid, { t: 'join', id: T.id, buyIn: 1000 }); run(2000); }
 if (T.players.get(b.pid).stack < 300) L.handle(b.pid, { t: 'act', a: 'rebuy', amount: 600 }); L.handle(b.pid, { t: 'act', a: 'sitout', on: false }); run(30000);
 let tries = 0; while (!(T.inRound() && T.hand.p[T.players.get(b.pid).seat] && !T.hand.p[T.players.get(b.pid).seat].folded && T.hand.street >= 1) && tries++ < 1200) run(500); b.auto = false; // keep playing until b is in a hand past the flop
 const sb0 = T.stackOf(T.players.get(b.pid).seat); L.handle(b.pid, { t: 'leave' }); run(100);
 ok(b.left === sb0 / 100 && b.left > 0 && !T.players.has(b.pid), `leaving mid-hand folds and pays back the stack behind ($${b.left})`);
 // a disconnected player comes back to their seat
 if (!T.players.has(c.pid)) { L.handle(c.pid, { t: 'join', id: T.id, buyIn: 800 }); run(3000); }
-L.disconnect(c.pid, null); run(3000); const back = []; L.hello({ pid: c.pid, secret: 'x'.repeat(20), name: 'Theo' }, m => back.push(m)); run(10);
+L.disconnect(c.pid, null); run(3000); const back = []; L.hello({ lvl: 100, pid: c.pid, secret: 'x'.repeat(20), name: 'Theo' }, m => back.push(m)); run(10);
 ok(back.some(m => m.t === 'joined' && m.snap.table.game === 'poker' && m.snap.seats.some(s => s && s.pid === c.pid)), 'a player who drops out gets their seat back when they reconnect');
 const snap = back.find(m => m.t === 'joined').snap; ok(!snap.hand || snap.hand.hole === null || T.hand.p[T.players.get(c.pid).seat], 'the snapshot holds only their own cards');
 // everyone leaves: the bots stop and the table closes

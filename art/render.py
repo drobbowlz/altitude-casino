@@ -6,9 +6,9 @@ from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parents[1]; OUT = ROOT / 'src' / 'img'; OUT.mkdir(exist_ok=True)
 JOBS = {  # name: (scene, width, height, arg, webp quality)
     'hero': ('hero', 2400, 1000, None, 80), 'hero-wide': ('hero', 2800, 880, 'wide', 78), 'cover-bj': ('bj', 1600, 900, None, 80), 'cover-uth': ('uth', 1600, 900, None, 80), 'cover-rou': ('rou', 1600, 900, None, 80),
-    'tray': ('tray', 1200, 216, None, 82), 'wheel-bowl': ('wheelBowl', 1024, 1024, None, 84), 'wheel-rotor': ('wheelRotor', 1024, 1024, None, 86), **{f'room-{t}': ('room', 1920, 1080, t, 72) for t in ('low', 'main', 'high', 'salon')},
-    **{f'chipv-{v}': ('chipview', 256, 236, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000)}, 'shuffler': ('shuffler', 440, 330, None, 86),
-    **{f'chip-{v}': ('chiptop', 256, 256, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000)},
+    'tray': ('tray', 1200, 216, None, 82), 'wheel-bowl': ('wheelBowl', 1024, 1024, None, 84), 'wheel-rotor': ('wheelRotor', 1024, 1024, None, 86), **{f'room-{t}': ('room', 1920, 1080, t, 72) for t in ('low', 'main', 'high', 'salon', 'pres')},
+    **{f'chipv-{v}': ('chipview', 256, 236, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000)}, 'shuffler': ('shuffler', 440, 330, None, 86),
+    **{f'chip-{v}': ('chiptop', 256, 256, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000)},
     'cover-craps': ('craps', 1600, 900, None, 80), 'cover-bac': ('bac', 1600, 900, None, 80), 'cover-tcp': ('tcp', 1600, 900, None, 80),
     **{f'die-{v}': ('dieface', 160, 160, v, 90) for v in range(1, 7)},
     **{f'sl-{m}-{y}': ('slsym', 220, 220, f'{m}:{y}', 86) for m in ('dragon', 'fire', 'goal') for y in ('W', 'S', 'P1', 'P2', 'P3', 'P4')},
@@ -16,7 +16,8 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     **{f'sl-fire-{y}': ('slsym', 220, 220, f'fire:{y}', 86) for y in ('Or', 'Og', 'Ob', 'Oy')},
     **{f'sl-pot-{c}': ('slpot', 260, 260, c, 86) for c in 'rgb'}, **{f'sl-bg-{m}': ('slbg', 1600, 1000, m, 72) for m in ('dragon', 'fire', 'goal')}, 'cover-slots': ('slcover', 1600, 900, None, 80),
     'cover-poker': ('pkcover', 1600, 900, None, 80),
-    **{f'pk-{t}-{o}': ('pktable', 1500 if o == 'L' else 940, 940 if o == 'L' else 1500, f'{t}:{o}', 74) for t in ('low', 'main', 'high', 'salon') for o in 'LP'},
+    **{f'pk-{t}-{o}': ('pktable', 1500 if o == 'L' else 940, 940 if o == 'L' else 1500, f'{t}:{o}', 74) for t in ('low', 'main', 'high', 'salon', 'pres') for o in 'LP'},
+    **{f'card-{k}': ('ccard', 1200, 800, k, 88) for k in ('silver', 'gold', 'platinum', 'black')}, **{f'medal-{b}': ('medal', 192, 192, b, 90) for b in ('normal', 'high', 'mega', 'pres')},
     **{f'btn-{c}': ('button', 256, 256, c, 90) for c in ('green', 'red', 'gold', 'blue', 'slate', 'teal', 'ivory', 'violet')}, 'mode-solo': ('modesolo', 1400, 820, None, 80), 'mode-multi': ('modemulti', 1400, 820, None, 80), 'puck-on': ('puck', 128, 128, 'on', 90), 'puck-off': ('puck', 128, 128, 'off', 90),
 }
 def fonts_css():
@@ -38,6 +39,9 @@ async def main(names):
                 scene, w, h, arg, q = JOBS[name]; t = time.time()
                 url = await pg.evaluate('([s, w, h, a]) => renderScene(s, w, h, a)', [scene, w, h, arg])
                 im = Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1])))
+                if name.startswith('card-'):  # the credit card: cropped to the card itself (plus its shadow), so the page can print on its face
+                    a = im.convert('RGBA').split()[3].point(lambda v: 255 if v > 200 else 0); bb = a.getbbox(); pad = 14
+                    im = im.crop((max(0, bb[0] - pad), max(0, bb[1] - pad), min(im.width, bb[2] + pad), min(im.height, bb[3] + pad)))
                 im.save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6)
                 print(f'{name}: {w}x{h}, {(OUT / f"{name}.webp").stat().st_size // 1024} KB, {time.time() - t:.0f}s', errs[-1:] if errs else '')
                 await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)

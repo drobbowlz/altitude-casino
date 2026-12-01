@@ -34,7 +34,7 @@ async def main(shots):
                 await pl.wait_for_timeout(900)
             await hand(); await hand()
             # someone else opens an online roulette table
-            await pl.evaluate(f"""new Promise(r => {{ const w = new WebSocket('ws://localhost:{PORT}/ws'); window.__maya = w; w.onopen = () => {{ w.send(JSON.stringify({{ t: 'hello', v: 3, pid: 'pmayatest00001', secret: 'm'.repeat(20), name: 'Maya' }})); w.send(JSON.stringify({{ t: 'create', game: 'rou', name: 'Maya’s Roulette', isPublic: true, buyIn: 300 }})); setTimeout(() => r(1), 400); }}; }})""")
+            await pl.evaluate(f"""new Promise(r => {{ const w = new WebSocket('ws://localhost:{PORT}/ws'); window.__maya = w; w.onopen = () => {{ w.send(JSON.stringify({{ t: 'hello', v: 3, lvl: 100, pid: 'pmayatest00001', secret: 'm'.repeat(20), name: 'Maya' }})); w.send(JSON.stringify({{ t: 'create', game: 'rou', name: 'Maya’s Roulette', isPublic: true, buyIn: 300 }})); setTimeout(() => r(1), 400); }}; }})""")
             await pl.wait_for_timeout(5500)  # games report every 5 seconds
             # the console
             dc = await b.new_context(viewport={'width': 1440, 'height': 900}); dv = await dc.new_page(); dv.on('pageerror', lambda e: errs.append('dev: ' + str(e)))

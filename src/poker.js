@@ -5,13 +5,15 @@
 'use strict';
 const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : G.Engine;
 
-// Five stakes levels. Blinds and buy-ins in dollars; the rake is 5% of a pot that sees a flop, capped ("no flop, no drop").
+// Six tables since 1.18, each on one of the casino's four stakes levels (E.PROG.pokerTier). Blinds and buy-ins in dollars
+// (40 to 150 big blinds); the rake is 5% of a pot that sees a flop, capped ("no flop, no drop").
 const PK_TIERS = [
   { name: 'Low Stakes', sb: 1, bb: 2, min: 80, max: 300, cap: 4, look: 'low' },
   { name: 'Main Room', sb: 5, bb: 10, min: 400, max: 1500, cap: 15, look: 'main' },
   { name: 'High Stakes', sb: 25, bb: 50, min: 2000, max: 7500, cap: 60, look: 'high' },
-  { name: 'High Roller', sb: 100, bb: 200, min: 8000, max: 30000, cap: 200, look: 'high' },
-  { name: 'Mega Millionaire', sb: 1000, bb: 2000, min: 80000, max: 300000, cap: 1500, look: 'salon' },
+  { name: 'High Roller', sb: 250, bb: 500, min: 20000, max: 75000, cap: 500, look: 'high' },
+  { name: 'Mega Millionaire', sb: 2500, bb: 5000, min: 200000, max: 750000, cap: 3750, look: 'salon' },
+  { name: 'Presidential', sb: 12500, bb: 25000, min: 1000000, max: 3750000, cap: 12500, look: 'pres' },
 ];
 const PK_SEATS = 8, PK_MAX_BOTS = 5, PK_RAKE = 0.05;
 const STREET = ['preflop', 'flop', 'turn', 'river', 'showdown'];

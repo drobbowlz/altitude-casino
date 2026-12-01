@@ -52,6 +52,8 @@ const CHIPS = {
   // Mega Millionaire chips
   25000: { c: '#0e6a6e', e: '#f3d27a', t: '#06393b', in: '#f7f1df' }, 100000: { c: '#8d1022', e: '#111114', t: '#5a0812', in: '#f7efe2' },
   500000: { c: '#1f3f9c', e: '#f3d27a', t: '#0f2160', in: '#f3f0ea' }, 1000000: { c: '#141416', e: '#d4af37', t: '#141416', in: '#f6e7b2' },
+  // Presidential Suite chips (1.18): jade with ivory, imperial violet with platinum
+  5000000: { c: '#0f5c4e', e: '#f6e7b2', t: '#073a31', in: '#f3efe2' }, 10000000: { c: '#4b1468', e: '#e9e9f2', t: '#2b0a3d', in: '#f6e7b2' },
 };
 const chipLabel = v => v >= 1e6 ? v / 1e6 + 'M' : v >= 1000 ? v / 1000 + 'K' : String(v);
 function chipFaceCanvas(v, S = 1024) {
@@ -430,8 +432,9 @@ const SCENES = {
       main: { bg: ['#0c1a2a', '#04070d'], lights: ['#ffd38a', '#8ac8ff', '#ffe7b0', '#58d0c0'], n: 60, carpet: ['#0d2240', '#a07a2a', '#5a1020'] },
       high: { bg: ['#24140a', '#060302'], lights: ['#ffcf8a', '#ffb060', '#ffe2b0'], n: 40, carpet: ['#2a1608', '#6a4a1a', '#120804'], panels: true },
       salon: { bg: ['#141210', '#030303'], lights: ['#fff1c8', '#f3d27a', '#ffe9b0'], n: 34, carpet: ['#0c0c0c', '#6a5420', '#1a1a1a'], chandelier: true, panels: true },
+      pres: { bg: ['#14101c', '#020203'], lights: ['#fff6dc', '#f3d27a', '#e9ecff', '#ffe2a8'], n: 26, carpet: ['#050505', '#8a6a22', '#100c08'], chandelier: true, panels: true },
     }[tier];
-    rng = { low: 3, main: 5, high: 9, salon: 13 }[tier];
+    rng = { low: 3, main: 5, high: 9, salon: 13, pres: 17 }[tier];
     const [c, g] = cv(w, h);
     let gr = g.createRadialGradient(w / 2, h * .35, 0, w / 2, h * .4, w * .75); gr.addColorStop(0, P.bg[0]); gr.addColorStop(1, P.bg[1]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
     if (P.panels) { for (let x = 0; x < w; x += w / 9) { g.fillStyle = 'rgba(255,220,160,.035)'; g.fillRect(x + 8, h * .05, w / 9 - 16, h * .55); g.strokeStyle = 'rgba(255,220,160,.08)'; g.lineWidth = 3; g.strokeRect(x + 18, h * .08, w / 9 - 36, h * .49); } }
@@ -701,16 +704,80 @@ Object.assign(SCENES, {
     const cam = new THREE.PerspectiveCamera(32, w / h, .1, 200); cam.position.set(0, 9.5, 12); cam.lookAt(0, 0, .4);
     return finish(r, scene, cam, w, h, 13, .00022);
   },
+
+  // The Altitude Card (1.18): the casino's credit card, one metal per level. Card ratio 85.6 × 54 mm.
+  async ccard(w, h, kind) {
+    const K = { silver: { m: '#c9ccd2', a: '#eef0f3', b: '#8d9098', ink: 'rgba(30,34,42,.75)', foil: '#f4f5f7', rough: .3 },
+      gold: { m: '#d6ad4c', a: '#f6dc94', b: '#9a7426', ink: 'rgba(60,38,6,.78)', foil: '#fff1c0', rough: .3 },
+      platinum: { m: '#9ea4ae', a: '#d9dde4', b: '#5d636e', ink: 'rgba(22,28,42,.86)', foil: '#fbfcff', rough: .22 },
+      black: { m: '#141416', a: '#2a2a2e', b: '#050506', ink: 'rgba(243,210,122,.92)', foil: '#f3d27a', rough: .34 } }[kind] || {};
+    rng = { silver: 51, gold: 53, platinum: 57, black: 59 }[kind] || 51;
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .9; scene.environmentIntensity = .55;
+    const CW = 8.56, CH = 5.4, rad = .38;
+    // the printed face: brushed metal, a fine guilloche, the casino's name and the card's level
+    const [fc, g] = cv(2048, 1292); const W = 2048, H = 1292;
+    let gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, K.a); gr.addColorStop(.45, K.m); gr.addColorStop(1, K.b); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    for (let y = 0; y < H; y += 2) { g.fillStyle = `rgba(${rnd() < .5 ? '255,255,255' : '0,0,0'},${.025 + rnd() * .05})`; g.fillRect(0, y, W, 1 + rnd()); } // brushed
+    g.save(); g.globalAlpha = kind === 'black' ? .16 : kind === 'platinum' ? .22 : .12; g.strokeStyle = kind === 'black' ? '#f3d27a' : '#ffffff'; g.lineWidth = 1.6;
+    for (let k = 0; k < 46; k++) { g.beginPath(); for (let x = 0; x <= W; x += 8) { const y = H * .62 + Math.sin(x / 120 + k * .21) * (60 + k * 4) + Math.sin(x / 41 + k) * 10; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+    g.restore();
+    g.fillStyle = K.ink; g.textBaseline = 'alphabetic';
+    g.font = `700 118px Cinzel, Georgia, serif`; g.fillText('ALTITUDE', 120, 230);
+    g.font = `600 44px Cinzel, Georgia, serif`; g.fillText('C A S I N O   C R E D I T', 126, 300);
+    g.textAlign = 'right'; g.font = `700 64px Cinzel, Georgia, serif`; g.fillText(kind.toUpperCase(), W - 120, 230); g.textAlign = 'left';
+    // the mountain mark, engraved
+    g.save(); g.translate(W - 300, H - 300); g.strokeStyle = K.ink; g.lineWidth = 10; g.lineJoin = 'round'; g.beginPath(); g.moveTo(-120, 90); g.lineTo(-30, -60); g.lineTo(20, 10); g.lineTo(60, -30); g.lineTo(150, 90); g.stroke(); g.restore();
+    const ftex = tex(fc, true, 1); ftex.anisotropy = 8;
+    const shape = new THREE.Shape(), x0 = -CW / 2, y0 = -CH / 2;
+    shape.moveTo(x0 + rad, y0); shape.lineTo(x0 + CW - rad, y0); shape.quadraticCurveTo(x0 + CW, y0, x0 + CW, y0 + rad); shape.lineTo(x0 + CW, y0 + CH - rad); shape.quadraticCurveTo(x0 + CW, y0 + CH, x0 + CW - rad, y0 + CH);
+    shape.lineTo(x0 + rad, y0 + CH); shape.quadraticCurveTo(x0, y0 + CH, x0, y0 + CH - rad); shape.lineTo(x0, y0 + rad); shape.quadraticCurveTo(x0, y0, x0 + rad, y0);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: .06, bevelEnabled: true, bevelThickness: .015, bevelSize: .015, bevelSegments: 4, curveSegments: 24 });
+    // UVs on the face span the card exactly
+    const uv = geo.attributes.uv, pos = geo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - x0) / CW, (pos.getY(i) - y0) / CH);
+    const faceM = new THREE.MeshPhysicalMaterial({ map: ftex, metalness: kind === 'black' ? .55 : .9, roughness: K.rough, clearcoat: .8, clearcoatRoughness: .12 });
+    const card = new THREE.Mesh(geo, faceM); card.rotation.x = -Math.PI / 2; card.castShadow = true; scene.add(card);
+    // the EMV chip: gold contacts in a rounded plate
+    const chipM = new THREE.MeshPhysicalMaterial({ color: '#d9b25a', metalness: 1, roughness: .26, clearcoat: .3 });
+    const cg = new THREE.Mesh(new THREE.BoxGeometry(1.15, .03, .88), chipM); cg.position.set(x0 + 1.5, .09, .1); cg.castShadow = true; scene.add(cg);
+    const lineM = new THREE.MeshStandardMaterial({ color: '#7a5a1e', metalness: .6, roughness: .5 });
+    for (const [dx, dz, lw, lh] of [[0, 0, .02, .86], [-.3, -.2, .5, .02], [-.3, .2, .5, .02], [.3, -.2, .5, .02], [.3, .2, .5, .02], [0, 0, .5, .02]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(lw, .035, lh), lineM); l.position.set(x0 + 1.5 + dx, .092, .1 + dz); scene.add(l); }
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: .5 })); sh.rotation.x = -Math.PI / 2; sh.position.y = -.02; sh.receiveShadow = true; scene.add(sh);
+    lamp(scene, -6, 14, 6, 0, 0, 900, .5, '#fff4e0'); lamp(scene, 7, 8, -5, 0, 0, 140, .6, '#dbe8ff'); scene.add(new THREE.HemisphereLight('#fff6e6', '#141010', .25));
+    const cam = new THREE.PerspectiveCamera(22, w / h, .1, 200); cam.position.set(0, 21, 5.2); cam.lookAt(0, 0, .15);
+    return finish(r, scene, cam, w, h, 0);
+  },
+  // Level badges (1.18): a medallion per stakes band, the level number goes on top in the page.
+  async medal(w, h, band) {
+    const B = { normal: { rim: '#aeb5bf', face: '#26303c', metal: 1 }, high: { rim: '#d4af37', face: '#18181c', metal: 1 }, mega: { rim: '#e6bf5a', face: '#6e0f20', metal: 1 }, pres: { rim: '#f3d27a', face: '#08080a', metal: 1 } }[band];
+    rng = 61; const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .85; scene.environmentIntensity = .5;
+    const rimM = new THREE.MeshPhysicalMaterial({ color: B.rim, metalness: 1, roughness: .24, clearcoat: .4 });
+    const faceM = new THREE.MeshPhysicalMaterial({ color: B.face, roughness: .5, clearcoat: .45, clearcoatRoughness: .35 });
+    const g = new THREE.Group();
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .14, 128), faceM); disc.rotation.x = Math.PI / 2; g.add(disc);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.02, .1, 32, 160), rimM); g.add(rim);
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(.8, .022, 16, 160), rimM); inner.position.z = .08; g.add(inner);
+    // a laurel of small leaves between the rings, open at the top
+    const leafG = new THREE.SphereGeometry(.075, 16, 10); leafG.scale(1, 2.1, .5);
+    for (const side of [-1, 1]) for (let i = 0; i < 9; i++) { const a = Math.PI * (1.5 + side * (.1 + i * .085)); const lf = new THREE.Mesh(leafG, rimM); lf.position.set(Math.cos(a) * .9, Math.sin(a) * .9, .09); lf.rotation.z = a + side * .55; g.add(lf); }
+    if (band === 'pres' || band === 'mega') { // a star on top
+      const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const rr = i % 2 ? .07 : .17, a = Math.PI / 2 + i * Math.PI / 5; const x = Math.cos(a) * rr, y = Math.sin(a) * rr; i ? st.lineTo(x, y) : st.moveTo(x, y); }
+      const sm = new THREE.Mesh(new THREE.ExtrudeGeometry(st, { depth: .05, bevelEnabled: true, bevelSize: .015, bevelThickness: .015 }), rimM); sm.position.set(0, .9, .07); g.add(sm);
+    }
+    g.rotation.x = -Math.PI / 2; scene.add(g);
+    lamp(scene, -6, 5, 5, 0, 0, 120, .5, '#fff4e0'); lamp(scene, 5, 4, -4, 0, 0, 40, .6, '#dbe8ff'); scene.add(new THREE.HemisphereLight('#fff6e6', '#141010', .12));
+    const cam = new THREE.OrthographicCamera(-1.22, 1.22, 1.22, -1.22, .1, 50); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  },
   // A poker table seen from above: an oval of felt in a padded leather rail with a wooden racetrack (1.17).
   // arg 'main:L' (landscape) or 'high:P' (portrait). The felt colors follow the stakes levels.
   async pktable(w, h, arg) {
     const [look, o] = arg.split(':'), P = o === 'P'; rng = 41;
-    const C = { low: ['#127a44', '#3b1c0e', '#5a3218'], main: ['#0e6e5a', '#2a1208', '#4a2410'], high: ['#173a6e', '#111114', '#2a1a10'], salon: ['#4a1424', '#0b0908', '#6a4a1a'] }[look];
+    const C = { low: ['#127a44', '#3b1c0e', '#5a3218'], main: ['#0e6e5a', '#2a1208', '#4a2410'], high: ['#173a6e', '#111114', '#2a1a10'], salon: ['#4a1424', '#0b0908', '#6a4a1a'], pres: ['#1a1712', '#070605', '#7a5a1e'] }[look];
     const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .8; scene.environmentIntensity = .08;
     const A = P ? 3.3 : 5.6, B = P ? 5.6 : 3.3; // half-axes in world units (x across, z down the screen)
     const ell = (a, b, n = 256) => { const sh = new THREE.Shape(); for (let i = 0; i <= n; i++) { const t = i / n * TAU; const x = a * Math.cos(t), y = b * Math.sin(t); i ? sh.lineTo(x, y) : sh.moveTo(x, y); } return sh; };
     const ftex = tex(feltCanvas(C[0], 2048, 2048, (g, W, H) => { // the casino's name printed faintly on the cloth, under where the cards go
-      g.save(); g.translate(W / 2, H / 2); if (P) g.scale(1, 1.5); else g.scale(1.5, 1); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(243,223,160,.13)';
+      g.save(); g.translate(W / 2, H / 2); if (P) g.scale(1, 1.5); else g.scale(1.5, 1); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = look === 'pres' ? 'rgba(243,223,160,.26)' : 'rgba(243,223,160,.13)';
       g.font = `700 ${W * .055}px Cinzel, Georgia, serif`; g.fillText('ALTITUDE', 0, H * (P ? .2 : .19)); g.font = `600 ${W * .02}px Cinzel, Georgia, serif`; g.fillText('C A S I N O', 0, H * (P ? .245 : .235)); g.restore(); }), true);
     const felt = new THREE.Mesh(new THREE.ShapeGeometry(ell(A, B)), new THREE.MeshStandardMaterial({ map: ftex, roughness: .96 })); felt.rotation.x = -Math.PI / 2; felt.receiveShadow = true; scene.add(felt);
     // the wooden racetrack around the felt

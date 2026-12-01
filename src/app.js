@@ -4,7 +4,7 @@ const E = window.Engine, Host = window.Host;
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const pos = (el, x, y) => { el.style.left = x + 'px'; el.style.top = y + 'px'; return el; };
-const money = n => { n = Math.round(n * 100) / 100; const neg = n < 0; n = Math.abs(n);
+const money = n => { if (n >= 1e12) return 'No limit'; n = Math.round(n * 100) / 100; const neg = n < 0; n = Math.abs(n);
   const s = n % 1 ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n.toLocaleString('en-US');
   return (neg ? '−$' : '$') + s; };
 const pct = (x, d = 2) => (x * 100).toFixed(d) + '%';
@@ -12,6 +12,8 @@ const CW = 98, CH = 138; // cards drawn bigger since 1.15 (they were 84 × 118)
 
 /* ---------- persistence ---------- */
 const DESKTOP = !!window.__DESKTOP;
+const TEST = !DESKTOP && !!window.__TEST; // a separate test build: its own saves, and "online" tables run inside the page (no casino server)
+const PFX = TEST ? 'altcasino-test.' : 'altcasino.';
 if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('touch'); // fingers: bigger tap areas on the felt
 const WEB = !DESKTOP && !!window.__WEB && /^https?:$/.test(location.protocol); // the phone and browser version, served by the casino server
 // Ask the browser to keep this site's saves even when the phone runs low on space (Chrome and Firefox honour it;
@@ -30,10 +32,10 @@ const raw = DESKTOP ? {
   del(k) { if (k in SAVE) { delete SAVE[k]; pushSave(false); } },
   keys() { return Object.keys(SAVE); },
 } : {
-  get(k, d) { try { const v = localStorage.getItem('altcasino.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('altcasino.' + k, JSON.stringify(v)); } catch (e) { /* storage blocked: session only */ } },
-  del(k) { try { localStorage.removeItem('altcasino.' + k); } catch (e) { /* ignore */ } },
-  keys() { try { return Object.keys(localStorage).filter(k => k.startsWith('altcasino.')).map(k => k.slice(10)); } catch (e) { return []; } },
+  get(k, d) { try { const v = localStorage.getItem(PFX + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(PFX + k, JSON.stringify(v)); } catch (e) { /* storage blocked: session only */ } },
+  del(k) { try { localStorage.removeItem(PFX + k); } catch (e) { /* ignore */ } },
+  keys() { try { return Object.keys(localStorage).filter(k => k.startsWith(PFX)).map(k => k.slice(PFX.length)); } catch (e) { return []; } },
 };
 // Saves: each save has its own cash, chips, stats and player profile. Settings (sound, speed, table rules) are shared.
 const SCOPED = ['wallet', 'chips', 'econ', 'stats', 'profile', 'escrow', 'chip'];
@@ -48,6 +50,7 @@ let saves = raw.get('saves', null);
     const id = 'a' + Date.now().toString(36), p = raw.get('profile', null) || {};
     saves.list.push({ id, name: p.name || 'Player', avatar: p.avatar || { c: 0, i: 8 }, created: Date.now(), migrated: true });
     for (const k of SCOPED) { const v = raw.get(k, undefined); if (v !== undefined) { raw.set(`s.${id}.${k}`, v); raw.del(k); } }
+    const sx = raw.get('xp', undefined); raw.del('xp'); raw.set(`s.${id}.econ`, Object.assign(raw.get(`s.${id}.econ`, {}) || {}, { season: 118, welcomed: true, xp: sx !== undefined ? +sx || 0 : E.xpToReach(E.LEVEL_MAX) }));
     saves.active = SLOT = id;
   }
   raw.set('saves', saves);
@@ -58,7 +61,7 @@ settings.uth = Object.assign({}, E.UTH_DEFAULT, settings.uth || {});
 
 /* ---------- money: cash in your wallet, chips in your rack ---------- */
 // Chips are counted by denomination. 0.5 is the half-dollar coin dealers use for 3-to-2 payouts on odd bets.
-const DEN = [1000000, 500000, 100000, 25000, 5000, 1000, 500, 100, 25, 5, 1, 0.5];
+const DEN = [10000000, 5000000, 1000000, 500000, 100000, 25000, 5000, 1000, 500, 100, 25, 5, 1, 0.5];
 const chipLabel = v => v >= 1e6 ? v / 1e6 + 'M' : v >= 1000 ? v / 1000 + 'K' : String(v);
 const m2 = n => Math.round(n * 100) / 100;
 const chipsTotal = c => m2(DEN.reduce((s, d) => s + d * (c[d] || 0), 0));
@@ -71,7 +74,7 @@ function cleanChips(c) { const o = {}; for (const d of DEN) if (c[d] > 0) o[d] =
 function tableMix(amount, min) {
   amount = m2(amount); const out = {}; let a = amount;
   if (amount <= 100) { const ds = min >= 25 ? [25, 5, 1] : [5, 1]; for (const d of ds) { const n = Math.floor((a + 1e-9) / d); if (n) { out[d] = n; a = m2(a - n * d); } } if (a > 0) addChips(out, colorUp(a)); return out; } // a small buy-in comes back in betting chips
-  const tiers = min >= 10000 ? [[5000, 0.1], [min >= 100000 ? 100000 : 25000, 0.6]] : min >= 1000 ? [[500, 0.1], [1000, 0.6]] : min >= 100 ? [[25, 0.12], [100, 0.6]] : min >= 25 ? [[5, 0.06], [25, 0.55], [100, 1]] : min >= 10 ? [[1, 0.01], [5, 0.12], [25, 0.55]] : [[1, 0.03], [5, 0.3], [25, 0.5]];
+  const tiers = min >= 500000 ? [[100000, 0.1], [1000000, 0.6]] : min >= 10000 ? [[5000, 0.1], [min >= 100000 ? 100000 : 25000, 0.6]] : min >= 1000 ? [[500, 0.1], [1000, 0.6]] : min >= 100 ? [[25, 0.12], [100, 0.6]] : min >= 25 ? [[5, 0.06], [25, 0.55], [100, 1]] : min >= 10 ? [[1, 0.01], [5, 0.12], [25, 0.55]] : [[1, 0.03], [5, 0.3], [25, 0.5]];
   for (const [d, share] of tiers) { let n = Math.floor(Math.min(a, amount * share) / d); if (d === 1) n = Math.min(n, min >= 10 ? 5 : 10); if (n) { out[d] = (out[d] || 0) + n; a = m2(a - n * d); } }
   const cap = Math.max(100, min * 40);
   for (const d of DEN) { if (d > cap) continue; const n = Math.floor((a + 1e-9) / d); if (n) { out[d] = (out[d] || 0) + n; a = m2(a - n * d); } }
@@ -125,6 +128,11 @@ function loadSlot() {
   econ = Object.assign({ v: 2, comps: 0, lastDaily: 0, lastComeback: 0 }, store.get('econ', {}));
   wallet = store.get('wallet', START_CASH); chips = cleanChips(store.get('chips', {}));
   if (econ.v < 2) { econ.v = 2; econ.migrated = true; } // before 1.3 the wallet held chips; it now counts as cash
+  if (SLOT && econ.season !== 118) { // 1.18: every save starts over at level 1 with the starting cash (name, avatar and settings stay)
+    econ = { v: 2, season: 118, comps: 0, lastDaily: 0, lastComeback: 0, debt: 0, savings: 0, xp: 0, bank: [], card: { tier: 0 }, fresh: true };
+    wallet = START_CASH; chips = {}; store.set('stats', freshStats()); store.del('escrow'); raw.del('abandon'); store.set('wallet', wallet); store.set('chips', {}); store.set('econ', econ);
+    if (econ.slots) delete econ.slots;
+  }
   if (econ.debt == null && SLOT) { const st = ((saves.list || []).find(x => x.id === SLOT) || {}).start || START_CASH; econ.debt = st; econ.bank = [{ t: Date.now(), amount: st, why: 'Starting cash' }]; } // saves from before the ATM
   const s = store.get('stats', null), f = freshStats();
   stats = !s ? f : { bj: Object.assign(f.bj, s.bj), uth: Object.assign(f.uth, s.uth), rou: Object.assign(f.rou, s.rou), bac: Object.assign(f.bac, s.bac), tcp: Object.assign(f.tcp, s.tcp), craps: Object.assign(f.craps, s.craps), slots: s.slots, poker: s.poker, history: s.history || [] };
@@ -135,9 +143,190 @@ const UTH_EDGE = 0.02185; // per unit Ante, optimal strategy (Wizard of Odds)
 // Comps: $1 for every $100 you bet, but never more than 70% of what the house expects to win on it, so the cheapest
 // bets (craps odds, Banker, basic-strategy blackjack) earn less and comps can't be farmed into a profit.
 const COMP_PER_BET = 0.01, COMP_CAP = 0.7;
-const DAILY = 25, COMEBACK = 25, START_CASH = 100; // a new save starts with $100 unless you pick another amount
-const START_CHOICES = [50, 100, 500, 1000];
+const DAILY = E.PROG.daily, COMEBACK = E.PROG.comeback, START_CASH = E.PROG.start; // 1.18: $250 a day, $250 comeback, every save starts with $1,000
+const START_CHOICES = [START_CASH];
 loadSlot();
+
+/* =====================================================================
+   Progression (1.18): XP from profit, 100 levels, unlocks, and the Altitude Card. The numbers live in E.PROG.
+   Table and poker XP comes from the referee (host.js, an 'xp' event with a round id, credited once); slots work out
+   their own, because a machine has no table.
+   ===================================================================== */
+const PROG = E.PROG, BANDS = ['normal', 'high', 'mega', 'pres'];
+const Prog = {
+  info: () => E.levelInfo(SLOT ? econ.xp || 0 : 0),
+  level: () => E.levelInfo(SLOT ? econ.xp || 0 : 0).level,
+  bandOf(lv) { let i = 0; PROG.tiers.forEach((t, k) => { if (lv >= t.level) i = k; }); return BANDS[i]; },
+  lock(game, variant, tier) { return E.lockOf(this.level(), game, variant, tier); },
+  award(e) { // an 'xp' event from a table: count it once
+    if (!e || !SLOT) return; const a = e.awards && e.awards[profile().pid]; if (!a || !(a.xp > 0)) return;
+    const ids = econ.xpIds || (econ.xpIds = []); if (ids.includes(e.id)) return; ids.push(e.id); if (ids.length > 400) ids.splice(0, ids.length - 400);
+    this.add(a.xp, { game: e.game, id: e.id, profit: a.profit, tier: e.tier });
+  },
+  add(xp, info) {
+    if (!(xp > 0) || !SLOT) return; const before = this.level();
+    econ.xp = (econ.xp || 0) + xp; econ.wins = (econ.wins || 0) + 1; econ.bigWin = Math.max(econ.bigWin || 0, info.profit || 0);
+    (econ.xplog || (econ.xplog = [])).unshift(Object.assign({ at: Date.now(), xp }, info)); if (econ.xplog.length > 200) econ.xplog.length = 200;
+    save(); const after = this.level(); renderXP();
+    if (after > before) { this.sendLvl(); Card.checkUpgrade(true); for (let l = before + 1; l <= after; l++) LevelUp.q.push(l); LevelUp.next(); }
+  },
+  set(xp) { econ.xp = Math.max(0, Math.round(xp)); save(); Card.checkUpgrade(true); this.sendLvl(); renderXP(); },
+  sendLvl() { if (!SLOT) return; const p = profile(), m = { t: 'profile', name: p.name, avatar: p.avatar, lvl: this.level() }; for (const c of new Set([Net.conn, Net.view && Net.view.conn])) if (c && !c.closed) try { c.send(m); } catch (e) { /* closed */ } },
+};
+// The level badge: a rendered medallion per stakes band, the number on top.
+const lvBadge = (lv, cls = '') => { lv = lv || 1; const b = Prog.bandOf(lv); return `<span class="lvb b-${b} ${cls}" style="--m:url(${ART['medal-' + b]})" title="Level ${lv}"><b>${lv}</b></span>`; };
+function xpPill() {
+  const I = Prog.info(), pct = I.max ? 100 : Math.floor(I.into / I.need * 100);
+  return `<span class="xppill" title="${I.max ? 'Top level' : `${I.into.toLocaleString('en-US')} / ${I.need.toLocaleString('en-US')} XP to level ${I.level + 1}`}">${lvBadge(I.level)}<i class="xpb"><i style="width:${pct}%"></i></i></span>`;
+}
+function renderXP() { for (const el of document.querySelectorAll('.xppill')) el.outerHTML = xpPill(); const lc = $('#llvl'); if (lc) lc.outerHTML = lvlChipHTML(); wireLvlChip(); }
+function lvlChipHTML() {
+  const I = Prog.info(), pct = I.max ? 100 : Math.floor(I.into / I.need * 100);
+  return `<button class="lvlchip" id="llvl" title="Your level and unlocks">${lvBadge(I.level, 'big')}<span><b>Level ${I.level}</b><i class="xpb"><i style="width:${pct}%"></i></i><small>${I.max ? 'Top level' : `${I.into.toLocaleString('en-US')} / ${I.need.toLocaleString('en-US')} XP`}</small></span></button>`;
+}
+function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => openProfile(); }
+// "+125 XP" rising from the middle of the table when a winning round settles
+function xpFloat(xp) {
+  const el = h('div', 'xpfloat', `<b>+${xp.toLocaleString('en-US')}</b> XP`); document.body.appendChild(el); Snd.tone && Snd.tone(880, .08, .05);
+  setTimeout(() => el.remove(), 1900);
+}
+// Level up: a banner per level, with what it opens
+const LevelUp = {
+  q: [], busy: false,
+  next() {
+    if (this.busy || !this.q.length) return; this.busy = true; const lvs = this.q.splice(0), lv = lvs[lvs.length - 1], opens = lvs.flatMap(l => E.unlocksAt(l)); // several levels at once: one banner
+    const el = h('div', 'lvup'); el.innerHTML = `<div class="lvin">${lvBadge(lv, 'huge')}<span class="eyebrow">Level up</span><h2>Level ${lv}</h2>${opens.length ? `<ul>${opens.map(o => `<li>${unlockName(o)}</li>`).join('')}</ul>` : '<p>Keep climbing.</p>'}<button class="btn-g" id="lvok">${opens.length ? 'Nice' : 'Continue'}</button></div>`;
+    document.body.appendChild(el); Snd.win && Snd.win(); const done = () => { el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); };
+    el.querySelector('#lvok').onclick = done; setTimeout(() => { if (el.isConnected) done(); }, opens.length ? 9000 : 3500);
+  },
+};
+function unlockName(o) {
+  if (o.kind === 'tier') return `<b>${PROG.tiers[o.tier].name}</b> tables (${money(PROG.tiers[o.tier].min)} minimum, ${PROG.tiers[o.tier].mult}× XP)`;
+  if (o.kind === 'poker') { const T = Poker.PK_TIERS[o.table]; return `Poker: <b>$${T.sb.toLocaleString('en-US')}/$${T.bb.toLocaleString('en-US')}</b>`; }
+  if (o.kind === 'card') return `The <b>${PROG.card.cards[o.card].name} card</b> (credit line ${money(PROG.card.cards[o.card].line)}), once your balance is under half your line`;
+  if (o.game === 'bj') return `<b>${E.BJ_VARIANTS[o.variant].name}</b>`;
+  if (o.game === 'slot') return `Slots: <b>${E.SLOT_MACHINES[o.variant].name}</b>`;
+  return `<b>${({ uth: 'Ultimate Texas Hold’em', bac: 'Baccarat', craps: 'Craps', tcp: 'Three Card Poker', rou: 'Roulette', poker: 'Texas Hold’em poker' })[o.game] || o.game}</b>`;
+}
+// Your profile: level, XP and everything the climb opens.
+function openProfile(tab = 0) {
+  const I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100);
+  const rows = [];
+  for (const [k, l] of Object.entries(PROG.games)) { const [g, v] = k.split(':'); rows.push({ l, name: unlockName({ kind: 'game', game: g, variant: v || '' }) }); }
+  PROG.tiers.forEach((t, i) => i && rows.push({ l: t.level, name: unlockName({ kind: 'tier', tier: i }) }));
+  PROG.pokerLevels.forEach((l, i) => rows.push({ l, name: unlockName({ kind: 'poker', table: i }) }));
+  PROG.card.cards.forEach((c, i) => i && rows.push({ l: c.level, name: unlockName({ kind: 'card', card: i }) }));
+  rows.sort((a, b) => a.l - b.l);
+  const GN = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card', craps: 'Craps', poker: 'Poker', slot: 'Slots' };
+  openModal('Your profile', [
+    { name: 'Overview', html: () => `<div class="prof">${lvBadge(lv, 'huge')}<div><span class="eyebrow">${esc(curSave().name)}</span><h2>Level ${lv}</h2><i class="xpb big"><i style="width:${pct}%"></i></i>
+        <p class="note">${I.max ? 'You reached the top level.' : `${I.into.toLocaleString('en-US')} of ${I.need.toLocaleString('en-US')} XP to level ${lv + 1}`}</p></div></div>
+      <div class="tiles">${tile((econ.xp || 0).toLocaleString('en-US'), 'Lifetime XP')}${tile((econ.wins || 0).toLocaleString('en-US'), 'Winning rounds')}${tile(money(econ.bigWin || 0), 'Biggest win (profit)')}${tile(Card.info().name, 'Altitude Card')}</div>
+      <h4>How XP works</h4><p class="note">Win a round, finish it with more money than you started, and you earn XP: 25 for the win plus about 100 more every time your profit doubles. Higher stakes multiply it: ${PROG.tiers.map(t => `${t.name} ${t.mult}×`).join(', ')}. Losses, pushes and ties earn nothing.</p>
+      ${(econ.xplog || []).length ? `<h4>Recent XP</h4><div class="scroll"><table class="t">${econ.xplog.slice(0, 12).map(x => `<tr><td>${GN[x.game] || x.game}</td><td>${signed$(x.profit || 0)}</td><td class="pos">+${x.xp.toLocaleString('en-US')} XP</td></tr>`).join('')}</table></div>` : ''}` },
+    { name: 'Unlocks', html: () => `<div class="unl">${rows.map(r => `<div class="ur${lv >= r.l ? ' open' : ''}">${lvBadge(r.l, 'mini')}<span>${r.name}</span><em>${lv >= r.l ? 'Open' : `${IC_LOCK}${(E.xpToReach(r.l) - (econ.xp || 0)).toLocaleString('en-US')} XP to go`}</em></div>`).join('')}</div>` },
+  ], tab);
+}
+const signed$ = n => (n >= 0 ? '+' : '−') + money(Math.abs(n));
+// The 1.18 welcome: shown once per save after the fresh start.
+function openWelcome() {
+  econ.welcomed = true; econ.fresh = false; save();
+  openModal('Welcome to the new Altitude', [{ name: 'Start', html: () => `<div class="prof">${lvBadge(1, 'huge')}<div><span class="eyebrow">Fresh start</span><h2>Level 1 · ${money(START_CASH)}</h2></div></div>
+    <p>Everyone starts over in this update. Win rounds to earn XP, level up, and open new games, bigger tables and better credit.</p>
+    <ul class="welc"><li><b>XP comes from profit.</b> A round counts when you finish it ahead. High Roller tables pay 2× XP, Mega 5×, the Presidential Suite 10×.</li>
+      <li><b>Games open as you climb.</b> Blackjack first; slots at level 4, Hold’em at 6, poker at 14, roulette at 18.</li>
+      <li><b>The Bank has your Altitude Card.</b> Borrow when you need to, ${money(CARD.cards[0].line)} to start, and pay it back to grow your line.</li>
+      <li><b>${money(DAILY)} free every day</b> at the Cashier, so you can always play.</li></ul>
+    <div class="row end"><button class="btn-g" id="wl-go">Let’s go</button></div>`, after: el => el.querySelector('#wl-go').onclick = () => closeModal() }]);
+}
+// Test build only: jump around the climb without playing it.
+function openTestTools() {
+  openModal('Test tools', [{ name: 'Test build', html: () => `<p class="note">These only exist in the test build. Saves here are separate from your real game.</p>
+    <h4>Level</h4><div class="row"><input id="tt-lv" type="number" min="1" max="100" value="${Prog.level()}" class="fld"><button class="btn-g" id="tt-set">Set level</button>${[5, 15, 35, 65, 100].map(l => `<button class="btn-o sm" data-lv="${l}">${l}</button>`).join('')}<button class="btn-o sm" id="tt-xp">+5,000 XP</button></div>
+    <h4>Money</h4><div class="row">${[10000, 1000000, 100000000].map(v => `<button class="btn-o sm" data-cash="${v}">+${money(v)} cash</button>`).join('')}</div>
+    <h4>Altitude Card</h4><div class="row"><button class="btn-o sm" id="tt-wait">Skip the 5-minute wait</button><button class="btn-o sm" id="tt-late">Make open draws late</button><button class="btn-o sm" id="tt-clear">Clear the balance</button></div>
+    <h4>This save</h4><div class="row"><button class="btn-o sm bad" id="tt-fresh">Run the fresh start again</button></div>`,
+    after: el => {
+      const lvTo = l => { Prog.set(E.xpToReach(Math.max(1, Math.min(100, l)))); toast(`Now level ${Prog.level()}.`, true); closeModal(); renderLobby(); };
+      el.querySelector('#tt-set').onclick = () => lvTo(+el.querySelector('#tt-lv').value || 1);
+      el.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => lvTo(+b.dataset.lv));
+      el.querySelector('#tt-xp').onclick = () => { Prog.add(5000, { game: 'test', profit: 0 }); closeModal(); renderLobby(); };
+      el.querySelectorAll('[data-cash]').forEach(b => b.onclick = () => { creditWallet(+b.dataset.cash, `${money(+b.dataset.cash)} added.`); closeModal(); renderLobby(); });
+      el.querySelector('#tt-wait').onclick = () => { Card.st().last = 0; save(); toast('Card wait cleared.', true); };
+      el.querySelector('#tt-late').onclick = () => { for (const d of Card.st().open || []) d.at = Date.now() - CARD.onTime - 1000; Card.sweep(); save(); toast('Open draws are now late: the streak resets.', true); };
+      el.querySelector('#tt-clear').onclick = () => { econ.debt = 0; Card.st().open = []; Card.st().frozen = false; save(); toast('Card balance cleared.', true); renderLobby(); };
+      el.querySelector('#tt-fresh').onclick = () => { econ.season = 0; save(); loadSlot(); closeModal(); renderLobby(); };
+    } }]);
+}
+function renderLobbyIfOpen() { if (!S.game && !$('#lobby').classList.contains('hidden') && $('#modal').classList.contains('hidden')) renderLobby(); }
+
+/* ---------- the Altitude Card: the casino's credit line (replaces the ATM) ---------- */
+const CARD = PROG.card;
+const Card = {
+  st() { return econ.card || (econ.card = { tier: 0 }); },
+  tier() { return Math.min(this.st().tier | 0, CARD.cards.length - 1); },
+  info() { return CARD.cards[this.tier()]; },
+  key() { return this.info().name.toLowerCase(); },
+  line() { return m2(this.info().line * (1 + Math.min(CARD.boostCap, this.st().boost || 0))); },
+  owed() { return m2(econ.debt || 0); },
+  maxDraw() { return Math.floor(this.line() * CARD.draw); },
+  waitLeft() { return Math.max(0, (this.st().last || 0) + CARD.wait - Date.now()); },
+  room() { return Math.max(0, Math.floor((this.line() - this.owed()) / (1 + CARD.fee) + 1e-9)); },
+  frozen() { const c = this.st(); if (c.frozen && this.owed() < this.line() * CARD.resume) { c.frozen = false; save(); } return !!c.frozen; },
+  sweep() { const c = this.st(), now = Date.now(); for (const d of c.open || []) if (!d.late && d.owed > 0.004 && now > d.at + CARD.onTime) { d.late = true; c.streak = 0; } },
+  why() { // why a draw can't happen now, or null
+    this.sweep(); if ((econ.savings || 0) > 0.004) return 'Your Vault comes first: take cash out of it.';
+    if (this.frozen()) return `Your card is maxed out. Pay it below ${money(this.line() * CARD.resume)} to draw again.`;
+    if (this.room() < 1) return 'Your credit line is full.';
+    const w = this.waitLeft(); if (w > 0) return `Next draw in ${Math.floor(w / 60000)}:${String(Math.ceil(w / 1000) % 60).padStart(2, '0')}.`;
+    return null;
+  },
+  limit() { return Math.min(this.maxDraw(), this.room()); },
+  // Draw cash on the card. A 5% fee goes on top of what you owe.
+  draw(amount, why = 'Card draw') {
+    if (this.why()) return 0; amount = Math.floor(Math.min(amount, this.limit())); if (!(amount >= 1)) return 0;
+    const owed = m2(amount * (1 + CARD.fee)), c = this.st(); econ.debt = m2(this.owed() + owed); wallet = m2(wallet + amount); c.last = Date.now();
+    (c.open || (c.open = [])).push({ at: Date.now(), owed }); if (this.owed() >= this.line() - 0.5) c.frozen = true;
+    this.log(why, amount, 'out', `+${money(m2(owed - amount))} fee`); save(); return amount;
+  },
+  // Paying down the balance, oldest draw first. A draw cleared within 24 hours grows the on-time streak.
+  apply(amount) {
+    const c = this.st(), now = Date.now(); let left = m2(Math.min(amount, this.owed())); econ.debt = m2(this.owed() - left);
+    for (const d of c.open || []) { if (!(left > 0)) break; const t = Math.min(left, d.owed); d.owed = m2(d.owed - t); left = m2(left - t);
+      if (d.owed <= 0.004 && !d.late && now <= d.at + CARD.onTime) { c.streak = (c.streak || 0) + 1; if (c.streak % CARD.streak === 0 && (c.boost || 0) < CARD.boostCap) { c.boost = m2(Math.min(CARD.boostCap, (c.boost || 0) + CARD.boost)); toast(`On-time streak of ${c.streak}: your credit line grew to ${money(this.line())}.`, true); } } }
+    c.open = (c.open || []).filter(d => d.owed > 0.004); if (!(econ.debt > 0)) { econ.debt = 0; c.open = []; }
+  },
+  pay(amount) { // from cash first, then chips in your tray
+    amount = m2(Math.min(amount, this.owed(), depositable())); if (!(amount > 0)) return 0;
+    const fromChips = m2(Math.max(0, amount - wallet)); if (fromChips > 0) { const r = takeChips(chips, fromChips); if (!r) return 0; chips = cleanChips(chips); wallet = m2(wallet + fromChips); }
+    wallet = m2(wallet - amount); this.apply(amount); this.log('Card payment', amount, 'in'); this.checkUpgrade(true); save(); return amount;
+  },
+  collect(cash) { // the house collects first: a share of every chip cash-out while you owe
+    if (!(this.owed() > 0)) return 0; const take = m2(Math.min(this.owed(), Math.floor(cash * CARD.collect * 100) / 100)); if (!(take > 0)) return 0;
+    this.apply(take); this.log('Collected at the cage', take, 'in'); return take;
+  },
+  checkUpgrade(announce) {
+    if (!SLOT) return; const c = this.st(), lv = Prog.level(); let t = this.tier();
+    while (t + 1 < CARD.cards.length && lv >= CARD.cards[t + 1].level && this.owed() < CARD.upgradeUnder * CARD.cards[t].line * (1 + Math.min(CARD.boostCap, t === this.tier() ? c.boost || 0 : 0))) t++;
+    if (t > this.tier()) { c.tier = t; c.boost = 0; save(); if (announce) toast(`Your Altitude Card is now ${CARD.cards[t].name}: a ${money(CARD.cards[t].line)} line.`, true); }
+  },
+  log(why, amount, kind, note) { econ.bank = [{ t: Date.now(), amount: m2(amount), why, kind, note }].concat(econ.bank || []).slice(0, 60); },
+};
+// The Vault (savings): yours, free to put in and take out.
+function vaultIn(amount) { amount = m2(Math.min(amount, depositable())); if (!(amount > 0)) return 0; const fromChips = m2(Math.max(0, amount - wallet)); if (fromChips > 0) { const r = takeChips(chips, fromChips); if (!r) return 0; chips = cleanChips(chips); wallet = m2(wallet + fromChips); } wallet = m2(wallet - amount); econ.savings = m2((econ.savings || 0) + amount); Card.log('Into the Vault', amount, 'in'); save(); return amount; }
+function vaultOut(amount) { amount = m2(Math.min(amount, econ.savings || 0)); if (!(amount > 0)) return 0; econ.savings = m2(econ.savings - amount); wallet = m2(wallet + amount); Card.log('Out of the Vault', amount, 'out'); save(); return amount; }
+
+/* ---------- the test build: "online" tables run inside the page on their own lobby, never on the casino server ---------- */
+let TEST_LOBBY = null;
+class TestConn {
+  constructor() { this.kind = 'online'; this.url = 'test'; this.handlers = new Set(); this.status = 'offline'; this.closed = false; }
+  on(h) { this.handlers.add(h); return this; }
+  emit(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => { for (const h of this.handlers) h(c); }, 0); }
+  open() { const p = profile(); this.pid = p.pid; if (!TEST_LOBBY) TEST_LOBBY = new Host.Lobby(Host.realClock, {}); this.lobby = TEST_LOBBY;
+    setTimeout(() => { this.status = 'online'; for (const h of this.handlers) h({ t: '_status', status: 'online' }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level() }, p), m => { if (!this.closed) this.emit(m); }); }, 30); return this; }
+  send(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => this.lobby && !this.closed && this.lobby.handle(this.pid, c), 0); }
+  close() { this.closed = true; this.status = 'offline'; }
+}
 function earnComps(theo, wagered) { const c = Math.max(0, Math.min(wagered * COMP_PER_BET, theo * COMP_CAP)); econ.comps = Math.round((econ.comps + c) * 10000) / 10000; }
 
 /* ---------- sound: soft synthesised effects through one gentle master bus ---------- */
@@ -261,7 +450,7 @@ const flipUp = (el, up = true) => {
 
 /* ---------- chips ---------- */
 const DENOMS = [
-  { v: 1000000, c: '#141416', e: '#d4af37', t: '#141416' }, { v: 500000, c: '#1f3f9c', e: '#f3d27a', t: '#0f2160' }, { v: 100000, c: '#8d1022', e: '#111114', t: '#5a0812' }, { v: 25000, c: '#0e6a6e', e: '#f3d27a', t: '#06393b' },
+  { v: 10000000, c: '#4b1468', e: '#e9e9f2', t: '#2b0a3d' }, { v: 5000000, c: '#0f5c4e', e: '#f6e7b2', t: '#073a31' }, { v: 1000000, c: '#141416', e: '#d4af37', t: '#141416' }, { v: 500000, c: '#1f3f9c', e: '#f3d27a', t: '#0f2160' }, { v: 100000, c: '#8d1022', e: '#111114', t: '#5a0812' }, { v: 25000, c: '#0e6a6e', e: '#f3d27a', t: '#06393b' },
   { v: 5000, c: '#7a4b23', e: '#f1d7a8' }, { v: 1000, c: '#e7b622', e: '#6a2600', t: '#3c1d00' }, { v: 500, c: '#6b2d8f', e: '#f3e9ff' },
   { v: 100, c: '#1b1b1d', e: '#f2f2f2' }, { v: 25, c: '#1e8a3d', e: '#ffffff' }, { v: 5, c: '#c41f2f', e: '#ffffff' }, { v: 1, c: '#f3f1ea', e: '#2b55b0', t: '#1b2c5a' }];
 const RACK = [1, 5, 25, 100, 500, 1000];
@@ -416,13 +605,14 @@ const IC = {
 
 /* ---------- felt cloth ---------- */
 // Every stakes level has its own table and room: the higher the limit, the richer the felt, rail and trim.
-const TIER_OF = {}; for (const g of ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps']) TIER_OF[g] = ['main', 'high', 'salon']; // Normal, High Roller, Mega Millionaire
+const TIER_OF = {}; for (const g of ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps']) TIER_OF[g] = ['main', 'high', 'salon', 'pres']; // Normal, High Roller, Mega Millionaire, Presidential Suite
 function tierOf(game, r) { const L = (typeof LIMITS !== 'undefined' && LIMITS[game]) || [], i = L.findIndex(([a, b]) => a === r.min && b === r.max); return (TIER_OF[game] || TIER_OF.bj)[i < 0 ? 0 : i]; }
 const TIERS = {
   low: { label: 'Low stakes', rail: ['#6b3320', '#3a160c', '#1c0905'], trim: 'rgba(255,214,170,.22)', felt: { bj: ['#16904f', '#0b6234', '#053a1d'], uth: ['#2366b8', '#13458a', '#08214a'], rou: ['#16904f', '#0b6234', '#053a1d'], bac: ['#1b8a5a', '#0d5e3b', '#04341f'], tcp: ['#1f5fa8', '#103f7a', '#061f42'], craps: ['#178a45', '#0c5f2e', '#043418'] } },
   main: { label: 'Normal', rail: ['#5b2c16', '#2e1208', '#120602'], trim: '#b98a3a', leather: true, felt: { bj: ['#0f8f6a', '#07604a', '#02362a'], uth: ['#1b7590', '#0f4d68', '#05263a'], rou: ['#13814a', '#0a5a32', '#03321b'], bac: ['#8a1f2e', '#5a0f1c', '#2a050b'], tcp: ['#5b2a86', '#3b175c', '#1b0830'], craps: ['#0f7d52', '#085a3a', '#023220'] } },
   high: { label: 'High Roller', rail: ['#34343a', '#16161a', '#060607'], trim: '#d4af37', leather: true, double: true, plaque: 'HIGH ROLLER', felt: { bj: ['#a3243a', '#681327', '#33060f'], uth: ['#22356f', '#121f48', '#070d24'], rou: ['#1b4a85', '#0e2a52', '#06152d'], bac: ['#16315f', '#0c1d3d', '#050c1f'], tcp: ['#1a6a4a', '#0d4a31', '#042617'], craps: ['#1d4f8a', '#0f2f57', '#06172e'] } },
   salon: { label: 'Mega Millionaire', rail: ['#221c14', '#0d0b08', '#030302'], trim: '#f3d27a', leather: true, double: true, gilt: true, damask: true, plaque: 'MEGA MILLIONAIRE', felt: { bj: ['#34343a', '#1a1a1e', '#08080a'], uth: ['#40205f', '#24113d', '#0e061a'], rou: ['#2c2c31', '#151518', '#070708'], bac: ['#2b2b30', '#141417', '#060607'], tcp: ['#3a1622', '#250b14', '#0f0408'], craps: ['#5a1018', '#3a0910', '#1a0306'] } },
+  pres: { label: 'Presidential Suite', rail: ['#1a1712', '#0a0907', '#020202'], trim: '#f6dc8a', leather: true, double: true, gilt: true, damask: true, plaque: 'PRESIDENTIAL SUITE', felt: { bj: ['#1d1a14', '#0e0c08', '#040302'], uth: ['#13182c', '#0a0d1a', '#03040a'], rou: ['#1b1914', '#0d0c09', '#040403'], bac: ['#1a1611', '#0c0a07', '#030202'], tcp: ['#24101a', '#14070e', '#060204'], craps: ['#1c1712', '#0d0a07', '#040302'] } },
 };
 // The rail and felt for any table outline (path builder P(offset)).
 function tierCloth(kind, tier, P, W, H, x0, y0, x1) {
@@ -527,7 +717,7 @@ class LocalConn {
   on(h) { this.handlers.add(h); return this; }
   // Copy every message, exactly like the network does, so the page never shares objects with the host it's talking to.
   emit(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => { for (const h of this.handlers) h(c); }, 0); }
-  open() { const p = profile(); this.pid = p.pid; this.lobby = new Host.Lobby(Host.realClock, { allowSolo: true }); this.lobby.hello(Object.assign({ v: PROTOCOL }, p), m => this.emit(m)); return this; }
+  open() { const p = profile(); this.pid = p.pid; this.lobby = new Host.Lobby(Host.realClock, { allowSolo: true }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level() }, p), m => this.emit(m)); return this; }
   send(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => this.lobby && this.lobby.handle(this.pid, c), 0); }
   close() { if (this.lobby) this.lobby.disconnect(this.pid); this.lobby = null; this.closed = true; }
 }
@@ -543,7 +733,7 @@ class NetConn {
     this.wakeT = setTimeout(() => { if (this.status === 'connecting' || this.status === 'reconnecting') this.setStatus('waking'); }, 4000);
     ws.onopen = () => {
       clearTimeout(this.wakeT); this.tries = 0; const p = profile();
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, pid: p.pid, secret: p.secret, name: p.name, avatar: p.avatar }));
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, pid: p.pid, secret: p.secret, name: p.name, avatar: p.avatar, lvl: Prog.level() }));
       this.setStatus('online'); for (const m of this.q.splice(0)) ws.send(JSON.stringify(m));
       clearInterval(this.pingT); this.pingT = setInterval(() => this.send({ t: 'ping' }), 20000);
     };
@@ -563,12 +753,14 @@ const Net = {
   server() { return settings.server || DEFAULT_SERVER; },
   whereOf(conn) { return conn.kind === 'solo' ? 'solo' : conn.url; },
   online() {
-    if (this.conn && !this.conn.closed && this.conn.url === this.server()) return this.conn;
+    if (this.conn && !this.conn.closed && (TEST ? this.conn.url === 'test' : this.conn.url === this.server())) return this.conn;
     if (this.conn) this.conn.close();
+    if (TEST) { const t = new TestConn(); this.conn = t; t.on(m => this.onMsg(m, t)); t.open(); return t; }
     const c = new NetConn(this.server()); this.conn = c; c.on(m => this.onMsg(m, c)); c.open(); return c;
   },
   onMsg(m, conn) {
     const mine = this.view && this.view.conn === conn;
+    const xevs = m && m.t === 'ev' ? m.evs : Array.isArray(m) ? m : null; if (xevs) for (const e of xevs) if (e && e.t === 'xp') Prog.award(e);
     switch (m.t) {
       case '_status': if (conn === this.conn) { this.status = m.status; renderOnline(); } if (mine) this.view.netStatus(m.status); return;
       case 'welcome': return this.onWelcome(m, conn);
@@ -804,6 +996,7 @@ class TableView {
   async on(e) {
     // balances: your bets come off as you place them; from the deal until the round settles, winnings wait
     if (e.t === 'round') { this.jpStart(e); this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(e.chips && p.pid in e.chips ? e.chips[p.pid] : p.chips); this.roundLooks = JSON.parse(JSON.stringify(this.looks)); }
+    if (e.t === 'xp') { const a = e.awards && e.awards[this.me]; if (a) xpFloat(a.xp); return; }
     if (e.t === 'side' || e.t === 'settle') this.sessSide(e);
     if (e.t === 'end' && e.wageredBy && e.wageredBy[this.me] > 0 && this.sess) this.sess.hands++;
     switch (e.t) {
@@ -836,7 +1029,7 @@ class TableView {
     const code = this.solo ? '' : `<button class="hb code" data-k="code" title="Copy the join code">${this.t.isPublic ? 'Public' : 'Private'} · <b>${esc(this.t.code)}</b></button>`;
     const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ...menuExtra, ['settings', IC.set, 'Options']].concat(DESKTOP ? [['full', IC.full, 'Full screen (F11)']] : []);
     hud.innerHTML = `<button class="hb" data-k="lobby" aria-label="Leave the table">${IC.back}<span class="t">Leave</span></button>
-      <div class="ttl">${esc(title)}<small>${money(this.r.min)}–${money(this.r.max)}</small>${TIERS[this.tier].plaque ? `<span class="tierbadge t-${this.tier}">${TIERS[this.tier].plaque}</span>` : ''}</div><button class="hb jp" data-k="promos" title="Altitude Jackpot and promotions"><span>Jackpot</span><b class="jpv">${jpMoney()}</b></button>${code}
+      <div class="ttl">${esc(title)}<small>${money(this.r.min)}–${money(this.r.max)}</small>${TIERS[this.tier].plaque ? `<span class="tierbadge t-${this.tier}">${TIERS[this.tier].plaque}</span>` : ''}</div>${xpPill()}<button class="hb jp" data-k="promos" title="Altitude Jackpot and promotions"><span>Jackpot</span><b class="jpv">${jpMoney()}</b></button>${code}
       ${this.solo ? '' : `<button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>`}
       <button class="hb${settings.coach ? ' on' : ''}" data-k="coach" aria-pressed="${settings.coach}" title="Coach highlights the best play">${IC.coach}<span class="t">Coach</span></button>
       <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
@@ -889,7 +1082,7 @@ class TableView {
   renderRack() {
     if (!this.rackEl) return; const can = this.canBet(), r = this.rack, total = chipsTotal(r);
     // only the chips you actually have, like a real rack; "Change chips" breaks or colors up
-    const dens = [1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 0.5].filter(d => (r[d] || 0) > 0);
+    const dens = [1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000, 0.5].filter(d => (r[d] || 0) > 0);
     if (!dens.includes(this.sel)) { const ok = dens.filter(d => d >= 1); this.sel = ok.length ? (ok.filter(d => d <= this.sel).pop() || ok[0]) : 25; }
     if (!dens.length) { this.rackEl.innerHTML = '<p class="rackempty">No chips at the table yet. <b>Buy chips</b> to play.</p>'; if (this.buyBtn) this.buyBtn.disabled = !(wallet > 0); if (this.exBtn) this.exBtn.disabled = true; return; }
     this.rackEl.innerHTML = dens.map(d => {
@@ -1079,7 +1272,7 @@ class TableView {
     for (let i = 0; i < this.plates.length; i++) {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
       el.className = 'plate' + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
-      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `${avatarHTML(p && p.avatar)}<span class="pn">${esc(p ? p.name : '…')}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
+      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `${avatarHTML(p && p.avatar)}<span class="pn">${p && p.lvl ? lvBadge(p.lvl, 'mini') : ''}${esc(p ? p.name : '…')}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
       el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : '';
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
       // Only seats with someone in them are drawn; open seats appear only while you're standing, so you can sit.
@@ -3333,7 +3526,7 @@ function bacOddsTabs(r) {
       <ul><li><b>Player</b> draws a third card on 0 to 5 and stands on 6 or 7.</li><li>If the Player stood, the <b>Banker</b> draws on 0 to 5 and stands on 6 or 7.</li><li>If the Player drew, the Banker's move depends on its total and the Player's third card:</li></ul>
       <div class="scroll"><table class="t"><tr><th>Banker has</th><th>Banker draws when the Player's third card is</th></tr><tr><td>0, 1, 2</td><td>Always draws</td></tr><tr><td>3</td><td>Anything except an 8</td></tr><tr><td>4</td><td>2 to 7</td></tr><tr><td>5</td><td>4 to 7</td></tr><tr><td>6</td><td>6 or 7</td></tr><tr><td>7</td><td>Stands</td></tr></table></div>
       <h4>At this table</h4><ul><li>Eight decks, dealt from a shoe. At the start of each shoe the dealer turns one card and burns that many more (tens and pictures count 10). The cut card comes out about 16 cards from the end: that hand is the last of the shoe.</li>
-      <li>Player or Banker: ${money(r.min)} to ${money(r.max)}. Tie: up to ${money(Math.round(r.max / 5))}. Side bets: up to ${money(Math.max(25, Math.round(r.max / 10)))} each, and they need a Player or Banker bet.</li>
+      <li>Player or Banker: ${money(r.min)} to ${money(r.max)}. Tie: up to ${money(Math.round(E.sideRef(r) / 5))}. Side bets: up to ${money(Math.max(25, Math.round(E.sideRef(r) / 10)))} each, and they need a Player or Banker bet.</li>
       <li>${ez ? '<b>EZ Baccarat</b>: no commission. A winning Banker bet pays even money, except a Banker win with a three-card 7, which pushes (the “Dragon 7”).' : 'A winning Banker bet pays 19 to 20 (even money less a 5% commission), rounded down to the nearest 50¢, as the dealer pays it in chips.'}</li>
       <li>Player and Banker bets push on a tie.</li></ul>` },
     { name: 'Bets & odds', html: () => `<div class="edge">Best bet on the table<br><b>Banker · ${(ez ? ed.ezb : ed.banker).toFixed(2)}%</b> <span class="note">Banker wins ${pc2(o.freq.banker)} of hands, Player ${pc2(o.freq.player)}, Tie ${pc2(o.freq.tie)}.</span></div>
@@ -3358,7 +3551,7 @@ function tcpOddsTabs(r) {
       <li>The dealer turns over and needs <b>Queen high or better</b> to qualify.</li></ol>
       <div class="scroll"><table class="t"><tr><th>What happens</th><th>Ante</th><th>Play</th></tr><tr><td>Dealer doesn't qualify</td><td>Pays 1 to 1</td><td>Pushes</td></tr><tr><td>Dealer qualifies, you win</td><td>Pays 1 to 1</td><td>Pays 1 to 1</td></tr><tr><td>Dealer qualifies, tie</td><td>Pushes</td><td>Pushes</td></tr><tr><td>Dealer qualifies and wins</td><td>Loses</td><td>Loses</td></tr></table></div>
       <h4>Hand ranks (three cards)</h4><p>Straight flush, then three of a kind, then a straight, then a flush, then a pair, then high card. With only three cards a straight is harder to get than a flush, so it ranks higher. A-2-3 is the lowest straight, and A-K-Q the highest.</p>
-      <h4>At this table</h4><ul><li>Ante ${money(r.min)} to ${money(r.max)}, and keep as much again for the Play bet. Pair Plus up to ${money(r.max)} (a Pair Plus bet on its own needs ${money(r.min)}).${six ? ` The 6 Card Bonus is $1 to ${money(E.SIX_MAX)} and needs an Ante.` : ''}</li>
+      <h4>At this table</h4><ul><li>Ante ${money(r.min)} to ${money(r.max)}, and keep as much again for the Play bet. Pair Plus up to ${money(E.sideRef(r))} (a Pair Plus bet on its own needs ${money(r.min)}).${six ? ` The 6 Card Bonus is $1 to ${money(E.SIX_MAX)} and needs an Ante.` : ''}</li>
       <li>The <b>Ante Bonus</b> pays on your hand whenever you Play, win or lose: straight flush 5 to 1, three of a kind 4 to 1, straight 1 to 1.</li></ul>` },
     { name: 'Odds & pay tables', html: () => `<div class="edge">Ante &amp; Play, best strategy<br><b>${TCP_EDGE.ante.toFixed(2)}%</b> <span class="note">of the Ante. Counting the Play bet too, that is 2.01% of everything you put down.</span></div>
       <div class="scroll"><table class="t"><tr><th>Your hand</th><th>Chance</th><th>Pair Plus</th><th>Ante Bonus</th></tr>
@@ -3387,7 +3580,7 @@ function crapsOddsTabs(r) {
       <h4>Odds: the best bet in the casino</h4><p>Once your Pass Line or Come bet has a point, you can back it with <b>free odds</b>, paid at the true odds, so the house has no edge on them at all. This table allows ${oddsTxt}. Press <b>Max odds</b> to take the most allowed.</p>
       <ul><li>Odds pay 2 to 1 on 4 and 10, 3 to 2 on 5 and 9, 6 to 5 on 6 and 8${cl ? ', 3 to 1 on 3 and 11, and 6 to 1 on 2 and 12' : ''}.</li>${cl ? '' : '<li>Laying odds behind a Don’t bet pays the other way round: 1 to 2 on 4 and 10, 2 to 3 on 5 and 9, 5 to 6 on 6 and 8.</li>'}
       <li>Come bets work like a Pass Line bet that starts on the next roll. Their odds are "off" on a come-out roll: if a 7 or the number rolls then, the odds come back to you.</li></ul>
-      <h4>At this table</h4><ul><li>Line, Come, Place, Field and Big 6/8 bets: ${money(r.min)} to ${money(r.max)}. Hardways up to ${money(Math.round(r.max / 4))}, one-roll bets up to ${money(Math.round(r.max / 10))}.</li>
+      <h4>At this table</h4><ul><li>Line, Come, Place, Field and Big 6/8 bets: ${money(r.min)} to ${money(r.max)}. Hardways up to ${money(Math.round(E.sideRef(r) / 4))}, one-roll bets up to ${money(Math.round(E.sideRef(r) / 10))}.</li>
       <li>Place bets and hardways are off on the come-out roll.${cl ? ' There are no Don’t Pass or Don’t Come bets and no Fire Bet at Crapless Craps.' : ''}</li>
       <li>Payouts that aren't a whole number of half-dollars are rounded down to the nearest 50¢, so bet Place 6 and 8 in $6s and Place 5 and 9 in $5s to be paid in full.</li></ul>` },
     { name: 'Bets & odds', html: () => `<div class="edge">Pass Line with full odds<br><b>${comb.toFixed(3)}%</b> <span class="note">of all you put down (the Pass Line alone: ${e.pass.toFixed(2)}%).</span></div>
@@ -3958,7 +4151,7 @@ function openStats(first) {
 /* =====================================================================
    Money screens: chip stacks, cashier cage, sitting down, options
    ===================================================================== */
-const DEN_SHOW = [0.5, 1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000];
+const DEN_SHOW = [0.5, 1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000];
 // A real-looking stack seen from slightly above: round chips with edge inserts that wrap around the rim,
 // each chip turned a little differently, shaded like a cylinder, with the value on the top chip's face.
 const lighten = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = c => Math.round(c + (255 - c) * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
@@ -4002,7 +4195,7 @@ function wireSteppers(el, id, have, pick, onChange) {
 }
 
 /* ---------- choosing a table, then what to bring ---------- */
-const STAKES = {}; for (const g of ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps']) STAKES[g] = ['Normal', 'High Roller', 'Mega Millionaire'];
+const STAKES = {}; for (const g of ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps']) STAKES[g] = ['Normal', 'High Roller', 'Mega Millionaire', 'Presidential Suite'];
 const needFor = (game, min) => min * (game === 'uth' || game === 'tcp' ? 2 : 1); // Hold'em needs an Ante and a Blind; Three Card Poker an Ante and the Play
 const worthNow = () => m2(wallet + chipsTotal(chips));
 const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card Poker', craps: 'Craps', poker: 'Texas Hold’em Poker' }, GSHORT = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: '3 Card Poker', craps: 'Craps', poker: 'Poker' };
@@ -4016,6 +4209,7 @@ const BJ_TIER_RULES = [
   { decks: 6, h17: true, bjPays: 1.5, das: true, surrender: true, rsa: false },    // Normal ($10): six decks, dealer hits soft 17
   { decks: 6, h17: false, bjPays: 1.5, das: true, surrender: true, rsa: true },    // High Roller ($100): dealer stands on soft 17
   { decks: 2, h17: false, bjPays: 1.5, das: true, surrender: false, rsa: false },  // Mega Millionaire: hand-pitched double deck
+  { decks: 2, h17: false, bjPays: 1.5, das: true, surrender: true, rsa: true },    // Presidential Suite: double deck, the best rules in the house
 ];
 const BJ_GAMES = [
   { v: 'std', name: 'Blackjack', blurb: 'The classic game. Better rules at higher stakes, like a real casino.' },
@@ -4067,15 +4261,18 @@ function edgeLine(game, r) {
 function openSetup(o) {
   const vOf = g => { const L = VARIANTS[g]; if (!L) return null; const want = g === o.game ? o.variant : null, last = settings[g + 'Variant'] || (g === 'bj' ? settings.bjVariant : null); return L.some(x => x.v === want) ? want : L.some(x => x.v === last) ? last : L[0].v; };
   const st = { game: o.game || 'bj', pub: '1', custom: null }; st.variant = vOf(st.game); // multiplayer tables are public unless you make them private
-  const pickStake = g => { const w = worthNow(), L = LIMITS[g], last = settings[g] || {}; let i = L.findIndex(([a, b]) => a === last.min && b === last.max); if (i < 0 || needFor(g, L[i][0]) * 5 > w) i = Math.max(0, L.findIndex(([a]) => needFor(g, a) <= w)); return i; };
+  const stLock = (g, i) => Prog.lock(g, st.variant, i);
+  const pickStake = g => { const w = worthNow(), L = LIMITS[g], last = settings[g] || {}; let i = L.findIndex(([a, b]) => a === last.min && b === last.max); if (i < 0 || needFor(g, L[i][0]) * 5 > w || stLock(g, i)) i = Math.max(0, L.findIndex(([a], k) => needFor(g, a) <= w && !stLock(g, k))); return i; };
+  { const VL0 = VARIANTS[st.game]; if (VL0 && Prog.lock(st.game, st.variant, 0)) { const ok = VL0.find(x => !Prog.lock(st.game, x.v, 0)); if (ok) st.variant = ok.v; } }
   let li = pickStake(st.game);
   const rulesNow = () => Object.assign(presetRules(st.game, li, st.variant), st.custom || {});
   const vname = () => (VARIANTS[st.game] || []).find(x => x.v === st.variant);
   const body = () => {
     const g = st.game, w = worthNow(), rules = rulesNow(), VL = VARIANTS[g];
-    const games = VL && VL.length > 1 ? `<h4>Game</h4><div class="vgames${VL.length < 4 ? ' two' : ''}">${VL.map(x => `<button type="button" class="vgame${x.v === st.variant ? ' on' : ''}" data-v="${x.v}"><b>${x.name}</b><span>${x.blurb}</span></button>`).join('')}</div>` : '';
-    const stakes = LIMITS[g].map(([a, b], i) => { const need = needFor(g, a), can = need <= w, tier = TIER_OF[g][i], pr = Object.assign(presetRules(g, i, st.variant), st.custom || {});
-      return `<button type="button" class="stake t-${tier}${i === li ? ' on' : ''}" data-li="${i}" ${can ? '' : 'disabled'}>${tierSwatch(g, tier)}<span class="sk"><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]}</span><em>${presetLine(g, pr)}</em>${can ? '' : `<small>Bring ${money(need)}+</small>`}</span></button>`; }).join('');
+    const games = VL && VL.length > 1 ? `<h4>Game</h4><div class="vgames${VL.length < 4 ? ' two' : ''}">${VL.map(x => { const lk = Prog.lock(g, x.v, 0); return `<button type="button" class="vgame${x.v === st.variant ? ' on' : ''}${lk ? ' locked' : ''}" data-v="${x.v}" ${lk ? `data-need="${lk.level}"` : ''}><b>${lk ? IC_LOCK : ''}${x.name}</b><span>${lk ? `Opens at level ${lk.level}` : x.blurb}</span></button>`; }).join('')}</div>` : '';
+    const stakes = LIMITS[g].map(([a, b], i) => { const lk = stLock(g, i), need = needFor(g, a), can = need <= w && !lk, tier = TIER_OF[g][i], pr = Object.assign(presetRules(g, i, st.variant), st.custom || {});
+      if (lk) return `<button type="button" class="stake t-${tier} locked" disabled>${tierSwatch(g, tier)}<span class="sk"><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]} · ${PROG.tiers[i].mult}× XP</span><small>${IC_LOCK} Opens at level ${lk.level}</small></span></button>`;
+      return `<button type="button" class="stake t-${tier}${i === li ? ' on' : ''}" data-li="${i}" ${can ? '' : 'disabled'}>${tierSwatch(g, tier)}<span class="sk"><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]} · ${PROG.tiers[i].mult}× XP</span><em>${presetLine(g, pr)}</em>${can ? '' : `<small>Bring ${money(need)}+</small>`}</span></button>`; }).join('');
     const fixed = g === 'bj' && (st.variant === 'free' || st.variant === 'dx' || st.variant === 'ddm');
     const custom = g === 'bj' ? (fixed ? `<p class="note">${vname().name} always uses its own rules, so there is nothing to customise.</p>` : `<div class="rgrid"><div><label>Blackjack pays</label>${seg('bjPays', [[1.5, '3 to 2'], [1.2, '6 to 5']], rules.bjPays)}</div>
         <div><label>Dealer on soft 17</label>${seg('h17', [[1, 'Hits'], [0, 'Stands']], rules.h17 ? 1 : 0)}</div>
@@ -4087,7 +4284,7 @@ function openSetup(o) {
       : g === 'craps' ? `<div class="rgrid"><div class="wide"><label>Free odds allowed</label>${seg('odds', [[3, '3-4-5×'], [10, '10×'], [100, '100×']], rules.odds)}</div></div>`
       : g === 'bac' ? `<p class="note">Baccarat is dealt the same way at every table: eight decks and the fixed drawing rules. Only the limits change.</p>`
       : `<div class="rgrid"><div class="wide"><label>Even-money bets when 0 or 00 comes up</label>${seg('surrender', [[0, 'Lose (standard Las Vegas)'], [1, 'Lose half (Atlantic City surrender)']], rules.surrender ? 1 : 0)}</div></div>`;
-    const anyStake = LIMITS[g].some(([a]) => needFor(g, a) <= w);
+    const anyStake = LIMITS[g].some(([a], i) => needFor(g, a) <= w && !stLock(g, i)) && !stLock(g, li);
     return `${o.mode === 'host' ? `<div class="rgrid"><div class="wide"><label>Game</label>${seg('game', Host.GAMES.map(x => [x, GSHORT[x]]), g)}</div><div class="wide"><label>Who can join</label>${seg('pub', [['1', 'Public: anyone can join'], ['0', 'Private: join code only']], st.pub)}</div></div>` : ''}
       ${games}<h4>Table</h4><div class="stakes">${stakes}</div>
       ${anyStake ? '' : `<p class="warn">You have ${money(w)} in cash and chips: not enough for any table. Claim your daily allowance or comeback cash at the Cashier.</p>`}
@@ -4098,11 +4295,11 @@ function openSetup(o) {
   };
   const after = el => {
     wireSeg(el, (k, v) => {
-      if (k === 'game') { st.game = v; st.custom = null; st.variant = vOf(v); li = pickStake(v); return redraw(); }
+      if (k === 'game') { const lk = Prog.lock(v, vOf(v), 0); if (lk && !(VARIANTS[v] || []).some(x => !Prog.lock(v, x.v, 0))) { toast(`Reach level ${lk.level} to host ${GNAME[v]}.`); return redraw(); } st.game = v; st.custom = null; st.variant = vOf(v); if (VARIANTS[v] && Prog.lock(v, st.variant, 0)) st.variant = VARIANTS[v].find(x => !Prog.lock(v, x.v, 0)).v; li = pickStake(v); return redraw(); }
       if (k === 'pub') { st.pub = v; return; }
       st.custom = Object.assign({}, st.custom, { [k]: k === 'trips' || k === 'pp' || k === 'six' ? v : k === 'bjPays' ? +v : ['h17', 'das', 'surrender', 'rsa'].includes(k) ? v === '1' : +v }); redraw();
     });
-    el.querySelectorAll('.vgame').forEach(b => b.onclick = () => { st.variant = b.dataset.v; st.custom = null; Snd.chip(1); redraw(); });
+    el.querySelectorAll('.vgame').forEach(b => b.onclick = () => { if (b.dataset.need) return toast(`Reach level ${b.dataset.need} to play this game.`); st.variant = b.dataset.v; st.custom = null; if (stLock(st.game, li)) li = pickStake(st.game); Snd.chip(1); redraw(); });
     el.querySelectorAll('.stake').forEach(b => b.onclick = () => { li = +b.dataset.li; Snd.chip(1); redraw(); });
     const rs = el.querySelector('#su-reset'); if (rs) rs.onclick = () => { st.custom = null; redraw(); };
     el.querySelector('#su-sit').onclick = () => {
@@ -4138,9 +4335,8 @@ function useSave(id, quiet) {
 function createSave(name, ai, start = START_CASH) {
   const id = 's' + rhex(5);
   saves.list.push({ id, name: Host.cleanName(name), avatar: avatarOf(ai), created: Date.now(), start }); raw.set('saves', saves);
-  raw.set(`s.${id}.wallet`, start); raw.set(`s.${id}.econ`, { v: 2, comps: 0, lastDaily: 0, lastComeback: 0, debt: start, bank: [{ t: Date.now(), amount: start, why: 'Starting cash' }] });
+  raw.set(`s.${id}.wallet`, START_CASH); raw.set(`s.${id}.econ`, { v: 2, season: 118, welcomed: false, comps: 0, lastDaily: 0, lastComeback: 0, debt: 0, savings: 0, xp: 0, bank: [], card: { tier: 0 } });
   useSave(id, true); Snd.cash();
-  toast(`Welcome to Altitude, ${curSave().name}. You took ${money(start)} out of the bank to start: make it grow.`, true);
 }
 const startOf = id => ((saves.list.find(x => x.id === id) || {}).start) || START_CASH;
 // The ATM: take cash out of your (pretend) bank account. Every withdrawal adds to your bank debt, shown in the lobby.
@@ -4202,11 +4398,10 @@ function openSaveEditor(o = {}) {
     ${m ? '' : `<p class="lead">Pick the name other players see at your table, a profile picture, and how much cash to take out of the bank to start.</p>`}
     <div class="sv-top"><span id="sv-prev">${avatarHTML(avatarOf(ai), 'huge')}</span><label class="fld grow">Table name<input id="sv-name" maxlength="18" value="${m ? esc(m.name) : ''}" placeholder="${idea}" spellcheck="false"></label></div>
     <h4>Profile picture</h4>${avGrid(ai)}
-    ${m ? '' : `<h4>Starting cash</h4><div class="startpick" role="radiogroup" aria-label="Starting cash">${START_CHOICES.map(v => `<button type="button" class="bi${v === START_CASH ? ' on' : ''}" data-start="${v}"><b>${money(v)}</b><span>${v <= 50 ? 'Hard mode' : v <= 100 ? 'Classic' : v <= 500 ? 'Comfortable' : 'High roller'}</span></button>`).join('')}</div>
-      <p class="note">It comes out of your bank account at the ATM, so it counts toward your bank debt (just a number: it never costs you anything).</p>`}
+    ${m ? '' : `<p class="note">Every save starts at level 1 with ${money(START_CASH)} in cash.</p>`}
     <div class="row end">${m || !first ? '<button class="btn-o" id="sv-cancel">Cancel</button>' : ''}<button class="btn-g" id="sv-go">${m ? 'Save changes' : `Start with ${money(START_CASH)}`}</button></div>
     ${m ? `<div class="danger"><h4>Start fresh</h4><p class="note">This save: ${money(sum.worth)} in cash and chips · ${sum.hands.toLocaleString()} hands played.</p>
-      <div class="row"><button class="btn-o sm" data-wipe="stats">Reset stats</button><button class="btn-o sm" data-wipe="money">Reset money to ${money(startOf(m.id))}</button><button class="btn-o sm" data-wipe="all">Reset both</button><button class="btn-o sm bad" data-wipe="delete">Delete save</button></div></div>` : ''}`,
+      <div class="row"><button class="btn-o sm" data-wipe="stats">Reset stats</button><button class="btn-o sm bad" data-wipe="delete">Delete save</button></div></div>` : ''}`,
     after: el => {
       const nm = el.querySelector('#sv-name'); nm.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.querySelector('#sv-go').click(); });
       wireAvGrid(el, i => { ai = i; el.querySelector('#sv-prev').innerHTML = avatarHTML(avatarOf(i), 'huge'); });
@@ -4232,7 +4427,7 @@ function openSaves() {
   openModal('Saves', [{ name: 'Saves', html: () => `<p class="note">Each save keeps its own name, picture, cash, chips and stats.</p><div class="saves">${saves.list.map(m => { const x = saveSummary(m.id), on = m.id === SLOT;
       return `<div class="svcard${on ? ' on' : ''}">${avatarHTML(m.avatar, 'big')}<div class="sv-i"><b>${esc(m.name)}</b><span>${money(x.worth)} · ${x.hands.toLocaleString()} hands</span></div>
         <div class="sv-b">${on ? '<span class="pill">Playing</span>' : `<button class="btn-g sm" data-use="${m.id}">Play</button>`}<button class="btn-o sm" data-edit="${m.id}">Edit</button></div></div>`; }).join('')}
-      <button class="svcard add" id="sv-new"><span class="plus">+</span><div class="sv-i"><b>New save</b><span>Start with ${money(START_CHOICES[0])} to ${money(START_CHOICES[START_CHOICES.length - 1])}</span></div></button></div>`,
+      <button class="svcard add" id="sv-new"><span class="plus">+</span><div class="sv-i"><b>New save</b><span>Level 1 with ${money(START_CASH)}</span></div></button></div>`,
     after: el => {
       el.querySelectorAll('[data-use]').forEach(b => b.onclick = () => useSave(b.dataset.use));
       el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openSaveEditor({ id: b.dataset.edit }));
@@ -4241,7 +4436,7 @@ function openSaves() {
 }
 
 // At the table: swap chips with the dealer for bigger or smaller ones. The total never changes.
-const BREAK = { 1000000: [500000, 2], 500000: [100000, 5], 100000: [25000, 4], 25000: [5000, 5], 5000: [1000, 5], 1000: [500, 2], 500: [100, 5], 100: [25, 4], 25: [5, 5], 5: [1, 5], 1: [0.5, 2] };
+const BREAK = { 10000000: [5000000, 2], 5000000: [1000000, 5], 1000000: [500000, 2], 500000: [100000, 5], 100000: [25000, 4], 25000: [5000, 5], 5000: [1000, 5], 1000: [500, 2], 500: [100, 5], 100: [25, 4], 25: [5, 5], 5: [1, 5], 1: [0.5, 2] };
 const UPTO = Object.fromEntries(Object.entries(BREAK).map(([big, [small, k]]) => [small, [+big, k]]));
 function openExchange(view) {
   const r = view.rack;
@@ -4285,7 +4480,15 @@ function openBuyChips(view, first) {
       inp.oninput = () => { el.querySelectorAll('.bi').forEach(x => x.classList.toggle('on', +x.dataset.v === amt() || (x.dataset.v === 'all' && amt() === cash))); upd(); };
       el.querySelector('#bc-go').onclick = () => { const a = amt(); if (!a) return; closeModal(); view.buyChips(a); };
       upd();
-    } }]);
+    } }, markerTab(view)], cash < need && !Card.why() ? 1 : 0);
+}
+// Sign a marker: chips from the dealer on your Altitude Card (the same draw as at the Bank: same limit, wait and fee).
+function markerTab(view) {
+  return { name: 'Sign a marker', html: () => { const why = Card.why(), m = Card.limit(), opts = [...new Set([0.25, 0.5, 1].map(f => Math.max(1, Math.floor(m * f))))].filter(v => v >= 1);
+    return `<div class="ccard mini k-${Card.key()}" style="--img:url(${ART['card-' + Card.key()]})"><span class="cc-bal"><small>Owed</small>${money(Card.owed())}</span><span class="cc-line">Line ${money(Card.line())}</span></div>
+      <p class="note">The dealer brings a marker to sign and gives you chips. It goes on your ${Card.info().name} card with a ${CARD.fee * 100}% fee. Most ${money(Card.maxDraw())} a marker, one every ${CARD.wait / 60000} minutes.</p>
+      ${why ? `<p class="note warn">${why}</p>` : `<div class="buyin">${opts.map(v => `<button class="bi" data-mk="${v}"><b>${money(v)}</b><span>Owe ${money(m2(v * (1 + CARD.fee)))}</span></button>`).join('')}</div>`}`; },
+    after: el => el.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { const got = Card.draw(+b.dataset.mk, 'Marker at a table'); if (!got) return toast(Card.why() || 'The marker was refused.'); closeModal(); Snd.cash(); view.buyChips(got); toast(`Marker signed: ${money(got)} in chips. You owe ${money(Card.owed())}.`, true); }) };
 }
 
 const MIXES = [['up', 'Fewest chips (colored up)'], ['5', 'For a $5–$10 table'], ['15', 'For a $15–$25 table'], ['100', 'For a $100 table']];
@@ -4314,7 +4517,7 @@ function openCashier(first) {
       after: el => {
         const pick = Object.assign({}, chips); const upd = () => { const t = el.querySelector('#co-tot'); if (t) t.textContent = money(chipsTotal(pick)); };
         wireSteppers(el, 'co-steps', chips, pick, upd);
-        el.querySelector('#co-go').onclick = () => { const a = chipsTotal(pick); if (!a) return; for (const d in pick) chips[d] -= pick[d]; chips = cleanChips(chips); wallet = m2(wallet + a); save(); Snd.cash(); toast(`Cashed out ${money(a)}.`, true); openCashier(1); renderLobby(); };
+        el.querySelector('#co-go').onclick = () => { const a = chipsTotal(pick); if (!a) return; for (const d in pick) chips[d] -= pick[d]; chips = cleanChips(chips); const col = Card.collect(a); wallet = m2(wallet + a - col); save(); Snd.cash(); toast(col ? `Cashed out ${money(a)}. ${money(col)} went to your Altitude Card.` : `Cashed out ${money(a)}.`, true); openCashier(1); renderLobby(); };
         el.querySelector('#co-up').onclick = () => { const before = chipCount(chips); chips = colorUp(chipsTotal(chips)); save(); Snd.chip(3); toast(`Colored up: ${before} chips became ${chipCount(chips)}.`, true); openCashier(1); renderLobby(); };
       } },
     { name: 'Rewards', html: () => {
@@ -4336,31 +4539,42 @@ function openCashier(first) {
   openModal('Cashier', tabs, first || 0);
 }
 
-function openATM(tab = 0) {
-  const log = () => (econ.bank || []).slice(0, 8).map(x => `<tr><td>${new Date(x.t).toLocaleDateString()}</td><td>${esc(x.why)}</td><td class="${x.kind === 'in' ? 'pos' : 'neg'}">${x.kind === 'in' ? '+' : '−'}${money(x.amount)}</td></tr>`).join('');
-  const screen = () => `<div class="atm-screen"><span>ALTITUDE BANK</span><b>Savings ${money(econ.savings || 0)}</b><small>Bank debt ${money(econ.debt || 0)} · cash in hand ${money(wallet)}</small></div>`;
-  const form = (k, verb, presets, note) => ({ name: verb, html: () => `<div class="atm">${screen()}<p class="note">${note}</p>
-      <div class="buyin">${presets.map(v => `<button class="bi" data-v="${v}" ${k === 'in' && typeof v === 'number' && v > depositable() ? 'disabled' : ''}><b>${v === 'all' ? money(wallet) : v === 'max' ? money(depositable()) : money(v)}</b><span>${v === 'all' ? 'All my cash' : v === 'max' ? 'Max: cash and chips' : verb}</span></button>`).join('')}</div>
-      <div class="row2"><label class="fld">Other amount<input id="atm-amt" type="number" min="1" ${k === 'in' ? `max="${Math.floor(depositable())}"` : ''} step="1" placeholder="${k === 'in' ? `Up to ${money(depositable())}` : 'Any amount'}"></label><div class="row end">${k === 'in' ? '<button class="btn-o" id="atm-max">Max</button>' : ''}<button class="btn-g" id="atm-go" disabled>${verb}</button></div></div>
-      ${log() ? `<h4>Recent activity</h4><div class="scroll"><table class="t">${log()}</table></div>` : ''}</div>`,
-    after: el => {
-      const inp = el.querySelector('#atm-amt'), go = el.querySelector('#atm-go'); inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
-      const max = k === 'in' ? depositable() : 1e12, amt = () => { const v = k === 'in' && inp.dataset.max ? max : Math.floor(+inp.value || 0); return v >= 1 && v <= max + 1e-9 ? v : 0; };
-      const mx = el.querySelector('#atm-max'); if (mx) mx.onclick = () => { inp.value = max; inp.dataset.max = '1'; inp.oninput(); };
-      inp.addEventListener('input', e => { if (e.isTrusted) delete inp.dataset.max; });
-      inp.oninput = () => { go.disabled = !amt(); go.textContent = amt() ? `${verb} ${money(amt())}` : verb; };
-      const run = v => {
-        if (k === 'out') { const fromSave = Math.min(econ.savings || 0, v); if (!bankWithdraw(v, 'ATM withdrawal')) return; Snd.cash(); toast(`${money(v)} in cash${fromSave ? `, ${money(fromSave)} of it from savings` : ''}. Bank debt: ${money(econ.debt)}.`, true); }
-        else { const r = bankDeposit(v); if (!r) return; Snd.chip(2); toast(r.repaid && !econ.debt ? `Debt paid off!${r.saved ? ` ${money(r.saved)} went into savings.` : ''}` : r.repaid ? `${money(r.repaid)} paid toward your debt. ${money(econ.debt)} to go.` : `${money(r.saved)} saved. Savings: ${money(econ.savings)}.`, true); }
-        openATM(k === 'in' ? 1 : 0); renderLobby(); };
-      el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => run(b.dataset.v === 'all' ? wallet : b.dataset.v === 'max' ? depositable() : +b.dataset.v));
-      go.onclick = () => { const v = amt(); if (!v) { toast(k === 'in' ? `Enter an amount up to ${money(depositable())}.` : 'Enter an amount of $1 or more.'); return; } run(v); };
-    } });
-  const tabs = [form('out', 'Withdraw', START_CHOICES, 'Cash comes out of your savings first. Anything more is borrowed and adds to your bank debt. The debt is only a number to keep you honest: it never costs you anything.'),
-    form('in', 'Deposit', START_CHOICES.filter(v => v <= depositable()).concat(wallet >= 1 ? ['all'] : [], chipsTotal(chips) > 0 ? ['max'] : []), 'Deposits pay off your bank debt first. Once it’s cleared, the rest goes into savings, safe from the tables, ready to withdraw any time. Cash goes in first, then chips from your tray.')];
-  if (tab) tabs.unshift(tabs.splice(tab, 1)[0]);
-  openModal('ATM', tabs);
+// The Bank (1.18): your Vault (savings, free in and out) and the Altitude Card (the casino's credit line).
+function openBank(tab = 0) {
+  Card.sweep(); Card.checkUpgrade(true);
+  const cardFace = () => { const c = Card.info(), w = Card.waitLeft(), why = Card.why();
+    return `<div class="ccard k-${Card.key()}" style="--img:url(${ART['card-' + Card.key()]})"><span class="cc-name">${esc(curSave().name)}</span><span class="cc-bal"><small>Balance</small>${money(Card.owed())}</span><span class="cc-line">Line ${money(Card.line())}</span></div>
+      <div class="ccstats"><div><span>Available</span><b>${money(Math.max(0, Card.line() - Card.owed()))}</b></div><div><span>Most per draw</span><b>${money(Card.maxDraw())}</b></div><div><span>Next draw</span><b>${w > 0 ? `${Math.ceil(w / 60000)} min` : 'Now'}</b></div><div><span>On-time streak</span><b>${Card.st().streak || 0}</b></div></div>
+      ${why ? `<p class="note warn">${why}</p>` : ''}`; };
+  const log = () => (econ.bank || []).slice(0, 10).map(x => `<tr><td>${new Date(x.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>${esc(x.why)}${x.note ? ` <small>${esc(x.note)}</small>` : ''}</td><td class="${x.kind === 'in' ? 'pos' : 'neg'}">${x.kind === 'in' ? '−' : '+'}${money(x.amount)}</td></tr>`).join('');
+  const amtRow = (id, ph) => `<div class="row2"><label class="fld">Other amount<input id="${id}" type="number" min="1" step="1" placeholder="${ph}"></label><div class="row end"><button class="btn-g" id="${id}-go">Go</button></div></div>`;
+  const wireAmt = (el, id, max, run) => { const inp = el.querySelector('#' + id), go = el.querySelector('#' + id + '-go'); inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go.click(); }); go.onclick = () => { const v = Math.floor(+inp.value || 0); if (!(v >= 1) || v > max() + 1e-9) return toast(`Enter an amount from $1 to ${money(max())}.`); run(v); }; };
+  const draws = () => { const m = Card.limit(); return [0.2, 0.5, 1].map(f => Math.max(1, Math.floor(m * f / (m >= 1000 ? 100 : 1)) * (m >= 1000 ? 100 : 1))).filter((v, i, a) => v >= 1 && a.indexOf(v) === i); };
+  openModal('Bank', [
+    { name: 'Altitude Card', html: () => `<div class="bank">${cardFace()}
+        <h4>Draw cash</h4><p class="note">Every draw adds a ${CARD.fee * 100}% fee to what you owe. Most ${money(Card.maxDraw())} a draw, one draw every ${CARD.wait / 60000} minutes. At a table, <b>Sign a marker</b> does the same for chips.</p>
+        <div class="buyin">${draws().map(v => `<button class="bi" data-draw="${v}" ${Card.why() ? 'disabled' : ''}><b>${money(v)}</b><span>Owe ${money(m2(v * (1 + CARD.fee)))}</span></button>`).join('')}</div>
+        ${Card.owed() > 0 ? `<h4>Pay it back</h4><p class="note">Pay a draw off within 24 hours to grow your on-time streak: every ${CARD.streak} on time raise your line ${CARD.boost * 100}%. While you owe, ${CARD.collect * 100}% of every chip cash-out goes to the card.</p>
+        <div class="buyin">${[...new Set([Math.min(Card.owed(), depositable()), Math.min(Math.ceil(Card.owed() / 2), depositable())])].filter(v => v >= 0.01).map(v => `<button class="bi" data-pay="${v}"><b>${money(v)}</b><span>${v >= Card.owed() ? 'Pay in full' : 'Pay half'}</span></button>`).join('')}</div>${amtRow('pay-amt', `Up to ${money(Math.min(Card.owed(), depositable()))}`)}` : ''}
+        <p class="note">Cards grow with you: ${CARD.cards.map(c => `${c.name} ${money(c.line)} (level ${c.level})`).join(' · ')}. An upgrade needs your balance under half your line.</p></div>`,
+      after: el => {
+        el.querySelectorAll('[data-draw]').forEach(b => b.onclick = () => { const got = Card.draw(+b.dataset.draw); if (!got) return toast(Card.why() || 'You can’t draw that now.'); Snd.cash(); toast(`${money(got)} in cash on your ${Card.info().name} card. You owe ${money(Card.owed())}.`, true); openBank(0); renderLobby(); });
+        el.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => { const p = Card.pay(+b.dataset.pay); if (!p) return; Snd.chip(2); toast(Card.owed() ? `${money(p)} paid. ${money(Card.owed())} to go.` : 'Card paid off in full.', true); openBank(0); renderLobby(); });
+        if (el.querySelector('#pay-amt')) wireAmt(el, 'pay-amt', () => Math.min(Card.owed(), depositable()), v => { const p = Card.pay(v); if (p) { Snd.chip(2); toast(`${money(p)} paid.`, true); openBank(0); renderLobby(); } });
+      } },
+    { name: 'Vault', html: () => `<div class="bank"><div class="vault"><span>Vault</span><b>${money(econ.savings || 0)}</b><small>Safe from the tables. Free to put in and take out.</small></div>
+        <h4>Take out</h4><div class="buyin">${[1000, 5000, 25000, 'all'].filter(v => v === 'all' ? econ.savings > 0 : v <= (econ.savings || 0)).map(v => `<button class="bi" data-out="${v}"><b>${money(v === 'all' ? econ.savings : v)}</b><span>${v === 'all' ? 'Everything' : 'Take out'}</span></button>`).join('') || '<p class="note">Your Vault is empty.</p>'}</div>
+        <h4>Put in</h4><div class="buyin">${[100, 1000, 10000].filter(v => v <= depositable()).concat(depositable() >= 1 ? ['max'] : []).map(v => `<button class="bi" data-in="${v}"><b>${money(v === 'max' ? depositable() : v)}</b><span>${v === 'max' ? 'All cash and chips' : 'Put in'}</span></button>`).join('') || '<p class="note">Nothing to put in.</p>'}</div>
+        ${amtRow('vin-amt', `Up to ${money(depositable())}`)}</div>`,
+      after: el => {
+        el.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { const v = vaultOut(b.dataset.out === 'all' ? econ.savings : +b.dataset.out); if (v) { Snd.cash(); toast(`${money(v)} out of your Vault.`, true); openBank(1); renderLobby(); } });
+        el.querySelectorAll('[data-in]').forEach(b => b.onclick = () => { const v = vaultIn(b.dataset.in === 'max' ? depositable() : +b.dataset.in); if (v) { Snd.chip(2); toast(`${money(v)} into your Vault.`, true); openBank(1); renderLobby(); } });
+        wireAmt(el, 'vin-amt', depositable, v => { if (vaultIn(v)) { Snd.chip(2); openBank(1); renderLobby(); } });
+      } },
+    { name: 'History', html: () => log() ? `<div class="scroll"><table class="t">${log()}</table></div>` : '<p class="note">Nothing yet.</p>' },
+  ], tab);
 }
+const openATM = openBank;
 function openOptions() {
   openModal('Options', [{ name: 'Options', html: () => `<div class="rgrid">
     <div><label>Sound</label>${seg('snd', [[1, 'On'], [0, 'Off']], settings.sound ? 1 : 0)}</div>
@@ -4394,14 +4608,14 @@ function onlineHTML() {
   </section>`;
 }
 function renderOnline() {
-  const mt = document.querySelector('.m-multi .mtag'); if (mt && (WEB || DESKTOP || settings.server)) mt.innerHTML = `<i class="ldot ${Net.status === 'online' ? 'on' : ''}"></i>${Net.status === 'online' ? 'Casino online' : 'Connecting to the casino'}`;
+  const mt = document.querySelector('.m-multi .mtag'); if (mt && !TEST && (WEB || DESKTOP || settings.server)) mt.innerHTML = `<i class="ldot ${Net.status === 'online' ? 'on' : ''}"></i>${Net.status === 'online' ? 'Casino online' : 'Connecting to the casino'}`;
   const st = $('#onl-status'); if (!st) return;
   const s = Net.conn ? Net.status : 'offline';
   const txt = { offline: 'Not connected', connecting: 'Connecting…', reconnecting: 'Reconnecting…', waking: 'Waking the casino server (up to a minute)…', online: 'Online' }[s] || s;
   st.textContent = Net.conn && Net.conn.fatal ? Net.conn.fatal : txt; st.className = 'onl-status ' + s;
   const list = $('#onl-list'); if (!list) return;
   if (s !== 'online') { list.innerHTML = '<p class="note">Public tables appear here once you are connected.</p>'; return; }
-  list.innerHTML = Net.list.length ? Net.list.map(t => `<div class="trow"><div><b>${esc(t.name)}</b><span>${t.game === 'poker' ? `Poker · ${t.blinds} · ${t.humans} player${t.humans === 1 ? '' : 's'}${t.bots ? ` + ${t.bots} AI` : ''}` : `${GNAME[t.game] || t.game} · ${money(t.min)}–${money(t.max)}`} · ${t.seated}/${t.seats} seated</span></div><button class="btn-o" data-join="${esc(t.id)}"${t.seated >= t.seats ? ' disabled' : ''}>Join</button></div>`).join('')
+  list.innerHTML = Net.list.length ? Net.list.map(t => `<div class="trow"><div><b>${esc(t.name)}</b><span>${t.game === 'poker' ? `Poker · ${t.blinds} · ${t.humans} player${t.humans === 1 ? '' : 's'}${t.bots ? ` + ${t.bots} AI` : ''}` : `${GNAME[t.game] || t.game} · ${money(t.min)}–${money(t.max)}`} · ${t.seated}/${t.seats} seated</span></div>${(lk => lk ? `<button class="btn-o lockbtn" disabled title="Opens at level ${lk.level}">${IC_LOCK}Level ${lk.level}</button>` : `<button class="btn-o" data-join="${esc(t.id)}"${t.seated >= t.seats ? ' disabled' : ''}>Join</button>`)(Prog.lock(t.game, t.variant, t.tier | 0))}</div>`).join('')
     : '<p class="note">No public tables right now. Open one and your friends can find it here.</p>';
   list.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { const t = Net.list.find(x => x.id === b.dataset.join); if (t && t.game === 'poker') return openPoker(0); if (t) Net.join({ id: t.id, name: t.name, game: t.game, min: t.min, max: t.max }); });
 }
@@ -4434,12 +4648,12 @@ const SL_MOD = { spin: ['EXTRA SPIN', 'Respins reset to 4'], boost: ['BOOST', 'E
 const slShort = v => v >= 1e6 ? '$' + (Math.round(v / 1e5) / 10) + 'M' : v >= 1e4 ? '$' + (Math.round(v / 100) / 10) + 'K' : v >= 100 ? '$' + Math.round(v) : '$' + (Math.round(v * 100) / 100).toFixed(v % 1 ? 2 : 0);
 function slotStats() { return stats.slots || (stats.slots = { spins: 0, wagered: 0, won: 0, best: 0, hs: 0, fg: 0, bursts: 0, gold: 0, jp: { mini: 0, minor: 0, major: 0, grand: 0 }, by: {} }); }
 class SlotView {
-  constructor(m) {
-    this.m = m; this.M = E.SLOT_MACHINES[m]; this.game = 'slots'; this.solo = false; this.busy = false; this.auto = false; this.speed = SL_SPEEDS[settings.slotSpeed] ? settings.slotSpeed : settings.slotTurbo ? 'fast' : 'normal'; this.hurry = false;
-    const bets = E.SLOT_BETS; settings.slotBet = settings.slotBet || {}; this.bi = Math.max(0, Math.min(bets.length - 1, settings.slotBet[m] != null ? settings.slotBet[m] : 1));
+  constructor(m, band = 0) {
+    this.m = m; this.band = band | 0; const BB = PROG.slotBands[this.band]; this.bets = E.SLOT_BETS.filter(b => b >= BB[0] - 1e-9 && b <= BB[1] + 1e-9); this.bk = m + (this.band ? ':' + this.band : ''); this.M = E.SLOT_MACHINES[m]; this.game = 'slots'; this.solo = false; this.busy = false; this.auto = false; this.speed = SL_SPEEDS[settings.slotSpeed] ? settings.slotSpeed : settings.slotTurbo ? 'fast' : 'normal'; this.hurry = false;
+    const bets = this.bets; settings.slotBet = settings.slotBet || {}; this.bi = Math.max(0, Math.min(bets.length - 1, settings.slotBet[this.bk] != null ? settings.slotBet[this.bk] : this.band ? 0 : 1));
     this.st = (econ.slots = econ.slots || {})[m] || (econ.slots[m] = {}); this.sess = { start: m2(wallet), spins: 0 }; this.shownCash = wallet;
   }
-  get bet() { return E.SLOT_BETS[this.bi]; }
+  get bet() { return this.bets[this.bi]; }
   myChips() { return 0; }
   updBank() { this.shownCash = wallet; this.renderCash(); }
   mount() {
@@ -4447,7 +4661,7 @@ class SlotView {
     const M = this.M, el = h('div', 'slotroom sm-' + this.m); el.style.setProperty('--bg', `url(${ART['sl-bg-' + this.m]})`); this.el = el; S.el = el; wrap.appendChild(el);
     el.innerHTML = `<div class="sbar">
         <button class="hb" data-k="lobby" aria-label="Back to the lobby">${IC.back}<span class="t">Lobby</span></button>
-        <div class="ttl">${esc(M.short)}</div>
+        <div class="ttl">${esc(M.short)}<span class="slroom">${PROG.tiers[this.band].name} room</span></div>${xpPill()}
         <button class="hb" data-k="rules" aria-label="Rules and pays">${IC.odds}<span class="t">Pays</span></button>
         <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
         <div class="scash"><span>Cash</span><b id="slcash"></b><em id="slsess"></em></div></div>
@@ -4527,9 +4741,9 @@ class SlotView {
     if (k === 'spin') { if (this.busy) { this.hurry = true; if (this.auto) { this.auto = false; this.syncAuto(); } return; } return this.spin(); }
     if (this.busy) return;
     if (k === 'up' || k === 'down' || k === 'max') {
-      const n = E.SLOT_BETS.length; if (k === 'up') this.bi = Math.min(n - 1, this.bi + 1); else if (k === 'down') this.bi = Math.max(0, this.bi - 1);
-      else { let i = n - 1; while (i > 0 && E.SLOT_BETS[i] > wallet) i--; this.bi = i; }
-      settings.slotBet[this.m] = this.bi; save(); this.renderBet(); this.drawGrid(this.grid, this.lastOrbs, null); Snd.chip(1);
+      const n = this.bets.length; if (k === 'up') this.bi = Math.min(n - 1, this.bi + 1); else if (k === 'down') this.bi = Math.max(0, this.bi - 1);
+      else { let i = n - 1; while (i > 0 && this.bets[i] > wallet) i--; this.bi = i; }
+      settings.slotBet[this.bk] = this.bi; save(); this.renderBet(); this.drawGrid(this.grid, this.lastOrbs, null); Snd.chip(1);
     }
   }
   syncAuto() { const a = this.el.querySelector('[data-k="auto"]'); if (a) { a.classList.toggle('on', this.auto); a.setAttribute('aria-pressed', this.auto); } }
@@ -4541,19 +4755,22 @@ class SlotView {
     if (this.busy || this.dead) return; const B = this.bet;
     if (wallet + 1e-9 < B) {
       this.auto = false; this.syncAuto();
-      let i = this.bi; while (i > 0 && E.SLOT_BETS[i] > wallet) i--;
-      if (E.SLOT_BETS[i] <= wallet && i !== this.bi) { this.bi = i; settings.slotBet[this.m] = i; this.renderBet(); toast(`Bet lowered to ${money(E.SLOT_BETS[i])}: that's what your cash covers.`); return; }
+      let i = this.bi; while (i > 0 && this.bets[i] > wallet) i--;
+      if (this.bets[i] <= wallet && i !== this.bi) { this.bi = i; settings.slotBet[this.bk] = i; this.renderBet(); toast(`Bet lowered to ${money(this.bets[i])}: that's what your cash covers.`); return; }
       toast(chipsTotal(chips) > 0 ? 'Out of cash. Cash in chips at the Cashier in the lobby.' : 'Out of cash. Visit the ATM in the lobby.'); return;
     }
     this.busy = true; this.hurry = false; this.el.classList.add('busy');
     // the money: bet out, the whole result in, saved at once
     wallet = m2(wallet - B); const mt = SlotMeters.get(this.m), res = E.slotSpin(this.m, B, this.st, { major: mt.major, grand: mt.grand });
-    wallet = m2(wallet + res.win); this.st.last = res.grid; this.record(res); save(); if (DESKTOP) pushSave(true);
+    wallet = m2(wallet + res.win); this.st.last = res.grid; this.record(res);
+    const xp = E.xpFor(m2(res.win - B), this.band, PROG.slotFactor); // XP only when the spin pays more than the bet
+    save(); if (DESKTOP) pushSave(true);
     SlotMeters.after(this.m, res); Promos.feed(B); earnComps(B * (1 - E.SLOT_RTP), B);
     this.shownCash = m2(this.shownCash - B); this.renderCash(); this.setWin(0); this.msg('', ''); this.sess.spins++;
     this.paid = 0;
     try { await this.play(res); } catch (e) { console.error(e); }
     this.shownCash = wallet; this.renderCash(); this.onMeters(); this.renderPots();
+    if (xp && !this.dead) { Prog.add(xp, { game: 'slot', machine: this.m, profit: m2(res.win - B), tier: this.band }); xpFloat(xp); }
     this.busy = false; this.el.classList.remove('busy');
     if (this.leaving) return this.leave();
     if (this.auto && !this.dead) setTimeout(() => { if (this.auto && !this.busy && !this.dead) this.spin(); }, (res.win <= 0 ? 350 : res.hs || res.fg || res.mult >= 15 ? 2600 : 1500) * this.pace); // time to see a win before auto play spins again
@@ -4733,9 +4950,16 @@ function slotRulesTabs(m, bet) {
 }
 // The slot floor: pick a machine. Shows the live jackpots and the latest big wins from everyone online.
 function openSlots() {
-  const card = k => { const M = E.SLOT_MACHINES[k], mt = SlotMeters.get(k); return `<button class="smach sm-${k}" data-m="${k}" style="--bg:url(${ART['sl-bg-' + k]})"><img src="${SL_ART(k, 'W')}" alt=""><span><b>${M.name}</b><small>${esc(M.blurb)}</small><em>Grand ${Math.round(mt.grand).toLocaleString()}× · Major ${Math.round(mt.major)}× the bet</em></span></button>`; };
+  const card = k => { const M = E.SLOT_MACHINES[k], mt = SlotMeters.get(k), lk = Prog.lock('slot', k, 0); return `<button class="smach sm-${k}${lk ? ' locked' : ''}" data-m="${k}" ${lk ? `data-need="${lk.level}"` : ''} style="--bg:url(${ART['sl-bg-' + k]})">${lk ? `<i class="lockover">${IC_LOCK}Level ${lk.level}</i>` : ''}<img src="${SL_ART(k, 'W')}" alt=""><span><b>${M.name}</b><small>${esc(M.blurb)}</small><em>Grand ${Math.round(mt.grand).toLocaleString()}× · Major ${Math.round(mt.major)}× the bet</em></span></button>`; };
   const feed = () => SlotMeters.wins.length ? `<div class="slotfeed"><h4>Latest big wins</h4>${SlotMeters.wins.slice(0, 8).map(w => `<p><b>${esc(w.name)}</b> ${w.jp ? `hit the <i class="j-${w.jp}">${esc(w.what)}</i>` : `won ${esc(w.what)}`} on ${E.SLOT_MACHINES[w.m] ? E.SLOT_MACHINES[w.m].short : ''}: <b>${money(w.amount)}</b></p>`).join('')}</div>` : '';
-  openModal('Slot machines', [{ name: 'Machines', html: () => `<div class="smachs">${SLOT_KEYS.map(card).join('')}</div>${feed()}<p class="note">Slots are played with cash. Major and Grand jackpots are shared by every player online.</p>`, after: tb => tb.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { closeModal(); new SlotView(b.dataset.m).mount(); }) }]);
+  openModal('Slot machines', [{ name: 'Machines', html: () => `<div class="smachs">${SLOT_KEYS.map(card).join('')}</div>${feed()}<p class="note">Slots are played with cash. Major and Grand jackpots are shared by every player online.</p>`, after: tb => tb.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if (b.dataset.need) return toast(`Reach level ${b.dataset.need} to play ${E.SLOT_MACHINES[b.dataset.m].name}.`); openSlotRoom(b.dataset.m); }) }]);
+}
+// Which slot room: the bet bands follow the stakes levels, like a casino's high-limit slot room.
+function openSlotRoom(m) {
+  const M = E.SLOT_MACHINES[m], lv = Prog.level();
+  openModal(M.name, [{ name: 'Pick your room', html: () => `<p class="note">Choose where you sit. Each room has its own bets, and the higher rooms earn more XP for every winning spin.</p><div class="stakes">${PROG.slotBands.map(([a, b], i) => { const T = PROG.tiers[i], lk = lv < T.level;
+      return `<button type="button" class="stake t-${['main', 'high', 'salon', 'pres'][i]}${lk ? ' locked' : ''}" data-band="${i}" ${lk ? 'disabled' : ''}><span class="sk"><b>${money(a)} – ${money(b)} a spin</b><span>${T.name} room · ${T.mult}× XP</span>${lk ? `<small>${IC_LOCK} Opens at level ${T.level}</small>` : ''}</span></button>`; }).join('')}</div>`,
+    after: tb => tb.querySelectorAll('[data-band]').forEach(b => b.onclick = () => { closeModal(); new SlotView(m, +b.dataset.band).mount(); }) }]);
 }
 function pokerStatsHTML() {
   const s = stats.poker || { hands: 0, won: 0, net: 0, best: 0, showdowns: 0 };
@@ -4791,7 +5015,7 @@ class PokerView {
     const R = this.r;
     el.innerHTML = `<div class="pkbar">
         <button class="hb" data-k="leave" aria-label="Leave the table">${IC.back}<span class="t">Leave</span></button>
-        <div class="ttl">${esc(this.t.name)}<small>${R.tierName} · $${R.sb.toLocaleString()}/$${R.bb.toLocaleString()} No-Limit Hold'em${this.t.isPublic ? '' : ` · code <b>${esc(this.t.code)}</b>`}</small></div>
+        <div class="ttl">${esc(this.t.name)}<small>${R.tierName} · $${R.sb.toLocaleString()}/$${R.bb.toLocaleString()} No-Limit Hold'em${this.t.isPublic ? '' : ` · code <b>${esc(this.t.code)}</b>`}</small></div>${xpPill()}
         <button class="hb" data-k="hist" aria-label="Hand history"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="t">Hands</span></button>
         <button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>
         <button class="hb" data-k="add" aria-label="Add chips"><b class="plus">+</b><span class="t">Chips</span></button>
@@ -4843,7 +5067,7 @@ class PokerView {
     if (!s) return this.inHand() || this.mySeat() < 0 ? '<div class="pempty dim"></div>' : '<div class="pempty"><span>Open seat</span></div>';
     const me = s.pid === this.me, av = avatarHTML(s.avatar, 'big');
     return `<div class="pplate${me ? ' me' : ''}"><div class="pav">${av}<svg class="pring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/></svg></div>
-      <div class="pinfo"><b class="pn">${esc(s.name)}</b><span class="ps">${s.sitout ? (s.stack > 0 ? 'Sitting out' : 'Busted') : money(s.stack)}</span></div>${s.bot ? '<i class="ptag" title="One of the casino\'s regulars (a computer player)">AI</i>' : ''}${!s.connected ? '<i class="ptag off">away</i>' : ''}</div>
+      <div class="pinfo"><b class="pn">${s.lvl ? lvBadge(s.lvl, 'mini') : ''}${esc(s.name)}</b><span class="ps">${s.sitout ? (s.stack > 0 ? 'Sitting out' : 'Busted') : money(s.stack)}</span></div>${s.bot ? '<i class="ptag" title="One of the casino\'s regulars (a computer player)">AI</i>' : ''}${!s.connected ? '<i class="ptag off">away</i>' : ''}</div>
       <div class="pact"></div><div class="pbub"></div><div class="pdesc"></div>`;
   }
   renderSeats() {
@@ -4892,7 +5116,7 @@ class PokerView {
   }
   // Your stack as chips in a rack (a realistic mix for these stakes). On your turn, tapping a chip adds it to your bet.
   renderRack() {
-    if (!this.rackEl) return; const amt = this.myChips(), mix = amt > 0 ? tableMix(amt, this.r.bb) : {}, key = amt + '|' + this.myTurn();
+    if (!this.rackEl) return; const amt = this.myChips(), mix = amt > 0 ? tableMix(amt, this.r.bb * 4) : {}, key = amt + '|' + this.myTurn();
     if (this.rackEl._k === key) return; this.rackEl._k = key;
     const dens = DEN.slice().reverse().filter(d => (mix[d] || 0) > 0);
     this.rackEl.innerHTML = dens.length ? dens.map(d => `<button class="slot" data-d="${d}" ${this.myTurn() ? '' : 'disabled'} aria-label="${chipName(d)} chips: ${mix[d]}">${stackHTML(d, mix[d])}<span class="cnt">${mix[d]}</span><span class="dn">${chipName(d)}</span></button>`).join('') : '<p class="rackempty">No chips at the table. <b>Add chips</b> to play.</p>';
@@ -5005,6 +5229,7 @@ class PokerView {
         setTimeout(() => { if (this.hand === H) { this.board.querySelectorAll('.bslot').forEach(s => s.classList.remove('best')); } }, 2500);
         return 200;
       }
+      case 'xp': { const a = e.awards && e.awards[this.conn.pid || profile().pid]; if (a) xpFloat(a.xp); return 0; }
       case 'hist': this.hist.unshift(e.rec); this.hist.length = Math.min(this.hist.length, 30); return 0;
       default: return 0;
     }
@@ -5178,13 +5403,13 @@ function pokerRulesTabs(R) {
 }
 // The poker room: open a table or join one. Poker tables run on the casino server.
 function openPoker(tab = 0) {
-  if (!(WEB || DESKTOP || settings.server)) { toast('Poker tables run on the casino server: play in the desktop app or the web version.'); return; }
+  if (!(WEB || DESKTOP || TEST || settings.server)) { toast('Poker tables run on the casino server: play in the desktop app or the web version.'); return; }
   if (Net.status !== 'online') { Net.online(); toast('Connecting to the casino…', true); }
   const T = Poker.PK_TIERS, have = pkHave();
   const list = () => { const ts = (Net.list || []).filter(t => t.game === 'poker'); return ts.length ? ts.map(t => `<div class="trow"><div><b>${esc(t.name)}</b><span>${T[t.tier] ? T[t.tier].name : ''} · ${t.blinds} · ${t.humans} player${t.humans === 1 ? '' : 's'}${t.bots ? ` + ${t.bots} AI` : ''} · ${t.open} open</span></div><button class="btn-g" data-pjoin="${esc(t.id)}"${t.open ? '' : ' disabled'}>${t.open ? 'Join' : 'Full'}</button></div>`).join('') : '<p class="note">No public poker tables right now. Open one: the casino\'s regulars will fill the seats.</p>'; };
-  const st = Object.assign({ tier: 0, bots: 4, pub: true, name: '' }, settings.pk || {});
+  const st = Object.assign({ tier: 0, bots: 4, pub: true, name: '' }, settings.pk || {}); const pkLock = i => Prog.lock('poker', '', i); if (st.tier >= T.length || pkLock(st.tier)) st.tier = 0;
   const buyFor = ti => { const t = T[ti]; return Math.max(t.min, Math.min(t.max, have, t.bb * 100)); };
-  const join = (t, code) => { const ti = t ? t.tier : 0, tr = T[ti];
+  const join = (t, code) => { const ti = t ? t.tier : 0, tr = T[ti]; if (t && pkLock(ti)) { toast(`Reach level ${pkLock(ti).level} to sit at ${tr.name}.`); return; }
     const amt = t ? Math.min(tr.max, Math.max(tr.min, Math.min(have, tr.bb * 100))) : 0;
     if (t && have < tr.min) { toast(`The buy-in at ${tr.name} is at least ${money(tr.min)}. You have ${money(have)}.`); return; }
     const go = a => { const pk = pkPick(a); if (!pk) { toast('You don’t have that much.'); return; } closeModal(); Net.seat(pk, Net.online(), Object.assign({ t: 'join' }, code ? { code } : { id: t.id })); toast('Finding a seat…', true); };
@@ -5196,7 +5421,7 @@ function openPoker(tab = 0) {
     { name: 'Tables', html: () => `<div class="tlist pklist">${list()}</div><div class="onl-row"><span class="onl-or">Have a join code?</span><div class="joinbox"><input id="pcode" maxlength="6" placeholder="Join code" autocapitalize="characters" spellcheck="false" aria-label="Join code"><button class="btn-o" id="pcj">Join</button></div></div>`,
       after: tb => { Net.conn && Net.conn.send({ t: 'list' }); tb.querySelectorAll('[data-pjoin]').forEach(b => b.onclick = () => join(Net.list.find(x => x.id === b.dataset.pjoin)));
         tb.querySelector('#pcj').onclick = () => { const c = tb.querySelector('#pcode').value.trim().toUpperCase(); if (c.length < 4) return toast('Type the six-letter code.'); const pk = pkPick(Math.min(have, 300)); closeModal(); Net.seat(pk || { set: {}, cash: 0 }, Net.online(), { t: 'join', code: c }); }; } },
-    { name: 'Open a table', html: () => `<div class="pktiers">${T.map((t, i) => `<button class="pktier t-${t.look}${st.tier === i ? ' on' : ''}" data-tier="${i}"><b>${t.name}</b><span>$${t.sb.toLocaleString()}/$${t.bb.toLocaleString()}</span><em>Buy-in ${money(t.min)} – ${money(t.max)}</em></button>`).join('')}</div>
+    { name: 'Open a table', html: () => `<div class="pktiers">${T.map((t, i) => { const lk = pkLock(i); return `<button class="pktier t-${t.look}${st.tier === i ? ' on' : ''}${lk ? ' locked' : ''}" data-tier="${i}" ${lk ? `disabled title="Opens at level ${lk.level}"` : ''}><b>${t.name}</b><span>$${t.sb.toLocaleString()}/$${t.bb.toLocaleString()}</span><em>${lk ? `${IC_LOCK} Level ${lk.level}` : `Buy-in ${money(t.min)} – ${money(t.max)} · ${PROG.tiers[PROG.pokerTier[i]].mult}× XP`}</em></button>`; }).join('')}</div>
       <label class="fld">Computer players (the casino's regulars)<input id="pbots" type="range" min="0" max="5" value="${st.bots}"><output id="pbotsv">${st.bots}</output></label>
       <label class="fld">Table name<input id="pname" maxlength="32" value="${esc(st.name)}" placeholder="${esc(curSave().name)}'s table"></label>
       <label class="chk"><input type="checkbox" id="ppub"${st.pub ? ' checked' : ''}> List it so anyone can join (otherwise friends join with the code)</label>
@@ -5230,13 +5455,17 @@ const GAMES_INFO = [
   { k: 'poker', cat: 'cards', name: "Texas Hold'em Poker", blurb: "Real poker against other players and the casino's regulars: a hundred computer players with their own styles. Five stakes levels.", facts: ['No-limit, 8 seats', 'Online tables'] },
   { k: 'slots', cat: 'machines', name: 'Slots', blurb: 'Jade Dragon Link, Firecracker Festival and Turbo Strikers Link: Hold & Spin, free games and four jackpots.', facts: ['Hold & Spin and free games', 'Shared Major and Grand'] },
 ];
+const IC_LOCK = '<svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke-width="2.2"/></svg>';
+// The level a library tile opens at: the lowest level any of its games opens.
+function tileLevel(k) { if (k === 'bj') return 1; if (k === 'slots') return Math.min(...Object.keys(E.SLOT_MACHINES).map(m => E.gameLevel('slot', m))); if (k === 'poker') return Math.min(...PROG.pokerLevels); return E.gameLevel(k); }
 function gameTile(g, mode) {
   if (g.soon) return `<article class="tile soon g-${g.k}"><div class="tcover"><span class="soontag">Coming soon</span></div><div class="tbody"><span class="tcat">${(CATS.find(c => c.k === g.cat) || {}).name}</span><h3>${g.name}</h3><p>${g.blurb}</p></div></article>`;
-  const L = g.k === 'slots' ? [[E.SLOT_BETS[0]], [0, E.SLOT_BETS[E.SLOT_BETS.length - 1]]] : g.k === 'poker' ? [[Poker.PK_TIERS[0].bb], [0, Poker.PK_TIERS[4].bb]] : LIMITS[g.k];
+  const L = g.k === 'slots' ? [[E.SLOT_BETS[0]], [0, E.SLOT_BETS[E.SLOT_BETS.length - 1]]] : g.k === 'poker' ? [[Poker.PK_TIERS[0].bb], [0, Poker.PK_TIERS[Poker.PK_TIERS.length - 1].bb]] : LIMITS[g.k];
   if (g.k === 'slots' || g.k === 'poker') mode = 'solo'; // one button: machines are played on your own; poker opens the poker room
-  return `<article class="tile g-${g.k}"><div class="tcover"><img src="${ART['cover-' + g.k]}" alt="" draggable="false" loading="lazy"><span class="limits">${money(L[0][0])} – ${money(L[L.length - 1][1])}</span></div>
+  const need = tileLevel(g.k), locked = Prog.level() < need;
+  return `<article class="tile g-${g.k}${locked ? ' locked' : ''}"><div class="tcover"><img src="${ART['cover-' + g.k]}" alt="" draggable="false" loading="lazy"><span class="limits">${money(L[0][0])} – ${money(L[L.length - 1][1])}</span></div>
     <div class="tbody"><span class="tcat">${(CATS.find(c => c.k === g.cat) || {}).name}</span><h3>${g.name}</h3><p>${g.blurb}</p><ul class="facts">${g.facts.map(f => `<li>${f}</li>`).join('')}</ul>
-      <div class="cta">${mode === 'multi' ? `<button class="btn-g" data-host="${g.k}">Host a table</button>` : `<button class="btn-g" data-play="${g.k}">Play</button>`}<button class="btn-o" data-odds="${g.k}">How to play</button></div></div></article>`;
+      <div class="cta">${locked ? `<button class="btn-o lockbtn" data-locked="${need}">${IC_LOCK}Level ${need}</button>` : mode === 'multi' ? `<button class="btn-g" data-host="${g.k}">Host a table</button>` : `<button class="btn-g" data-play="${g.k}">Play</button>`}<button class="btn-o" data-odds="${g.k}">How to play</button></div></div></article>`;
 }
 function renderLobby() {
   const L = $('#lobby');
@@ -5245,14 +5474,14 @@ function renderLobby() {
   L.innerHTML = `<div class="lob">
     <header class="nav">${LOGO}
       <div class="cage">
-        <button class="mechip" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}<span><b>${esc(me.name)}</b><small>Switch save</small></span></button>
-        <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div>${escrow() ? `<div class="esc" title="Chips you left at a table. They come back when the casino server answers."><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}${econ.savings ? `<div class="savings" title="Money in your bank account, safe from the tables"><span>Savings</span><b>${money(econ.savings)}</b></div>` : ''}<div class="debt" title="Everything you've borrowed at the ATM and not paid back"><span>Bank debt</span><b>${money(econ.debt || 0)}</b></div></div>
-        <button class="btn-o" id="atm" title="Take cash out of your bank account">ATM</button><button class="btn-g" id="cashier">Cashier</button>
+        <button class="mechip" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}<span><b>${esc(me.name)}</b><small>Switch save</small></span></button>${lvlChipHTML()}
+        <div class="money"><div><span>Cash</span><b>${money(wallet)}</b></div><div><span>Chips</span><b>${money(chipsTotal(chips))}</b></div>${escrow() ? `<div class="esc" title="Chips you left at a table. They come back when the casino server answers."><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}${econ.savings ? `<div class="savings" title="Money in your Vault, safe from the tables"><span>Vault</span><b>${money(econ.savings)}</b></div>` : ''}${econ.debt ? `<div class="debt" title="What you owe on your Altitude Card"><span>${Card.info().name} card</span><b>${money(econ.debt)}</b></div>` : ''}</div>
+        <button class="btn-o" id="atm" title="Your Vault and your Altitude Card">Bank</button><button class="btn-g" id="cashier">Cashier</button>
         <div class="ibtns"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div></div></header>
     <section class="modes" aria-label="How do you want to play?">
       <div class="jpstrip"><span>Altitude Jackpot</span><b class="jpv">${jpMoney()}</b><em>One jackpot for every player · $5 Jackpot bet at any table</em></div>
       ${['solo', 'multi'].map(m => `<button class="mode m-${m}${mode === m ? ' on' : ''}" data-mode="${m}" style="--bg:url(${ART['mode-' + m]})" aria-pressed="${mode === m}">
-        <span class="mtag">${m === 'solo' ? 'Your own table' : WEB || DESKTOP || settings.server ? `<i class="ldot ${Net.status === 'online' ? 'on' : ''}"></i>${Net.status === 'online' ? 'Casino online' : 'Connecting to the casino'}` : 'Desktop and web app'}</span>
+        <span class="mtag">${m === 'solo' ? 'Your own table' : TEST ? 'Test lobby' : WEB || DESKTOP || settings.server ? `<i class="ldot ${Net.status === 'online' ? 'on' : ''}"></i>${Net.status === 'online' ? 'Casino online' : 'Connecting to the casino'}` : 'Desktop and web app'}</span>
         <b>${m === 'solo' ? 'Single player' : 'Multiplayer'}</b>
         <span class="mdesc">${m === 'solo' ? 'A private table just for you. Play at your own pace: no waiting, no timers.' : 'Sit down with friends or anyone online. Your tables are public so others can join, or make them private with a join code.'}</span>
         <span class="mgo">${mode === m ? 'Selected' : 'Choose'} <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span></button>`).join('')}
@@ -5282,7 +5511,10 @@ function renderLobby() {
   L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = scrollY; renderLobby(); scrollTo(0, y); });
   L.querySelectorAll('[data-host]').forEach(b => b.onclick = () => openSetup({ game: b.dataset.host, mode: 'host' }));
   L.querySelector('#lme').onclick = () => openSaves();
-  L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#atm').onclick = () => openATM();
+  L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#atm').onclick = () => openBank(); wireLvlChip();
+  if (TEST && !$('#testbtn')) { const t = h('button', 'testbtn', 'TEST BUILD · tools'); t.id = 'testbtn'; t.onclick = openTestTools; document.body.appendChild(t); }
+  if (SLOT && econ.welcomed === false || SLOT && econ.fresh) setTimeout(() => { if ($('#modal').classList.contains('hidden') && !S.game) openWelcome(); }, 300);
+  L.querySelectorAll('[data-locked]').forEach(b => b.onclick = () => { Snd.no && Snd.no(); toast(`Reach level ${b.dataset.locked} to play this. You're level ${Prog.level()}: win rounds to earn XP.`); });
   const be = L.querySelector('#lesc'); if (be) be.onclick = () => { // the server still can't be reached: take the chips back now
     const es = escrow(); if (!es) return; store.set('abandon', es.where); Net.dropping = es.where; setEscrow(0); creditChips(es.amount, `${money(es.amount)} in chips is back in your chip tray.`); renderLobby(); }; L.querySelector('#lstats').onclick = () => openStats('bj'); L.querySelector('#lopts').onclick = () => openOptions();
   const tc = L.querySelector('#tcash'); if (tc) tc.onclick = () => openCashier(0);
@@ -5371,7 +5603,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { CW, CH, jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { CW, CH, jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash) || null;

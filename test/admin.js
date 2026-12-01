@@ -5,7 +5,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 const clock = { t: 1e12, now() { return this.t; }, set() { return 0; }, clear() {} };
 const KEY = 'test-key-123456';
 const L = new H.Lobby(clock, { checkAdmin: k => crypto.createHash('sha256').update(k).digest('hex') === crypto.createHash('sha256').update(KEY).digest('hex') });
-const inbox = {}; const join = (pid, name) => { inbox[pid] = []; L.hello({ v: 3, pid, secret: 's'.repeat(20), name }, m => inbox[pid].push(m)); };
+const inbox = {}; const join = (pid, name) => { inbox[pid] = []; L.hello({ lvl: 100, v: 3, pid, secret: 's'.repeat(20), name }, m => inbox[pid].push(m)); };
 const last = (pid, t) => inbox[pid].filter(m => m.t === t).pop();
 join('adminconsole01', 'Dev'); join('playerdanny001', 'Danny'); join('playermaya0001', 'Maya');
 const A = (op, extra) => { L.handle('adminconsole01', Object.assign({ t: 'adm', op }, extra || {})); return last('adminconsole01', 'adm') || last('adminconsole01', 'error'); };

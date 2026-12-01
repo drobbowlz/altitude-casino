@@ -904,7 +904,7 @@ class UTH {
   validate(ante, trips) {
     if (!ante) return 'Place an Ante bet (the Blind matches it automatically).';
     if (ante < this.r.min || ante > this.r.max) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
-    if (trips && (trips < 1 || trips > this.r.max)) return 'Trips bet is over the table maximum.';
+    if (trips && (trips < 1 || trips > sideRef(this.r))) return 'Trips bet is over the table maximum.';
     if (ante * 2 + (trips || 0) > this.bank + 1e-9) return 'Not enough chips for Ante + Blind' + (trips ? ' + Trips.' : '.');
     return null;
   }
@@ -988,7 +988,7 @@ class UTHTable {
     for (const b of bets) {
       if (!b) continue; any = true;
       if (!b.ante || b.ante < this.r.min || b.ante > this.r.max) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
-      if (b.trips && (b.trips < 1 || b.trips > this.r.max)) return 'Trips bet is over the table maximum.';
+      if (b.trips && (b.trips < 1 || b.trips > sideRef(this.r))) return 'Trips bet is over the table maximum.';
       per[b.pid] = (per[b.pid] || 0) + b.ante * 2 + (b.trips || 0);
     }
     if (!any) return 'Place an Ante bet first.';
@@ -1128,7 +1128,7 @@ function rouEdge(key, rules) {
   return -((k / 38) * p - (38 - k) / 38);
 }
 // Bet limits: each outside bet min..max; inside bets together at least min; each inside bet at most straightMax per number covered.
-const rouStraightMax = r => r.max / 10;
+const rouStraightMax = r => sideRef(r) / 10;
 function rouSettle(key, stake, pocket, rules) {
   const c = rouCover(key);
   if (c.includes(pocket)) return stake * (rouPays(key) + 1);
@@ -1288,7 +1288,7 @@ class Baccarat {
   }
   setRules(r) { Object.assign(this.r, r); return true; }
   keys() { return ['player', 'banker', 'tie'].concat(BAC_VARIANTS[this.r.variant].sides); }
-  sideMax() { return Math.max(25, Math.round(this.r.max / 10)); }
+  sideMax() { return Math.max(25, Math.round(sideRef(this.r) / 10)); }
   // A problem with one seat's bets, or null. b = {key: amount}.
   betError(b, partial) { // partial: chips still going down, so table minimums are checked when the cards are dealt
     const main = (b.player || 0) + (b.banker || 0);
@@ -1296,7 +1296,7 @@ class Baccarat {
       const a = b[k]; if (!a) continue;
       if (!this.keys().includes(k)) return 'That bet isn’t offered at this table.';
       if (k === 'player' || k === 'banker') { if (a < this.r.min && !partial) return `${BAC_NAME[k]} needs at least $${this.r.min}.`; if (a > this.r.max) return `${BAC_NAME[k]}: the table maximum is $${this.r.max.toLocaleString()}.`; }
-      else if (k === 'tie') { if (a > Math.round(this.r.max / 5)) return `Tie bets are limited to $${Math.round(this.r.max / 5).toLocaleString()}.`; if (!main && a < this.r.min && !partial) return `A Tie bet on its own needs at least $${this.r.min}.`; }
+      else if (k === 'tie') { if (a > Math.round(sideRef(this.r) / 5)) return `Tie bets are limited to $${Math.round(sideRef(this.r) / 5).toLocaleString()}.`; if (!main && a < this.r.min && !partial) return `A Tie bet on its own needs at least $${this.r.min}.`; }
       else { if (!main) return `${BAC_NAME[k]} needs a Player or Banker bet.`; if (a > this.sideMax()) return `${BAC_NAME[k]} is limited to $${this.sideMax()}.`; }
     }
     return null;
@@ -1389,7 +1389,7 @@ class TCPTable {
   betError(b) { // b = {ante, pp, six}
     if (b.ante && (b.ante < this.r.min || b.ante > this.r.max)) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
     if (b.pp && !this.sides().includes('pp')) return 'Pair Plus isn’t offered here.';
-    if (b.pp && (b.pp < (b.ante ? 1 : this.r.min) || b.pp > this.r.max)) return b.ante ? `Pair Plus: up to $${this.r.max.toLocaleString()}.` : `Pair Plus on its own needs at least $${this.r.min}.`;
+    if (b.pp && (b.pp < (b.ante ? 1 : this.r.min) || b.pp > sideRef(this.r))) return b.ante ? `Pair Plus: up to $${sideRef(this.r).toLocaleString()}.` : `Pair Plus on its own needs at least $${this.r.min}.`;
     if (b.six && !this.sides().includes('six')) return 'The 6 Card Bonus isn’t offered here.';
     if (b.six && !b.ante) return 'The 6 Card Bonus needs an Ante bet.';
     if (b.six && b.six > SIX_MAX) return `The 6 Card Bonus is limited to $${SIX_MAX}.`;
@@ -1525,9 +1525,9 @@ class Craps {
       case /^cx\d+$/.test(key): return !H['c' + n] ? `You need a Come bet on the ${n} first.` : cap(halfDown(H['c' + n] * oddsMult(r, n)));
       case /^dx\d+$/.test(key): return !H['d' + n] ? `You need a Don’t Come bet on the ${n} first.` : cap(halfDown(H['d' + n] * oddsMult(r, n) * 6 / WAYS[n]));
       case /^p\d+$/.test(key): return !this.points().includes(n) ? 'There is no Place bet on that number.' : need(r.min) || cap(r.max);
-      case /^h\d+$/.test(key): return !HARD_PAYS[n] ? 'Unknown bet.' : need(1) || cap(Math.round(r.max / 4));
+      case /^h\d+$/.test(key): return !HARD_PAYS[n] ? 'Unknown bet.' : need(1) || cap(Math.round(sideRef(r) / 4));
       case key === 'field' || key === 'big6' || key === 'big8': return need(r.min) || cap(r.max);
-      case !!PROP_PAYS[key]: return need(1) || cap(Math.round(r.max / 10));
+      case !!PROP_PAYS[key]: return need(1) || cap(Math.round(sideRef(r) / 10));
       case key === 'fire': return cl ? 'The Fire Bet isn’t offered at Crapless Craps.' : !this.fireOpen ? 'The Fire Bet goes down before a new shooter’s first roll.' : cap(FIRE_MAX);
       case !!BONUS_PAYS[key]: return !this.bonusFresh || P != null ? 'Bonus Craps bets go down on a come-out roll, after a 7.' : cap(BONUS_MAX);
     }
@@ -1588,13 +1588,13 @@ class Craps {
           else if (t === P) pay(pid, k, a, true, 'win'); else if (t === 7) pay(pid, k, 0, false, 'lose');
           continue;
         }
-        if (k === 'po') { if (t === P) pay(pid, k, a * 6 / WAYS[P], false, 'win'); else if (t === 7) pay(pid, k, 0, false, 'lose'); continue; }
+        if (k === 'po') { if (P == null) { pay(pid, k, 0, false, 'push'); continue; } if (t === P) pay(pid, k, a * 6 / WAYS[P], false, 'win'); else if (t === 7) pay(pid, k, 0, false, 'lose'); continue; }
         if (k === 'dpass') {
           if (P == null) { if (t === 2 || t === 3) pay(pid, k, a, true, 'win'); else if (t === 12) pay(pid, k, 0, true, 'push'); else if (t === 7 || t === 11) pay(pid, k, 0, false, 'lose'); }
           else if (t === 7) pay(pid, k, a, true, 'win'); else if (t === P) pay(pid, k, 0, false, 'lose');
           continue;
         }
-        if (k === 'dpo') { if (t === 7) pay(pid, k, a * WAYS[P] / 6, false, 'win'); else if (t === P) pay(pid, k, 0, false, 'lose'); continue; }
+        if (k === 'dpo') { if (P == null) { pay(pid, k, 0, false, 'push'); continue; } if (t === 7) pay(pid, k, a * WAYS[P] / 6, false, 'win'); else if (t === P) pay(pid, k, 0, false, 'lose'); continue; }
         if (k === 'come' || k === 'dcome') { moves.push([pid, k, a]); continue; } // settled after the numbers they might move to
         if (/^c\d+$/.test(k)) { if (t === n) pay(pid, k, a, false, 'win'); else if (t === 7) pay(pid, k, 0, false, 'lose'); continue; }
         if (/^cx\d+$/.test(k)) { // come odds are off on the come-out roll: returned if the come bet is decided then
@@ -1702,7 +1702,7 @@ function crapsEdges(r) {
    of the bet, shared online), grown by a small part of every spin.
    The machines are tuned to pay back 95% (SLOT_RTP), checked by test/slots.js: the line wins are worked out exactly
    from the reel strips, the features by simulation. Most of the return sits in the features, so they come often. */
-const SLOT_BETS = [0.5, 1, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000, 2500, 5000, 10000];
+const SLOT_BETS = [0.5, 1, 2, 3, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000]; // four bands since 1.18 (PROG.slotBands)
 const SLOT_RTP = 0.95;
 const SLOT_FIXED = { mini: 10, minor: 30 };
 const SLOT_SEED = { major: 250, grand: 2000 };
@@ -1904,7 +1904,69 @@ function slotLineRtp(M, strips, mults) {
   return tot;
 }
 
+/* ---------- Progression (1.18): XP from profit, 100 levels, unlocks, four stakes levels, the Altitude Card ----------
+   One settings list. Rebalancing means changing numbers here, not code anywhere else. */
+const NO_MAX = 1e12; // a "no max" table: the only limit is the chips you have
+function sideRef(r) { return r.max >= NO_MAX ? r.min * 10 : r.max; } // side bets on a no-limit table cap as if its max were 10 minimums
+// XP per level: Danny's roadmap checkpoints exactly, the levels between filled at an even rate (about 10% a level).
+const LEVEL_COST = [250,275,303,333,366,403,443,487,536,589,648,713,784,862,948,1043,1147,1261,1387,1526,1678,1846,2030,2232,2455,2700,2970,3266,3592,3951,4345,4779,5256,5781,6358,6992,7690,8457,9300,10228,11248,12370,13604,14962,16454,18094,19898,21882,24064,26463,29097,31992,35176,38677,42526,46758,51411,56528,62154,68339,75141,82621,90845,99887,109830,120762,132783,146000,160533,176512,194074,213383,234612,257955,283619,311837,342863,376975,414481,455719,501050,550890,605688,665937,732179,805010,885085,973126,1069924,1176351,1293676,1422703,1564599,1720646,1892258,2080985,2288536,2516786,2767802];
+const PROG = {
+  base: 25, perDouble: 100, ref: 100, // XP = (base + perDouble × log2(1 + profit / ref)) × the stakes multiplier
+  slotFactor: 0.6,                     // slots spin fast: at 0.6 a slot hour earns about what a table hour does (test/progress.js)
+  tiers: [
+    { k: 'normal', name: 'Normal', min: 5, max: 2500, mult: 1, level: 1, look: 'main' },
+    { k: 'high', name: 'High Roller', min: 100, max: 25000, mult: 2, level: 15, look: 'high' },
+    { k: 'mega', name: 'Mega Millionaire', min: 25000, max: 1000000, mult: 5, level: 35, look: 'salon' },
+    { k: 'pres', name: 'Presidential Suite', min: 500000, max: NO_MAX, mult: 10, level: 65, look: 'pres' },
+  ],
+  // the level each game opens at (blackjack games by variant, slot machines by machine)
+  games: { 'bj:std': 1, 'slot:dragon': 4, 'bj:free': 5, uth: 6, bac: 7, 'bj:match': 8, craps: 9, 'slot:fire': 10, 'bj:dx': 11, 'bj:ddm': 12, 'slot:goal': 13, poker: 14, tcp: 17, rou: 18 },
+  pokerLevels: [14, 14, 20, 28, 40, 65], // one per poker table, in PK_TIERS order
+  pokerTier: [0, 0, 1, 1, 2, 3],          // the stakes level (and XP multiplier) of each poker table
+  slotBands: [[0.5, 25], [50, 1000], [2500, 25000], [50000, 250000]],
+  card: { // the Altitude Card: the casino's credit line
+    cards: [{ name: 'Silver', level: 1, line: 25000 }, { name: 'Gold', level: 15, line: 250000 }, { name: 'Platinum', level: 35, line: 5000000 }, { name: 'Black', level: 65, line: 50000000 }],
+    draw: 0.2, wait: 5 * 60000, fee: 0.05, collect: 0.02, resume: 0.8, upgradeUnder: 0.5, onTime: 24 * 3600000, streak: 5, boost: 0.1, boostCap: 0.5,
+  },
+  daily: 250, comeback: 250, start: 1000,
+};
+const LEVEL_MAX = LEVEL_COST.length + 1; // 100
+const tierIdxOf = min => { const T = PROG.tiers; for (let i = T.length - 1; i > 0; i--) if (min >= T[i].min) return i; return 0; };
+// XP for one round's profit at a stakes level (0 for a loss, a push or a tie).
+function xpFor(profit, tier, factor = 1) {
+  if (!(profit > 0.004)) return 0; const t = PROG.tiers[Math.max(0, Math.min(PROG.tiers.length - 1, tier | 0))];
+  return Math.max(1, Math.round((PROG.base + PROG.perDouble * Math.log2(1 + profit / PROG.ref)) * t.mult * factor));
+}
+// Where a lifetime XP total puts you: level, XP into it, XP the level costs.
+function levelInfo(xp) {
+  let lv = 1, left = Math.max(0, Math.floor(xp || 0));
+  while (lv < LEVEL_MAX && left >= LEVEL_COST[lv - 1]) { left -= LEVEL_COST[lv - 1]; lv++; }
+  return { level: lv, into: lv < LEVEL_MAX ? left : 0, need: lv < LEVEL_MAX ? LEVEL_COST[lv - 1] : 0, max: lv >= LEVEL_MAX };
+}
+const xpToReach = lv => LEVEL_COST.slice(0, Math.max(0, Math.min(LEVEL_MAX, lv) - 1)).reduce((a, b) => a + b, 0);
+// The level a game (and blackjack variant / slot machine) opens at.
+function gameLevel(game, variant) {
+  const G = PROG.games; if (game === 'bj') return G['bj:' + (variant || 'std')] || 1;
+  if (game === 'slot') return G['slot:' + variant] || 1; return G[game] || 1;
+}
+// What stops a player of `level` sitting at this table: null when they can, else { level, why }.
+function lockOf(level, game, variant, tier) {
+  const g = game === 'poker' ? PROG.pokerLevels[tier | 0] || 1 : gameLevel(game, variant), t = game === 'poker' ? 0 : (PROG.tiers[tier | 0] || PROG.tiers[0]).level, need = Math.max(g, t);
+  return (level || 1) >= need ? null : { level: need, why: g >= t ? 'game' : 'stakes' };
+}
+const slotBandOf = bet => { const B = PROG.slotBands; for (let i = B.length - 1; i >= 0; i--) if (bet >= B[i][0] - 1e-9) return i; return 0; };
+// Everything a level opens, for the level-up card: [{ kind, game, variant, tier, name }]
+function unlocksAt(lv) {
+  const out = [];
+  for (const [k, l] of Object.entries(PROG.games)) if (l === lv) { const [g, v] = k.split(':'); out.push({ kind: 'game', game: g, variant: v || '' }); }
+  PROG.tiers.forEach((t, i) => { if (i && t.level === lv) out.push({ kind: 'tier', tier: i }); });
+  PROG.pokerLevels.forEach((l, i) => { if (l === lv) out.push({ kind: 'poker', table: i }); });
+  PROG.card.cards.forEach((c, i) => { if (i && c.level === lv) out.push({ kind: 'card', card: i }); });
+  return out;
+}
+
 const Engine = {
+  NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,

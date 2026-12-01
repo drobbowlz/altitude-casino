@@ -1211,3 +1211,4 @@ body:has(#tableWrap:not(.hidden)) .testbtn{display:none}
 
 .avw{position:relative;display:inline-flex;flex:none}.lvb.corner{position:absolute;right:-8px;bottom:-7px;width:21px;height:21px}.lvb.corner b{font-size:9.5px}
 @media (max-width:600px){.achban{top:64px;padding:8px 12px 8px 8px;gap:8px}.achban img{width:44px;height:44px}.achban b{font-size:16px}.achban small{font-size:11.5px}}
+.achrw{display:flex;gap:6px;margin-top:5px}.achrw i{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.04em;padding:2px 8px;border-radius:99px;background:rgba(230,190,110,.14);color:#e9c98a;border:1px solid rgba(230,190,110,.3)}.achrw i.x{background:rgba(120,200,255,.12);color:#9fd6ff;border-color:rgba(120,200,255,.3)}

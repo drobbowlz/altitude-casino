@@ -165,7 +165,7 @@ const Prog = {
   },
   add(xp, info) {
     if (!(xp > 0) || !SLOT) return; const before = this.level();
-    econ.xp = (econ.xp || 0) + xp; econ.wins = (econ.wins || 0) + 1; econ.bigWin = Math.max(econ.bigWin || 0, info.profit || 0);
+    econ.xp = (econ.xp || 0) + xp; if (!info.bonus) { econ.wins = (econ.wins || 0) + 1; econ.bigWin = Math.max(econ.bigWin || 0, info.profit || 0); }
     (econ.xplog || (econ.xplog = [])).unshift(Object.assign({ at: Date.now(), xp }, info)); if (econ.xplog.length > 200) econ.xplog.length = 200;
     save(); const after = this.level(); renderXP();
     if (after > before) { this.sendLvl(); Card.checkUpgrade(true); for (let l = before + 1; l <= after; l++) LevelUp.q.push(l); LevelUp.next(); }
@@ -224,16 +224,18 @@ const Ach = {
     if (f.hot != null && f.hot === Promos.hotNumber()) T.c['rou.hot'] = (T.c['rou.hot'] || 0) + 1;
     this.check(); save();
   },
-  check(quiet) { const T = this.T();
+  check(quiet) { const T = this.T(); let xp = 0;
     for (const a of E.ACH) { const p = E.achProgress(a, T), had = T.got[a.id] != null ? T.got[a.id] : -1;
-      if (p.step > had) { for (let s = had + 1; s <= p.step; s++) T.pts += E.achPts(a, s); T.got[a.id] = p.step; if (!quiet) this.q.push({ a, step: p.step }); } }
+      if (p.step > had) { let pts = 0; for (let s = had + 1; s <= p.step; s++) pts += E.achPts(a, s); T.pts += pts; T.got[a.id] = p.step; if (!quiet) this.q.push({ a, step: p.step, pts });
+        xp += pts * (PROG.achXp || 0); } }
+    if (xp > 0) Prog.add(xp, { game: 'ach', bonus: true });
   },
   medal(a, step) { return a.cat + '-' + (a.steps.length === 1 ? (step >= 0 ? 'feat' : 'locked') : step >= 0 ? ['bronze', 'silver', 'gold', 'platinum'][step] : 'locked'); },
   stepName(a, step) { return a.steps.length === 1 ? 'Feat' : ACH_STEP[step]; },
   // the gold banner, one at a time, when the table reaches the round that earned it
   show() {
-    if (this.busy || !this.q.length) return; this.busy = true; const { a, step } = this.q.shift();
-    const el = h('div', 'achban'); el.innerHTML = `<img src="${ART['ach-' + this.medal(a, step)]}" alt=""><div><span class="eyebrow">Achievement · ${this.stepName(a, step)}</span><b>${esc(a.name)}</b><small>${esc(a.desc)} · +${E.achPts(a, step)} points</small></div>`;
+    if (this.busy || !this.q.length) return; this.busy = true; const { a, step, pts } = this.q.shift(), xp = (pts || E.achPts(a, step)) * (PROG.achXp || 0);
+    const el = h('div', 'achban'); el.innerHTML = `<img src="${ART['ach-' + this.medal(a, step)]}" alt=""><div><span class="eyebrow">Achievement · ${this.stepName(a, step)}</span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small><span class="achrw"><i>+${pts || E.achPts(a, step)} points</i>${xp ? `<i class="x">+${xp.toLocaleString('en-US')} XP</i>` : ''}</span></div>`;
     document.body.appendChild(el); Snd.tone && Snd.tone(1318, .12, .06); setTimeout(() => Snd.tone && Snd.tone(1760, .16, .06), 120);
     el.onclick = () => { el.remove(); openAchievements(a.cat); };
     setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); this.busy = false; this.show(); }, 400); }, 4200);
@@ -267,13 +269,13 @@ function openProfile(tab = 0) {
   PROG.pokerLevels.forEach((l, i) => rows.push({ l, name: unlockName({ kind: 'poker', table: i }) }));
   PROG.card.cards.forEach((c, i) => i && rows.push({ l: c.level, name: unlockName({ kind: 'card', card: i }) }));
   rows.sort((a, b) => a.l - b.l);
-  const GN = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card', craps: 'Craps', poker: 'Poker', slot: 'Slots' };
+  const GN = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card', craps: 'Craps', poker: 'Poker', slot: 'Slots', ach: 'Achievement' };
   openModal('Your profile', [
     { name: 'Overview', html: () => `<div class="prof">${lvBadge(lv, 'huge')}<div><span class="eyebrow">${esc(curSave().name)}</span><h2>Level ${lv}</h2><i class="xpb big"><i style="width:${pct}%"></i></i>
         <p class="note">${I.max ? 'You reached the top level.' : `${I.into.toLocaleString('en-US')} of ${I.need.toLocaleString('en-US')} XP to level ${lv + 1}`}</p></div></div>
       <div class="tiles">${tile((econ.xp || 0).toLocaleString('en-US'), 'Lifetime XP')}${tile((econ.wins || 0).toLocaleString('en-US'), 'Winning rounds')}${tile(money(econ.bigWin || 0), 'Biggest win (profit)')}${tile(Card.info().name, 'Altitude Card')}${tile((Ach.T().pts || 0).toLocaleString('en-US'), 'Achievement points')}</div>${Ach.T().pins.length ? `<h4>Pinned achievements</h4><div class="pinrow">${Ach.T().pins.map(id => { const a = E.ACH.find(x => x.id === id); return a ? `<span class="pinb"><img src="${ART['ach-' + Ach.medal(a, Ach.T().got[a.id])]}" alt=""><b>${esc(a.name)}</b><small>${Ach.stepName(a, Ach.T().got[a.id])}</small></span>` : ''; }).join('')}</div>` : ''}<div class="row"><button class="btn-o" id="pf-ach">All achievements</button></div>
       <h4>How XP works</h4><p class="note">Win a round, finish it with more money than you started, and you earn XP: 25 for the win plus about 100 more every time your profit doubles. Higher stakes multiply it: ${PROG.tiers.map(t => `${t.name} ${t.mult}×`).join(', ')}. Losses, pushes and ties earn nothing.</p>
-      ${(econ.xplog || []).length ? `<h4>Recent XP</h4><div class="scroll"><table class="t">${econ.xplog.slice(0, 12).map(x => `<tr><td>${GN[x.game] || x.game}</td><td>${signed$(x.profit || 0)}</td><td class="pos">+${x.xp.toLocaleString('en-US')} XP</td></tr>`).join('')}</table></div>` : ''}`, after: el => { const b = el.querySelector('#pf-ach'); if (b) b.onclick = () => openAchievements(); } },
+      ${(econ.xplog || []).length ? `<h4>Recent XP</h4><div class="scroll"><table class="t">${econ.xplog.slice(0, 12).map(x => `<tr><td>${GN[x.game] || x.game}</td><td>${x.bonus ? '' : signed$(x.profit || 0)}</td><td class="pos">+${x.xp.toLocaleString('en-US')} XP</td></tr>`).join('')}</table></div>` : ''}`, after: el => { const b = el.querySelector('#pf-ach'); if (b) b.onclick = () => openAchievements(); } },
     { name: 'Unlocks', html: () => `<div class="unl">${rows.map(r => `<div class="ur${lv >= r.l ? ' open' : ''}">${lvBadge(r.l, 'mini')}<span>${r.name}</span><em>${lv >= r.l ? 'Open' : `${IC_LOCK}${(E.xpToReach(r.l) - (econ.xp || 0)).toLocaleString('en-US')} XP to go`}</em></div>`).join('')}</div>` },
   ], tab);
 }

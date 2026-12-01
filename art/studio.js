@@ -305,7 +305,76 @@ function topWheel(w, h, part) {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 20); cam.up.set(0, 0, -1); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
   r.render(scene, cam); return r.domElement.toDataURL('image/png');
 }
+/* ---------------- 2.0 menu backdrops ---------------- */
+// gradient noise for terrain: repeatable, smooth, cheap
+const NP = (() => { const p = new Uint8Array(512); const a = [...Array(256).keys()]; let s = 99; for (let i = 255; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } for (let i = 0; i < 512; i++) p[i] = a[i & 255]; return p; })();
+function noise2(x, y) {
+  const X = Math.floor(x) & 255, Y = Math.floor(y) & 255, xf = x - Math.floor(x), yf = y - Math.floor(y), f = t => t * t * t * (t * (t * 6 - 15) + 10);
+  const gr = (hh, dx, dy) => { const k = hh & 7; const u = k < 4 ? dx : dy, v = k < 4 ? dy : dx; return ((k & 1) ? -u : u) + ((k & 2) ? -2 * v : 2 * v); };
+  const aa = NP[NP[X] + Y], ab = NP[NP[X] + Y + 1], ba = NP[NP[X + 1] + Y], bb = NP[NP[X + 1] + Y + 1], u = f(xf), v = f(yf);
+  const l1 = gr(aa, xf, yf) + u * (gr(ba, xf - 1, yf) - gr(aa, xf, yf)), l2 = gr(ab, xf, yf - 1) + u * (gr(bb, xf - 1, yf - 1) - gr(ab, xf, yf - 1));
+  return (l1 + v * (l2 - l1)) * .35;
+}
+function ridged(x, y, oct = 7) { let sum = 0, amp = .5, fr = 1, prev = 1; for (let i = 0; i < oct; i++) { let n = 1 - Math.abs(noise2(x * fr, y * fr)); n *= n; sum += n * amp * prev; prev = Math.min(1, n * 1.6); fr *= 2.03; amp *= .5; } return sum; }
+function fbm(x, y, oct = 5) { let s = 0, a = .5, f = 1; for (let i = 0; i < oct; i++) { s += noise2(x * f, y * f) * a; f *= 2; a *= .5; } return s; }
+function nightSky(w, h, aurora = true) {
+  const [c, g] = cv(w, h); let gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#02040b'); gr.addColorStop(.45, '#07122a'); gr.addColorStop(.72, '#16305a'); gr.addColorStop(1, '#2b4a78'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h / 900; i++) { const x = rnd() * w, y = rnd() * h * .8, r = rnd() ** 6 * 2.2 + .35; g.globalAlpha = (.25 + rnd() * .75) * (1 - y / (h * .9)); g.fillStyle = rnd() < .15 ? '#ffe9c8' : rnd() < .2 ? '#c8d8ff' : '#fff'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+  g.globalAlpha = 1;
+  // the Milky Way: a faint dusty band
+  g.save(); g.globalCompositeOperation = 'lighter'; g.translate(w * .5, h * .2); g.rotate(-.42);
+  for (let i = 0; i < 2600; i++) { const x = (rnd() - .5) * w * 1.6, y = (rnd() + rnd() + rnd() - 1.5) * h * .07 + fbm(x * .004, 3) * 60, r = 6 + rnd() * 30; const b = g.createRadialGradient(x, y, 0, x, y, r); b.addColorStop(0, 'rgba(160,180,230,.045)'); b.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = b; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  g.restore();
+  if (aurora) { // curtains of green fading to violet at the top
+    g.save(); g.globalCompositeOperation = 'lighter'; g.filter = 'blur(6px)';
+    for (let i = 0; i < w; i += 2) { const t = i / w, base = h * (.3 + .06 * Math.sin(t * 5.2 + 1) + .03 * Math.sin(t * 13.7)), len = h * (.16 + .14 * (fbm(t * 6, 1.7) + .5)), a = Math.max(0, .5 + fbm(t * 9, 4.1) * 1.6) * Math.max(0, Math.sin(t * Math.PI * 1.1 + .1)) * .3;
+      if (a <= 0) continue; const gg = g.createLinearGradient(0, base - len, 0, base); gg.addColorStop(0, 'rgba(140,60,200,0)'); gg.addColorStop(.45, `rgba(60,160,190,${a * .6})`); gg.addColorStop(.92, `rgba(70,255,170,${a})`); gg.addColorStop(1, 'rgba(70,255,170,0)'); g.fillStyle = gg; g.fillRect(i, base - len, 2.4, len); }
+    g.restore(); }
+  grain(g, w, h, 4); return c;
+}
+function terrain(size, seg, hfn, snowAt) {
+  const geo = new THREE.PlaneGeometry(size[0], size[1], seg[0], seg[1]); geo.rotateX(-Math.PI / 2); const P = geo.attributes.position;
+  for (let i = 0; i < P.count; i++) P.setY(i, hfn(P.getX(i), P.getZ(i)));
+  geo.computeVertexNormals(); const N = geo.attributes.normal, col = new Float32Array(P.count * 3), c = new THREE.Color();
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ny = N.getY(i), line = snowAt + fbm(x * .03, z * .03) * 10;
+    const snow = THREE.MathUtils.smoothstep(ny, .62, .86) * THREE.MathUtils.smoothstep(y, line - 5, line + 8);
+    const rock = new THREE.Color().setHSL(.6, .14, .03 + Math.max(0, fbm(x * .2, z * .2)) * .06); c.setRGB(.82, .87, .97).lerp(rock, 1 - snow); col.set([c.r, c.g, c.b], i * 3); }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, metalness: 0 })); m.castShadow = m.receiveShadow = true; return m;
+}
 const SCENES = {
+  // 2.0 menu backdrop: the Altitude lodge on a moonlit summit, peaks into the haze, an aurora overhead.
+  async alpine(w, h, arg) {
+    rng = 23; const { r, scene } = stage(w, h); r.toneMappingExposure = .95; scene.environmentIntensity = .02;
+    const portrait = arg === 'P';
+    scene.background = tex(nightSky(portrait ? 1400 : 2400, portrait ? 2400 : 1400));
+    scene.fog = new THREE.FogExp2('#2c4a7e', .0034);
+    const peak = (x, z, cx, cz, rad, hgt) => { const q = Math.hypot(x - cx, z - cz) / rad; return hgt * Math.exp(-q * 1.15) * (.72 + .55 * ridged(x * .05 + cx, z * .05, 5)); };
+    const LX = portrait ? 8 : 30, LZ = portrait ? -75 : -62; // the lodge's summit
+    const H0 = (x, z) => { const d = THREE.MathUtils.smoothstep(-z, 110, 270);
+      const range = Math.pow(ridged(x * .0048 + 3, z * .0048 + 7, 8), 1.5) * (16 + 105 * d);
+      return range * (.15 + .85 * d) + peak(x, z, LX, LZ, 15, 40) + peak(x, z, LX - 28, LZ + 6, 18, 18) + peak(x, z, -140, -380, 70, 70) + peak(x, z, 160, -420, 80, 60) - 12 + fbm(x * .05, z * .05) * 4; };
+    const T0 = H0(LX, LZ) * .94, H = (x, z) => { const q = Math.hypot(x - LX, z - LZ); return q > 8 ? H0(x, z) : THREE.MathUtils.lerp(T0, Math.min(H0(x, z), T0 + 2), THREE.MathUtils.smoothstep(q, 4.5, 8)); };
+    scene.add(terrain([1200, 1000], [700, 580], H, 30));
+    // the lodge: dark timber, a snowy roof, warm windows
+    const top = T0 + .3, lodge = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: '#140d08', roughness: .8 }), glow = new THREE.MeshStandardMaterial({ color: '#ffcf7a', emissive: '#ffb14a', emissiveIntensity: 7 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.7, 2.6), wood); body.position.y = .85; lodge.add(body);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 2.2), wood); wing.position.set(3.6, .6, .1); lodge.add(wing);
+    const roofS = new THREE.Shape(); roofS.moveTo(-3, 0); roofS.lineTo(0, 1.6); roofS.lineTo(3, 0); roofS.lineTo(-3, 0);
+    const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(roofS, { depth: 3.2, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: '#cdd9ee', roughness: .55 })); roof.position.set(0, 1.7, -1.6); lodge.add(roof);
+    for (let i = 0; i < 6; i++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(.5, .75), glow); win.position.set(-2.1 + i * .84, .9, 1.31); lodge.add(win); }
+    for (let i = 0; i < 3; i++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(.45, .55), glow); win.position.set(2.9 + i * .7, .65, 1.21); lodge.add(win); }
+    const big = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), glow); big.position.set(0, 2.35, 1.62); lodge.add(big);
+    lodge.position.set(LX, top - .4, LZ); lodge.rotation.y = portrait ? .25 : -.25; lodge.scale.setScalar(1.1); lodge.traverse(o => { o.castShadow = true; }); scene.add(lodge);
+    const pl = new THREE.PointLight('#ffb35a', 260, 22, 1.8); pl.position.set(LX, top + 2.5, LZ + 4); scene.add(pl);
+    for (let i = 1; i < 12; i++) { const x = LX - i * 1.6 + Math.sin(i * 1.3) * 1.5, z = LZ + i * 2.6; const b = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), glow); b.position.set(x, H(x, z) + .35, z); scene.add(b); }
+    const moon = new THREE.DirectionalLight('#b9ccff', 2.6); moon.position.set(-160, 70, -40); moon.target.position.set(0, 0, -120); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096);
+    Object.assign(moon.shadow.camera, { left: -320, right: 320, top: 320, bottom: -320, near: 1, far: 900 }); moon.shadow.bias = -.0008; scene.add(moon, moon.target);
+    scene.add(new THREE.HemisphereLight('#36559a', '#04060b', .35));
+    const cam = new THREE.PerspectiveCamera(portrait ? 58 : 40, w / h, .5, 1400);
+    if (portrait) { cam.position.set(-6, top + 2, 0); cam.lookAt(LX - 4, top + 26, LZ - 120); } else { cam.position.set(-10, top + 4, 30); cam.lookAt(LX - 30, top + 16, LZ - 150); }
+    return finish(r, scene, cam, w, h);
+  },
   // Lobby and launcher banner: the wheel, a blackjack and chips under a warm lamp.
   async hero(w, h, wide) {
     rng = 7; const { r, scene } = stage(w, h);

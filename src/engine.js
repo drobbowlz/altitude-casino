@@ -1912,6 +1912,7 @@ function sideRef(r) { return r.max >= NO_MAX ? r.min * 10 : r.max; } // side bet
 const LEVEL_COST = [250,275,303,333,366,403,443,487,536,589,648,713,784,862,948,1043,1147,1261,1387,1526,1678,1846,2030,2232,2455,2700,2970,3266,3592,3951,4345,4779,5256,5781,6358,6992,7690,8457,9300,10228,11248,12370,13604,14962,16454,18094,19898,21882,24064,26463,29097,31992,35176,38677,42526,46758,51411,56528,62154,68339,75141,82621,90845,99887,109830,120762,132783,146000,160533,176512,194074,213383,234612,257955,283619,311837,342863,376975,414481,455719,501050,550890,605688,665937,732179,805010,885085,973126,1069924,1176351,1293676,1422703,1564599,1720646,1892258,2080985,2288536,2516786,2767802];
 const PROG = {
   base: 25, perDouble: 100, ref: 100, // XP = (base + perDouble × log2(1 + profit / ref)) × the stakes multiplier
+  achXp: 5,                            // each achievement point pays 5 XP (Bronze +25, Platinum +250): a small bonus, not a way to level
   slotFactor: 0.6,                     // slots spin fast: at 0.6 a slot hour earns about what a table hour does (test/progress.js)
   tiers: [
     { k: 'normal', name: 'Normal', min: 5, max: 2500, mult: 1, level: 1, look: 'main' },

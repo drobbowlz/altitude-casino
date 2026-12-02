@@ -184,20 +184,17 @@ function lvlChipHTML() {
   const I = Prog.info(), pct = I.max ? 100 : Math.floor(I.into / I.need * 100);
   return `<button class="lvlchip" id="llvl" title="Your level and unlocks">${lvBadge(I.level, 'big')}<span><b>Level ${I.level}</b><i class="xpb"><i style="width:${pct}%"></i></i><small>${I.max ? 'Top level' : `${I.into.toLocaleString('en-US')} / ${I.need.toLocaleString('en-US')} XP`}</small></span></button>`;
 }
-function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => b.classList.contains('sm-climb') ? openUnlocks() : openProfile(); }
+function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => openProfile(); }
 // "+125 XP" rising from the middle of the table when a winning round settles
 function xpFloat(xp) {
   const el = h('div', 'xpfloat', `<b>+${xp.toLocaleString('en-US')}</b> XP`); document.body.appendChild(el); Snd.tone && Snd.tone(880, .08, .05);
   setTimeout(() => el.remove(), 1900);
 }
 // Level up: a banner per level, with what it opens
-// XP and achievements are counted when the table reaches them in its playback (after the win is shown), never on arrival.
-function creditRewards(evs) { for (const e of evs) { if (e && e.t === 'xp') Prog.award(e); if (e && e.t === 'ach') Ach.onEvent(e); } }
 const LevelUp = {
   q: [], busy: false,
-  held() { const v = Net.view; return !!(v && !v.dead && (v.pumping || (v.q && v.q.length) || v.busy)); },
   next() {
-    if (this.busy || !this.q.length) return; if (this.held()) { clearTimeout(this._t); this._t = setTimeout(() => this.next(), 250); return; } this.busy = true; const lvs = this.q.splice(0), lv = lvs[lvs.length - 1], opens = lvs.flatMap(l => E.unlocksAt(l)); // several levels at once: one banner
+    if (this.busy || !this.q.length) return; this.busy = true; const lvs = this.q.splice(0), lv = lvs[lvs.length - 1], opens = lvs.flatMap(l => E.unlocksAt(l)); // several levels at once: one banner
     const el = h('div', 'lvup'); el.innerHTML = `<div class="lvin">${lvBadge(lv, 'huge')}<span class="eyebrow">Level up</span><h2>Level ${lv}</h2>${opens.length ? `<ul>${opens.map(o => `<li>${unlockName(o)}</li>`).join('')}</ul>` : '<p>Keep climbing.</p>'}<button class="btn-g" id="lvok">${opens.length ? 'Nice' : 'Continue'}</button></div>`;
     document.body.appendChild(el); Snd.win && Snd.win(); const done = () => { el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); };
     el.querySelector('#lvok').onclick = done; setTimeout(() => { if (el.isConnected) done(); }, opens.length ? 9000 : 3500);
@@ -279,51 +276,8 @@ function openProfile(tab = 0) {
       <div class="tiles">${tile((econ.xp || 0).toLocaleString('en-US'), 'Lifetime XP')}${tile((econ.wins || 0).toLocaleString('en-US'), 'Winning rounds')}${tile(money(econ.bigWin || 0), 'Biggest win (profit)')}${tile(Card.info().name, 'Altitude Card')}${tile((Ach.T().pts || 0).toLocaleString('en-US'), 'Achievement points')}</div>${Ach.T().pins.length ? `<h4>Pinned achievements</h4><div class="pinrow">${Ach.T().pins.map(id => { const a = E.ACH.find(x => x.id === id); return a ? `<span class="pinb"><img src="${ART['ach-' + Ach.medal(a, Ach.T().got[a.id])]}" alt=""><b>${esc(a.name)}</b><small>${Ach.stepName(a, Ach.T().got[a.id])}</small></span>` : ''; }).join('')}</div>` : ''}<div class="row"><button class="btn-o" id="pf-ach">All achievements</button></div>
       <h4>How XP works</h4><p class="note">Win a round, finish it with more money than you started, and you earn XP: 25 for the win plus about 100 more every time your profit doubles. Higher stakes multiply it: ${PROG.tiers.map(t => `${t.name} ${t.mult}×`).join(', ')}. Losses, pushes and ties earn nothing.</p>
       ${(econ.xplog || []).length ? `<h4>Recent XP</h4><div class="scroll"><table class="t">${econ.xplog.slice(0, 12).map(x => `<tr><td>${GN[x.game] || x.game}</td><td>${x.bonus ? '' : signed$(x.profit || 0)}</td><td class="pos">+${x.xp.toLocaleString('en-US')} XP</td></tr>`).join('')}</table></div>` : ''}`, after: el => { const b = el.querySelector('#pf-ach'); if (b) b.onclick = () => openAchievements(); } },
-    { name: 'Unlocks', html: () => `<div class="unl-open"><p class="note">Every game, table and card you can open, level by level.</p><button class="smc-go" id="pf-climb"><i>${SM_IC.mtn}</i><span>Open the climb</span></button></div>`, after: el => { el.querySelector('#pf-climb').onclick = openUnlocks; } },
+    { name: 'Unlocks', html: () => `<div class="unl">${rows.map(r => `<div class="ur${lv >= r.l ? ' open' : ''}">${lvBadge(r.l, 'mini')}<span>${r.name}</span><em>${lv >= r.l ? 'Open' : `${IC_LOCK}${(E.xpToReach(r.l) - (econ.xp || 0)).toLocaleString('en-US')} XP to go`}</em></div>`).join('')}</div>` },
   ], tab);
-}
-// The climb: every unlock on one left-to-right track with a picture for each, like a game's level track.
-function unlockCard(o) {
-  const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', bac: 'Baccarat', craps: 'Craps', tcp: 'Three Card Poker', rou: 'Roulette', poker: 'Texas Hold’em poker' };
-  if (o.kind === 'game' && o.game === 'slot') { const M = E.SLOT_MACHINES[o.variant]; return { kind: 'Slot machine', title: M.name, sub: `${M.fgName} · Hold & Spin`, img: ART['sl-bg-' + o.variant], over: ART[`sl-${o.variant}-W`], cls: 'cl-slot' }; }
-  if (o.kind === 'game' && o.game === 'bj' && o.variant && o.variant !== 'std') { const V = E.BJ_VARIANTS[o.variant], B = (typeof BJ_GAMES !== 'undefined' ? BJ_GAMES : []).find(x => x.v === o.variant); return { kind: 'Blackjack game', title: V.name, sub: B ? B.blurb : 'A new way to play blackjack', img: ART['cover-bj'], tag: V.name.replace(' Blackjack', ''), cls: 'cl-var' }; }
-  if (o.kind === 'game') return { kind: o.game === 'poker' ? 'New room' : 'New game', title: GNAME[o.game] || o.game, sub: SM_SUB[o.game] || '', img: ART['cover-' + o.game] };
-  if (o.kind === 'tier') { const t = PROG.tiers[o.tier], b = BANDS[o.tier]; return { kind: 'Stakes', title: `${t.name} tables`, sub: `${money(t.min)} minimum · ${t.mult}× XP`, img: ART['room-' + ({ normal: 'main', high: 'high', mega: 'salon', pres: 'pres' })[b]], over: ART['medal-' + b], cls: 'cl-tier' }; }
-  if (o.kind === 'poker') { const T = Poker.PK_TIERS[o.table]; return { kind: 'Poker table', title: `$${T.bb >= 1000 ? (T.sb / 1000).toLocaleString('en-US') + 'K' : T.sb}/$${T.bb >= 1000 ? (T.bb / 1000).toLocaleString('en-US') + 'K' : T.bb} · ${T.name}`, sub: `Buy in ${money(T.min)}–${money(T.max)}`, img: ART['cover-poker'], over: ART['chip-' + (DENOMS.find(d => d.v <= T.bb && ART['chip-' + d.v]) || { v: 1 }).v], cls: 'cl-pk' }; }
-  if (o.kind === 'card') { const C = PROG.card.cards[o.card]; return { kind: 'Altitude Card', title: `${C.name} card`, sub: `${money(C.line)} credit line`, img: null, over: ART['card-' + C.name.toLowerCase()], cls: 'cl-cc' }; }
-  return { kind: '', title: '', sub: '' };
-}
-function openUnlocks() {
-  closeModal(); const old = $('#climb'); if (old) old.remove();
-  const I = Prog.info(), lv = I.level, xp = econ.xp || 0, steps = [];
-  for (let l = 1; l <= 100; l++) { const o = E.unlocksAt(l); if (o.length) steps.push({ l, items: o.map(unlockCard) }); }
-  steps.push({ l: 100, apex: true, items: [{ kind: 'The top', title: 'Apex', sub: 'Level 100: every table in the casino', img: ART['room-pres'], over: ART['medal-pres'], cls: 'cl-tier cl-apex' }] });
-  const next = steps.find(st => st.l > lv);
-  const el = h('div', 'climb'); el.id = 'climb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'The climb: unlocks by level');
-  const card = (st, it) => { const open = lv >= st.l, nx = next && st === next;
-    return `<article class="cl-c ${it.cls || ''}${open ? ' is-open' : ''}${nx ? ' is-next' : ''}${!open && !nx ? ' is-lock' : ''}">
-      <div class="cl-im">${it.img ? `<img class="bg" src="${it.img}" alt="" draggable="false">` : ''}${it.over ? `<img class="ov" src="${it.over}" alt="" draggable="false">` : ''}${it.tag ? `<span class="cl-tag">${esc(it.tag)}</span>` : ''}
-        ${open ? '<span class="cl-st ok">✓ Unlocked</span>' : nx ? '<span class="cl-st nx">Next</span>' : `<span class="cl-st lk">${IC_LOCK}</span>`}</div>
-      <div class="cl-tx"><small>${esc(it.kind)}</small><b>${esc(it.title)}</b><span>${esc(it.sub)}</span></div></article>`; };
-  el.innerHTML = `<div class="cl-bg"></div><header class="cl-h"><div><small class="sm-eyb">The climb</small><h2>Level ${lv} <em>· ${(lv * 100).toLocaleString('en-US')} m</em></h2>
-      <p>${next ? `Next unlock at level ${next.l}: <b>${esc(next.items[0].title)}</b> · ${(E.xpToReach(next.l) - xp).toLocaleString('en-US')} XP to go` : 'Everything is unlocked.'}</p></div>
-      <div class="cl-nav"><button class="cl-arr" data-d="-1" aria-label="Scroll left">‹</button><button class="cl-arr" data-d="1" aria-label="Scroll right">›</button><button class="cl-x" aria-label="Close">✕</button></div></header>
-    <div class="cl-track" tabindex="0">${steps.map(st => `<section class="cl-step${lv >= st.l ? ' is-open' : ''}${next && st === next ? ' is-next' : ''}" data-l="${st.l}">
-        <div class="cl-cards">${st.items.map(it => card(st, it)).join('')}</div>
-        <div class="cl-node"><span class="cl-line"></span>${lvBadge(st.l, 'node')}<b>Level ${st.l}</b>${next && st === next && !I.max ? `<i class="xpb"><i style="width:${Math.floor(Math.max(0, Math.min(1, (xp - E.xpToReach(lv)) / Math.max(1, E.xpToReach(st.l) - E.xpToReach(lv)))) * 100)}%"></i></i>` : ''}</div></section>`).join('')}
-      <div class="cl-end"></div></div>`;
-  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('in'));
-  const tr = el.querySelector('.cl-track'), close = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 260); document.removeEventListener('keydown', key); };
-  const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { tr.scrollBy({ left: (e.key === 'ArrowRight' ? 1 : -1) * tr.clientWidth * .6, behavior: 'smooth' }); e.preventDefault(); } };
-  document.addEventListener('keydown', key); el.querySelector('.cl-x').onclick = close;
-  el.querySelectorAll('.cl-arr').forEach(b => b.onclick = () => tr.scrollBy({ left: +b.dataset.d * tr.clientWidth * .7, behavior: 'smooth' }));
-  tr.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { tr.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-  let drag = null; // drag to scroll with a mouse; touch scrolls natively
-  tr.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; drag = { x: e.clientX, s: tr.scrollLeft, moved: false }; });
-  addEventListener('pointermove', e => { if (!drag) return; const d = e.clientX - drag.x; if (Math.abs(d) > 4) drag.moved = true; tr.scrollLeft = drag.s - d; });
-  addEventListener('pointerup', () => { drag = null; });
-  const opens = el.querySelectorAll('.cl-step.is-open'), focus = el.querySelector('.cl-step.is-next') || opens[opens.length - 1];
-  if (focus) tr.scrollLeft = Math.max(0, focus.offsetLeft - tr.clientWidth * (innerWidth < 700 ? .06 : .3));
 }
 const signed$ = n => (n >= 0 ? '+' : '−') + money(Math.abs(n));
 // The 1.18 welcome: shown once per save after the fresh start.
@@ -862,7 +816,7 @@ const Net = {
   },
   onMsg(m, conn) {
     const mine = this.view && this.view.conn === conn;
-    const xevs = m && m.t === 'ev' ? m.evs : Array.isArray(m) ? m : null; if (xevs && !(mine && !this.view.dead)) creditRewards(xevs); // a table credits them when it shows that moment
+    const xevs = m && m.t === 'ev' ? m.evs : Array.isArray(m) ? m : null; if (xevs) for (const e of xevs) { if (e && e.t === 'xp') Prog.award(e); if (e && e.t === 'ach') Ach.onEvent(e); }
     switch (m.t) {
       case '_status': if (conn === this.conn) { this.status = m.status; renderOnline(); } if (mine) this.view.netStatus(m.status); return;
       case 'welcome': return this.onWelcome(m, conn);
@@ -955,7 +909,7 @@ const Net = {
     const c = this.online(); this.seat({ set: Object.assign({}, chips), cash: 0 }, c, { t: 'join', code: o.code, id: o.id }); toast('Finding the table…', true);
   },
 };
-function hideTable() { const w = $('#tableWrap'); w.classList.add('hidden'); w.innerHTML = ''; $('#chat') && $('#chat').remove(); S.game = null; document.body.classList.remove('attable'); document.title = 'Altitude Casino'; }
+function hideTable() { const w = $('#tableWrap'); w.classList.add('hidden'); w.innerHTML = ''; $('#chat') && $('#chat').remove(); S.game = null; document.title = 'Altitude Casino'; }
 
 /* =====================================================================
    Table view: draws whatever the table host reports. It never decides an outcome.
@@ -1002,7 +956,7 @@ class TableView {
     this.shoe = snap.shoe; this.snap = snap;
   }
   mount() {
-    S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'room-' + this.tier;
+    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'room-' + this.tier;
     S.el = h('div', 'tier-' + this.tier); S.el.id = 'stage'; wrap.appendChild(S.el); S.el.dataset.o = ''; S.orient = S.orient || 'L';
     S.ui = h('div', 'ui tier-' + this.tier); wrap.appendChild(S.ui);
     this.build(); if (!this.solo) this.buildChat();
@@ -1011,7 +965,7 @@ class TableView {
     this.loop = setInterval(() => this.tick(), 250);
     if (this.snap.fresh && this.game === 'bj') this.say('New shoe — place your bets', 2200); else this.say(this.solo ? 'Place your bets' : `Welcome to ${this.t.name}`, 2000);
   }
-  destroy() { clearInterval(this.loop); clearTimeout(this._leaveT); if (!this.dead) creditRewards(this.q || []); this.dead = true; const c = $('#chat'); if (c) c.remove(); if (this._offMenu) document.removeEventListener('pointerdown', this._offMenu); }
+  destroy() { clearInterval(this.loop); clearTimeout(this._leaveT); this.dead = true; const c = $('#chat'); if (c) c.remove(); if (this._offMenu) document.removeEventListener('pointerdown', this._offMenu); }
   send(m) { this.conn.send(m); }
   act(a, extra) { const m = Object.assign({ t: 'act', a }, extra || {}); if (!this.solo) { const lk = JSON.stringify(this.lookNow()); if (lk !== this.lookSent) { m.look = JSON.parse(lk); this.lookSent = lk; } } this.send(m); }
   // ---------- chip colors everyone sees ----------
@@ -1098,8 +1052,8 @@ class TableView {
   async on(e) {
     // balances: your bets come off as you place them; from the deal until the round settles, winnings wait
     if (e.t === 'round') { this.jpStart(e); this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(e.chips && p.pid in e.chips ? e.chips[p.pid] : p.chips); this.roundLooks = JSON.parse(JSON.stringify(this.looks)); }
-    if (e.t === 'xp') { Prog.award(e); const a = e.awards && e.awards[this.me]; if (a) xpFloat(a.xp); return; }
-    if (e.t === 'ach') { Ach.onEvent(e); setTimeout(() => Ach.show(), 700); return; }
+    if (e.t === 'xp') { const a = e.awards && e.awards[this.me]; if (a) xpFloat(a.xp); return; }
+    if (e.t === 'ach') { setTimeout(() => Ach.show(), 700); return; }
     if (e.t === 'side' || e.t === 'settle') this.sessSide(e);
     if (e.t === 'end' && e.wageredBy && e.wageredBy[this.me] > 0 && this.sess) this.sess.hands++;
     switch (e.t) {
@@ -4772,7 +4726,7 @@ class SlotView {
   myChips() { return 0; }
   updBank() { this.shownCash = wallet; this.renderCash(); }
   mount() {
-    S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'slotwrap';
+    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'slotwrap';
     const M = this.M, el = h('div', 'slotroom sm-' + this.m); el.style.setProperty('--bg', `url(${ART['sl-bg-' + this.m]})`); this.el = el; S.el = el; wrap.appendChild(el);
     el.innerHTML = `<div class="sbar">
         <button class="hb" data-k="lobby" aria-label="Back to the lobby">${IC.back}<span class="t">Lobby</span></button>
@@ -4805,16 +4759,11 @@ class SlotView {
   randomGrid() { const R = E.slotReels(this.M).base, g = []; for (let r = 0; r < 5; r++) { const s = R[r], p = Math.floor(Math.random() * s.length); for (let y = 0; y < 3; y++) g.push(s[(p + y) % s.length] === 'O' ? 'P4' : s[(p + y) % s.length]); } return g; }
   // ---------- layout: the cabinet grows to fit the screen; phones held sideways get side panels ----------
   fit() {
-    const vw = innerWidth, vh = innerHeight, land = vw / vh > 1.25, el = this.el; if (!el) return;
-    // a computer screen: a real cabinet (jackpots across the top, controls along the bottom); a phone on its side has
-    // no height to spare, so its jackpots and controls go to the sides
-    const cabl = land && vh >= 600, wide = land && !cabl;
-    el.classList.toggle('wide', wide); el.classList.toggle('cabl', cabl); const rows = this.rows || 3, pots = this.M.pots ? 1 : 0; el.style.setProperty('--rows', rows);
+    const vw = innerWidth, vh = innerHeight, wide = vw / vh > 1.25, el = this.el; if (!el) return;
+    el.classList.toggle('wide', wide); const rows = this.rows || 3, pots = this.M.pots ? 1 : 0; el.style.setProperty('--rows', rows);
     const side = wide ? Math.max(150, Math.min(270, vw * .2)) : 0;
     let c, ch;
-    const dkz = cabl ? Math.max(1, Math.min(1.45, vh / 960, vw / 1500)) : 1; el.style.setProperty('--dkz', dkz.toFixed(3));
-    if (cabl) { c = Math.min((vw - 80) / 5.2, (vh - 66 - 210 * dkz - vh * .04) / (rows + 1.45 + pots)); c = Math.max(40, Math.min(c, 210)); ch = c; }
-    else if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
+    if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
     else { // upright: the reels take the width; symbols grow taller into the spare height
       c = Math.max(40, Math.min((vw - 14) / 5.2, 150)); const over = c * (.62 + .5 + .5 + .3 + .5 + pots) + 52 + 128 + 30;
       ch = Math.max(c, Math.min(c * 1.32, (vh - over) / rows));
@@ -4984,18 +4933,19 @@ class SlotView {
     Snd.jackpot(false); await this.banner('HOLD & SPIN', H.mods && Object.keys(H.mods).length ? Object.keys(H.mods).map(k => SL_MOD[k][0]).join(' · ') : `${H.respins} respins · every new ${this.orbWord()} resets them`, 'hs', 1700);
     const rows = H.rows, g = this.hsEl; this.rows = rows; this.fit();
     g.style.setProperty('--rows', rows); g.classList.remove('hidden'); this.reelsEl.classList.add('dim'); this.el.classList.add('inhs');
-    const cells = H.init.slice(); const put = (k, o, fall) => { const c = g.children[k]; c.className = 'hcell full' + (o.j ? ' jpc j-' + o.j : '') + (o.burst ? ' goldc' : ''); c.innerHTML = `<div class="hdrop">${this.orbInner(o)}</div>`; if (fall) this.drop(c); };
+    const cells = H.init.slice(); const put = (k, o, fresh) => { const c = g.children[k]; c.className = 'hcell full' + (fresh ? ' pop' : '') + (o.j ? ' jpc j-' + o.j : '') + (o.burst ? ' goldc' : ''); c.innerHTML = this.orbInner(o); };
     g.innerHTML = Array.from({ length: 5 * rows }, () => '<div class="hcell"></div>').join('');
     // in the grid, cells run reel by reel (column-major): place them with CSS grid order
     [...g.children].forEach((c, k) => { c.style.gridColumn = (Math.floor(k / rows) + 1); c.style.gridRow = (k % rows + 1); });
-    // the fireballs that started it drop into their spots one after another, reel by reel
-    for (let k = 0; k < cells.length; k++) if (cells[k]) { put(k, cells[k], true); await this.wait(110); }
+    cells.forEach((o, k) => o && put(k, o));
     const lamps = n => this.msg('Respins left', '●'.repeat(n) + '○'.repeat(Math.max(0, H.respins - n)));
-    lamps(H.respins); await this.wait(650);
-    const decoy = SL_ART(this.m, this.m === 'fire' ? 'Or' : 'O');
+    lamps(H.respins); await this.wait(500);
     for (const st of H.steps) {
-      await this.respin(g, st.land, put, decoy, async (k, o) => { if (o.j) this.flashJp(o.j); if (o.burst) await this.burst(o, k); });
-      lamps(st.left); await this.wait(st.land.length ? 420 : 260);
+      [...g.children].forEach(c => { if (!c.classList.contains('full')) c.classList.add('roll'); }); Snd.burst(0, { f0: 900, f1: 1600, q: 1, dur: .3, gain: .03 });
+      await this.wait(650);
+      [...g.children].forEach(c => c.classList.remove('roll'));
+      for (const [k, o] of st.land) { put(k, o, true); this.orbSound(); if (o.j) { this.flashJp(o.j); } await this.wait(220); if (o.burst) await this.burst(o, k); }
+      lamps(st.left); if (st.land.length) await this.wait(300);
     }
     await this.wait(400);
     if (H.full) { this.flashJp('grand'); Snd.jackpot(true); await this.banner(this.m === 'goal' ? 'GOAL!!!' : 'GRAND!', `Every spot filled · ${money(this.hitAmount(H))}`, 'grand', 2600); }
@@ -5012,34 +4962,6 @@ class SlotView {
     g.classList.add('hidden'); g.innerHTML = ''; this.reelsEl.classList.remove('dim'); this.el.classList.remove('inhs'); this.rows = 3; this.fit();
     this.msg('Hold & Spin win', money(H.mult * this.bet)); await this.wait(900);
   }
-  // A respin: every empty spot spins like its own little reel (symbols falling past), the spots stop one at a time,
-  // reel by reel, and a prize that lands drops into its spot under gravity, squashes on impact and settles.
-  async respin(g, land, put, decoy, after) {
-    const L = new Map(land), empty = [...g.children].map((c, k) => [c, k]).filter(([c]) => !c.classList.contains('full'));
-    const strip = Array.from({ length: 6 }, (_, i) => `<i>${i % 3 === 1 ? `<img src="${decoy}" alt="" draggable="false">` : ''}</i>`).join('');
-    for (const [c] of empty) { c.classList.add('spinning'); c.innerHTML = `<div class="hwin"><div class="hstrip">${strip}</div></div>`;
-      const st = c.querySelector('.hstrip'); st._a = st.animate([{ transform: 'translateY(-50%)' }, { transform: 'translateY(0)' }], { duration: 230 + Math.random() * 50, iterations: Infinity }); }
-    Snd.burst(0, { f0: 900, f1: 1600, q: 1, dur: .3, gain: .03 });
-    await this.wait(480);
-    for (const [c, k] of empty) {
-      const st = c.querySelector('.hstrip'); if (st && st._a) st._a.cancel(); c.classList.remove('spinning'); const o = L.get(k);
-      if (o) { put(k, o, true); await this.wait(150); if (after) await after(k, o); }
-      else { c.innerHTML = ''; c.animate([{ transform: 'translateY(-3%)' }, { transform: 'none' }], { duration: 120, easing: 'cubic-bezier(.2,.8,.3,1)' }); await this.wait(55); }
-    }
-  }
-  // The ball comes in from above the window and falls down its reel, past the spots above, to land in its own spot.
-  drop(c) {
-    const d = c.querySelector('.hdrop'); if (!d) return;
-    const h = c.offsetHeight || 80, fall = c.offsetTop + h + 8, rowsFell = fall / h;          // distance in spots
-    const T = Math.max(220, (250 + 120 * Math.sqrt(rowsFell)) * this.pace * (this.hurry ? .4 : 1)), hit = .62;
-    c.classList.add('falling');
-    d.animate([
-      { transform: `translateY(${-fall}px)`, easing: 'cubic-bezier(.5,0,1,.6)' },                     // gravity: slow start, speeding up
-      { transform: 'translateY(0) scale(1.08,.86)', offset: hit, easing: 'cubic-bezier(0,.6,.4,1)' },   // hits the bottom of its spot and squashes
-      { transform: `translateY(${-h * .1}px) scale(.97,1.04)`, offset: .82, easing: 'cubic-bezier(.6,0,1,.6)' }, // a small bounce
-      { transform: 'translateY(0) scale(1)' }], { duration: T });
-    setTimeout(() => { if (this.dead) return; c.classList.remove('falling', 'land'); this.orbSound(); void c.offsetWidth; c.classList.add('land'); }, T * hit);
-  }
   hitAmount(H) { return (H.grandMult || 0) * this.bet; }
   orbWord() { return { dragon: 'fireball', fire: 'firecracker', goal: 'boost orb' }[this.m]; }
   flashJp(j) { const p = this.el.querySelector('.jpl.j-' + j); if (p) { p.classList.remove('flash'); void p.offsetWidth; p.classList.add('flash'); } }
@@ -5047,9 +4969,9 @@ class SlotView {
   async burst(o, k) {
     const B = o.burst; Snd.jackpot(true); await this.banner('FORTUNE BURST', 'A golden firecracker!', 'gold', 1500);
     const ov = h('div', 'fburst'); ov.innerHTML = `<div class="fbh">FORTUNE BURST</div><div class="fbg">${Array.from({ length: 9 }, () => '<div class="hcell"></div>').join('')}</div><div class="fbm"></div>`; this.fxEl.appendChild(ov);
-    const gg = ov.querySelector('.fbg'), put = (i, x, fall) => { const c = gg.children[i]; c.className = 'hcell full' + (x.j ? ' jpc j-' + x.j : ''); c.innerHTML = `<div class="hdrop"><img src="${SL_ART('fire', 'Oy')}" alt="">${this.orbLabel(x)}</div>`; if (fall) this.drop(c); };
-    for (const [i, x] of B.first) { put(i, x, true); await this.wait(150); }
-    for (const st of B.steps) { await this.respin(gg, st.land, put, SL_ART('fire', 'Oy')); ov.querySelector('.fbm').textContent = 'Respins left ' + '●'.repeat(st.left); }
+    const gg = ov.querySelector('.fbg'), put = (i, x, fresh) => { const c = gg.children[i]; c.className = 'hcell full' + (fresh ? ' pop' : '') + (x.j ? ' jpc j-' + x.j : ''); c.innerHTML = `<img src="${SL_ART('fire', 'Oy')}" alt="">${this.orbLabel(x)}`; };
+    for (const [i, x] of B.first) { put(i, x, true); this.orbSound(); await this.wait(250); }
+    for (const st of B.steps) { [...gg.children].forEach(c => { if (!c.classList.contains('full')) c.classList.add('roll'); }); await this.wait(600); [...gg.children].forEach(c => c.classList.remove('roll')); for (const [i, x] of st.land) { put(i, x, true); this.orbSound(); await this.wait(220); } ov.querySelector('.fbm').textContent = 'Respins left ' + '●'.repeat(st.left); }
     if (B.full) { this.flashJp('major'); await this.banner('MAJOR!', 'Fortune Burst filled', 'jp j-major', 1800); }
     ov.querySelector('.fbm').textContent = 'Fortune Burst: ' + money(B.mult * this.bet); Snd.win(); await this.wait(1400);
     ov.classList.add('out'); setTimeout(() => ov.remove(), 400);
@@ -5157,7 +5079,7 @@ class PokerView {
   holeXY(i) { const L = this.L(), v = this.slot(i), p = this.seatXY(i); if (v === 0) return { x: p.x, y: p.y - (L.pos ? 215 : 172) }; if (L.pos) return { x: p.x, y: p.y + (v === 4 ? 112 : -118) }; return v === 4 ? { x: p.x - 160, y: p.y + 6 } : { x: p.x + (v < 4 ? 46 : -46), y: p.y - 54 }; }
   // ---------- building the room ----------
   mount() {
-    S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'pkwrap room-' + (this.look === 'salon' ? 'salon' : this.look);
+    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'pkwrap room-' + (this.look === 'salon' ? 'salon' : this.look);
     const el = h('div', 'pkroom look-' + this.look); this.el = el; S.el = el; wrap.appendChild(el);
     const R = this.r;
     el.innerHTML = `<div class="pkbar">
@@ -5184,7 +5106,7 @@ class PokerView {
     if (!(this.myChips() > 0)) setTimeout(() => this.addChips(true), 600);
     this.trackEscrow();
   }
-  destroy() { if (!this.dead) creditRewards(this.q || []); this.dead = true; clearInterval(this.tick); clearTimeout(this._leaveT); const c = $('#chat'); if (c) c.remove(); }
+  destroy() { this.dead = true; clearInterval(this.tick); clearTimeout(this._leaveT); const c = $('#chat'); if (c) c.remove(); }
   fit() {
     if (!this.el) return; const vw = innerWidth, vh = innerHeight, o = vw / vh < .9 ? 'P' : 'L';
     if (o !== this.o) { this.o = o; this.el.dataset.o = o; if (this.layer) this.drawAll(); }
@@ -5376,7 +5298,7 @@ class PokerView {
         setTimeout(() => { if (this.hand === H) { this.board.querySelectorAll('.bslot').forEach(s => s.classList.remove('best')); } }, 2500);
         return 200;
       }
-      case 'xp': { Prog.award(e); const a = e.awards && e.awards[this.conn.pid || profile().pid]; if (a) xpFloat(a.xp); return 0; }
+      case 'xp': { const a = e.awards && e.awards[this.conn.pid || profile().pid]; if (a) xpFloat(a.xp); return 0; }
       case 'hist': this.hist.unshift(e.rec); this.hist.length = Math.min(this.hist.length, 30); return 0;
       default: return 0;
     }
@@ -5673,7 +5595,7 @@ function renderLobby() {
   L.innerHTML = `<div class="lob sum">
     <header class="sm-nav sm-glass">
       <div class="sm-brand"><i>${SM_IC.mtn}</i><span>ALTITUDE</span></div>
-      <nav class="sm-links"><button class="on" data-go="top">Home</button><button data-go="floor">Tables</button><button data-go="slots">Slots</button><button data-go="poker">Poker</button><button data-go="live">Live<i class="sm-ld"></i></button><button id="lach">Achievements</button><button id="atm">Bank</button></nav>
+      <nav class="sm-links"><button class="on" data-go="top">Home</button><button data-go="floor">Tables</button><button data-go="slots">Slots</button><button data-go="poker">Poker</button><button data-go="live">Live<i class="sm-ld"></i></button><button id="lach">Rewards</button><button id="atm">Bank</button></nav>
       <div class="sm-sp"></div>
       ${escrow() ? `<div class="sm-cur esc" title="Chips you left at a table"><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}
       <button class="sm-cur" id="cashier" title="Cashier: buy chips, cash out, daily bonus"><img src="${ART['chip-1000']}" alt=""><span><small>Cash</small><b>${money(wallet)}</b></span><i>${SM_IC.plus}</i></button>
@@ -5704,7 +5626,7 @@ function renderLobby() {
     <section class="sm-tray sm-glass" aria-label="Your chips"><div class="mt-h"><b>Your chips</b><span>${chipCount(chips) ? `${chipCount(chips)} chips · ${money(chipsTotal(chips))}` : ''}</span></div>
       ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
     <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel, tables and the mountain rendered in-house. For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p>
-    <nav class="sm-tabbar sm-glass"><button class="on" data-go="top">${SM_IC.home}<span>Home</span></button><button data-go="floor">${SM_IC.cards}<span>Games</span></button><button data-go="live">${SM_IC.live}<span>Live</span></button><button data-go="ach">${SM_IC.trophy}<span>Achievements</span></button><button data-go="bank">${SM_IC.bank}<span>Bank</span></button></nav>
+    <nav class="sm-tabbar sm-glass"><button class="on" data-go="top">${SM_IC.home}<span>Home</span></button><button data-go="floor">${SM_IC.cards}<span>Games</span></button><button data-go="live">${SM_IC.live}<span>Live</span></button><button data-go="ach">${SM_IC.trophy}<span>Rewards</span></button><button data-go="bank">${SM_IC.bank}<span>Bank</span></button></nav>
   </div>`;
   const play = k => { settings.lastGame = k; save(); return k === 'slots' ? openSlots() : k === 'poker' ? openPoker() : openSetup({ game: k, mode: mode === 'multi' ? 'host' : 'solo' }); };
   L.querySelector('#lcont').onclick = () => play(last.k);

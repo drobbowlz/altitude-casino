@@ -3,20 +3,7 @@
 const E = window.Engine, Host = window.Host;
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-// Positions: left/top place a thing; when a placed card, hand, puck or button moves, it glides there on the GPU
-// (the old place → new place as a `translate` animation), so the browser never re-lays out the table mid-animation.
-const GLIDE = /(^|\s)(hand|card|puck|pdb|pk-btn)(\s|$)/;
-const pos = (el, x, y) => {
-  const ox = parseFloat(el.style.left), oy = parseFloat(el.style.top); el.style.left = x + 'px'; el.style.top = y + 'px';
-  if (el.isConnected && !el._noGlide && GLIDE.test(el.className) && isFinite(ox) && (Math.abs(ox - x) > 0.5 || Math.abs(oy - y) > 0.5)) glide(el, ox - x, oy - y);
-  return el;
-};
-function glide(el, dx, dy, ms) {
-  const prev = el._glide; let fx = dx, fy = dy;
-  if (prev && prev.playState === 'running') { const k = Math.max(0, 1 - (prev.currentTime || 0) / prev.effect.getTiming().duration); fx += (prev._dx || 0) * k; fy += (prev._dy || 0) * k; prev.cancel(); } // retarget mid-glide without a jump
-  const d = (ms || (/(^|\s)hand(\s|$)/.test(el.className) ? 360 : /(^|\s)pdb(\s|$)/.test(el.className) ? 560 : 320)) * Math.max(0.35, settings.speed);
-  const a = el.animate([{ translate: `${fx}px ${fy}px` }, { translate: '0px 0px' }], { duration: d, easing: 'cubic-bezier(.22,.8,.26,1)' }); a._dx = fx; a._dy = fy; el._glide = a; return a;
-}
+const pos = (el, x, y) => { el.style.left = x + 'px'; el.style.top = y + 'px'; return el; };
 const money = n => { if (n >= 1e12) return 'No limit'; n = Math.round(n * 100) / 100; const neg = n < 0; n = Math.abs(n);
   const s = n % 1 ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n.toLocaleString('en-US');
   return (neg ? '−$' : '$') + s; };
@@ -200,7 +187,7 @@ function lvlChipHTML() {
 function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => b.classList.contains('sm-climb') ? openUnlocks() : openProfile(); }
 // "+125 XP" rising from the middle of the table when a winning round settles
 function xpFloat(xp) {
-  const el = h('div', 'xpfloat', `<b>+${xp.toLocaleString('en-US')}</b> XP`); document.body.appendChild(el);
+  const el = h('div', 'xpfloat', `<b>+${xp.toLocaleString('en-US')}</b> XP`); document.body.appendChild(el); Snd.tone && Snd.tone(880, .08, .05);
   setTimeout(() => el.remove(), 1900);
 }
 // Level up: a banner per level, with what it opens
@@ -212,7 +199,7 @@ const LevelUp = {
   next() {
     if (this.busy || !this.q.length) return; if (this.held()) { clearTimeout(this._t); this._t = setTimeout(() => this.next(), 250); return; } this.busy = true; const lvs = this.q.splice(0), lv = lvs[lvs.length - 1], opens = lvs.flatMap(l => E.unlocksAt(l)); // several levels at once: one banner
     const el = h('div', 'lvup'); el.innerHTML = `<div class="lvin">${lvBadge(lv, 'huge')}<span class="eyebrow">Level up</span><h2>Level ${lv}</h2>${opens.length ? `<ul>${opens.map(o => `<li>${unlockName(o)}</li>`).join('')}</ul>` : '<p>Keep climbing.</p>'}<button class="btn-g" id="lvok">${opens.length ? 'Nice' : 'Continue'}</button></div>`;
-    document.body.appendChild(el); Snd.level(); const done = () => { el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); };
+    document.body.appendChild(el); Snd.win && Snd.win(); const done = () => { el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); };
     el.querySelector('#lvok').onclick = done; setTimeout(() => { if (el.isConnected) done(); }, opens.length ? 9000 : 3500);
   },
 };
@@ -252,7 +239,7 @@ const Ach = {
   show() {
     if (this.busy || !this.q.length) return; this.busy = true; const { a, step, pts } = this.q.shift(), xp = (pts || E.achPts(a, step)) * (PROG.achXp || 0);
     const el = h('div', 'achban'); el.innerHTML = `<img src="${ART['ach-' + this.medal(a, step)]}" alt=""><div><span class="eyebrow">Achievement · ${this.stepName(a, step)}</span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small><span class="achrw"><i>+${pts || E.achPts(a, step)} points</i>${xp ? `<i class="x">+${xp.toLocaleString('en-US')} XP</i>` : ''}</span></div>`;
-    document.body.appendChild(el); Snd.ach();
+    document.body.appendChild(el); Snd.tone && Snd.tone(1318, .12, .06); setTimeout(() => Snd.tone && Snd.tone(1760, .16, .06), 120);
     el.onclick = () => { el.remove(); openAchievements(a.cat); };
     setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); this.busy = false; this.show(); }, 400); }, 4200);
   },
@@ -350,41 +337,17 @@ function openWelcome() {
       <li><b>${money(DAILY)} free every day</b> at the Cashier, so you can always play.</li></ul>
     <div class="row end"><button class="btn-g" id="wl-go">Let’s go</button></div>`, after: el => el.querySelector('#wl-go').onclick = () => closeModal() }]);
 }
-// Test build: hear every moment's options and keep the one you like (saved in settings.sndPick; the game uses it at once).
-function openSoundBoard() {
-  const demo = k => { // play the moment the way it happens at a table
-    if (k === 'ball') { sfx('ball', { sec: 2.6 }); [2.6, 2.78, 2.9, 2.98].forEach((t, i) => setTimeout(() => sfx('bounce', { v: 0.6 - i * 0.15 }), t * 1000)); return; }
-    if (k === 'bounce') { [0, 0.18, 0.3, 0.38].forEach((t, i) => setTimeout(() => sfx('bounce', { v: 0.6 - i * 0.15 }), t * 1000)); return; }
-    if (k === 'deal') { [0, 0.28, 0.56, 0.84].forEach(t => sfx('deal', { at: t })); return; }
-    if (k === 'bet') { [0, 0.3, 0.6].forEach(t => sfx('bet', { at: t })); return; }
-    if (k === 'reel') { [0, 0.25, 0.5, 0.75, 1].forEach((t, i) => setTimeout(() => sfx('reel', { i }), t * 1000)); return; }
-    if (k === 'bigwin') { sfx('bigwin', { big: true }); return; }
-    sfx(k, {});
-  };
-  openModal('Sound board', [{ name: 'Sounds', html: () => `<p class="note">Tap an option to hear it. The one you tap is kept and used in the game right away. “Classic” is how the game sounded before; “Off” is silence.</p>
-    <div class="sndb">${SND_MOMENTS.map(m => { const cur = sndPick(m.k); return `<div class="sndr"><span><b>${esc(m.name)}</b></span><div class="sndo">${[...Object.keys(m.opts), 'off'].map(o => `<button class="${cur === o ? 'on' : ''}" data-m="${m.k}" data-o="${o}">${SND_OPT_NAME[o]}</button>`).join('')}<button class="sndp" data-play="${m.k}" title="Play again">▶</button></div></div>`; }).join('')}</div>
-    <div class="row"><button class="btn-o sm" id="sb-copy">Copy my picks</button><button class="btn-o sm" id="sb-reset">Back to Classic</button></div>`,
-    after: el => {
-      el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { settings.sndPick = Object.assign({}, settings.sndPick, { [b.dataset.m]: b.dataset.o }); save();
-        el.querySelectorAll(`[data-m="${b.dataset.m}"]`).forEach(x => x.classList.toggle('on', x === b)); if (b.dataset.o !== 'off') demo(b.dataset.m); });
-      el.querySelectorAll('[data-play]').forEach(b => b.onclick = () => demo(b.dataset.play));
-      el.querySelector('#sb-copy').onclick = () => { const t = SND_MOMENTS.map(m => `${m.name}: ${SND_OPT_NAME[sndPick(m.k)]}`).join('\n'); try { navigator.clipboard.writeText(t).then(() => toast('Your picks are copied. Paste them to Claude.', true), () => toast(t)); } catch (e) { toast(t); } };
-      el.querySelector('#sb-reset').onclick = () => { settings.sndPick = {}; save(); openSoundBoard(); };
-    } }]);
-}
 // Test build only: jump around the climb without playing it.
 function openTestTools() {
-  openModal('Test tools', [{ name: 'Test build', html: () => `<p class="note">These only exist in test builds. Saves here are separate from your real game.</p>
+  openModal('Test tools', [{ name: 'Test build', html: () => `<p class="note">These only exist in the test build. Saves here are separate from your real game.</p>
     <h4>Level</h4><div class="row"><input id="tt-lv" type="number" min="1" max="100" value="${Prog.level()}" class="fld"><button class="btn-g" id="tt-set">Set level</button>${[5, 15, 35, 65, 100].map(l => `<button class="btn-o sm" data-lv="${l}">${l}</button>`).join('')}<button class="btn-o sm" id="tt-xp">+5,000 XP</button></div>
     <h4>Money</h4><div class="row">${[10000, 1000000, 100000000].map(v => `<button class="btn-o sm" data-cash="${v}">+${money(v)} cash</button>`).join('')}</div>
     <h4>Altitude Card</h4><div class="row"><button class="btn-o sm" id="tt-wait">Skip the 5-minute wait</button><button class="btn-o sm" id="tt-late">Make open draws late</button><button class="btn-o sm" id="tt-clear">Clear the balance</button></div>
     <h4>Achievements</h4><div class="row"><button class="btn-o sm" id="tt-near">Bring every achievement one win from its next step</button><button class="btn-o sm" id="tt-achclear">Clear achievements</button></div>
-    <h4>Sound</h4><div class="row"><button class="btn-g sm" id="tt-snd">Open the sound board</button></div>
     <h4>This save</h4><div class="row"><button class="btn-o sm bad" id="tt-fresh">Run the fresh start again</button></div>`,
     after: el => {
       const lvTo = l => { Prog.set(E.xpToReach(Math.max(1, Math.min(100, l)))); toast(`Now level ${Prog.level()}.`, true); closeModal(); renderLobby(); };
       el.querySelector('#tt-set').onclick = () => lvTo(+el.querySelector('#tt-lv').value || 1);
-      el.querySelector('#tt-snd').onclick = () => openSoundBoard();
       el.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => lvTo(+b.dataset.lv));
       el.querySelector('#tt-xp').onclick = () => { Prog.add(5000, { game: 'test', profit: 0 }); closeModal(); renderLobby(); };
       el.querySelectorAll('[data-cash]').forEach(b => b.onclick = () => { creditWallet(+b.dataset.cash, `${money(+b.dataset.cash)} added.`); closeModal(); renderLobby(); });
@@ -467,134 +430,26 @@ class TestConn {
 }
 function earnComps(theo, wagered) { const c = Math.max(0, Math.min(wagered * COMP_PER_BET, theo * COMP_CAP)); econ.comps = Math.round((econ.comps + c) * 10000) / 10000; }
 
-/* ---------- sound (2.0): real recordings and designed sounds through a small mixing desk ----------
-   Samples (audio/sfx.py → src/sfx, packed as SFX) are decoded once into AudioBuffers. Every sound is scheduled on the
-   audio clock (sample-accurate), varied slightly in pitch and level so repeats never sound mechanical, panned to where
-   it happens on screen, and mixed through buses: effects and interface → a soft room reverb → glue compressor →
-   limiter → your volume. Loops (the roulette ball, the wheel, slot reels) are voices you can steer while they play. */
+/* ---------- sound: soft synthesised effects through one gentle master bus ---------- */
 const Snd = {
-  ctx: null, buf: {}, vars: {}, voices: [], last: {}, ready: null,
+  ctx: null, bus: null, nb: null,
   ok() {
     if (!settings.sound) return null;
-    if (!this.ctx) this.init(); if (!this.ctx) return null;
+    if (!this.ctx) {
+      try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+      const c = this.ctx;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500; lp.Q.value = 0.5;
+      const comp = c.createDynamicsCompressor(); comp.threshold.value = -22; comp.knee.value = 18; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
+      this.vol = c.createGain(); this.vol.gain.value = settings.volume;
+      lp.connect(comp).connect(this.vol).connect(c.destination); this.bus = lp;
+      const n = c.sampleRate, b = c.createBuffer(1, n, n), d = b.getChannelData(0); let last = 0;
+      for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; last = (last + 0.04 * w) / 1.04; d[i] = w * 0.6 + last * 2.2; } // slightly pink noise
+      this.nb = b;
+    }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
   },
-  init() {
-    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    try { this.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { try { this.ctx = new AC(); } catch (x) { return; } }
-    const c = this.ctx, g = v => { const n = c.createGain(); n.gain.value = v; return n; };
-    this.master = g(settings.volume);
-    const glue = c.createDynamicsCompressor(); Object.assign(glue, {}); glue.threshold.value = -16; glue.knee.value = 12; glue.ratio.value = 2.5; glue.attack.value = 0.004; glue.release.value = 0.16;
-    const lim = c.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.06;
-    const air = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 9000; air.gain.value = 1.5; // a touch of air: keeps it crisp after compression
-    air.connect(glue).connect(lim).connect(this.master).connect(c.destination);
-    this.bus = { sfx: g(0.9), ui: g(0.55), music: g(0.55) }; for (const k in this.bus) this.bus[k].connect(air);
-    // a small, warm room: a few hundred milliseconds of shaped noise (the casino around the table)
-    const len = Math.floor(c.sampleRate * 0.75), ir = c.createBuffer(2, len, c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { const t = i / c.sampleRate, w = Math.random() * 2 - 1; lp += (w - lp) * (0.55 - 0.45 * Math.min(1, t / 0.5)); d[i] = lp * Math.exp(-t * 7.5) * (t < 0.006 ? t / 0.006 : 1); } }
-    this.verb = c.createConvolver(); this.verb.buffer = ir; this.verbIn = g(0.22); this.verbIn.connect(this.verb).connect(air);
-    // decode every sample once; trim the codec's silent lead-in so a sound starts the moment it's scheduled
-    const jobs = Object.entries(typeof SFX === 'object' ? SFX : {}).map(([k, b64]) => {
-      const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-      return new Promise(res => c.decodeAudioData(u.buffer, ab => res([k, ab]), () => res([k, null]))).then(([k, ab]) => { if (!ab) return;
-        const loop = /loop/.test(k), d = ab.getChannelData(0); let s = 0; if (!loop) while (s < d.length - 1 && Math.abs(d[s]) < 1e-3) s++;
-        const out = s > 0 ? c.createBuffer(ab.numberOfChannels, ab.length - s, ab.sampleRate) : ab; if (s > 0) for (let ch = 0; ch < ab.numberOfChannels; ch++) out.copyToChannel(ab.getChannelData(ch).subarray(s), ch);
-        this.buf[k] = out; const m = k.match(/^(.*)_(\d+)$/); const base = m ? m[1] : k; (this.vars[base] || (this.vars[base] = [])).push(k); });
-    });
-    this.ready = Promise.all(jobs).then(() => { for (const k in SFX) delete SFX[k]; }); // the encoded copies aren't needed once decoded
-    const unlock = () => { if (c.state !== 'running') c.resume().catch(() => {}); const b = c.createBuffer(1, 1, c.sampleRate), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(); };
-    for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, unlock, { capture: true, passive: true });
-    document.addEventListener('visibilitychange', () => { if (!this.ctx) return; if (document.hidden) this.ctx.suspend().catch(() => {}); else if (settings.sound) this.ctx.resume().catch(() => {}); });
-  },
-  setVolume(v) { settings.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03); },
-  panOf(x) { if (x == null) return 0; if (typeof x === 'object' && x.getBoundingClientRect) { const r = x.getBoundingClientRect(); x = r.left + r.width / 2; } return Math.max(-1, Math.min(1, (x / innerWidth) * 2 - 1)) * 0.55; },
-  // play('chip_stack', { at: seconds from now, vol: 0..1, rate, pan or x/el (screen position), bus, verb, vary })
-  play(name, o = {}) {
-    const c = this.ok(); if (!c) return null; const list = this.vars[name] || (this.buf[name] ? [name] : null); if (!list) return null;
-    let k = list[Math.floor(Math.random() * list.length)]; if (list.length > 1 && k === this.last[name]) k = list[(list.indexOf(k) + 1) % list.length]; this.last[name] = k;
-    const t = c.currentTime + Math.max(0, o.at || 0), vary = o.vary !== false && (o.bus || 'sfx') === 'sfx';
-    // the same sound piling up within 25 ms (a burst of chips) gets quieter instead of louder
-    const key = name + '@' + Math.round(t * 40), dup = (this._dup = this._dup || new Map()), n = (dup.get(key) || 0) + 1; dup.set(key, n); if (dup.size > 200) dup.clear();
-    const s = c.createBufferSource(); s.buffer = this.buf[k]; s.playbackRate.value = (o.rate || 1) * (vary ? 0.97 + Math.random() * 0.06 : 1);
-    const gn = c.createGain(); gn.gain.value = (o.vol == null ? 1 : o.vol) * (vary ? 0.85 + Math.random() * 0.15 : 1) / Math.sqrt(n);
-    let node = s.connect(gn); const pan = o.pan != null ? o.pan : this.panOf(o.el || o.x);
-    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; node = node.connect(p); }
-    node.connect(this.bus[o.bus || 'sfx']); const send = o.verb != null ? o.verb : (o.bus || 'sfx') === 'sfx' ? 1 : 0.4;
-    if (send) { const sg = c.createGain(); sg.gain.value = send; node.connect(sg).connect(this.verbIn); }
-    s.start(t); const v = { s, g: gn, end: t + s.buffer.duration / s.playbackRate.value }; this.voices.push(v);
-    s.onended = () => { const i = this.voices.indexOf(v); if (i >= 0) this.voices.splice(i, 1); };
-    if (this.voices.length > 40) { const old = this.voices.shift(); try { old.g.gain.setTargetAtTime(0, c.currentTime, 0.01); old.s.stop(c.currentTime + 0.05); } catch (e) { /* done */ } }
-    return v;
-  },
-  // a steerable loop: const v = Snd.loop('ball_loop'); v.to({ rate, vol }, seconds); v.stop(fadeSeconds)
-  loop(name, o = {}) {
-    const c = this.ok(); if (!c || !this.buf[name]) return { to() {}, stop() {} };
-    const s = c.createBufferSource(); s.buffer = this.buf[name]; s.loop = true; s.playbackRate.value = o.rate || 1;
-    const gn = c.createGain(), t = c.currentTime + (o.at || 0); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, o.vol || 0.5), t + (o.fade || 0.12));
-    s.connect(gn).connect(this.bus[o.bus || 'sfx']); if (o.verb !== 0) { const sg = c.createGain(); sg.gain.value = o.verb || 0.6; gn.connect(sg).connect(this.verbIn); }
-    s.start(t, Math.random() * s.buffer.duration * 0.5);
-    return {
-      to(p, sec = 0.2, at = 0) { const t0 = c.currentTime + at; if (p.rate != null) { s.playbackRate.setValueAtTime(s.playbackRate.value, t0); s.playbackRate.linearRampToValueAtTime(p.rate, t0 + sec); } if (p.vol != null) { gn.gain.setValueAtTime(Math.max(0.0001, gn.gain.value), t0); gn.gain.exponentialRampToValueAtTime(Math.max(0.0001, p.vol), t0 + sec); } },
-      stop(sec = 0.15, at = 0) { const t0 = c.currentTime + at; gn.gain.setValueAtTime(Math.max(0.0001, gn.gain.value), t0); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + sec); try { s.stop(t0 + sec + 0.02); } catch (e) { /* stopped */ } },
-    };
-  },
-  // ---- the game's vocabulary (kept from 1.x so every table speaks the same language) ----
-  card(el) { this.play('card_deal', { vol: 0.75, el }); },
-  place(el) { this.play('card_place', { vol: 0.6, el }); },
-  flip(el) { this.play('card_flip', { vol: 0.7, el }); },
-  muck(el) { this.play('card_shove', { vol: 0.55, el }); },
-  shuffle() { this.play('card_shuffle', { vol: 0.6 }); },
-  chip(n = 2, el) { n <= 1 ? this.play('chip_lay', { vol: 0.85, el }) : n <= 3 ? this.play('chip_stack', { vol: 0.8, el }) : n <= 6 ? this.play('chip_collide', { vol: 0.8, el }) : this.play('chip_handle', { vol: 0.75, el }); },
-  win(big) { this.play(big === 2 ? 'win_3' : big ? 'win_2' : 'win_1', { bus: 'music', vol: 0.8 }); },
-  lose() { this.play('lose', { bus: 'music', vol: 0.5 }); },
-  cash() { this.play('cash', { bus: 'ui', vol: 0.9 }); },
-  click() { this.play('ui_click', { bus: 'ui', vol: 0.7 }); },
-  open() { this.play('ui_open', { bus: 'ui', vol: 0.6 }); },
-  no() { this.play('ui_error', { bus: 'ui', vol: 0.8 }); },
-  tick(i = 0) { this.play('tick', { bus: 'ui', vol: 0.5, rate: 1 + Math.min(i, 24) * 0.012 }); },
-  level() { this.play('levelup', { bus: 'music', vol: 0.9 }); },
-  ach() { this.play('ach', { bus: 'music', vol: 0.85 }); },
-  jackpot(big) { this.play(big ? 'jackpot' : 'win_2', { bus: 'music', vol: 0.9 }); },
-  dice() { this.play('dice_throw', { vol: 0.85 }); },
-  shake() { this.play('dice_shake', { vol: 0.6 }); },
-  ballClick(v = 0.6, el) { this.play('ball_click', { vol: 0.35 + 0.5 * v, el }); },
-  ballDrop() { this.play('ball_drop', { vol: 0.8 }); },
-  reelStop(i = 0) { this.play('reel_stop', { vol: 0.75, pan: (i - 2) * 0.18 }); },
-  orb(i = 0) { this.play('orb', { bus: 'music', vol: 0.6, rate: 1 + (i % 5) * 0.06 }); },
-  knock() { this.play('reel_stop', { vol: 0.45, rate: 0.8 }); this.play('reel_stop', { vol: 0.4, rate: 0.82, at: 0.11 }); },
-  turn() { this.play('orb', { bus: 'ui', vol: 0.4, rate: 0.9 }); },
-  // the roulette ball's whole run: launched fast, slowing around the track, then dropping in after `sec`
-  roll(sec) {
-    const ball = this.loop('ball_loop', { vol: 0.32, rate: 1.25 }), wheel = this.loop('wheel_loop', { vol: 0.22, rate: 1.1, verb: 0.3 });
-    ball.to({ rate: 0.72, vol: 0.2 }, sec * 0.95); wheel.to({ rate: 0.8 }, sec); ball.stop(0.12, sec); wheel.stop(0.9, sec + 0.4);
-  },
-  clack(v = 0.5) { this.ballClick(v); },
-  // 1.x synth calls still work (a few slot cues use them), but through the new desk
-  tone(at, freq, { dur = 0.5, gain = 0.04, attack = 0.012, type = 'sine' } = {}) {
-    const c = this.ok(); if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = freq;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * 1.6, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(this.bus.music); o.start(t); o.stop(t + dur + 0.05);
-  },
-  burst(at, { f0, f1, q = 1, dur = 0.08, gain = 0.2, attack = 0.003 }) {
-    const c = this.ok(); if (!c) return; const t = c.currentTime + at;
-    if (!this.nb) { const n = c.sampleRate, b = c.createBuffer(1, n, n), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; this.nb = b; }
-    const s = c.createBufferSource(); s.buffer = this.nb; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, t); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(g).connect(this.bus.sfx); s.start(t, Math.random() * 0.5, dur + 0.05);
-  },
-};
-if (typeof SFX === 'object') setTimeout(() => { if (settings.sound) Snd.init(); }, 0);
-const Classic = { // 1.x synthesised sounds, kept as an option for every moment
-  ctx: null, bus: null, nb: null,
-  ok() {
-    const c = Snd.ok(); if (!c || !Snd.master) return null;
-    if (!this.bus) { const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500; lp.Q.value = 0.5;
-      const comp = c.createDynamicsCompressor(); comp.threshold.value = -22; comp.knee.value = 18; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
-      lp.connect(comp).connect(Snd.master); this.bus = lp;
-      const n = c.sampleRate, b = c.createBuffer(1, n, n), d = b.getChannelData(0); let last = 0;
-      for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; last = (last + 0.04 * w) / 1.04; d[i] = w * 0.6 + last * 2.2; } this.nb = b; }
-    return c;
-  },
+  setVolume(v) { settings.volume = v; if (this.vol) this.vol.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); },
   burst(at, { f0, f1, q = 1, dur = 0.08, gain = 0.2, attack = 0.003 }) {
     const c = this.ok(); if (!c) return; const t = c.currentTime + at;
     const s = c.createBufferSource(); s.buffer = this.nb; s.playbackRate.value = 0.9 + Math.random() * 0.2;
@@ -630,47 +485,6 @@ const Classic = { // 1.x synthesised sounds, kept as an option for every moment
   jackpot(big) { const notes = big ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568] : [659.25, 783.99, 1046.5]; notes.forEach((f, i) => this.tone(i * 0.08, f, { dur: 0.6, gain: 0.03 })); if (big) for (let i = 0; i < 14; i++) this.burst(0.5 + i * 0.07, { f0: 3500 + Math.random() * 1500, q: 3, dur: 0.05, gain: 0.03 }); },
 };
 
-// Every moment of play has one sound, chosen per moment (Test tools → Sound board): the 1.x sounds ("Classic"),
-// a recording, or nothing. Losses and pushes are silent by default, like a real table.
-const after = (o, f) => { const at = (o && o.at) || 0; if (at > 0.005) setTimeout(f, at * 1000); else f(); };
-const SND_MOMENTS = [
-  { k: 'deal', name: 'A card lands', opts: { classic: o => after(o, () => Classic.card()), rec1: o => Snd.play('card_place', Object.assign({ vol: 0.7 }, o)), rec2: o => Snd.play('card_deal', Object.assign({ vol: 0.7 }, o)) } },
-  { k: 'flip', name: 'A card turns over', opts: { classic: o => after(o, () => Classic.flip()), rec1: o => Snd.play('card_flip', Object.assign({ vol: 0.7 }, o)), rec2: o => Snd.play('card_place', Object.assign({ vol: 0.45, rate: 1.15 }, o)) } },
-  { k: 'bet', name: 'A chip goes on a bet', opts: { classic: o => after(o, () => Classic.chip(1)), rec1: o => Snd.play('chip_lay', Object.assign({ vol: 0.85 }, o)), rec2: o => Snd.play('chip_stack', Object.assign({ vol: 0.8 }, o)) } },
-  { k: 'chips', name: 'Chips paid, collected or moved', opts: { classic: o => after(o, () => Classic.chip(3)), rec1: o => Snd.play('chip_stack', Object.assign({ vol: 0.8 }, o)), rec2: o => Snd.play('chip_collide', Object.assign({ vol: 0.8 }, o)), rec3: o => Snd.play('chip_handle', Object.assign({ vol: 0.75 }, o)) } },
-  { k: 'rack', name: 'Picking a chip from your rack', opts: { classic: () => Classic.chip(1), rec1: () => Snd.play('chip_lay', { vol: 0.5 }), rec2: () => Snd.play('ui_click', { bus: 'ui', vol: 0.8 }) } },
-  { k: 'shuffle', name: 'The dealer shuffles', opts: { classic: () => Classic.shuffle(), rec1: () => Snd.play('card_shuffle', { vol: 0.6 }) } },
-  { k: 'muck', name: 'Cards folded or swept away', opts: { classic: () => Classic.flip(), rec1: () => Snd.play('card_shove', { vol: 0.55 }) } },
-  { k: 'win', name: 'You win a hand', opts: { classic: () => Classic.win(), rec1: () => Snd.play('win_1', { bus: 'music', vol: 0.8 }), rec2: () => Snd.play('win_2', { bus: 'music', vol: 0.7 }) } },
-  { k: 'lose', name: 'You lose or push', def: 'off', opts: { classic: () => Classic.lose(), rec1: () => Snd.play('lose', { bus: 'music', vol: 0.5 }) } },
-  { k: 'bigwin', name: 'Jackpots and big features', opts: { classic: o => Classic.jackpot(o && o.big), rec1: o => Snd.play(o && o.big ? 'jackpot' : 'win_2', { bus: 'music', vol: 0.9 }) } },
-  { k: 'cash', name: 'Cashier, bank and rebuys', opts: { classic: () => Classic.cash(), rec1: () => Snd.play('cash', { bus: 'ui', vol: 0.9 }) } },
-  { k: 'ball', name: 'Roulette ball spinning', opts: { classic: o => Classic.roll(o.sec), rec1: o => Snd.rollRec(o.sec) } },
-  { k: 'bounce', name: 'Roulette ball bouncing into a pocket', opts: { classic: o => Classic.clack(o.v), rec1: o => Snd.play('ball_click', { vol: 0.35 + 0.5 * (o.v || 0.5) }) } },
-  { k: 'dice', name: 'Dice landing (craps)', opts: { classic: o => after(o, () => Classic.clack(0.5)), rec1: o => Snd.play('dice_throw', Object.assign({ vol: 0.95 }, o)), rec2: o => Snd.play('die_throw', Object.assign({ vol: 0.95 }, o)) } },
-  { k: 'reel', name: 'A slot reel stops', opts: { classic: () => Classic.clack(0.7), rec1: o => Snd.play('reel_stop', { vol: 0.75, pan: ((o && o.i) - 2) * 0.18 || 0 }) } },
-  { k: 'level', name: 'Level up', opts: { classic: () => Classic.win(), rec1: () => Snd.play('levelup', { bus: 'music', vol: 0.9 }) } },
-  { k: 'ach', name: 'Achievement earned', opts: { classic: () => { Classic.tone(0, 1318, { dur: 0.12, gain: 0.06 }); Classic.tone(0.12, 1760, { dur: 0.16, gain: 0.06 }); }, rec1: () => Snd.play('ach', { bus: 'music', vol: 0.85 }) } },
-  { k: 'turn', name: 'Your turn (poker)', opts: { classic: () => { Classic.tone(0, 880, { dur: 0.18, gain: 0.05 }); Classic.tone(0.12, 1175, { dur: 0.22, gain: 0.045 }); }, rec1: () => Snd.play('orb', { bus: 'ui', vol: 0.4, rate: 0.9 }) } },
-  { k: 'check', name: 'A check (knock on the table)', opts: { classic: () => { Classic.burst(0, { f0: 420, q: 2, dur: 0.05, gain: 0.12 }); Classic.burst(0.09, { f0: 420, q: 2, dur: 0.05, gain: 0.1 }); }, rec1: () => { Snd.play('reel_stop', { vol: 0.45, rate: 0.8 }); Snd.play('reel_stop', { vol: 0.4, rate: 0.82, at: 0.11 }); } } },
-  { k: 'click', name: 'Menu clicks', def: 'off', opts: { classic: () => Classic.chip(1), rec1: () => Snd.play('ui_click', { bus: 'ui', vol: 0.7 }) } },
-];
-const SND_OPT_NAME = { classic: 'Classic', rec1: 'Recording 1', rec2: 'Recording 2', rec3: 'Recording 3', off: 'Off' };
-const sndPick = k => { const m = SND_MOMENTS.find(x => x.k === k), p = (settings.sndPick || {})[k]; return p && (p === 'off' || m.opts[p]) ? p : (m.def || 'classic'); };
-function sfx(k, o = {}) { if (!settings.sound) return; const m = SND_MOMENTS.find(x => x.k === k); if (!m) return; const p = sndPick(k); if (p === 'off') return; try { m.opts[p](o); } catch (e) { /* a sound never breaks play */ } }
-Object.assign(Snd, {
-  card(el, at) { sfx('deal', { el, at }); }, flip(el) { sfx('flip', { el }); }, muck() { sfx('muck'); }, shuffle() { sfx('shuffle'); },
-  bet(o) { sfx('bet', o); }, chips(o) { sfx('chips', o); }, rack() { sfx('rack'); },
-  chip(n = 2, el) { n <= 1 ? sfx('bet', { el }) : sfx('chips', { el }); },
-  win() { sfx('win'); }, lose() { sfx('lose'); }, cash() { sfx('cash'); }, click() { sfx('click'); }, no() { sfx('click'); },
-  level() { sfx('level'); }, ach() { sfx('ach'); }, jackpot(big) { sfx('bigwin', { big }); }, turn() { sfx('turn'); }, knock() { sfx('check'); },
-  dice(at) { sfx('dice', { at }); }, ballClick(v) { sfx('bounce', { v }); }, clack(v) { sfx('bounce', { v }); }, reelStop(i) { sfx('reel', { i }); },
-  roll(sec) { sfx('ball', { sec }); },
-  rollRec(sec) { const ball = this.loop('ball_loop', { vol: 0.32, rate: 1.25 }), wheel = this.loop('wheel_loop', { vol: 0.22, rate: 1.1, verb: 0.3 }); ball.to({ rate: 0.72, vol: 0.2 }, sec * 0.95); wheel.to({ rate: 0.8 }, sec); ball.stop(0.12, sec); wheel.stop(0.9, sec + 0.4); },
-  tone(...a) { Classic.tone(...a); }, burst(...a) { Classic.burst(...a); },
-});
- // decode early, play on the first tap
-
 /* ---------- cards: a real casino deck ---------- */
 // Faces are a traditional English-pattern deck (Adrian Kennard's public-domain artwork, CC0) with big casino
 // indices added (art/cards.py). Each face is drawn once as an image and reused, which keeps the table fast.
@@ -692,10 +506,6 @@ function cardFace(c) {
   return cardURL[k];
 }
 function cardSVG(c) { return `<img class="cimg" src="${cardFace(c)}" alt="" draggable="false">`; }
-// Decode all 52 faces ahead of time (in idle moments), so the first time a card turns over costs nothing on screen.
-const warmCards = (() => { let done = false; const keep = []; return () => { if (done) return; done = true; let i = 0;
-  const step = dl => { while (i < 52 && (!dl || dl.timeRemaining() > 2)) { const im = new Image(); im.src = cardFace(i++); if (im.decode) im.decode().catch(() => {}); keep.push(im); } if (i < 52) (window.requestIdleCallback || (f => setTimeout(() => f(null), 16)))(step); };
-  (window.requestIdleCallback || (f => setTimeout(() => f(null), 16)))(step); }; })();
 // The back: an original Altitude design. A fine engraved rosette on the house color, a white border,
 // and the mountain mark in a medallion, like a casino's own branded decks.
 const backURL = {};
@@ -782,36 +592,12 @@ const S = {
   uiZoom(vw, vh, o) { if (vh < 560 && vw > vh) return Math.max(0.7, Math.min(0.9, vh / 470)); const z = o === 'P' ? Math.min(vw / 470, vh / 900) : Math.min(vw / 1240, vh / 780); return Math.max(0.74, Math.min(1.3, z * 1.08)); },
   box(o) { // the part of the layout with things on it (seats, cards, bets): measured once per orientation
     const g = this.game, L = g.L(o), key = o + ':' + L.W + 'x' + L.H; g._box = g._box || {}; if (g._box[key]) return g._box[key];
-    for (const a of this.el.getAnimations({ subtree: true })) if (a._dx !== undefined) a.finish(); // things still gliding to their new spots: measure where they land
-    const sr = this.el.getBoundingClientRect(), sc = (this.el.offsetWidth ? sr.width / this.el.offsetWidth : 0) || this.scale || 1, A = L.W * L.H; let bot = 0; const rects = []; // sc: the felt's real scale right now (a new table may still carry the last one's)
-    for (const ly of this.el.querySelectorAll(':scope > .layer')) { const cloth = ly.classList.contains('felt-layer'); for (const e of ly.querySelectorAll('*')) {
+    const sr = this.el.getBoundingClientRect(), sc = this.scale || 1, A = L.W * L.H; let bot = 0;
+    for (const ly of this.el.querySelectorAll(':scope > .layer')) for (const e of ly.querySelectorAll('*')) {
       const r = e.getBoundingClientRect(); if (!r.width || !r.height || (r.width / sc) * (r.height / sc) > A * 0.25) continue;
       const b = (r.bottom - sr.top) / sc; if (b <= L.H + 5 && b > bot) bot = b;
-      if (!cloth && r.width > 2 && r.height > 2 && !e.closest('.hid')) rects.push([(r.left - sr.left) / sc, (r.top - sr.top) / sc, (r.right - sr.left) / sc, b]);
-    } }
-    // panels placed straight on the stage (roulette's wheel and last-numbers board, trays) count too
-    for (const e of this.el.children) { if (e.classList.contains('layer') || e.matches('.say, .fx, .hud, .panel')) continue;
-      const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2 && (r.width / sc) * (r.height / sc) <= A * 0.25 && !e.closest('.hid')) rects.push([(r.left - sr.left) / sc, (r.top - sr.top) / sc, (r.right - sr.left) / sc, (r.bottom - sr.top) / sc]); }
-    const box = { top: 40, bot: Math.min(L.H, Math.max(L.H * 0.55, bot + 22)), rects }; g._box[key] = box; return box;
-  },
-  // Corner mode (computer screens): the chips sit in the bottom-left corner and the moves in the bottom-right, beside the
-  // table. The felt grows as big as it can without anything on it (seats, cards, bets, name plates) going under a corner.
-  cornerScale(L, c, bx, sHi, els, tall = 350, low = 215) {
-    const vw = innerWidth, vh = innerHeight, pad = 10, H = bx.bot - bx.top, avail = vh - c.top - c.bot;
-    const cards = (els || [...this.ui.querySelectorAll('.panel.deck > .rackwrap, .panel.deck > .deckr')]).map(e => { const r = e.getBoundingClientRect(), k = r.width / e.offsetWidth || 1;
-      // the cards change height (the moves with the game's phase, the chips as your mix changes): keep room for their tallest
-      return { left: r.left, right: r.right, bottom: r.bottom, top: Math.min(r.top, r.bottom - (e === els?.[1] || e.classList.contains('deckr') ? tall : low) * k) }; }).filter(r => r.right > r.left);
-    if (!cards.length) return { s: sHi };
-    const hold = Math.max(...cards.map(r => vh - r.top)), sLo = Math.min(sHi, Math.max(80, avail - hold) / H);
-    const hitAt = (s, tx) => { const ty = c.top + Math.max(0, (avail - H * s) / 2) - bx.top * s;
-      return bx.rects.some(r => { const x0 = tx + r[0] * s, y0 = ty + r[1] * s, x1 = tx + r[2] * s, y1 = ty + r[3] * s;
-        return cards.some(k => x1 > k.left - pad && x0 < k.right + pad && y1 > k.top - pad && y0 < k.bottom + pad); }); };
-    // centred if it fits; otherwise the table may slide sideways (staying on screen) to clear a corner
-    const place = s => { const free = vw - L.W * s, mid = free / 2; if (!hitAt(s, mid)) return mid;
-      const most = Math.min(mid, vw * 0.07); for (let k = 1; k <= 10; k++) for (const sg of [-1, 1]) { const tx = mid + sg * k * most / 10; if (!hitAt(s, tx)) return tx; } return null; }; // a small slide only: a table well off-centre looks wrong
-    let t = place(sHi); if (t != null) return { s: sHi, tx: t };
-    let lo = sLo, hi = sHi; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (place(m) != null) lo = m; else hi = m; }
-    t = place(lo); return { s: lo, tx: t == null ? (vw - L.W * lo) / 2 : t };
+    }
+    const box = { top: 40, bot: Math.min(L.H, Math.max(L.H * 0.55, bot + 22)) }; g._box[key] = box; return box;
   },
   fit() {
     const g = this.game; if (!g) return; if (g.fit) return g.fit();
@@ -819,10 +605,8 @@ const S = {
     // a phone on its side: a slim deck and top bar so the felt gets the height
     ui.classList.toggle('short', vh < 560 && vw > vh);
     if (vh < 560 && vw > vh && matchMedia('(pointer: coarse)').matches && !S.rotHinted) { S.rotHinted = true; setTimeout(() => toast('Tip: hold your phone upright for bigger cards and betting spots.'), 900); }
-    // computer screens get the corner controls; phones (upright or sideways) keep the bar along the bottom
-    const cornerOK = settings.corner !== false && vw > vh * 1.15 && vh >= 600 && vw >= 960;
-    const measure = o => { const cor = cornerOK && o === 'L'; ui.classList.toggle('port', o === 'P'); ui.classList.toggle('corner', cor); document.body.classList.toggle('cornerui', cor); ui.style.setProperty('--z', this.uiZoom(vw, vh, o)); ui.style.setProperty('--cz', (this.uiZoom(vw, vh, o) * 0.86 * Math.max(1, Math.min(1.4, vh / 1080))).toFixed(3)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: cor ? 10 : pan ? pan.getBoundingClientRect().height : 0, cor }; };
-    const scaleFor = o => { const L = g.L(o); this.el.style.width = L.W + 'px'; this.el.style.height = L.H + 'px'; const c = measure(o), bx = this.box(o); /* measured at that orientation's own size */ let s = Math.min(vw / L.W, Math.max(80, vh - c.top - c.bot) / (bx.bot - bx.top)); let tx = null; if (c.cor) ({ s, tx } = this.cornerScale(L, c, bx, s)); return { s, c, bx, tx }; };
+    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: pan ? pan.getBoundingClientRect().height : 0 }; };
+    const scaleFor = o => { const L = g.L(o), c = measure(o), bx = this.box(o); return { s: Math.min(vw / L.W, Math.max(80, vh - c.top - c.bot) / (bx.bot - bx.top)), c, bx }; };
     if (!this.el.dataset.o) { this.el.dataset.o = this.orient; g.relayout(); }
     const cur = this.orient, other = cur === 'L' ? 'P' : 'L';
     // measure the other orientation too (its layout has to be drawn once to be measured)
@@ -834,7 +618,7 @@ const S = {
     const f = o === 'P' ? fP : fL, L = g.L(); measure(o); this.scale = f.s;
     const avail = vh - f.c.top - f.c.bot, used = (f.bx.bot - f.bx.top) * f.s;
     this.el.style.width = L.W + 'px'; this.el.style.height = L.H + 'px';
-    this.el.style.transform = `translate(${f.tx != null ? f.tx : (vw - L.W * f.s) / 2}px,${f.c.top + Math.max(0, (avail - used) / 2) - f.bx.top * f.s}px) scale(${f.s})`;
+    this.el.style.transform = `translate(${(vw - L.W * f.s) / 2}px,${f.c.top + Math.max(0, (avail - used) / 2) - f.bx.top * f.s}px) scale(${f.s})`;
     if (g.sessEl && settings.sessOpen) g.renderSess();
   },
   pt(el) { const r = el.getBoundingClientRect(), s = this.el.getBoundingClientRect(); return { x: (r.left + r.width / 2 - s.left) / this.scale, y: (r.top + r.height / 2 - s.top) / this.scale }; },
@@ -842,12 +626,11 @@ const S = {
 function flyStack(amount, from, to, dur = 430, comp) {
   return new Promise(res => {
     if (!amount || !from || !to) { res(); return; }
-    const st = pos(h('div', 'stack'), from.x, from.y); renderStack(st, amount, comp); S.fx.appendChild(st); const n = st.children.length;
+    const st = pos(h('div', 'stack'), from.x, from.y); renderStack(st, amount, comp); S.fx.appendChild(st); Snd.chip(2);
     const dx = to.x - from.x, dy = to.y - from.y, lift = Math.min(60, Math.hypot(dx, dy) * 0.12);
     // chips slide in a low arc, overshoot a touch and settle
     const a = st.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx * 0.55}px,${dy * 0.55 - lift}px) scale(1.06)`, offset: 0.5 },
       { transform: `translate(${dx * 1.02}px,${dy * 1.02}px) scale(1)`, offset: 0.86 }, { transform: `translate(${dx}px,${dy}px) scale(1)` }], { duration: dur * settings.speed * 1.1, easing: 'cubic-bezier(.35,.55,.3,1)' });
-    Snd.chips({ at: dur * settings.speed * 1.1 * 0.8 / 1000, pan: Snd.panOf((to.x * S.scale) + S.el.getBoundingClientRect().left) }); // as the chips land
     a.onfinish = () => { st.remove(); res(); }; a.oncancel = a.onfinish;
   });
 }
@@ -887,7 +670,7 @@ async function flyCard(el, from, o = {}) {
   const rot = o.rot || 0, sc = o.sc || 1, dur = (o.dur || 400) * settings.speed, own = o.scale && o.scale !== 1 ? ` scale(${o.scale})` : '';
   el.style.transform = `rotate(${rot}deg)${own}`;
   const to = S.pt(el); const dx = (from.x - to.x) / sc, dy = (from.y - to.y) / sc;
-  Snd.card(el, dur * 0.85 / 1000); // one sound, as the card lands
+  Snd.card();
   // a pitched card: leaves the shoe low, rises slightly as it spins across the felt, then lands flat and slides to rest
   const k = o.scale || 1;
   const a = el.animate([
@@ -1172,7 +955,7 @@ const Net = {
     const c = this.online(); this.seat({ set: Object.assign({}, chips), cash: 0 }, c, { t: 'join', code: o.code, id: o.id }); toast('Finding the table…', true);
   },
 };
-function hideTable() { const w = $('#tableWrap'); w.classList.add('hidden'); w.innerHTML = ''; $('#chat') && $('#chat').remove(); S.game = null; document.body.classList.remove('attable', 'cornerui'); document.title = 'Altitude Casino'; }
+function hideTable() { const w = $('#tableWrap'); w.classList.add('hidden'); w.innerHTML = ''; $('#chat') && $('#chat').remove(); S.game = null; document.title = 'Altitude Casino'; }
 
 /* =====================================================================
    Table view: draws whatever the table host reports. It never decides an outcome.
@@ -1218,8 +1001,8 @@ class TableView {
     this.phase = snap.phase; this.deadline = snap.deadline; this.turn = snap.turn; this.chat = (snap.chat || []).slice();
     this.shoe = snap.shoe; this.snap = snap;
   }
-  mount() { warmCards();
-    S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'room-' + this.tier;
+  mount() {
+    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'room-' + this.tier;
     S.el = h('div', 'tier-' + this.tier); S.el.id = 'stage'; wrap.appendChild(S.el); S.el.dataset.o = ''; S.orient = S.orient || 'L';
     S.ui = h('div', 'ui tier-' + this.tier); wrap.appendChild(S.ui);
     this.build(); if (!this.solo) this.buildChat();
@@ -1368,7 +1151,7 @@ class TableView {
     if (k === 'chat') return this.toggleChat();
     if (k === 'coach') { settings.coach = !settings.coach; b.classList.toggle('on', settings.coach); save(); this.controls(); toast(settings.coach ? 'Coach on: the best play is highlighted.' : 'Coach off.', true); return; }
     if (k === 'count') { settings.count = !settings.count; b.classList.toggle('on', settings.count); save(); this.updCount && this.updCount(); return; }
-    if (k === 'sound') { settings.sound = !settings.sound; b.innerHTML = settings.sound ? IC.snd : IC.mute; save(); Snd.click(); return; }
+    if (k === 'sound') { settings.sound = !settings.sound; b.innerHTML = settings.sound ? IC.snd : IC.mute; save(); Snd.chip(); return; }
     if (k === 'full') return toggleFull();
     if (k === 'stats') return openStats(this.game);
     if (k === 'promos') return openModal('Promotions', [{ name: 'Promos', html: promosHTML }]);
@@ -1387,7 +1170,7 @@ class TableView {
   panel() {
     const p = h('div', 'panel'); this.panelEl = p;
     const wrap = h('div', 'rackwrap'); const rack = h('div', 'rack'); this.rackEl = rack;
-    rack.addEventListener('click', e => { const b = e.target.closest('.slot'); if (!b || b.disabled) return; this.sel = +b.dataset.d; store.set('chip', this.sel); this.renderRack(); Snd.rack(); });
+    rack.addEventListener('click', e => { const b = e.target.closest('.slot'); if (!b || b.disabled) return; this.sel = +b.dataset.d; store.set('chip', this.sel); this.renderRack(); Snd.chip(1); });
     const tabs = h('div', 'racktabs');
     const ex = h('button', 'rtab', `<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Change chips`); ex.title = 'Swap chips for bigger or smaller ones'; ex.onclick = () => openExchange(this);
     const buy = h('button', 'rtab buy', `<b>+</b>Buy chips`); buy.title = 'Ask the dealer to change cash for chips'; buy.onclick = () => openBuyChips(this);
@@ -1395,9 +1178,7 @@ class TableView {
     tabs.append(ex, buy, jp); wrap.append(tabs, rack); this.buyBtn = buy; this.exBtn = ex; this.jpBtn = jp; this.jpLabel();
     this.infoEl = h('div', 'info'); this.actsEl = h('div', 'acts'); this.betsEl = h('div', 'betsum');
     const mid = h('div', 'deckmid'); mid.append(this.infoEl, this.betsEl);
-    // .deckr groups the dealer's display and the moves: invisible in the bar layouts, the bottom-right card in corner mode
-    const right = h('div', 'deckr'); right.append(mid, this.actsEl);
-    p.classList.add('deck'); p.append(wrap, right); return p;
+    p.classList.add('deck'); p.append(wrap, mid, this.actsEl); return p;
   }
   canBet() { return !this.inRound() && this.seats.includes(this.me); }
   markRack() { this.renderRack(); }
@@ -1511,7 +1292,7 @@ class TableView {
     if (k === 'min') { // the table minimum on every one of your spots that has no main bet yet
       let n = 0; for (const i of seats) if (!this.mainOf(i) && this.avail() + 1e-9 >= this.r.min * this.unitCost()) { this.addMain(i, this.r.min); n++; }
       if (!n) toast(this.avail() < this.r.min * this.unitCost() ? 'Not enough chips for the minimum: buy more chips.' : 'You already have a bet down: Clear it first to start at the minimum.');
-      this.renderBets(); this.updBank(); Snd.bet({ at: 0.12 }); this.controls(); return;
+      this.renderBets(); this.updBank(); Snd.chip(2); this.controls(); return;
     }
     let any = false;
     for (const i of seats) {
@@ -1519,7 +1300,7 @@ class TableView {
       if (add >= 1) { this.addMain(i, add); any = true; }
     }
     if (!any) toast(k === 'max' ? (this.avail() < this.unitCost() ? 'Not enough chips: buy more to go to the max.' : `You’re at the table maximum (${money(this.r.max)}).`) : 'Not enough chips to double that.');
-    this.renderBets(); this.updBank(); Snd.bet({ at: 0.12 }); this.controls();
+    this.renderBets(); this.updBank(); Snd.chip(3); this.controls();
   }
   sitOut() { this.act('deal'); toast('You’re sitting this hand out. Place a bet any time to play the next one.', true); }
   tip(k) { for (const key in this.btns) this.btns[key].classList.toggle('tip', key === k && settings.coach); }
@@ -1552,7 +1333,7 @@ class TableView {
   }
   clickSeat(i) {
     const pid = this.seats[i];
-    if (!pid) { this.act('sit', { seat: i }); Snd.click(); return; }
+    if (!pid) { this.act('sit', { seat: i }); Snd.chip(1); return; }
     if (pid === this.me && this.canBet()) this.addChip(i);
     else if (pid !== this.me && !this.solo && this.seats.includes(this.me)) this.openGift(pid);
   }
@@ -1591,7 +1372,6 @@ class TableView {
   }
   renderSeats() {
     if (!this._relaying) this.seatCountChanged();
-    let shownSig = '';
     for (let i = 0; i < this.plates.length; i++) {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
       el.className = 'plate' + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
@@ -1599,12 +1379,9 @@ class TableView {
       el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : '';
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
       // Only seats with someone in them are drawn; open seats appear only while you're standing, so you can sit.
-      const show = !!pid || !this.seats.includes(this.me); shownSig += show ? 1 : 0;
+      const show = !!pid || !this.seats.includes(this.me);
       for (const x of this.seatEls(i)) x.classList.toggle('hid', !show);
     }
-    // with corner controls the felt is sized around the seats in use: measure again when that set changes
-    if (this._seatSig !== undefined && shownSig !== this._seatSig && S.ui && S.ui.classList.contains('corner')) { this._box = {}; requestAnimationFrame(() => { if (S.game === this) S.fit(); }); }
-    this._seatSig = shownSig;
     this.placeSpot(); this.markTurn();
   }
   placeSpot() {
@@ -1621,9 +1398,9 @@ class TableView {
       const bar = p.querySelector('.tbar'); if (!bar) return;
       if (on && this.deadline) {
         const left = Math.max(0, this.deadline - this.off - Date.now()), total = this.t.timers.turn + 4000;
-        const f = Math.min(1, left / total); if (bar._a) bar._a.cancel();
-        bar._a = bar.animate([{ transform: `scaleX(${f})` }, { transform: 'scaleX(0)' }], { duration: left, easing: 'linear', fill: 'forwards' });
-      } else { if (bar._a) { bar._a.cancel(); bar._a = null; } bar.style.transform = 'scaleX(0)'; }
+        bar.style.transition = 'none'; bar.style.width = Math.min(100, 100 * left / total) + '%'; void bar.offsetWidth;
+        bar.style.transition = `width ${left}ms linear`; bar.style.width = '0%';
+      } else { bar.style.transition = 'none'; bar.style.width = '0'; }
     });
   }
   secsLeft() { return this.deadline ? Math.max(0, Math.ceil((this.deadline - this.off - Date.now()) / 1000)) : 0; }
@@ -1710,7 +1487,7 @@ class BJView extends TableView {
   }
   build() {
     document.title = (this.solo ? E.BJ_VARIANTS[this.variant].name : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
+    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
     S.el.append(this.clothHost, this.furniture());
     this.plaque = h('div', 'plaque'); this.furn.appendChild(this.plaque);
     this.payEl = h('div', 'paycard'); this.furn.appendChild(this.payEl); // side-bet pay tables, printed on the felt
@@ -1938,7 +1715,7 @@ class BJView extends TableView {
       const need = this.last.reduce((a, b, i) => a + (b && this.seats[i] === this.me ? b + sideTot(i) : 0), 0); if (need > this.avail() + 1e-9) { toast('Not enough chips to repeat that bet.'); return; }
       this.last.forEach((v, i) => { if (v && this.seats[i] === this.me && this.takeComp(this.lastComp && this.lastComp[i], v, 'bj:' + i)) { this.bets[i] = v; this.act('bet', { seat: i, amount: v });
         const sd = (this.lastSides || [])[i]; if (sd) for (const k of this.sideKeys()) if (sd[k] && this.takeComp(this.lastSideComp && this.lastSideComp[`${k}:${i}`], sd[k], `bjs:${k}:${i}`)) { this.sides[i] = Object.assign({}, this.sides[i], { [k]: sd[k] }); this.act('bet', { seat: i, amount: sd[k], kind: k }); } } });
-      this.renderBets(); this.updBank(); Snd.bet({ at: 0.12 }); this.controls(); if (k === 'rebet') return;
+      this.renderBets(); this.updBank(); Snd.chip(3); this.controls(); if (k === 'rebet') return;
     }
     if (k === 'deal') { if (!this.myPending()) { toast('Place a bet first.'); return; } this.act('deal'); this.setActs([]); this.infoEl.innerHTML = this.solo ? '<b>Dealing…</b>' : '<b>Ready</b>Waiting for the other players'; return; }
     if (this.phase === 'insurance' && (k === 'ins' || k === 'noins')) {
@@ -2171,7 +1948,7 @@ class UTHView extends TableView {
   }
   build() {
     document.title = (this.solo ? "Ultimate Texas Hold'em" : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
+    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
     S.el.append(this.clothHost, this.furniture(true));
     this.spotLayer = h('div', 'layer'); this.cardLayer = h('div', 'layer'); this.cardLayer.style.pointerEvents = 'none'; S.el.append(this.spotLayer, this.cardLayer);
     this.cl = []; // per-seat cluster: circles, stacks, pays, badge
@@ -2252,7 +2029,7 @@ class UTHView extends TableView {
   }
   betTarget(seat, kind) { return S.pt(this.cl[seat].el[kind === 'trips' ? 'trips' : 'ante']); }
   clickBet(i, k) {
-    if (!this.seats[i]) { this.act('sit', { seat: i }); Snd.click(); return; }
+    if (!this.seats[i]) { this.act('sit', { seat: i }); Snd.chip(1); return; }
     if (this.seats[i] !== this.me || !this.canBet()) return;
     const v = this.sel, isAnte = k !== 'trips', cost = isAnte ? v * 2 : v;
     if (cost > this.avail() + 1e-9) { toast(isAnte ? `Ante and Blind need ${money(cost)} together. Buy chips with cash, or pick a smaller chip.` : 'Not enough chips at the table.'); return; }
@@ -2317,7 +2094,7 @@ class UTHView extends TableView {
       this.takeComp(lc.ante, L.ante, 'ante'); this.takeComp(lc.blind, L.ante, 'blind'); if (L.trips) this.takeComp(lc.trips, L.trips, 'trips');
       if (seat < 0) return; this.bets[seat] = { pid: this.me, ante: L.ante, trips: L.trips };
       this.act('bet', { seat, amount: L.ante, kind: 'ante' }); if (L.trips) this.act('bet', { seat, amount: L.trips, kind: 'trips' });
-      this.renderBets(); this.updBank(); Snd.bet({ at: 0.12 }); this.controls(); if (k === 'rebet') return;
+      this.renderBets(); this.updBank(); Snd.chip(3); this.controls(); if (k === 'rebet') return;
     }
     if (k === 'deal') { if (!this.myPending()) { toast('Place an Ante first.'); return; } this.act('deal'); this.setActs([]); this.infoEl.innerHTML = this.solo ? '<b>Dealing…</b>' : '<b>Ready</b>Waiting for the other players'; return; }
     if (this.phase === 'turn' && this.turn && this.turn.pid === this.me && this.turn.acts && this.turn.acts[k]) {
@@ -2473,11 +2250,18 @@ function rouGeo(o) {
   const unit = Math.min(g.sa, g.sb);
   return { P, cells, zones, anchors, M, R, unit, box: R(0, 0, AT, BT), grid: R(Z, 0, Z + 12, 3) };
 }
-// The wheel as layers: the bowl, shadow and glass are painted once; the rotor and the ball are GPU layers moved by
-// transform only, so a spin costs no painting at any frame rate. Pocket i sits at i·360/38° clockwise from the top.
-function wheelHTML() {
-  return `<div class="rw-sh"></div><img class="rw-bowl" src="${ART['wheel-bowl']}" alt="" draggable="false"><img class="rw-rotor" src="${ART['wheel-rotor']}" alt="" draggable="false">
-    <div class="rw-gloss"></div><div class="rw-ball" style="display:none"><i></i></div>`;
+function wheelSVG(id = 'tw') { // id keeps each wheel's colors separate (a hidden copy's would not draw)
+  // A rendered wheel (art/studio.js): the bowl stays still, the rotor image turns. Pocket i sits i*360/38 degrees
+  // clockwise from the top, exactly where the game's spin math expects it.
+  return `<svg viewBox="-100 -100 200 200" aria-hidden="true"><defs>
+    <radialGradient id="${id}Ball" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#ececec"/><stop offset="1" stop-color="#8d8d8d"/></radialGradient>
+    <radialGradient id="${id}Gloss" cx=".42" cy=".18" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <filter id="${id}Soft" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.1"/></filter></defs>
+    <circle r="99" fill="#000" opacity=".55" transform="translate(0 5)" filter="url(#${id}Soft)"/>
+    <image href="${ART['wheel-bowl']}" x="-100" y="-100" width="200" height="200"/>
+    <g class="rotor"><image href="${ART['wheel-rotor']}" x="-100" y="-100" width="200" height="200"/></g>
+    <circle r="99" fill="url(#${id}Gloss)" pointer-events="none"/>
+    <g class="ball" style="display:none"><circle cx="1.2" cy="1.6" r="3.4" fill="#000" opacity=".45" filter="url(#${id}Soft)"/><circle r="3.3" fill="url(#${id}Ball)"/><circle cx="-1.1" cy="-1.2" r=".9" fill="#fff" opacity=".9"/></g></svg>`;
 }
 function layChip(x, y, amt, ring, k = 1, comp) {
   const bd = sameTotal(comp, amt) ? compList(comp).map(v => typeof v === 'string' ? 0.5 : v) : breakdown(amt), top = typeof bd[0] === 'number' ? bd[0] : 1, D = DENOMS.find(d => d.v === top) || DENOMS[6], n = Math.min(3, bd.length - 1), r = 14 * k;
@@ -2506,8 +2290,8 @@ class RouView extends TableView {
   mySeat() { return this.seats.indexOf(this.me); }
   build() {
     document.title = (this.solo ? 'Roulette' : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
-    this.wheelEl = h('div', 'rwheel', wheelHTML()); this.rotor = this.wheelEl.querySelector('.rw-rotor'); this.ball = this.wheelEl.querySelector('.rw-ball');
+    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
+    this.wheelEl = h('div', 'rwheel', wheelSVG()); this.rotor = this.wheelEl.querySelector('.rotor'); this.ball = this.wheelEl.querySelector('.ball');
     this.trayEl = h('div', 'tray'); this.trayEl.innerHTML = ['#f3f1ea', '#c41f2f', '#c41f2f', '#1e8a3d', '#1e8a3d', '#1e8a3d', '#1b1b1d', '#1b1b1d', '#6b2d8f', '#e7b622'].map(c => `<i style="--c:${c}"></i>`).join('');
     this.boardEl = h('div', 'rboard'); this.layHost = h('div', 'layer rlay'); this.sayEl = h('div', 'say rsay');
     S.el.append(this.clothHost, this.trayEl, this.wheelEl, this.boardEl, this.layHost);
@@ -2517,7 +2301,7 @@ class RouView extends TableView {
     this.layHost.addEventListener('contextmenu', e => { const z = e.target.closest('[data-k]'); if (z) { e.preventDefault(); this.takeBack(z.dataset.k); } });
     this.layHost.addEventListener('pointerover', e => { const t = e.target.closest('[data-nb]'); if (t) return this.hover('nb:' + t.dataset.nb); const z = e.target.closest('[data-k]'); this.hover(z ? z.dataset.k : null); });
     this.layHost.addEventListener('pointerleave', () => this.hover(null));
-    this.drift();
+    let last = performance.now(); const frame = now => { if (this.dead) return; const dt = Math.min(64, now - last); last = now; this.frame(now, dt); requestAnimationFrame(frame); }; requestAnimationFrame(frame);
   }
   seatEls(i) { return [this.plates[i]]; }
   seatXY(i) { return this.L().plates[i]; }
@@ -2529,7 +2313,7 @@ class RouView extends TableView {
       ${P ? '' : `<text x="${b.x + b.w / 2}" y="${b.y + b.h + 28}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="15" fill="rgba(255,248,225,.8)">Inside bets ${money(this.r.min)} total · each outside bet ${money(this.r.min)}–${money(this.r.max)} · straight up to ${money(R_.straightMax(this.r))}${this.r.surrender ? ' · even-money bets lose half on 0 and 00' : ''}</text>`}`;
     const rr = P ? 34 : 62, RP = o => `M${fx0 - o + rr} ${fy0 - o}H${fx1 + o - rr}A${rr + o} ${rr + o} 0 0 1 ${fx1 + o} ${fy0 - o + rr}V${fy1 + o - rr}A${rr + o} ${rr + o} 0 0 1 ${fx1 + o - rr} ${fy1 + o}H${fx0 - o + rr}A${rr + o} ${rr + o} 0 0 1 ${fx0 - o} ${fy1 + o - rr}V${fy0 - o + rr}A${rr + o} ${rr + o} 0 0 1 ${fx0 - o + rr} ${fy0 - o}Z`;
     this.clothHost.innerHTML = `<svg class="cloth" viewBox="0 0 ${L.W} ${L.H}" aria-hidden="true">${tierCloth('rou', this.tier, o => RP(o * 0.75))}${print}</svg>`;
-    const [wx, wy, wr] = L.wheel; Object.assign(this.wheelEl.style, { left: wx - wr + 'px', top: wy - wr + 'px', width: wr * 2 + 'px', height: wr * 2 + 'px' }); this.wpx = wr * 2; if (this.driftA) this.drift();
+    const [wx, wy, wr] = L.wheel; Object.assign(this.wheelEl.style, { left: wx - wr + 'px', top: wy - wr + 'px', width: wr * 2 + 'px', height: wr * 2 + 'px' });
     pos(this.trayEl, L.tray[0] - L.tray[2] / 2, L.tray[1]); this.trayEl.style.width = L.tray[2] + 'px'; pos(this.sayEl, L.say[0], L.say[1]);
     const [bx, by, bw, bh] = L.board; Object.assign(this.boardEl.style, { left: bx + 'px', top: by + 'px', width: bw + 'px', height: bh + 'px' }); this.boardEl.classList.toggle('strip', P);
     this.plates.forEach((p, i) => { pos(p, L.plates[i][0], L.plates[i][1]); p.classList.toggle('mini', P); });
@@ -2589,7 +2373,7 @@ class RouView extends TableView {
     this.bets[seat] = Object.keys(b).length ? b : null; this.act('unbet', { seat, key, amount: amt });
     const rc = this.comp['r:' + key]; if (rc) { const res = takeChips(rc, amt); if (res) this.owed.push(res.taken); if (!chipsTotal(rc)) delete this.comp['r:' + key]; } // your own chips come back
     const [x, y] = this.geo.anchors[key]; flyStack(amt, { x, y }, this.rackPt(), 240);
-    this.renderBets(); this.reconcile(); Snd.bet({ at: 0.12 }); this.controls();
+    this.renderBets(); this.reconcile(); Snd.chip(1); this.controls();
   }
   addBets(spots, comps = {}) { // rebet / double: put a whole set of bets down at once, with the same chips when the rack has them
     const seat = this.mySeat(); if (seat < 0) return false;
@@ -2598,7 +2382,7 @@ class RouView extends TableView {
     if (tot > this.avail() + 1e-9) { toast('Not enough chips for that.'); return false; }
     this.clearResult();
     for (const k in spots) { if (!this.takeComp(comps[k], spots[k], 'r:' + k)) continue; cur[k] = m2((cur[k] || 0) + spots[k]); this.hist.push([k, spots[k]]); this.act('bet', { seat, key: k, amount: spots[k] }); }
-    this.bets[seat] = cur; this.updBank(); this.renderBets(); Snd.bet({ at: 0.12 }); this.controls(); return true;
+    this.bets[seat] = cur; this.updBank(); this.renderBets(); Snd.chip(3); this.controls(); return true;
   }
   myBets() { return this.bets[this.mySeat()] || null; }
   // A call bet from the racetrack: a number and the two pockets either side of it on the wheel, one chip each.
@@ -2692,43 +2476,28 @@ class RouView extends TableView {
     if (!this.dollyG) return; const p = this.dolly; if (p == null) { this.dollyG.innerHTML = ''; return; }
     const a = this.geo.anchors['n:' + p]; if (!a) return;
     this.dollyG.innerHTML = `<g transform="translate(${a[0]} ${a[1] - 6})" class="dollyg"><ellipse cy="16" rx="13" ry="4" fill="#000" opacity=".35"/><path d="M-9 14v-14a9 4 0 0 1 18 0v14a9 4 0 0 1-18 0z" fill="#f6f2e6" stroke="#b9b09a"/><ellipse rx="9" ry="4" fill="#fff"/><path d="M-6 -2l2-9 4 5 4-5 2 9z" fill="${GOLD}" stroke="#8a6420" stroke-width=".8"/></g>`;
-    const el = this.cellEls['n:' + p]; if (el) { el.classList.add('win'); this.glowCell(el); }
+    const el = this.cellEls['n:' + p]; if (el) el.classList.add('win');
   }
-  // the winning number glows from a GPU layer over the felt, so the layout drawing never repaints for it
-  glowCell(el) { this.unglow(); const r = (el.querySelector('rect') || el).getBoundingClientRect(), s = S.el.getBoundingClientRect(), k = S.scale || 1;
-    const g = h('div', 'rglow'); Object.assign(g.style, { left: (r.left - s.left) / k + 'px', top: (r.top - s.top) / k + 'px', width: r.width / k + 'px', height: r.height / k + 'px' }); S.fx.appendChild(g); this.glowEl = g; }
-  unglow() { if (this.glowEl) { this.glowEl.remove(); this.glowEl = null; } }
-  clearResult() { this.unglow(); if (this.dolly == null && this.ballAt == null) return; this.dolly = null; this.ballAt = null; this.ball.style.display = 'none'; if (!this.spinA) this.drift(); for (const k in this.cellEls) this.cellEls[k].classList.remove('win'); this.drawDolly(); }
+  clearResult() { if (this.dolly == null && this.ballAt == null) return; this.dolly = null; this.ballAt = null; this.ball.style.display = 'none'; for (const k in this.cellEls) this.cellEls[k].classList.remove('win'); this.drawDolly(); }
   // ---------- the wheel ----------
-  // Idle: the rotor (and a ball resting in its pocket) turn by an endless GPU animation, 12° a second, with no
-  // per-frame script. A spin takes over from the exact angle the drift had reached and runs the frame loop.
-  drift() {
-    this.stopDrift(); const w0 = this.wAng, k = (this.wpx || 200) / 200, opt = { duration: 30000, iterations: Infinity };
-    this.driftT0 = performance.now(); this.driftW0 = w0;
-    this.driftA = [this.rotor.animate([{ transform: `rotate(${w0}deg)` }, { transform: `rotate(${w0 - 360}deg)` }], opt)];
-    if (this.ballAt != null) { const b = w0 + this.ballAt; this.driftA.push(this.ball.animate([{ transform: `rotate(${b}deg) translateY(${-61 * k}px)` }, { transform: `rotate(${b - 360}deg) translateY(${-61 * k}px)` }], opt)); }
-  }
-  stopDrift() { if (!this.driftA) return; this.wAng = this.driftW0 - ((performance.now() - this.driftT0) % 30000) / 30000 * 360; for (const a of this.driftA) a.cancel(); this.driftA = null; this.rotor.style.transform = `rotate(${this.wAng.toFixed(2)}deg)`; }
-  runLoop() { this.stopDrift(); if (this.looping) return; this.looping = true; let last = performance.now();
-    const f = now => { if (this.dead) return; const dt = Math.min(64, now - last); last = now; this.frame(now, dt); if (this.spinA) requestAnimationFrame(f); else { this.looping = false; this.drift(); } }; requestAnimationFrame(f); }
   frame(now, dt) {
     const A = this.spinA;
-    if (!A) { this.wAng -= dt * 0.012; this.rotor.style.transform = `rotate(${this.wAng.toFixed(3)}deg)`; if (this.ballAt != null) this.putBall(this.wAng + this.ballAt, 61); return; }
+    if (!A) { this.wAng -= dt * 0.012; this.rotor.setAttribute('transform', `rotate(${this.wAng.toFixed(2)})`); if (this.ballAt != null) this.putBall(this.wAng + this.ballAt, 61); return; }
     const t = Math.min(1, (now - A.t0) / A.T), w = A.w0 - A.spin * (1 - (1 - t) ** 2) - (now - A.t0) * 0.012;
-    this.wAng = w; this.rotor.style.transform = `rotate(${w.toFixed(3)}deg)`;
+    this.wAng = w; this.rotor.setAttribute('transform', `rotate(${w.toFixed(2)})`);
     const te = Math.min(1, t / 0.86), e = 1 - (1 - te) ** 3;
     let rel = A.rel0 * (1 - e); const d = Math.max(0, Math.min(1, (e - 0.8) / 0.19)), sm = d * d * (3 - 2 * d);
     let r = 85 - (85 - 61) * sm;
-    if (d > 0 && d < 1) { r += 5 * Math.abs(Math.sin(d * Math.PI * 3)) * (1 - d); rel += 10 * Math.sin(d * Math.PI * 4) * (1 - d); const b = Math.floor(d * 3); if (b !== A.bounce) { A.bounce = b; Snd.ballClick(0.6 - b * 0.15); } }
+    if (d > 0 && d < 1) { r += 5 * Math.abs(Math.sin(d * Math.PI * 3)) * (1 - d); rel += 10 * Math.sin(d * Math.PI * 4) * (1 - d); const b = Math.floor(d * 3); if (b !== A.bounce) { A.bounce = b; Snd.clack(0.6 - b * 0.15); } }
     this.putBall(w + A.theta + rel, r);
     if (t >= 1) { this.spinA = null; this.ballAt = A.theta; A.done(); }
   }
-  putBall(deg, r) { const k = (this.wpx || 200) / 200; this.ball.style.transform = `rotate(${deg.toFixed(2)}deg) translateY(${(-r * k).toFixed(2)}px)`; }
+  putBall(deg, r) { const t = deg * Math.PI / 180; this.ball.setAttribute('transform', `translate(${(r * Math.sin(t)).toFixed(2)} ${(-r * Math.cos(t)).toFixed(2)})`); }
   spinTo(spot) {
     return new Promise(res => {
       const T = Math.max(2800, 6200 * settings.speed);
       this.ball.style.display = ''; this.dolly = null; this.drawDolly(); for (const k in this.cellEls) this.cellEls[k].classList.remove('win');
-      this.stopDrift(); this.spinA = { t0: performance.now(), T, w0: this.wAng, spin: 280 + Math.random() * 160, theta: spot * 360 / 38, rel0: -(3 * 360 + Math.random() * 360), bounce: -1, done: res }; this.runLoop();
+      this.spinA = { t0: performance.now(), T, w0: this.wAng, spin: 280 + Math.random() * 160, theta: spot * 360 / 38, rel0: -(3 * 360 + Math.random() * 360), bounce: -1, done: res };
       Snd.roll(T * 0.82 / 1000);
     });
   }
@@ -2753,7 +2522,7 @@ class RouView extends TableView {
         this.renderBets(); this.renderSeats(); this.updBank(); this.say('No more bets', 1200); this.controls(); return;
       }
       case 'spin': {
-        this.controls(); await this.spinTo(e.spot);
+        this.controls(); await this.spinTo(e.spot); Snd.clack(0.3);
         this.dolly = e.pocket; this.drawDolly(); this.history.push(e.pocket); this.renderBoard();
         const p = e.pocket, tags = p === 0 || p === 37 ? ['Green'] : [p % 2 ? 'Odd' : 'Even', p <= 18 ? '1 to 18' : '19 to 36', ['1st', '2nd', '3rd'][(p - 1) / 12 | 0] + ' dozen'];
         this.say(`${e.label} ${e.color === 'green' ? '' : e.color[0].toUpperCase() + e.color.slice(1)} · ${tags.join(' · ')}`.replace('  ', ' '), 2600);
@@ -2770,7 +2539,7 @@ class RouView extends TableView {
     // the dealer sweeps the losing bets first, then pays the winners where they lie
     await Promise.all(losers.map(r => { const g = G.querySelector(`[data-bet="${r.seat}:${r.key}"] .mv`); if (!g) return null; const a = this.geo.anchors[r.key];
       return g.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${tray.x - a[0]}px,${tray.y - a[1]}px) scale(.6)`, opacity: 0 }], { duration: 520 * settings.speed, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); }));
-    if (losers.length) Snd.chips();
+    if (losers.length) Snd.chip(2);
     for (const r of winners) { const [x, y] = this.geo.anchors[r.key], profit = m2(r.ret - r.stake), bc = r.pid === this.me ? (this.roundComp || {})[r.key] : this.layLook(r.pid, true)[r.key] || null, pc = bc && sameTotal(bc, r.stake) ? inKind(bc, profit) : null;
       if (r.pid === this.me) this.payBack(bc, r.stake, r.ret);
       if (profit > 0) { await flyStack(profit, tray, { x: x + 20, y: y - 6 }, r.pid === this.me ? 360 : 240, pc); this.chipsG.insertAdjacentHTML('beforeend', `<g data-pay="${r.seat}:${r.key}">${layChip(x + 20, y - 6, profit, null, this.geo.P ? 0.9 : 1, pc)}</g>`); if (r.pid === this.me) Snd.win(); } }
@@ -2836,7 +2605,7 @@ class BacView extends TableView {
   mySeat() { return this.seats.indexOf(this.me); }
   build() {
     document.title = (this.solo ? E.BAC_VARIANTS[this.variant].name : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
+    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
     S.el.append(this.clothHost, this.furniture());
     this.layHost = h('div', 'layer rlay'); this.cardLayer = h('div', 'layer'); this.cardLayer.style.pointerEvents = 'none';
     this.roadEl = h('div', 'bacroad'); this.ptot = h('div', 'tot btot p'); this.btot = h('div', 'tot btot b');
@@ -2922,7 +2691,7 @@ class BacView extends TableView {
     this.bets[seat] = Object.keys(b).length ? b : null; this.act('unbet', { seat, key, amount: amt });
     const rc = this.comp['k:' + key]; if (rc) { const res = takeChips(rc, amt); if (res) this.owed.push(res.taken); if (!chipsTotal(rc)) delete this.comp['k:' + key]; }
     const [x, y] = this.anchors[key]; flyStack(amt, { x, y }, this.rackPt(), 240);
-    this.renderBets(); this.reconcile(); Snd.bet({ at: 0.12 }); this.controls();
+    this.renderBets(); this.reconcile(); Snd.chip(1); this.controls();
   }
   addBets(spots, comps = {}) {
     const seat = this.mySeat(); if (seat < 0) return false;
@@ -2932,7 +2701,7 @@ class BacView extends TableView {
     this.clearResult();
     const order = Object.keys(spots).sort((a, b) => (['player', 'banker', 'tie'].includes(b) ? 1 : 0) - (['player', 'banker', 'tie'].includes(a) ? 1 : 0)); // main bets first
     for (const k of order) { if (!this.takeComp(comps[k], spots[k], 'k:' + k)) continue; cur[k] = m2((cur[k] || 0) + spots[k]); this.hist.push([k, spots[k]]); this.act('bet', { seat, key: k, amount: spots[k] }); }
-    this.bets[seat] = cur; this.updBank(); this.renderBets(); Snd.bet({ at: 0.12 }); this.controls(); return true;
+    this.bets[seat] = cur; this.updBank(); this.renderBets(); Snd.chip(3); this.controls(); return true;
   }
   myBets() { return this.bets[this.mySeat()] || null; }
   problems(b) {
@@ -3050,7 +2819,7 @@ class BacView extends TableView {
     const ptOf = r => { const a = this.anchors[r.key], off = r.pid === this.me ? 0 : (r.seat - 2) * 14; return [a[0] + off, a[1] - Math.abs(off) / 3]; };
     await Promise.all(losers.map(r => { const g = G.querySelector(`[data-bet="${r.seat}:${r.key}"] .mv`); if (!g) return null; const [x, y] = ptOf(r);
       return g.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${tray.x - x}px,${tray.y - y}px) scale(.6)`, opacity: 0 }], { duration: 520 * settings.speed, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); }));
-    if (losers.length) Snd.chips();
+    if (losers.length) Snd.chip(2);
     for (const r of winners) {
       const [x, y] = ptOf(r), profit = m2(r.ret - r.stake), bc = r.pid === this.me ? (this.roundComp || {})[r.key] : this.layLook(r.pid, true)[r.key] || null, pc = bc && sameTotal(bc, r.stake) ? inKind(bc, profit) : null;
       if (r.pid === this.me) this.payBack(bc, r.stake, r.ret);
@@ -3100,7 +2869,7 @@ class TCPView extends TableView {
   get sixT() { return E.SIX_TABLES[this.r.six] ? this.r.six : 'A'; }
   build() {
     document.title = (this.solo ? E.TCP_VARIANTS[this.variant].name : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
+    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
     S.el.append(this.clothHost, this.furniture(true));
     this.spotLayer = h('div', 'layer'); this.cardLayer = h('div', 'layer'); this.cardLayer.style.pointerEvents = 'none'; S.el.append(this.spotLayer, this.cardLayer);
     const kinds = ['pp', 'ante', 'play'].concat(this.variant === 'six' ? ['six'] : []), label = { pp: 'PAIR<br>PLUS', ante: 'ANTE', play: 'PLAY', six: '6 CARD<br>BONUS', bonus: '' };
@@ -3183,7 +2952,7 @@ class TCPView extends TableView {
   }
   betTarget(seat, kind) { return S.pt(this.cl[seat].el[this.cl[seat].el[kind] ? kind : 'ante']); }
   clickBet(i, k) {
-    if (!this.seats[i]) { this.act('sit', { seat: i }); Snd.click(); return; }
+    if (!this.seats[i]) { this.act('sit', { seat: i }); Snd.chip(1); return; }
     if (this.seats[i] !== this.me || !this.canBet()) return;
     const v = this.sel, b = Object.assign({ pid: this.me, ante: 0, pp: 0, six: 0 }, this.bets[i]), keep = k === 'ante' ? b.ante + v : b.ante;
     // keep enough back to Play: the host holds an Ante's worth in reserve
@@ -3247,7 +3016,7 @@ class TCPView extends TableView {
       if (L.ante) this.takeComp(lc.ante, L.ante, 'ante'); if (L.pp) this.takeComp(lc.pp, L.pp, 'pp'); if (L.six) this.takeComp(lc.six, L.six, 'six');
       this.bets[seat] = { pid: this.me, ante: L.ante, pp: L.pp, six: L.six };
       for (const kd of ['ante', 'pp', 'six']) if (L[kd]) this.act('bet', { seat, amount: L[kd], kind: kd });
-      this.renderBets(); this.updBank(); Snd.bet({ at: 0.12 }); this.controls(); if (k === 'rebet') return;
+      this.renderBets(); this.updBank(); Snd.chip(3); this.controls(); if (k === 'rebet') return;
     }
     if (k === 'deal') {
       if (this.inRound()) return; const b = this.bets[seat];
@@ -3505,7 +3274,7 @@ class CrapsView extends TableView {
   build() {
     const nm = E.CRAPS_VARIANTS[this.cl ? 'crapless' : 'std'].name;
     document.title = (this.solo ? nm : this.t.name) + ' · Altitude Casino';
-    this.clothHost = h('div', 'layer felt-layer'); this.clothHost.style.pointerEvents = 'none';
+    this.clothHost = h('div', 'layer'); this.clothHost.style.pointerEvents = 'none';
     this.trayEl = h('div', 'tray'); this.trayEl.innerHTML = ['#f3f1ea', '#c41f2f', '#c41f2f', '#1e8a3d', '#1e8a3d', '#1e8a3d', '#1b1b1d', '#1b1b1d', '#6b2d8f', '#e7b622'].map(c => `<i style="--c:${c}"></i>`).join('');
     this.layHost = h('div', 'layer rlay'); this.sayEl = h('div', 'say rsay');
     this.histEl = h('div', 'crhist'); this.puck = h('div', 'puck off', '<b>OFF</b>');
@@ -3725,7 +3494,7 @@ class CrapsView extends TableView {
   async throwDice(d) {
     const G = this.G, from = this.cs.shooter >= 0 && this.plates[this.cs.shooter] ? S.pt(this.plates[this.cs.shooter]) : { x: G.dice[0], y: G.H - 80 };
     const T = 1300 * Math.max(0.5, settings.speed), land = [G.dice[0] + (Math.random() - 0.5) * (G.P ? 70 : 260), G.dice[1] + (Math.random() - 0.5) * 16];
-    Snd.dice(T * 0.56 / 1000); // the dice hit the felt and the back wall
+    Snd.roll(T / 1000 * 0.6);
     await Promise.all(this.diceEl.map((el, i) => {
       el._thrown = true; const x = land[0] + (i - 0.5) * 58 + (Math.random() - 0.5) * 10, y = land[1] + (i ? 8 : -6), cube = el.firstChild;
       pos(el, x, y); const dx = from.x - x, dy = from.y - y;
@@ -3736,6 +3505,7 @@ class CrapsView extends TableView {
       return el.animate([{ transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1.25)` }, { transform: `translate(calc(-50% + ${dx * 0.08}px), calc(-50% - 22px)) scale(1.05)`, offset: 0.62 },
         { transform: 'translate(-50%,-50%) translateY(6px) scale(1)', offset: 0.82 }, { transform: 'translate(-50%,-50%)' }], { duration: T, easing: 'cubic-bezier(.3,.6,.35,1)', fill: 'forwards' }).finished.catch(() => {});
     }));
+    Snd.clack(0.5);
   }
   // ---------- the round ----------
   renderAll() { this.renderSeats(); this.renderState(); this.renderBets(); this.updBank(); this.markTurn(); }
@@ -3780,6 +3550,7 @@ class CrapsView extends TableView {
           for (const k in was) { const d = m2(was[k] - (now[k] || 0)); if (d <= 0) continue; const c = this.layComp[k];
             if (c && sameTotal(c, was[k]) && !now[k]) { this.owed.push(c); delete this.layComp[k]; } else if (c) { const res = takeChips(c, d); if (res) this.owed.push(res.taken); }
             const a = this.G.anchor(k, mine); if (a) flyStack(d, { x: a[0], y: a[1] }, this.rackPt(), 260); }
+          Snd.chip(1);
         } else if (e.by && e.by !== this.me && e.back) { const i = this.seats.indexOf(e.by), a = this.G.anchor(e.key, i); if (a && this.plates[i]) flyStack(e.back, { x: a[0], y: a[1] }, S.pt(this.plates[i]), 260); }
         for (const k in this.layComp) if (!(this.dlay[mine] || {})[k]) delete this.layComp[k];
         this.renderState(); this.renderBets(); this.renderHist(); this.renderSeats(); this.controls(); return;
@@ -3793,7 +3564,7 @@ class CrapsView extends TableView {
     // 1. the dealers take the losing bets
     await Promise.all(losers.map(r => { const g = this.chipsG.querySelector(`[data-bet="${r.seat}:${r.key}"] .mv`); const a = at(r); if (!g || !a) return null;
       return g.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${tray.x - a[0]}px,${tray.y - a[1]}px) scale(.6)`, opacity: 0 }], { duration: 520 * settings.speed, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}); }));
-    if (losers.length) Snd.chips();
+    if (losers.length) Snd.chip(2);
     for (const r of losers) { const L = this.dlay[r.seat]; if (L) delete L[r.key]; if (r.pid === me) delete this.layComp[r.key]; }
     // 2. come bets travel to their numbers
     for (const m of this.moves) {
@@ -4632,7 +4403,7 @@ function openSetup(o) {
       st.custom = Object.assign({}, st.custom, { [k]: k === 'trips' || k === 'pp' || k === 'six' ? v : k === 'bjPays' ? +v : ['h17', 'das', 'surrender', 'rsa'].includes(k) ? v === '1' : +v }); redraw();
     });
     el.querySelectorAll('.vgame').forEach(b => b.onclick = () => { if (b.dataset.need) return toast(`Reach level ${b.dataset.need} to play this game.`); st.variant = b.dataset.v; st.custom = null; if (stLock(st.game, li)) li = pickStake(st.game); Snd.chip(1); redraw(); });
-    el.querySelectorAll('.stake').forEach(b => b.onclick = () => { li = +b.dataset.li; Snd.click(); redraw(); });
+    el.querySelectorAll('.stake').forEach(b => b.onclick = () => { li = +b.dataset.li; Snd.chip(1); redraw(); });
     const rs = el.querySelector('#su-reset'); if (rs) rs.onclick = () => { st.custom = null; redraw(); };
     el.querySelector('#su-sit').onclick = () => {
       const [min, max] = LIMITS[st.game][li], rules = Object.assign(rulesNow(), { min, max });
@@ -5001,7 +4772,7 @@ class SlotView {
   myChips() { return 0; }
   updBank() { this.shownCash = wallet; this.renderCash(); }
   mount() {
-    S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'slotwrap';
+    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'slotwrap';
     const M = this.M, el = h('div', 'slotroom sm-' + this.m); el.style.setProperty('--bg', `url(${ART['sl-bg-' + this.m]})`); this.el = el; S.el = el; wrap.appendChild(el);
     el.innerHTML = `<div class="sbar">
         <button class="hb" data-k="lobby" aria-label="Back to the lobby">${IC.back}<span class="t">Lobby</span></button>
@@ -5034,16 +4805,11 @@ class SlotView {
   randomGrid() { const R = E.slotReels(this.M).base, g = []; for (let r = 0; r < 5; r++) { const s = R[r], p = Math.floor(Math.random() * s.length); for (let y = 0; y < 3; y++) g.push(s[(p + y) % s.length] === 'O' ? 'P4' : s[(p + y) % s.length]); } return g; }
   // ---------- layout: the cabinet grows to fit the screen; phones held sideways get side panels ----------
   fit() {
-    const vw = innerWidth, vh = innerHeight, land = vw / vh > 1.25, el = this.el; if (!el) return;
-    // a computer screen: a real cabinet (jackpots across the top, controls along the bottom); a phone on its side has
-    // no height to spare, so its jackpots and controls go to the sides
-    const cabl = land && vh >= 600, wide = land && !cabl;
-    el.classList.toggle('wide', wide); el.classList.toggle('cabl', cabl); const rows = this.rows || 3, pots = this.M.pots ? 1 : 0; el.style.setProperty('--rows', rows);
+    const vw = innerWidth, vh = innerHeight, wide = vw / vh > 1.25, el = this.el; if (!el) return;
+    el.classList.toggle('wide', wide); const rows = this.rows || 3, pots = this.M.pots ? 1 : 0; el.style.setProperty('--rows', rows);
     const side = wide ? Math.max(150, Math.min(270, vw * .2)) : 0;
     let c, ch;
-    const dkz = cabl ? Math.max(1, Math.min(1.45, vh / 960, vw / 1500)) : 1; el.style.setProperty('--dkz', dkz.toFixed(3));
-    if (cabl) { c = Math.min((vw - 80) / 5.2, (vh - 66 - 210 * dkz - vh * .04) / (rows + 1.45 + pots)); c = Math.max(40, Math.min(c, 210)); ch = c; }
-    else if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
+    if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
     else { // upright: the reels take the width; symbols grow taller into the spare height
       c = Math.max(40, Math.min((vw - 14) / 5.2, 150)); const over = c * (.62 + .5 + .5 + .3 + .5 + pots) + 52 + 128 + 30;
       ch = Math.max(c, Math.min(c * 1.32, (vh - over) / rows));
@@ -5092,7 +4858,7 @@ class SlotView {
     if (k === 'up' || k === 'down' || k === 'max') {
       const n = this.bets.length; if (k === 'up') this.bi = Math.min(n - 1, this.bi + 1); else if (k === 'down') this.bi = Math.max(0, this.bi - 1);
       else { let i = n - 1; while (i > 0 && this.bets[i] > wallet) i--; this.bi = i; }
-      settings.slotBet[this.bk] = this.bi; save(); this.renderBet(); this.drawGrid(this.grid, this.lastOrbs, null); Snd.click();
+      settings.slotBet[this.bk] = this.bi; save(); this.renderBet(); this.drawGrid(this.grid, this.lastOrbs, null); Snd.chip(1);
     }
   }
   syncAuto() { const a = this.el.querySelector('[data-k="auto"]'); if (a) { a.classList.toggle('on', this.auto); a.setAttribute('aria-pressed', this.auto); } }
@@ -5171,7 +4937,7 @@ class SlotView {
           if (ant) setTimeout(() => reel.classList.add('ant'), dur - 1300);
           strip.style.transition = `transform ${dur * (this.hurry ? .3 : 1)}ms cubic-bezier(.25,.05,.25,1.06)`; strip.style.transform = 'translateY(0)';
           setTimeout(() => strip.classList.remove('blur'), dur * (this.hurry ? .3 : 1) - 160);
-          setTimeout(() => { reel.classList.remove('ant'); strip.style.transition = 'none'; strip.innerHTML = fin; Snd.reelStop(r); if (grid.slice(r * 3, r * 3 + 3).includes('O')) this.orbSound(); if (grid.slice(r * 3, r * 3 + 3).includes('S')) Snd.tone(0, 880, { dur: .3, gain: .04 }); done(); }, dur * (this.hurry ? .3 : 1) + 20);
+          setTimeout(() => { reel.classList.remove('ant'); strip.style.transition = 'none'; strip.innerHTML = fin; Snd.clack(.7); if (grid.slice(r * 3, r * 3 + 3).includes('O')) this.orbSound(); if (grid.slice(r * 3, r * 3 + 3).includes('S')) Snd.tone(0, 880, { dur: .3, gain: .04 }); done(); }, dur * (this.hurry ? .3 : 1) + 20);
         }));
       });
     });
@@ -5213,18 +4979,19 @@ class SlotView {
     Snd.jackpot(false); await this.banner('HOLD & SPIN', H.mods && Object.keys(H.mods).length ? Object.keys(H.mods).map(k => SL_MOD[k][0]).join(' · ') : `${H.respins} respins · every new ${this.orbWord()} resets them`, 'hs', 1700);
     const rows = H.rows, g = this.hsEl; this.rows = rows; this.fit();
     g.style.setProperty('--rows', rows); g.classList.remove('hidden'); this.reelsEl.classList.add('dim'); this.el.classList.add('inhs');
-    const cells = H.init.slice(); const put = (k, o, fall) => { const c = g.children[k]; c.className = 'hcell full' + (o.j ? ' jpc j-' + o.j : '') + (o.burst ? ' goldc' : ''); c.innerHTML = `<div class="hdrop">${this.orbInner(o)}</div>`; if (fall) this.drop(c); };
+    const cells = H.init.slice(); const put = (k, o, fresh) => { const c = g.children[k]; c.className = 'hcell full' + (fresh ? ' pop' : '') + (o.j ? ' jpc j-' + o.j : '') + (o.burst ? ' goldc' : ''); c.innerHTML = this.orbInner(o); };
     g.innerHTML = Array.from({ length: 5 * rows }, () => '<div class="hcell"></div>').join('');
     // in the grid, cells run reel by reel (column-major): place them with CSS grid order
     [...g.children].forEach((c, k) => { c.style.gridColumn = (Math.floor(k / rows) + 1); c.style.gridRow = (k % rows + 1); });
-    // the fireballs that started it drop into their spots one after another, reel by reel
-    for (let k = 0; k < cells.length; k++) if (cells[k]) { put(k, cells[k], true); await this.wait(110); }
+    cells.forEach((o, k) => o && put(k, o));
     const lamps = n => this.msg('Respins left', '●'.repeat(n) + '○'.repeat(Math.max(0, H.respins - n)));
-    lamps(H.respins); await this.wait(650);
-    const decoy = SL_ART(this.m, this.m === 'fire' ? 'Or' : 'O');
+    lamps(H.respins); await this.wait(500);
     for (const st of H.steps) {
-      await this.respin(g, st.land, put, decoy, async (k, o) => { if (o.j) this.flashJp(o.j); if (o.burst) await this.burst(o, k); });
-      lamps(st.left); await this.wait(st.land.length ? 420 : 260);
+      [...g.children].forEach(c => { if (!c.classList.contains('full')) c.classList.add('roll'); }); Snd.burst(0, { f0: 900, f1: 1600, q: 1, dur: .3, gain: .03 });
+      await this.wait(650);
+      [...g.children].forEach(c => c.classList.remove('roll'));
+      for (const [k, o] of st.land) { put(k, o, true); this.orbSound(); if (o.j) { this.flashJp(o.j); } await this.wait(220); if (o.burst) await this.burst(o, k); }
+      lamps(st.left); if (st.land.length) await this.wait(300);
     }
     await this.wait(400);
     if (H.full) { this.flashJp('grand'); Snd.jackpot(true); await this.banner(this.m === 'goal' ? 'GOAL!!!' : 'GRAND!', `Every spot filled · ${money(this.hitAmount(H))}`, 'grand', 2600); }
@@ -5241,34 +5008,6 @@ class SlotView {
     g.classList.add('hidden'); g.innerHTML = ''; this.reelsEl.classList.remove('dim'); this.el.classList.remove('inhs'); this.rows = 3; this.fit();
     this.msg('Hold & Spin win', money(H.mult * this.bet)); await this.wait(900);
   }
-  // A respin: every empty spot spins like its own little reel (symbols falling past), the spots stop one at a time,
-  // reel by reel, and a prize that lands drops into its spot under gravity, squashes on impact and settles.
-  async respin(g, land, put, decoy, after) {
-    const L = new Map(land), empty = [...g.children].map((c, k) => [c, k]).filter(([c]) => !c.classList.contains('full'));
-    const strip = Array.from({ length: 6 }, (_, i) => `<i>${i % 3 === 1 ? `<img src="${decoy}" alt="" draggable="false">` : ''}</i>`).join('');
-    for (const [c] of empty) { c.classList.add('spinning'); c.innerHTML = `<div class="hwin"><div class="hstrip">${strip}</div></div>`;
-      const st = c.querySelector('.hstrip'); st._a = st.animate([{ transform: 'translateY(-50%)' }, { transform: 'translateY(0)' }], { duration: 230 + Math.random() * 50, iterations: Infinity }); }
-    Snd.burst(0, { f0: 900, f1: 1600, q: 1, dur: .3, gain: .03 });
-    await this.wait(480);
-    for (const [c, k] of empty) {
-      const st = c.querySelector('.hstrip'); if (st && st._a) st._a.cancel(); c.classList.remove('spinning'); const o = L.get(k);
-      if (o) { put(k, o, true); await this.wait(150); if (after) await after(k, o); }
-      else { c.innerHTML = ''; c.animate([{ transform: 'translateY(-3%)' }, { transform: 'none' }], { duration: 120, easing: 'cubic-bezier(.2,.8,.3,1)' }); await this.wait(55); }
-    }
-  }
-  // The ball comes in from above the window and falls down its reel, past the spots above, to land in its own spot.
-  drop(c) {
-    const d = c.querySelector('.hdrop'); if (!d) return;
-    const h = c.offsetHeight || 80, fall = c.offsetTop + h + 8, rowsFell = fall / h;          // distance in spots
-    const T = Math.max(220, (250 + 120 * Math.sqrt(rowsFell)) * this.pace * (this.hurry ? .4 : 1)), hit = .62;
-    c.classList.add('falling');
-    d.animate([
-      { transform: `translateY(${-fall}px)`, easing: 'cubic-bezier(.5,0,1,.6)' },                     // gravity: slow start, speeding up
-      { transform: 'translateY(0) scale(1.08,.86)', offset: hit, easing: 'cubic-bezier(0,.6,.4,1)' },   // hits the bottom of its spot and squashes
-      { transform: `translateY(${-h * .1}px) scale(.97,1.04)`, offset: .82, easing: 'cubic-bezier(.6,0,1,.6)' }, // a small bounce
-      { transform: 'translateY(0) scale(1)' }], { duration: T });
-    setTimeout(() => { if (this.dead) return; c.classList.remove('falling', 'land'); this.orbSound(); void c.offsetWidth; c.classList.add('land'); }, T * hit);
-  }
   hitAmount(H) { return (H.grandMult || 0) * this.bet; }
   orbWord() { return { dragon: 'fireball', fire: 'firecracker', goal: 'boost orb' }[this.m]; }
   flashJp(j) { const p = this.el.querySelector('.jpl.j-' + j); if (p) { p.classList.remove('flash'); void p.offsetWidth; p.classList.add('flash'); } }
@@ -5276,9 +5015,9 @@ class SlotView {
   async burst(o, k) {
     const B = o.burst; Snd.jackpot(true); await this.banner('FORTUNE BURST', 'A golden firecracker!', 'gold', 1500);
     const ov = h('div', 'fburst'); ov.innerHTML = `<div class="fbh">FORTUNE BURST</div><div class="fbg">${Array.from({ length: 9 }, () => '<div class="hcell"></div>').join('')}</div><div class="fbm"></div>`; this.fxEl.appendChild(ov);
-    const gg = ov.querySelector('.fbg'), put = (i, x, fall) => { const c = gg.children[i]; c.className = 'hcell full' + (x.j ? ' jpc j-' + x.j : ''); c.innerHTML = `<div class="hdrop"><img src="${SL_ART('fire', 'Oy')}" alt="">${this.orbLabel(x)}</div>`; if (fall) this.drop(c); };
-    for (const [i, x] of B.first) { put(i, x, true); await this.wait(150); }
-    for (const st of B.steps) { await this.respin(gg, st.land, put, SL_ART('fire', 'Oy')); ov.querySelector('.fbm').textContent = 'Respins left ' + '●'.repeat(st.left); }
+    const gg = ov.querySelector('.fbg'), put = (i, x, fresh) => { const c = gg.children[i]; c.className = 'hcell full' + (fresh ? ' pop' : '') + (x.j ? ' jpc j-' + x.j : ''); c.innerHTML = `<img src="${SL_ART('fire', 'Oy')}" alt="">${this.orbLabel(x)}`; };
+    for (const [i, x] of B.first) { put(i, x, true); this.orbSound(); await this.wait(250); }
+    for (const st of B.steps) { [...gg.children].forEach(c => { if (!c.classList.contains('full')) c.classList.add('roll'); }); await this.wait(600); [...gg.children].forEach(c => c.classList.remove('roll')); for (const [i, x] of st.land) { put(i, x, true); this.orbSound(); await this.wait(220); } ov.querySelector('.fbm').textContent = 'Respins left ' + '●'.repeat(st.left); }
     if (B.full) { this.flashJp('major'); await this.banner('MAJOR!', 'Fortune Burst filled', 'jp j-major', 1800); }
     ov.querySelector('.fbm').textContent = 'Fortune Burst: ' + money(B.mult * this.bet); Snd.win(); await this.wait(1400);
     ov.classList.add('out'); setTimeout(() => ov.remove(), 400);
@@ -5386,7 +5125,7 @@ class PokerView {
   holeXY(i) { const L = this.L(), v = this.slot(i), p = this.seatXY(i); if (v === 0) return { x: p.x, y: p.y - (L.pos ? 215 : 172) }; if (L.pos) return { x: p.x, y: p.y + (v === 4 ? 112 : -118) }; return v === 4 ? { x: p.x - 160, y: p.y + 6 } : { x: p.x + (v < 4 ? 46 : -46), y: p.y - 54 }; }
   // ---------- building the room ----------
   mount() {
-    S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'pkwrap room-' + (this.look === 'salon' ? 'salon' : this.look);
+    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'pkwrap room-' + (this.look === 'salon' ? 'salon' : this.look);
     const el = h('div', 'pkroom look-' + this.look); this.el = el; S.el = el; wrap.appendChild(el);
     const R = this.r;
     el.innerHTML = `<div class="pkbar">
@@ -5417,19 +5156,10 @@ class PokerView {
   fit() {
     if (!this.el) return; const vw = innerWidth, vh = innerHeight, o = vw / vh < .9 ? 'P' : 'L';
     if (o !== this.o) { this.o = o; this.el.dataset.o = o; if (this.layer) this.drawAll(); }
-    // computer screens: your chips in the bottom-left corner, the moves bottom-right (as at the other tables)
-    const corner = settings.corner !== false && o === 'L' && vw > vh * 1.15 && vh >= 600 && vw >= 960; this.el.classList.toggle('corner', corner);
-    const L = this.L(), bar = 52, deck = corner ? 4 : this.el.querySelector('.pkdeck').getBoundingClientRect().height || 120;
+    const L = this.L(), bar = 52, deck = this.el.querySelector('.pkdeck').getBoundingClientRect().height || 120;
+    const s = Math.min((vw - 8) / L.W, (vh - bar - deck - 6) / L.H);
     const st = this.stage; st.style.width = L.W + 'px'; st.style.height = L.H + 'px';
-    let s = Math.min((vw - 8) / L.W, (vh - bar - deck - 6) / L.H), tx = null;
-    if (corner) { // everything on the felt (seats, cards, bets, the board) stays clear of the two corner cards
-      const sr = st.getBoundingClientRect(), sc = sr.width / st.offsetWidth || 1, rects = [];
-      for (const e of this.layer.querySelectorAll('.pseat, .phole, .pbet, .pboard, .ppot')) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2) rects.push([(r.left - sr.left) / sc, (r.top - sr.top) / sc, (r.right - sr.left) / sc, (r.bottom - sr.top) / sc]); }
-      // empty seats too, at a full plate's size (with cards peeking above), so a player who sits down later is never under a corner
-      for (let i = 0; i < 8; i++) { const p = this.seatXY(i); rects.push([p.x - 120, p.y - 110, p.x + 120, p.y + 50]); }
-      ({ s, tx } = S.cornerScale(L, { top: bar, bot: deck + 6 }, { top: 0, bot: L.H, rects }, s, [this.el.querySelector('.pkrackw'), this.el.querySelector('.pkcenter')], 250, 150));
-    }
-    st.style.transform = `translate(${tx != null ? tx : (vw - L.W * s) / 2}px, ${bar + Math.max(0, (vh - bar - deck - 6 - L.H * s) / 2)}px) scale(${s})`;
+    st.style.transform = `translate(${(vw - L.W * s) / 2}px, ${bar + Math.max(0, (vh - bar - deck - L.H * s) / 2)}px) scale(${s})`;
     st.querySelector('.pkfelt').style.backgroundImage = `url(${ART['pk-' + this.look + '-' + o]})`; this.scale = s;
   }
   // ---------- drawing ----------
@@ -5552,13 +5282,13 @@ class PokerView {
       case 'turn': {
         H.cur = e.seat; H.turn = e; H.deadline = e.deadline; this.turnStart = Date.now(); this.turnMs = Math.max(1000, (e.deadline || 0) - (e.now || 0)) || 35000;
         this.renderStateClasses();
-        if (e.seat === me) { this.chipBuilt = false; if (this.autoPre()) return 0; Snd.turn(); this.setRaise(e.minTo); }
+        if (e.seat === me) { this.chipBuilt = false; if (this.autoPre()) return 0; Snd.tone(0, 880, { dur: .18, gain: .05 }); Snd.tone(.12, 1175, { dur: .22, gain: .045 }); this.setRaise(e.minTo); }
         this.controls(); return 0;
       }
       case 'act': {
         if (H.cur === e.seat) H.cur = -1;
-        if (e.a === 'fold') { H.folded[e.seat] = true; this.foldCards(e.seat); Snd.muck(); }
-        else if (e.a === 'check') Snd.knock();
+        if (e.a === 'fold') { H.folded[e.seat] = true; this.foldCards(e.seat); Snd.flip(); }
+        else if (e.a === 'check') Snd.burst(0, { f0: 420, q: 2, dur: .05, gain: .12 }), Snd.burst(.09, { f0: 420, q: 2, dur: .05, gain: .1 });
         else { H.bets[e.seat] = e.bet; this.setBet(e.seat, e.bet); this.stackSet(e.seat, e.stack); Snd.chip(e.a === 'call' ? 2 : 3); }
         if (e.allin) H.allin[e.seat] = true;
         const word = e.allin && e.a !== 'fold' ? 'All in' : PK_DESC[e.a] + (e.a === 'bet' || e.a === 'raise' ? ' ' + money(e.to) : e.a === 'call' ? ' ' + money(e.amt) : '');
@@ -5648,7 +5378,7 @@ class PokerView {
     const ring = this.seatEl[H.cur].querySelector('.pring circle'); if (!ring) return;
     const frac = Math.max(0, 1 - (Date.now() - (this.turnStart || Date.now())) / (this.turnMs || 35000));
     ring.style.strokeDashoffset = (182 * (1 - frac)).toFixed(1); ring.parentNode.classList.toggle('low', frac < .3);
-    if (H.cur === this.mySeat() && frac < .3 && !this._warned) { this._warned = true; Classic.tone(0, 660, { dur: .12, gain: .05 }); }
+    if (H.cur === this.mySeat() && frac < .3 && !this._warned) { this._warned = true; Snd.tone(0, 660, { dur: .12, gain: .05 }); }
     if (H.cur !== this.mySeat()) this._warned = false;
   }
   // ---------- your moves ----------
@@ -5958,7 +5688,7 @@ function renderLobby() {
   L.querySelectorAll('[data-host]').forEach(b => b.onclick = () => { settings.lastGame = b.dataset.host; save(); openSetup({ game: b.dataset.host, mode: 'host' }); });
   L.querySelector('#lme').onclick = () => openSaves();
   L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#atm').onclick = () => openBank(); wireLvlChip(); L.querySelector('#lach').onclick = () => openAchievements(); setTimeout(() => Ach.show(), 400);
-  if ((TEST || (WEB && window.__PLAYTEST)) && !$('#testbtn')) { const t = h('button', 'testbtn', 'TEST BUILD · tools'); t.id = 'testbtn'; t.onclick = openTestTools; document.body.appendChild(t); }
+  if (TEST && !$('#testbtn')) { const t = h('button', 'testbtn', 'TEST BUILD · tools'); t.id = 'testbtn'; t.onclick = openTestTools; document.body.appendChild(t); }
   if (SLOT && econ.welcomed === false || SLOT && econ.fresh) setTimeout(() => { if ($('#modal').classList.contains('hidden') && !S.game) openWelcome(); }, 300);
   L.querySelectorAll('[data-locked]').forEach(b => b.onclick = () => { Snd.no && Snd.no(); toast(`Reach level ${b.dataset.locked} to play this. You're level ${Prog.level()}: win rounds to earn XP.`); });
   const be = L.querySelector('#lesc'); if (be) be.onclick = () => { // the server still can't be reached: take the chips back now
@@ -6049,7 +5779,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { Snd, CW, CH, jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { CW, CH, jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash) || null;

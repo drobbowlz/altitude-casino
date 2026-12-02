@@ -1583,3 +1583,39 @@ body.sm .slotroom.cabl .sdeck{background:var(--gl);border:1px solid var(--gline)
 .hcell.spinning{background:linear-gradient(rgba(0,0,0,.75),rgba(0,0,0,.4) 30%,rgba(0,0,0,.4) 70%,rgba(0,0,0,.75))}
 .hcell::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 60%,rgba(255,236,170,.75),transparent 65%)}
 .hcell.land::after{animation:hland .55s ease-out}@keyframes hland{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+
+/* Corner controls (2.0 playtest, computer screens): your chips in the bottom-left corner, the dealer's display and your
+   moves in the bottom-right, beside the table; S.cornerScale grows the felt as far as it can without going under them */
+.deckr{display:contents}
+.ui.corner>.panel.deck{zoom:var(--cz,1);top:0;bottom:0;display:block;padding:0;gap:0;background:none!important;border:0!important;box-shadow:none!important;pointer-events:none}
+.ui.corner>.panel.deck::before{display:none}
+.ui.corner .panel>.rackwrap,.ui.corner .panel>.deckr{position:absolute;bottom:14px;pointer-events:auto;border-radius:22px;background:linear-gradient(rgba(36,22,12,.94),rgba(16,9,5,.96));border:1px solid rgba(231,198,107,.35);box-shadow:0 18px 40px rgba(0,0,0,.5)}
+body.sm .ui.corner .panel>.rackwrap,body.sm .ui.corner .panel>.deckr{background:var(--gl);border-color:var(--gline);backdrop-filter:blur(20px) saturate(1.3);-webkit-backdrop-filter:blur(20px) saturate(1.3)}
+.ui.corner .panel>.rackwrap{left:14px;width:296px;padding:10px 10px 12px;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.ui.corner .racktabs{margin:0;gap:5px;justify-content:stretch}
+.ui.corner .rtab{flex:1;justify-content:center;gap:4px;padding:0 6px;border-bottom:1px solid;border-radius:10px;font-size:12px;white-space:nowrap}
+body.sm .ui.corner .rtab{border-bottom:1px solid var(--gline);border-radius:10px}
+.ui.corner .rack{flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:2px 4px;padding:6px 4px 4px}
+.ui.corner .panel>.deckr{right:14px;width:318px;padding:10px 10px 12px;display:flex;flex-direction:column;gap:8px}
+.ui.corner .deckmid{gap:6px}
+.ui.corner .deck .info{min-height:0;padding:7px 12px;border-radius:14px;font-size:13.5px;line-height:1.3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.ui.corner .deck .info b{font-size:18px;margin-bottom:1px}
+.ui.corner .betsum{flex-wrap:wrap;min-height:0;gap:4px}
+.ui.corner .betsum:empty{display:none}
+.ui.corner .acts{flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:10px 2px;min-height:112px;align-content:flex-end}
+.ui.corner .db.big{margin-left:0}.ui.corner .db.mini+.db:not(.mini):not(.big){margin-left:0}
+.ui.corner .db kbd{display:none}
+/* the chat opens above your chips instead of over your moves */
+body.cornerui .chat{left:14px;right:auto;bottom:auto;top:96px;height:min(420px,calc(100vh - 360px))}
+/* poker: the same corner layout (chips bottom-left, the moves and raise sizes bottom-right) */
+.pkroom.corner .pkdeck{top:0;display:block;padding:0;background:none!important;border:0;pointer-events:none}
+.pkroom.corner .pkdeck::before{display:none}
+.pkroom.corner .pkrackw,.pkroom.corner .pkcenter{position:absolute;bottom:14px;pointer-events:auto;border-radius:22px;background:linear-gradient(rgba(36,22,12,.94),rgba(16,9,5,.96));border:1px solid rgba(231,198,107,.35);box-shadow:0 18px 40px rgba(0,0,0,.5)}
+body.sm .pkroom.corner .pkrackw,body.sm .pkroom.corner .pkcenter{background:var(--gl);border-color:var(--gline);backdrop-filter:blur(20px) saturate(1.3);-webkit-backdrop-filter:blur(20px) saturate(1.3)}
+.pkroom.corner .pkrackw{left:14px;max-width:330px;padding:10px 12px 8px;align-items:center}
+.pkroom.corner .pkrack{flex-wrap:wrap;justify-content:center;overflow:visible}
+.pkroom.corner .pkcenter{right:14px;width:452px;padding:12px 14px 14px}
+.pkroom.corner .pkb{min-width:0;flex:1}.pkroom.corner .pkmain{width:100%}
+.pkroom.corner .pkslider{width:150px}.pkroom.corner .pkamt{width:88px}
+.pkroom.corner .pkside{display:none}
+.pkroom.corner .pkinfo{min-height:0}

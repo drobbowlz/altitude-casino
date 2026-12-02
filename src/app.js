@@ -782,12 +782,36 @@ const S = {
   uiZoom(vw, vh, o) { if (vh < 560 && vw > vh) return Math.max(0.7, Math.min(0.9, vh / 470)); const z = o === 'P' ? Math.min(vw / 470, vh / 900) : Math.min(vw / 1240, vh / 780); return Math.max(0.74, Math.min(1.3, z * 1.08)); },
   box(o) { // the part of the layout with things on it (seats, cards, bets): measured once per orientation
     const g = this.game, L = g.L(o), key = o + ':' + L.W + 'x' + L.H; g._box = g._box || {}; if (g._box[key]) return g._box[key];
-    const sr = this.el.getBoundingClientRect(), sc = this.scale || 1, A = L.W * L.H; let bot = 0;
-    for (const ly of this.el.querySelectorAll(':scope > .layer')) for (const e of ly.querySelectorAll('*')) {
+    for (const a of this.el.getAnimations({ subtree: true })) if (a._dx !== undefined) a.finish(); // things still gliding to their new spots: measure where they land
+    const sr = this.el.getBoundingClientRect(), sc = (this.el.offsetWidth ? sr.width / this.el.offsetWidth : 0) || this.scale || 1, A = L.W * L.H; let bot = 0; const rects = []; // sc: the felt's real scale right now (a new table may still carry the last one's)
+    for (const ly of this.el.querySelectorAll(':scope > .layer')) { const cloth = ly.classList.contains('felt-layer'); for (const e of ly.querySelectorAll('*')) {
       const r = e.getBoundingClientRect(); if (!r.width || !r.height || (r.width / sc) * (r.height / sc) > A * 0.25) continue;
       const b = (r.bottom - sr.top) / sc; if (b <= L.H + 5 && b > bot) bot = b;
-    }
-    const box = { top: 40, bot: Math.min(L.H, Math.max(L.H * 0.55, bot + 22)) }; g._box[key] = box; return box;
+      if (!cloth && r.width > 2 && r.height > 2 && !e.closest('.hid')) rects.push([(r.left - sr.left) / sc, (r.top - sr.top) / sc, (r.right - sr.left) / sc, b]);
+    } }
+    // panels placed straight on the stage (roulette's wheel and last-numbers board, trays) count too
+    for (const e of this.el.children) { if (e.classList.contains('layer') || e.matches('.say, .fx, .hud, .panel')) continue;
+      const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2 && (r.width / sc) * (r.height / sc) <= A * 0.25 && !e.closest('.hid')) rects.push([(r.left - sr.left) / sc, (r.top - sr.top) / sc, (r.right - sr.left) / sc, (r.bottom - sr.top) / sc]); }
+    const box = { top: 40, bot: Math.min(L.H, Math.max(L.H * 0.55, bot + 22)), rects }; g._box[key] = box; return box;
+  },
+  // Corner mode (computer screens): the chips sit in the bottom-left corner and the moves in the bottom-right, beside the
+  // table. The felt grows as big as it can without anything on it (seats, cards, bets, name plates) going under a corner.
+  cornerScale(L, c, bx, sHi, els, tall = 350, low = 215) {
+    const vw = innerWidth, vh = innerHeight, pad = 10, H = bx.bot - bx.top, avail = vh - c.top - c.bot;
+    const cards = (els || [...this.ui.querySelectorAll('.panel.deck > .rackwrap, .panel.deck > .deckr')]).map(e => { const r = e.getBoundingClientRect(), k = r.width / e.offsetWidth || 1;
+      // the cards change height (the moves with the game's phase, the chips as your mix changes): keep room for their tallest
+      return { left: r.left, right: r.right, bottom: r.bottom, top: Math.min(r.top, r.bottom - (e === els?.[1] || e.classList.contains('deckr') ? tall : low) * k) }; }).filter(r => r.right > r.left);
+    if (!cards.length) return { s: sHi };
+    const hold = Math.max(...cards.map(r => vh - r.top)), sLo = Math.min(sHi, Math.max(80, avail - hold) / H);
+    const hitAt = (s, tx) => { const ty = c.top + Math.max(0, (avail - H * s) / 2) - bx.top * s;
+      return bx.rects.some(r => { const x0 = tx + r[0] * s, y0 = ty + r[1] * s, x1 = tx + r[2] * s, y1 = ty + r[3] * s;
+        return cards.some(k => x1 > k.left - pad && x0 < k.right + pad && y1 > k.top - pad && y0 < k.bottom + pad); }); };
+    // centred if it fits; otherwise the table may slide sideways (staying on screen) to clear a corner
+    const place = s => { const free = vw - L.W * s, mid = free / 2; if (!hitAt(s, mid)) return mid;
+      const most = Math.min(mid, vw * 0.07); for (let k = 1; k <= 10; k++) for (const sg of [-1, 1]) { const tx = mid + sg * k * most / 10; if (!hitAt(s, tx)) return tx; } return null; }; // a small slide only: a table well off-centre looks wrong
+    let t = place(sHi); if (t != null) return { s: sHi, tx: t };
+    let lo = sLo, hi = sHi; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (place(m) != null) lo = m; else hi = m; }
+    t = place(lo); return { s: lo, tx: t == null ? (vw - L.W * lo) / 2 : t };
   },
   fit() {
     const g = this.game; if (!g) return; if (g.fit) return g.fit();
@@ -795,8 +819,10 @@ const S = {
     // a phone on its side: a slim deck and top bar so the felt gets the height
     ui.classList.toggle('short', vh < 560 && vw > vh);
     if (vh < 560 && vw > vh && matchMedia('(pointer: coarse)').matches && !S.rotHinted) { S.rotHinted = true; setTimeout(() => toast('Tip: hold your phone upright for bigger cards and betting spots.'), 900); }
-    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: pan ? pan.getBoundingClientRect().height : 0 }; };
-    const scaleFor = o => { const L = g.L(o), c = measure(o), bx = this.box(o); return { s: Math.min(vw / L.W, Math.max(80, vh - c.top - c.bot) / (bx.bot - bx.top)), c, bx }; };
+    // computer screens get the corner controls; phones (upright or sideways) keep the bar along the bottom
+    const cornerOK = settings.corner !== false && vw > vh * 1.15 && vh >= 600 && vw >= 960;
+    const measure = o => { const cor = cornerOK && o === 'L'; ui.classList.toggle('port', o === 'P'); ui.classList.toggle('corner', cor); document.body.classList.toggle('cornerui', cor); ui.style.setProperty('--z', this.uiZoom(vw, vh, o)); ui.style.setProperty('--cz', (this.uiZoom(vw, vh, o) * 0.86 * Math.max(1, Math.min(1.4, vh / 1080))).toFixed(3)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: cor ? 10 : pan ? pan.getBoundingClientRect().height : 0, cor }; };
+    const scaleFor = o => { const L = g.L(o); this.el.style.width = L.W + 'px'; this.el.style.height = L.H + 'px'; const c = measure(o), bx = this.box(o); /* measured at that orientation's own size */ let s = Math.min(vw / L.W, Math.max(80, vh - c.top - c.bot) / (bx.bot - bx.top)); let tx = null; if (c.cor) ({ s, tx } = this.cornerScale(L, c, bx, s)); return { s, c, bx, tx }; };
     if (!this.el.dataset.o) { this.el.dataset.o = this.orient; g.relayout(); }
     const cur = this.orient, other = cur === 'L' ? 'P' : 'L';
     // measure the other orientation too (its layout has to be drawn once to be measured)
@@ -808,7 +834,7 @@ const S = {
     const f = o === 'P' ? fP : fL, L = g.L(); measure(o); this.scale = f.s;
     const avail = vh - f.c.top - f.c.bot, used = (f.bx.bot - f.bx.top) * f.s;
     this.el.style.width = L.W + 'px'; this.el.style.height = L.H + 'px';
-    this.el.style.transform = `translate(${(vw - L.W * f.s) / 2}px,${f.c.top + Math.max(0, (avail - used) / 2) - f.bx.top * f.s}px) scale(${f.s})`;
+    this.el.style.transform = `translate(${f.tx != null ? f.tx : (vw - L.W * f.s) / 2}px,${f.c.top + Math.max(0, (avail - used) / 2) - f.bx.top * f.s}px) scale(${f.s})`;
     if (g.sessEl && settings.sessOpen) g.renderSess();
   },
   pt(el) { const r = el.getBoundingClientRect(), s = this.el.getBoundingClientRect(); return { x: (r.left + r.width / 2 - s.left) / this.scale, y: (r.top + r.height / 2 - s.top) / this.scale }; },
@@ -1369,7 +1395,9 @@ class TableView {
     tabs.append(ex, buy, jp); wrap.append(tabs, rack); this.buyBtn = buy; this.exBtn = ex; this.jpBtn = jp; this.jpLabel();
     this.infoEl = h('div', 'info'); this.actsEl = h('div', 'acts'); this.betsEl = h('div', 'betsum');
     const mid = h('div', 'deckmid'); mid.append(this.infoEl, this.betsEl);
-    p.classList.add('deck'); p.append(wrap, mid, this.actsEl); return p;
+    // .deckr groups the dealer's display and the moves: invisible in the bar layouts, the bottom-right card in corner mode
+    const right = h('div', 'deckr'); right.append(mid, this.actsEl);
+    p.classList.add('deck'); p.append(wrap, right); return p;
   }
   canBet() { return !this.inRound() && this.seats.includes(this.me); }
   markRack() { this.renderRack(); }
@@ -1563,6 +1591,7 @@ class TableView {
   }
   renderSeats() {
     if (!this._relaying) this.seatCountChanged();
+    let shownSig = '';
     for (let i = 0; i < this.plates.length; i++) {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
       el.className = 'plate' + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
@@ -1570,9 +1599,12 @@ class TableView {
       el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : '';
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
       // Only seats with someone in them are drawn; open seats appear only while you're standing, so you can sit.
-      const show = !!pid || !this.seats.includes(this.me);
+      const show = !!pid || !this.seats.includes(this.me); shownSig += show ? 1 : 0;
       for (const x of this.seatEls(i)) x.classList.toggle('hid', !show);
     }
+    // with corner controls the felt is sized around the seats in use: measure again when that set changes
+    if (this._seatSig !== undefined && shownSig !== this._seatSig && S.ui && S.ui.classList.contains('corner')) { this._box = {}; requestAnimationFrame(() => { if (S.game === this) S.fit(); }); }
+    this._seatSig = shownSig;
     this.placeSpot(); this.markTurn();
   }
   placeSpot() {
@@ -5385,10 +5417,19 @@ class PokerView {
   fit() {
     if (!this.el) return; const vw = innerWidth, vh = innerHeight, o = vw / vh < .9 ? 'P' : 'L';
     if (o !== this.o) { this.o = o; this.el.dataset.o = o; if (this.layer) this.drawAll(); }
-    const L = this.L(), bar = 52, deck = this.el.querySelector('.pkdeck').getBoundingClientRect().height || 120;
-    const s = Math.min((vw - 8) / L.W, (vh - bar - deck - 6) / L.H);
+    // computer screens: your chips in the bottom-left corner, the moves bottom-right (as at the other tables)
+    const corner = settings.corner !== false && o === 'L' && vw > vh * 1.15 && vh >= 600 && vw >= 960; this.el.classList.toggle('corner', corner);
+    const L = this.L(), bar = 52, deck = corner ? 4 : this.el.querySelector('.pkdeck').getBoundingClientRect().height || 120;
     const st = this.stage; st.style.width = L.W + 'px'; st.style.height = L.H + 'px';
-    st.style.transform = `translate(${(vw - L.W * s) / 2}px, ${bar + Math.max(0, (vh - bar - deck - L.H * s) / 2)}px) scale(${s})`;
+    let s = Math.min((vw - 8) / L.W, (vh - bar - deck - 6) / L.H), tx = null;
+    if (corner) { // everything on the felt (seats, cards, bets, the board) stays clear of the two corner cards
+      const sr = st.getBoundingClientRect(), sc = sr.width / st.offsetWidth || 1, rects = [];
+      for (const e of this.layer.querySelectorAll('.pseat, .phole, .pbet, .pboard, .ppot')) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2) rects.push([(r.left - sr.left) / sc, (r.top - sr.top) / sc, (r.right - sr.left) / sc, (r.bottom - sr.top) / sc]); }
+      // empty seats too, at a full plate's size (with cards peeking above), so a player who sits down later is never under a corner
+      for (let i = 0; i < 8; i++) { const p = this.seatXY(i); rects.push([p.x - 120, p.y - 110, p.x + 120, p.y + 50]); }
+      ({ s, tx } = S.cornerScale(L, { top: bar, bot: deck + 6 }, { top: 0, bot: L.H, rects }, s, [this.el.querySelector('.pkrackw'), this.el.querySelector('.pkcenter')], 250, 150));
+    }
+    st.style.transform = `translate(${tx != null ? tx : (vw - L.W * s) / 2}px, ${bar + Math.max(0, (vh - bar - deck - 6 - L.H * s) / 2)}px) scale(${s})`;
     st.querySelector('.pkfelt').style.backgroundImage = `url(${ART['pk-' + this.look + '-' + o]})`; this.scale = s;
   }
   // ---------- drawing ----------

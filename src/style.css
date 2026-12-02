@@ -1619,3 +1619,10 @@ body.sm .pkroom.corner .pkrackw,body.sm .pkroom.corner .pkcenter{background:var(
 .pkroom.corner .pkslider{width:150px}.pkroom.corner .pkamt{width:88px}
 .pkroom.corner .pkside{display:none}
 .pkroom.corner .pkinfo{min-height:0}
+
+/* Speed (playtest 5): no frosted-glass blur anywhere while a table, a slot machine or poker is open. A blur over a
+   moving felt has to be redrawn every frame and made clicks feel late; the panels are a little more solid instead. */
+body.attable *,body.attable *::before,body.attable *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.sm.attable{--gl:rgba(12,19,36,.9)}
+/* the full-screen dimmer behind menus is a plain shade (a full-screen blur made every menu open late) */
+.modal{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(4,8,18,.74)}

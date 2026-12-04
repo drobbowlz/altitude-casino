@@ -1457,3 +1457,63 @@ body.attable *,body.attable *::before,body.attable *::after{backdrop-filter:none
 .hcell::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 60%,rgba(255,236,170,.75),transparent 65%)}
 .hcell.land::after{animation:hland .55s ease-out}@keyframes hland{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
 .slotroom.cabl .sdeck{background:linear-gradient(rgba(34,22,12,.93),rgba(12,8,5,.96));border:1px solid rgba(231,198,107,.38);box-shadow:0 14px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,220,160,.1)}
+
+/* ---- Cosmetics (2.0): avatar borders, titles, nameplates, profile card, Rewards tab ---- */
+.av.bd{position:relative;overflow:visible}
+.av.bd::after{content:"";position:absolute;inset:-3px;border-radius:50%;padding:3px;background:var(--ring);pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;box-shadow:0 0 6px var(--glow,transparent)}
+.av.bd.big::after{inset:-4px;padding:4px}.av.bd.huge::after{inset:-7px;padding:7px}
+.bd-bronze{--ring:conic-gradient(from 30deg,#f6c28e,#8a4b20,#e2a06a,#5e2e10,#f6c28e)}
+.bd-silver{--ring:conic-gradient(from 30deg,#ffffff,#8d96a3,#e4e9ef,#5f6873,#ffffff)}
+.bd-gold{--ring:conic-gradient(from 30deg,#fff3b0,#c9922a,#ffe27a,#7d5208,#fff3b0);--glow:rgba(255,210,90,.45)}
+.bd-plat{--ring:conic-gradient(from 30deg,#f2fdff,#93c9d9,#ffffff,#5d93a6,#f2fdff);--glow:rgba(190,240,255,.5)}
+.bd-diamond{--ring:conic-gradient(from 0deg,#ffffff,#9be7ff,#f6c3ff,#a0b8ff,#fff6b5,#9be7ff,#ffffff);--glow:rgba(200,235,255,.8)}
+.bd-emerald{--ring:conic-gradient(from 30deg,#a8f7c9,#0f7a44,#5fe39a,#063d22,#a8f7c9);--glow:rgba(90,230,150,.4)}
+.bd-ruby{--ring:conic-gradient(from 30deg,#ffb0bb,#a3112a,#ff5470,#4a0410,#ffb0bb);--glow:rgba(255,80,110,.45)}
+.bd-royal{--ring:conic-gradient(from 30deg,#ffe58a,#5b22a8,#ffe58a,#2e0c63,#ffe58a);--glow:rgba(170,110,255,.5)}
+.bd-fire{--ring:conic-gradient(from 0deg,#fff1a0,#ff7a1f,#ffcf3a,#c4210c,#ff9a2e,#fff1a0);--glow:rgba(255,120,40,.6)}
+.bd-jade{--ring:conic-gradient(from 30deg,#c9f8dc,#1f8a5a,#eedb94,#0b4a30,#c9f8dc);--glow:rgba(120,230,170,.45)}
+/* titles under the name */
+.plate .pnw{display:flex;flex-direction:column;min-width:0;line-height:1}
+.plate .pnw .pn{max-width:96px}
+.ptl{font:600 10.5px/1.15 "Barlow Condensed",sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#f3d27a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+.pinfo .ptl{font-size:12px;margin:1px 0}
+/* nameplates (table plates and poker plates) */
+.plate.np,.pplate.np{background:var(--npbg);border-color:var(--npbd)}
+.np-felt{--npbg:linear-gradient(#1f6a3c,#0b3a1f);--npbd:#6fcf93}
+.np-walnut{--npbg:linear-gradient(#6b4123,#2f1a0b);--npbd:#c9965d}
+.np-marble{--npbg:linear-gradient(135deg,#f4f1ea,#cfc9bd 40%,#efece4 60%,#bdb6a8);--npbd:#ffffff}
+.plate.np-marble,.pplate.np-marble,.plate.np-marble .pn,.pplate.np-marble .pn{color:#1b1712;text-shadow:none}.plate.np-marble .pc,.pplate.np-marble .ps{color:#4a3a10}.plate.np-marble .ptl,.pplate.np-marble .ptl{color:#8a6410}
+.np-gold{--npbg:linear-gradient(#f8dc85,#b68322 55%,#e9c05a);--npbd:#fff2b8}
+.plate.np-gold,.pplate.np-gold,.plate.np-gold .pn,.pplate.np-gold .pn{color:#2a1a02;text-shadow:none}.plate.np-gold .pc,.pplate.np-gold .ps{color:#3b2603}.plate.np-gold .ptl,.pplate.np-gold .ptl{color:#5a3a00}
+.np-onyx{--npbg:linear-gradient(#26262c,#060608);--npbd:#c9e9ff}
+.plate.np-onyx,.pplate.np-onyx{box-shadow:0 0 0 1px rgba(201,233,255,.4),0 0 14px rgba(150,210,255,.35)}
+.np-neon{--npbg:linear-gradient(#1a0b2e,#0a0414);--npbd:#ff4fd8}
+.plate.np-neon,.pplate.np-neon{box-shadow:0 0 0 1px #ff4fd8,0 0 12px rgba(255,79,216,.55),inset 0 0 10px rgba(80,220,255,.25)}.plate.np-neon .ptl,.pplate.np-neon .ptl{color:#7ff0ff}
+.np-lucky{--npbg:linear-gradient(#c41f2f,#5e0612);--npbd:#ffcf5a}
+.np-jade{--npbg:linear-gradient(#1f8a5a,#08321f);--npbd:#eedb94}
+/* your card (profile) */
+.pcard{position:relative;border-radius:18px;overflow:hidden;margin:0 0 16px;background:#111 var(--bg) center/cover;min-height:150px;border:1px solid rgba(231,198,107,.3)}
+.pcard::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,6,10,.78),rgba(5,6,10,.25) 55%,rgba(5,6,10,0))}
+.pcin{position:relative;display:flex;align-items:center;gap:22px;padding:22px 26px}
+.pcw{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pcn{font:700 28px/1.1 Cinzel,serif;color:#fbe6a6;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.pct{font:600 14px "Barlow Condensed",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#f3d27a}
+.pcplate{display:flex;align-items:center;gap:10px;margin-top:8px}.pcplate em{font:400 12px Outfit,sans-serif;color:rgba(255,255,255,.6);font-style:normal}
+.plate.demo{position:relative!important;transform:none!important;translate:none!important;left:auto!important;top:auto!important;display:inline-flex}
+/* Rewards tab */
+.rwsum{margin:-4px 0 6px}
+.rwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:8px}
+.rw{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 10px 10px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;cursor:pointer;text-align:center;font:inherit;min-width:0}
+.rw:hover{border-color:rgba(231,198,107,.6)}
+.rw.on{border-color:var(--gold,#e7c66b);background:rgba(231,198,107,.12);box-shadow:0 0 0 1px var(--gold,#e7c66b)}
+.rw b{font-size:14px}.rw small{font-size:11.5px;color:rgba(255,255,255,.6);line-height:1.25}
+.rw.on small{color:#f3d27a}
+.rw.lock{cursor:default}.rw.lock .rwp{filter:grayscale(1) brightness(.6);opacity:.7}.rw.lock b{color:rgba(255,255,255,.65)}
+.rw .xpb{width:80%}
+.rwp{height:62px;display:grid;place-items:center;width:100%}
+.rwt{font:600 15px "Barlow Condensed",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#f3d27a}
+.rwbg{display:block;width:100%;height:58px;border-radius:9px;background:center/cover}
+.sm-tbme .av{width:22px;height:22px}
+@media(max-width:600px){.pcin{gap:14px;padding:16px}.pcard .av.huge{width:72px;height:72px}.pcn{font-size:22px}.rwgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.plate.mini .ptl{display:none}

@@ -2077,8 +2077,98 @@ function achProgress(a, T) {
 }
 const achPts = (a, step) => a.steps.length === 1 ? (a.pts || 25) : ACH_PTS[step] || 0;
 
+// ---- Cosmetics (2.0, roadmap phase 3): things you earn and show off, never an advantage ----
+// how: { lvl } a level, { ach, step } an achievement step (0 Bronze .. 3 Platinum, 0 for a one-time feat), { pts } achievement points.
+// Items without `how` are owned from the start. Ids are short because they travel with every seat ({b, t, n, g}).
+const COS_TYPES = { b: 'Avatar borders', t: 'Titles', n: 'Nameplates', g: 'Profile backgrounds' };
+const COS = {
+  b: [
+    { id: 'none', name: 'No border' },
+    { id: 'bronze', name: 'Bronze ring', how: { lvl: 5 } },
+    { id: 'silver', name: 'Silver ring', how: { lvl: 15 } },
+    { id: 'gold', name: 'Gold ring', how: { lvl: 35 } },
+    { id: 'plat', name: 'Platinum ring', how: { lvl: 65 } },
+    { id: 'diamond', name: 'Diamond ring', how: { lvl: 100 } },
+    { id: 'emerald', name: 'Emerald ring', how: { pts: 250 } },
+    { id: 'ruby', name: 'Ruby ring', how: { pts: 1000 } },
+    { id: 'royal', name: 'Royal ring', how: { ach: 'uth-royal', step: 0 } },
+    { id: 'fire', name: 'Fire ring', how: { ach: 'craps-fire', step: 2 } },
+    { id: 'jade', name: 'Jade dragon ring', how: { ach: 'bac-d7', step: 2 } },
+  ],
+  t: [
+    { id: 'none', name: 'No title' },
+    { id: 'new', name: 'Newcomer' },
+    { id: 'reg', name: 'Regular', how: { lvl: 10 } },
+    { id: 'high', name: 'High Roller', how: { lvl: 15 } },
+    { id: 'mega', name: 'Mega Millionaire', how: { lvl: 35 } },
+    { id: 'pres', name: 'The President', how: { lvl: 65 } },
+    { id: 'legend', name: 'Living Legend', how: { lvl: 100 } },
+    { id: 'night', name: 'Dealer’s Nightmare', how: { ach: 'bj-wins', step: 1 } },
+    { id: 'split', name: 'Split Personality', how: { ach: 'bj-split4', step: 0 } },
+    { id: 'six', name: 'Six-Card Wonder', how: { ach: 'bj-six', step: 0 } },
+    { id: 'mad', name: 'Mad Doubler', how: { ach: 'bj-ddm', step: 0 } },
+    { id: 'river', name: 'River Rat', how: { ach: 'uth-river', step: 1 } },
+    { id: 'royalty', name: 'Royalty', how: { ach: 'uth-royal', step: 0 } },
+    { id: 'mini', name: 'Mini Royal', how: { ach: 'tcp-mini', step: 0 } },
+    { id: 'shooter', name: 'Straight Shooter', how: { ach: 'rou-straight', step: 1 } },
+    { id: 'zero', name: 'Double Zero Hero', how: { ach: 'rou-00', step: 0 } },
+    { id: 'tamer', name: 'Dragon Tamer', how: { ach: 'bac-d7', step: 1 } },
+    { id: 'hard', name: 'Hardway Hero', how: { ach: 'craps-hard', step: 1 } },
+    { id: 'hot', name: 'Hot Hand', how: { ach: 'craps-hand', step: 1 } },
+    { id: 'coll', name: 'Collector', how: { pts: 1500 } },
+    { id: 'fame', name: 'Hall of Famer', how: { pts: 3000 } },
+  ],
+  n: [
+    { id: 'classic', name: 'Classic' },
+    { id: 'felt', name: 'Green felt', how: { lvl: 8 } },
+    { id: 'walnut', name: 'Walnut', how: { lvl: 20 } },
+    { id: 'marble', name: 'Marble', how: { lvl: 40 } },
+    { id: 'gold', name: 'Gold leaf', how: { lvl: 65 } },
+    { id: 'onyx', name: 'Black diamond', how: { lvl: 100 } },
+    { id: 'neon', name: 'Neon', how: { pts: 500 } },
+    { id: 'lucky', name: 'Lucky red', how: { ach: 'rou-hot', step: 1 } },
+    { id: 'jade', name: 'Jade', how: { ach: 'bac-p8', step: 1 } },
+  ],
+  g: [
+    { id: 'summit', name: 'Summit' },
+    { id: 'main', name: 'Main floor', how: { lvl: 3 } },
+    { id: 'high', name: 'High Roller room', how: { lvl: 15 } },
+    { id: 'salon', name: 'Mega salon', how: { lvl: 35 } },
+    { id: 'pres', name: 'Presidential Suite', how: { lvl: 65 } },
+    { id: 'dragon', name: 'Jade Dragon', how: { lvl: 4 } },
+    { id: 'fire', name: 'Firecracker Festival', how: { lvl: 10 } },
+    { id: 'goal', name: 'Turbo Strikers', how: { lvl: 13 } },
+    { id: 'poker', name: 'Poker room', how: { lvl: 14 } },
+  ],
+};
+const COS_DEFAULT = { b: 'none', t: 'new', n: 'classic', g: 'summit' };
+const cosItem = (type, id) => (COS[type] || []).find(x => x.id === id) || null;
+// own = { level, got (achievement id -> step reached), pts }
+function cosOwned(it, own) {
+  const h = it && it.how; if (!it) return false; if (!h) return true; own = own || {};
+  if (h.lvl) return (own.level || 1) >= h.lvl;
+  if (h.pts) return (own.pts || 0) >= h.pts;
+  if (h.ach) { const g = own.got && own.got[h.ach]; return g != null && g >= (h.step || 0); }
+  return false;
+}
+// What a seat may show: known ids only, and nothing above the level the player reports (achievement items are trusted
+// like the level itself until accounts exist). Bots and anyone without a choice get the defaults.
+function cleanCos(c, lvl) {
+  const out = {}; c = c && typeof c === 'object' ? c : {};
+  for (const k of Object.keys(COS)) { const it = cosItem(k, String(c[k] || '')); out[k] = it && !(it.how && it.how.lvl > (lvl || 1)) ? it.id : COS_DEFAULT[k]; }
+  return out;
+}
+// The best level rewards for a level (bots dress by their level)
+function cosForLevel(lvl) {
+  const out = {}; for (const k of Object.keys(COS)) { let best = COS_DEFAULT[k], bl = 0; for (const it of COS[k]) if (it.how && it.how.lvl && it.how.lvl <= lvl && it.how.lvl > bl && k !== 'g') { best = it.id; bl = it.how.lvl; } out[k] = best; }
+  return out;
+}
+// Cosmetic rewards that open exactly at a level (for the level-up banner and the climb)
+const cosAt = lvl => { const o = []; for (const k of Object.keys(COS)) for (const it of COS[k]) if (it.how && it.how.lvl === lvl) o.push({ type: k, id: it.id, name: it.name }); return o; };
+
 const Engine = {
   achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts,
+  COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,

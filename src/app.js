@@ -171,7 +171,7 @@ const Prog = {
     if (after > before) { this.sendLvl(); Card.checkUpgrade(true); for (let l = before + 1; l <= after; l++) LevelUp.q.push(l); LevelUp.next(); }
   },
   set(xp) { econ.xp = Math.max(0, Math.round(xp)); save(); Card.checkUpgrade(true); this.sendLvl(); renderXP(); },
-  sendLvl() { if (!SLOT) return; const p = profile(), m = { t: 'profile', name: p.name, avatar: p.avatar, lvl: this.level() }; for (const c of new Set([Net.conn, Net.view && Net.view.conn])) if (c && !c.closed) try { c.send(m); } catch (e) { /* closed */ } },
+  sendLvl() { if (!SLOT) return; const p = profile(), m = { t: 'profile', name: p.name, avatar: p.avatar, lvl: this.level(), cos: Cos.mine() }; for (const c of new Set([Net.conn, Net.view && Net.view.conn])) if (c && !c.closed) try { c.send(m); } catch (e) { /* closed */ } },
 };
 // The level badge: a rendered medallion per stakes band, the number on top.
 const lvBadge = (lv, cls = '') => { lv = lv || 1; const b = Prog.bandOf(lv); return `<span class="lvb b-${b} ${cls}" style="--m:url(${ART['medal-' + b]})" title="Level ${lv}"><b>${lv}</b></span>`; };
@@ -197,13 +197,14 @@ const LevelUp = {
   q: [], busy: false,
   held() { const v = Net.view; return !!(v && !v.dead && (v.pumping || (v.q && v.q.length) || v.busy)); },
   next() {
-    if (this.busy || !this.q.length) return; if (this.held()) { clearTimeout(this._t); this._t = setTimeout(() => this.next(), 250); return; } this.busy = true; const lvs = this.q.splice(0), lv = lvs[lvs.length - 1], opens = lvs.flatMap(l => E.unlocksAt(l)); // several levels at once: one banner
+    if (this.busy || !this.q.length) return; if (this.held()) { clearTimeout(this._t); this._t = setTimeout(() => this.next(), 250); return; } this.busy = true; const lvs = this.q.splice(0), lv = lvs[lvs.length - 1], opens = lvs.flatMap(l => E.unlocksAt(l).concat(E.cosAt(l).map(c => ({ kind: 'cos', ...c })))); // several levels at once: one banner
     const el = h('div', 'lvup'); el.innerHTML = `<div class="lvin">${lvBadge(lv, 'huge')}<span class="eyebrow">Level up</span><h2>Level ${lv}</h2>${opens.length ? `<ul>${opens.map(o => `<li>${unlockName(o)}</li>`).join('')}</ul>` : '<p>Keep climbing.</p>'}<button class="btn-g" id="lvok">${opens.length ? 'Nice' : 'Continue'}</button></div>`;
     document.body.appendChild(el); Snd.win && Snd.win(); const done = () => { el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); };
     el.querySelector('#lvok').onclick = done; setTimeout(() => { if (el.isConnected) done(); }, opens.length ? 9000 : 3500);
   },
 };
 function unlockName(o) {
+  if (o.kind === 'cos') return `New ${E.COS_TYPES[o.type].toLowerCase().replace(/s$/, '')}: <b>${esc(o.name)}</b>`;
   if (o.kind === 'tier') return `<b>${PROG.tiers[o.tier].name}</b> tables (${money(PROG.tiers[o.tier].min)} minimum, ${PROG.tiers[o.tier].mult}× XP)`;
   if (o.kind === 'poker') { const T = Poker.PK_TIERS[o.table]; return `Poker: <b>$${T.sb.toLocaleString('en-US')}/$${T.bb.toLocaleString('en-US')}</b>`; }
   if (o.kind === 'card') return `The <b>${PROG.card.cards[o.card].name} card</b> (credit line ${money(PROG.card.cards[o.card].line)}), once your balance is under half your line`;
@@ -232,6 +233,7 @@ const Ach = {
       if (p.step > had) { let pts = 0; for (let s = had + 1; s <= p.step; s++) pts += E.achPts(a, s); T.pts += pts; T.got[a.id] = p.step; if (!quiet) this.q.push({ a, step: p.step, pts });
         xp += pts * (PROG.achXp || 0); } }
     if (xp > 0) Prog.add(xp, { game: 'ach', bonus: true });
+    Cos.scan(quiet);
   },
   medal(a, step) { return a.cat + '-' + (a.steps.length === 1 ? (step >= 0 ? 'feat' : 'locked') : step >= 0 ? ['bronze', 'silver', 'gold', 'platinum'][step] : 'locked'); },
   stepName(a, step) { return a.steps.length === 1 ? 'Feat' : ACH_STEP[step]; },
@@ -244,6 +246,25 @@ const Ach = {
     setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); this.busy = false; this.show(); }, 400); }, 4200);
   },
   pin(id) { const T = this.T(), i = T.pins.indexOf(id); if (i >= 0) T.pins.splice(i, 1); else { if (T.pins.length >= 3) T.pins.shift(); T.pins.push(id); } save(); },
+};
+// Cosmetics you've earned (roadmap phase 3): worked out from your level and achievements, so nothing can be lost.
+// What you wear lives in your profile (profile().cos) and goes with you to every table, where other players see it.
+const Cos = {
+  own() { const T = Ach.T(); return { level: Prog.level(), got: T.got, pts: T.pts }; },
+  has(type, id) { return E.cosOwned(E.cosItem(type, id), this.own()); },
+  mine() { const p = store.get('profile', null) || {}, c = Object.assign({}, E.COS_DEFAULT, p.cos || {}); for (const k in E.COS_DEFAULT) if (!this.has(k, c[k])) c[k] = E.COS_DEFAULT[k]; return c; },
+  equip(type, id) { if (!this.has(type, id)) return false; const p = profile(); p.cos = Object.assign({}, p.cos || {}, { [type]: id }); store.set('profile', p); save(); Prog.sendLvl(); renderLobbyIfOpen(); return true; },
+  title(c) { const it = c && E.cosItem('t', c.t); return it && it.id !== 'none' ? it.name : ''; },
+  how(it) { const h = it.how; if (!h) return 'Yours from the start';
+    if (h.lvl) return `Reach level ${h.lvl}`; if (h.pts) return `Earn ${h.pts.toLocaleString('en-US')} achievement points`;
+    const a = E.ACH.find(x => x.id === h.ach); return a ? `${a.steps.length > 1 ? ACH_STEP[h.step] + ' in ' : ''}“${a.name}”: ${a.desc}` : ''; },
+  progress(it) { const h = it.how, o = this.own(); if (!h) return 1; if (h.lvl) return Math.min(1, (o.level || 1) / h.lvl); if (h.pts) return Math.min(1, (o.pts || 0) / h.pts);
+    const a = E.ACH.find(x => x.id === h.ach); if (!a) return 0; const p = E.achProgress(a, Ach.T()); return Math.min(1, p.n / a.steps[h.step]); },
+  // newly earned items: the level-up banner names level rewards; anything else gets a toast once
+  scan(quiet) { const seen = econ.cosSeen || (econ.cosSeen = []), first = !seen.length, fresh = [];
+    for (const k in E.COS) for (const it of E.COS[k]) { const key = k + ':' + it.id; if (!seen.includes(key) && this.has(k, it.id)) { seen.push(key); if (it.how && !it.how.lvl) fresh.push({ k, it }); } }
+    if (!quiet && !first) for (const { k, it } of fresh) toast(`New reward: ${it.name} (${E.COS_TYPES[k].toLowerCase().replace(/s$/, '')}). Wear it from Profile → Rewards.`, 6000);
+    if (fresh.length) save(); },
 };
 function achCard(a) {
   const T = Ach.T(), p = E.achProgress(a, T), med = Ach.medal(a, p.step), pinned = T.pins.includes(a.id);
@@ -274,13 +295,42 @@ function openProfile(tab = 0) {
   rows.sort((a, b) => a.l - b.l);
   const GN = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card', craps: 'Craps', poker: 'Poker', slot: 'Slots', ach: 'Achievement' };
   openModal('Your profile', [
-    { name: 'Overview', html: () => `<div class="prof">${lvBadge(lv, 'huge')}<div><span class="eyebrow">${esc(curSave().name)}</span><h2>Level ${lv}</h2><i class="xpb big"><i style="width:${pct}%"></i></i>
+    { name: 'Overview', html: () => `${profCard()}<div class="prof">${lvBadge(lv, 'huge')}<div><span class="eyebrow">Your level</span><h2>Level ${lv}</h2><i class="xpb big"><i style="width:${pct}%"></i></i>
         <p class="note">${I.max ? 'You reached the top level.' : `${I.into.toLocaleString('en-US')} of ${I.need.toLocaleString('en-US')} XP to level ${lv + 1}`}</p></div></div>
       <div class="tiles">${tile((econ.xp || 0).toLocaleString('en-US'), 'Lifetime XP')}${tile((econ.wins || 0).toLocaleString('en-US'), 'Winning rounds')}${tile(money(econ.bigWin || 0), 'Biggest win (profit)')}${tile(Card.info().name, 'Altitude Card')}${tile((Ach.T().pts || 0).toLocaleString('en-US'), 'Achievement points')}</div>${Ach.T().pins.length ? `<h4>Pinned achievements</h4><div class="pinrow">${Ach.T().pins.map(id => { const a = E.ACH.find(x => x.id === id); return a ? `<span class="pinb"><img src="${ART['ach-' + Ach.medal(a, Ach.T().got[a.id])]}" alt=""><b>${esc(a.name)}</b><small>${Ach.stepName(a, Ach.T().got[a.id])}</small></span>` : ''; }).join('')}</div>` : ''}<div class="row"><button class="btn-o" id="pf-ach">All achievements</button></div>
       <h4>How XP works</h4><p class="note">Win a round, finish it with more money than you started, and you earn XP: 25 for the win plus about 100 more every time your profit doubles. Higher stakes multiply it: ${PROG.tiers.map(t => `${t.name} ${t.mult}×`).join(', ')}. Losses, pushes and ties earn nothing.</p>
       ${(econ.xplog || []).length ? `<h4>Recent XP</h4><div class="scroll"><table class="t">${econ.xplog.slice(0, 12).map(x => `<tr><td>${GN[x.game] || x.game}</td><td>${x.bonus ? '' : signed$(x.profit || 0)}</td><td class="pos">+${x.xp.toLocaleString('en-US')} XP</td></tr>`).join('')}</table></div>` : ''}`, after: el => { const b = el.querySelector('#pf-ach'); if (b) b.onclick = () => openAchievements(); } },
+    { name: 'Rewards', html: () => rewardsHTML(), after: wireRewards },
     { name: 'Unlocks', html: () => `<div class="unl-open"><p class="note">Every game, table and card you can open, level by level.</p><button class="smc-go" id="pf-climb"><i>${SM_IC.mtn}</i><span>Open the climb</span></button></div>`, after: el => { el.querySelector('#pf-climb').onclick = openUnlocks; } },
   ], tab);
+}
+// Profile backgrounds are the casino's own rendered rooms and machines
+const COS_BG = { summit: 'menu-alpine', main: 'room-main', high: 'room-high', salon: 'room-salon', pres: 'room-pres', dragon: 'sl-bg-dragon', fire: 'sl-bg-fire', goal: 'sl-bg-goal', poker: 'pk-main-L' };
+// Your card as other players see you: background, avatar with its border, name, title and nameplate
+function profCard(c) {
+  c = c || Cos.mine(); const sv = curSave() || {}, tl = Cos.title(c), lv = Prog.level();
+  return `<div class="pcard" style="--bg:url(${ART[COS_BG[c.g] || 'menu-alpine']})"><div class="pcin">${avatarHTML(sv.avatar, 'huge', c)}<div class="pcw">
+    <b class="pcn">${esc(sv.name || 'Player')}</b>${tl ? `<span class="pct">${esc(tl)}</span>` : ''}
+    <span class="pcplate"><span class="plate demo${c.n !== 'classic' ? ' np np-' + c.n : ''}"><span class="avw">${avatarHTML(sv.avatar, '', c)}${lvBadge(lv, 'corner')}</span><span class="pnw"><span class="pn">${esc(sv.name || 'Player')}</span>${tl ? `<small class="ptl">${esc(tl)}</small>` : ''}</span><span class="pc">$1,250</span></span><em>Your seat at the tables</em></span>
+  </div></div></div>`;
+}
+function rewardsHTML() {
+  const c = Cos.mine(), own = Cos.own(); let got = 0, all = 0;
+  for (const k in E.COS) for (const it of E.COS[k]) { all++; if (E.cosOwned(it, own)) got++; }
+  const sample = (k, it) => { const d = Object.assign({}, c, { [k]: it.id }), av = (curSave() || {}).avatar;
+    if (k === 'b') return avatarHTML(av, 'big', d);
+    if (k === 't') return `<span class="rwt">${it.id === 'none' ? '—' : esc(it.name)}</span>`;
+    if (k === 'n') return `<span class="plate demo${it.id !== 'classic' ? ' np np-' + it.id : ''}"><span class="pn">${esc((curSave() || {}).name || 'Player')}</span></span>`;
+    return `<span class="rwbg" style="background-image:url(${ART[COS_BG[it.id]]})"></span>`; };
+  return profCard(c) + `<p class="note rwsum">${got} of ${all} rewards earned. Rewards are only for show: they never change the games. Click one you own to wear it.</p>` +
+    Object.keys(E.COS).map(k => `<h4>${E.COS_TYPES[k]}</h4><div class="rwgrid">${E.COS[k].map(it => { const has = E.cosOwned(it, own), on = c[k] === it.id, pr = has ? 1 : Cos.progress(it);
+      return `<button class="rw${has ? '' : ' lock'}${on ? ' on' : ''} rw-${k}" data-rw="${k}:${it.id}" ${has ? '' : 'aria-disabled="true"'} title="${esc(Cos.how(it))}">
+        <span class="rwp">${sample(k, it)}</span><b>${esc(it.name)}</b><small>${on ? 'Wearing' : has ? 'Owned' : esc(Cos.how(it))}</small>${has ? '' : `<i class="xpb"><i style="width:${Math.floor(pr * 100)}%"></i></i>`}</button>`; }).join('')}</div>`).join('');
+}
+function wireRewards(el) {
+  el.querySelectorAll('[data-rw]').forEach(b => b.onclick = () => { const [k, id] = b.dataset.rw.split(':');
+    if (!Cos.equip(k, id)) { toast(Cos.how(E.cosItem(k, id)) + ' to earn this.'); return; } Snd.click ? Snd.click() : Snd.chip && Snd.chip(1);
+    const pane = b.closest('.tb'); pane.innerHTML = rewardsHTML(); wireRewards(pane); });
 }
 // The climb: every unlock on one left-to-right track with a picture for each, like a game's level track.
 function unlockCard(o) {
@@ -424,7 +474,7 @@ class TestConn {
   on(h) { this.handlers.add(h); return this; }
   emit(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => { for (const h of this.handlers) h(c); }, 0); }
   open() { const p = profile(); this.pid = p.pid; if (!TEST_LOBBY) TEST_LOBBY = new Host.Lobby(Host.realClock, {}); this.lobby = TEST_LOBBY;
-    setTimeout(() => { this.status = 'online'; for (const h of this.handlers) h({ t: '_status', status: 'online' }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level() }, p), m => { if (!this.closed) this.emit(m); }); }, 30); return this; }
+    setTimeout(() => { this.status = 'online'; for (const h of this.handlers) h({ t: '_status', status: 'online' }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level() }, p, { cos: Cos.mine() }), m => { if (!this.closed) this.emit(m); }); }, 30); return this; }
   send(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => this.lobby && !this.closed && this.lobby.handle(this.pid, c), 0); }
   close() { this.closed = true; this.status = 'offline'; }
 }
@@ -807,7 +857,7 @@ const AVATARS = [
   { n: 'Whale', a: ['#16a5a5', '#03383f'], c: 5, s: `<path d="M18 58c0-15 18-22 36-18 12 3 18 10 26 4l7-6-2 18c-6 14-24 19-40 17-15-1-27-6-27-15z" fill="${W_}"/><circle cx="32" cy="55" r="2.6" fill="#03383f"/><path d="M28 65c6 3 14 3 20 0" fill="none" stroke="#03383f" stroke-width="2" stroke-linecap="round"/><path d="M42 36V24M42 26c-4-4-8-4-11-2M42 26c4-4 8-4 11-2" fill="none" stroke="${G_}" stroke-width="3" stroke-linecap="round"/>` },
   { n: 'Poker face', a: ['#f0a63a', '#7a3e00'], c: 4, s: `<circle cx="50" cy="52" r="30" fill="#ffd88a"/><path d="M22 44h56v4c0 10-8 14-15 12-6-2-8-8-9-11h-8c-1 3-3 9-9 11-7 2-15-2-15-12z" fill="#111"/><path d="M28 48l6-3M60 48l6-3" stroke="#fff" stroke-width="2" opacity=".6"/><path d="M40 70h20" stroke="#6a3a00" stroke-width="3.5" stroke-linecap="round"/>` },
 ];
-function avatarHTML(av, cls = '') { av = av || {}; const A = AVATARS[av.i | 0] || AVATARS[0]; return `<span class="av ${cls}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg></span>`; }
+function avatarHTML(av, cls = '', cos) { av = av || {}; const A = AVATARS[av.i | 0] || AVATARS[0], bd = cos && cos.b && cos.b !== 'none' ? ' bd bd-' + cos.b : ''; return `<span class="av ${cls}${bd}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg></span>`; }
 const avatarOf = i => ({ i, c: (AVATARS[i] || AVATARS[0]).c });
 function escrow() { return store.get('escrow', null); }
 function setEscrow(amount, where) { store.set('escrow', amount > 0 ? { amount: m2(amount), where, at: Date.now() } : null); if (DESKTOP) pushSave(true); } // chips at a table are written to disk at once
@@ -819,7 +869,7 @@ class LocalConn {
   on(h) { this.handlers.add(h); return this; }
   // Copy every message, exactly like the network does, so the page never shares objects with the host it's talking to.
   emit(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => { for (const h of this.handlers) h(c); }, 0); }
-  open() { const p = profile(); this.pid = p.pid; this.lobby = new Host.Lobby(Host.realClock, { allowSolo: true }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level() }, p), m => this.emit(m)); return this; }
+  open() { const p = profile(); this.pid = p.pid; this.lobby = new Host.Lobby(Host.realClock, { allowSolo: true }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level() }, p, { cos: Cos.mine() }), m => this.emit(m)); return this; }
   send(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => this.lobby && this.lobby.handle(this.pid, c), 0); }
   close() { if (this.lobby) this.lobby.disconnect(this.pid); this.lobby = null; this.closed = true; }
 }
@@ -835,7 +885,7 @@ class NetConn {
     this.wakeT = setTimeout(() => { if (this.status === 'connecting' || this.status === 'reconnecting') this.setStatus('waking'); }, 4000);
     ws.onopen = () => {
       clearTimeout(this.wakeT); this.tries = 0; const p = profile();
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, pid: p.pid, secret: p.secret, name: p.name, avatar: p.avatar, lvl: Prog.level() }));
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, pid: p.pid, secret: p.secret, name: p.name, avatar: p.avatar, lvl: Prog.level(), cos: Cos.mine() }));
       this.setStatus('online'); for (const m of this.q.splice(0)) ws.send(JSON.stringify(m));
       clearInterval(this.pingT); this.pingT = setInterval(() => this.send({ t: 'ping' }), 20000);
     };
@@ -1138,7 +1188,7 @@ class TableView {
       <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
       <div class="hmw"><button class="hb" data-k="menu" aria-haspopup="true" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
         <div class="hmenu hidden" role="menu">${items.map(([k, ic, l]) => `<button role="menuitem" data-k="${k}" class="${k === 'count' && settings.count ? 'on' : ''}">${ic}<span>${l}</span>${k === 'count' ? '<i class="tg"></i>' : ''}</button>`).join('')}</div></div>
-      <div class="mecard">${avatarHTML(me.avatar, 'big')}<div><b class="mn">${esc(me.name)}</b><span class="bank"><b id="bankv"></b><em>chips</em></span><span class="cashv">Cash <b id="cashv"></b></span></div></div>`;
+      <div class="mecard">${avatarHTML(me.avatar, 'big', Cos.mine())}<div><b class="mn">${esc(me.name)}</b><span class="bank"><b id="bankv"></b><em>chips</em></span><span class="cashv">Cash <b id="cashv"></b></span></div></div>`;
     hud.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k !== 'menu') this.menu(false); this.hudClick(b.dataset.k, b); });
     this.hudEl = hud; this._offMenu = e => { if (!e.target.closest('.hmw')) this.menu(false); }; document.addEventListener('pointerdown', this._offMenu);
     return hud;
@@ -1374,8 +1424,8 @@ class TableView {
     if (!this._relaying) this.seatCountChanged();
     for (let i = 0; i < this.plates.length; i++) {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
-      el.className = 'plate' + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
-      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `<span class="avw">${avatarHTML(p && p.avatar)}${p && p.lvl ? lvBadge(p.lvl, 'corner') : ''}</span><span class="pn">${esc(p ? p.name : '…')}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
+      const pc = p && p.cos; el.className = 'plate' + (pc && pc.n && pc.n !== 'classic' ? ' np np-' + pc.n : '') + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
+      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `<span class="avw">${avatarHTML(p && p.avatar, '', pc)}${p && p.lvl ? lvBadge(p.lvl, 'corner') : ''}</span><span class="pnw"><span class="pn">${esc(p ? p.name : '…')}</span>${Cos.title(pc) ? `<small class="ptl">${esc(Cos.title(pc))}</small>` : ''}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
       el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : '';
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
       // Only seats with someone in them are drawn; open seats appear only while you're standing, so you can sit.
@@ -4469,7 +4519,7 @@ function bankDeposit(amount) {
 function updateSave(id, name, ai) {
   const m = saves.list.find(x => x.id === id); if (!m) return;
   m.name = Host.cleanName(name); m.avatar = avatarOf(ai); raw.set('saves', saves);
-  if (id === SLOT) { const p = profile(); if (Net.conn && Net.status === 'online') Net.conn.send({ t: 'profile', name: p.name, avatar: p.avatar }); }
+  if (id === SLOT) { const p = profile(); if (Net.conn && Net.status === 'online') Net.conn.send({ t: 'profile', name: p.name, avatar: p.avatar, lvl: Prog.level(), cos: Cos.mine() }); }
 }
 function wipeSave(id, what) { // 'stats', 'money' or 'all'
   if (what !== 'money') raw.set(`s.${id}.stats`, freshStats());
@@ -5212,9 +5262,9 @@ class PokerView {
   seatHTML(i) {
     const s = this.seats[i];
     if (!s) return this.inHand() || this.mySeat() < 0 ? '<div class="pempty dim"></div>' : '<div class="pempty"><span>Open seat</span></div>';
-    const me = s.pid === this.me, av = avatarHTML(s.avatar, 'big');
-    return `<div class="pplate${me ? ' me' : ''}"><div class="pav">${av}<svg class="pring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/></svg></div>
-      <div class="pinfo"><b class="pn">${s.lvl ? lvBadge(s.lvl, 'mini') : ''}${esc(s.name)}</b><span class="ps">${s.sitout ? (s.stack > 0 ? 'Sitting out' : 'Busted') : money(s.stack)}</span></div>${s.bot ? '<i class="ptag" title="One of the casino\'s regulars (a computer player)">AI</i>' : ''}${!s.connected ? '<i class="ptag off">away</i>' : ''}</div>
+    const me = s.pid === this.me, av = avatarHTML(s.avatar, 'big', s.cos), np = s.cos && s.cos.n && s.cos.n !== 'classic' ? ' np np-' + s.cos.n : '', tl = Cos.title(s.cos);
+    return `<div class="pplate${me ? ' me' : ''}${np}"><div class="pav">${av}<svg class="pring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/></svg></div>
+      <div class="pinfo"><b class="pn">${s.lvl ? lvBadge(s.lvl, 'mini') : ''}${esc(s.name)}</b>${tl ? `<small class="ptl">${esc(tl)}</small>` : ''}<span class="ps">${s.sitout ? (s.stack > 0 ? 'Sitting out' : 'Busted') : money(s.stack)}</span></div>${s.bot ? '<i class="ptag" title="One of the casino\'s regulars (a computer player)">AI</i>' : ''}${!s.connected ? '<i class="ptag off">away</i>' : ''}</div>
       <div class="pact"></div><div class="pbub"></div><div class="pdesc"></div>`;
   }
   renderSeats() {
@@ -5673,13 +5723,13 @@ function renderLobby() {
   L.innerHTML = `<div class="lob sum">
     <header class="sm-nav sm-glass">
       <div class="sm-brand"><i>${SM_IC.mtn}</i><span>ALTITUDE</span></div>
-      <nav class="sm-links"><button class="on" data-go="top">Home</button><button data-go="floor">Tables</button><button data-go="slots">Slots</button><button data-go="poker">Poker</button><button data-go="live">Live<i class="sm-ld"></i></button><button id="lach">Achievements</button><button id="atm">Bank</button></nav>
+      <nav class="sm-links"><button class="on" data-go="top">Home</button><button data-go="floor">Tables</button><button data-go="slots">Slots</button><button data-go="poker">Poker</button><button data-go="live">Live<i class="sm-ld"></i></button><button id="lach">Achievements</button><button data-go="prof">Profile</button><button id="atm">Bank</button></nav>
       <div class="sm-sp"></div>
       ${escrow() ? `<div class="sm-cur esc" title="Chips you left at a table"><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}
       <button class="sm-cur" id="cashier" title="Cashier: buy chips, cash out, daily bonus"><img src="${ART['chip-1000']}" alt=""><span><small>Cash</small><b>${money(wallet)}</b></span><i>${SM_IC.plus}</i></button>
       <button class="sm-cur c2" id="cashier2" title="Your chips"><img src="${ART['chip-25']}" alt=""><span><small>Chips</small><b>${money(chipsTotal(chips))}</b></span></button>
       <div class="sm-ib"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div>
-      <button class="sm-me" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}${lvBadge(lv, 'corner')}</button>
+      <button class="sm-me" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big', Cos.mine())}${lvBadge(lv, 'corner')}</button>
     </header>
     ${DESKTOP ? '<div id="upd" class="upd hidden" role="status" aria-live="polite"></div>' : ''}
     <section class="sm-main">
@@ -5704,7 +5754,7 @@ function renderLobby() {
     <section class="sm-tray sm-glass" aria-label="Your chips"><div class="mt-h"><b>Your chips</b><span>${chipCount(chips) ? `${chipCount(chips)} chips · ${money(chipsTotal(chips))}` : ''}</span></div>
       ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
     <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel, tables and the mountain rendered in-house. For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p>
-    <nav class="sm-tabbar sm-glass"><button class="on" data-go="top">${SM_IC.home}<span>Home</span></button><button data-go="floor">${SM_IC.cards}<span>Games</span></button><button data-go="live">${SM_IC.live}<span>Live</span></button><button data-go="ach">${SM_IC.trophy}<span>Achievements</span></button><button data-go="bank">${SM_IC.bank}<span>Bank</span></button></nav>
+    <nav class="sm-tabbar sm-glass"><button class="on" data-go="top">${SM_IC.home}<span>Home</span></button><button data-go="floor">${SM_IC.cards}<span>Games</span></button><button data-go="live">${SM_IC.live}<span>Live</span></button><button data-go="ach">${SM_IC.trophy}<span>Achievements</span></button><button data-go="bank">${SM_IC.bank}<span>Bank</span></button><button data-go="prof" class="sm-tbme">${avatarHTML(me.avatar, '', Cos.mine())}<span>Profile</span></button></nav>
   </div>`;
   const play = k => { settings.lastGame = k; save(); return k === 'slots' ? openSlots() : k === 'poker' ? openPoker() : openSetup({ game: k, mode: mode === 'multi' ? 'host' : 'solo' }); };
   L.querySelector('#lcont').onclick = () => play(last.k);
@@ -5713,7 +5763,7 @@ function renderLobby() {
   const ln = L.querySelector('#lnear'); if (ln) ln.onclick = () => openAchievements(near.a.cat);
   L.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const g = b.dataset.go;
     if (g === 'top') L.scrollTo({ top: 0, behavior: 'smooth' }); else if (g === 'floor') $('#floor').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    else if (g === 'slots') play('slots'); else if (g === 'poker') play('poker'); else if (g === 'ach') openAchievements(); else if (g === 'bank') openBank();
+    else if (g === 'slots') play('slots'); else if (g === 'poker') play('poker'); else if (g === 'ach') openAchievements(); else if (g === 'bank') openBank(); else if (g === 'prof') openProfile();
     else if (g === 'live') { settings.mode = 'multi'; save(); renderLobby(); setTimeout(() => { const o = $('.sm-online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); } });
   L.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; save(); renderLobby(); if (settings.mode === 'multi') setTimeout(() => { const o = $('.sm-online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); });
   L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = L.scrollTop; renderLobby(); L.scrollTop = y; });

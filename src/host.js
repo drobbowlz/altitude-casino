@@ -917,13 +917,25 @@ class PokerTable {
   }
 }
 
+// ---------- friends ----------
+// A player's friend code comes from their player id: 8 letters and numbers, the same on every computer, shown as ABCD-EFGH.
+const FR_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', FR_MAX = 200;
+function friendCode(pid) {
+  let a = 0x811c9dc5, b = 0x9747b28c; const s = String(pid || '');
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822507) >>> 0; b = (b ^ (b >>> 13)) >>> 0; }
+  let out = ''; for (let i = 0; i < 8; i++) out += FR_CHARS[(i < 6 ? a >>> (i * 5) : b >>> ((i - 6) * 5)) & 31]; return out;
+}
+const cleanCode = c => String(c || '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 8);
+const FR_DOING = ['slots', 'solo', 'poker-lobby'];
+const okPid = x => typeof x === 'string' && /^[a-zA-Z0-9_-]{8,64}$/.test(x);
+
 class Lobby {
   constructor(clock, opts) {
     this.clock = clock; this.opts = opts || {}; this.tables = new Map(); this.byCode = new Map();
     this.conns = new Map(); this.secrets = new Map(); this.refunds = new Map(); this.where = new Map(); this.n = 0;
     this.jp = { meter: JACKPOT.seed, n: 0, last: null }; this.jpAt = 0; this.jpT = null;
     this.sl = {}; for (const k of Object.keys(E.SLOT_MACHINES)) this.sl[k] = { major: E.SLOT_SEED.major, grand: E.SLOT_SEED.grand, n: 0 }; this.slWins = []; this.slAt = 0; this.slT = null; // slot machine meters and recent big wins
-    this.reps = new Map(); this.adminFails = 0; this.hot = null; // players' reports to the developer console; today's hot number override
+    this.reps = new Map(); this.adminFails = 0; this.hot = null; this.frReq = new Map(); /* friend requests waiting, per player (kept in memory only) */ // players' reports to the developer console; today's hot number override
   }
   code() { let c; do { c = ''; for (let i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; } while (this.byCode.has(c)); return c; }
   hello(m, send) {
@@ -933,7 +945,7 @@ class Lobby {
     if (known && known !== secret) return { err: 'That player id belongs to someone else.' };
     this.secrets.set(pid, secret);
     const prev = this.conns.get(pid); if (prev && prev.send !== send) prev.send({ t: 'kicked', msg: 'You connected from another window.' });
-    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl), cos: E.cleanCos(m.cos, cleanLvl(m.lvl)) });
+    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl), cos: E.cleanCos(m.cos, cleanLvl(m.lvl)), friends: prev ? prev.friends : null, doing: null });
     const refund = this.refunds.get(pid) || 0; this.refunds.delete(pid);
     const tid = this.where.get(pid); const t = tid && this.tables.get(tid);
     send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, jp: this.jpView(), hot: this.hot }); send(this.slView());
@@ -945,6 +957,7 @@ class Lobby {
     const c = this.conns.get(pid); if (!c || (send && c.send !== send)) return;
     this.conns.delete(pid);
     const t = this.tables.get(this.where.get(pid)); if (t) t.disconnect(pid);
+    this.frPush(pid);
   }
   list() { return [...this.tables.values()].filter(t => t.isPublic && !t.solo).map(t => t.summary()).sort((a, b) => b.seated - a.seated).slice(0, 100); }
   makeTable(opts) {
@@ -953,7 +966,7 @@ class Lobby {
     const t = opts.game === 'poker' ? new PokerTable(Object.assign({}, opts, { id, code }), this.clock) : new Table(Object.assign({}, opts, { id, code }), this.clock);
     t.out = (msg, pid) => this.send(pid, msg);
     t.onLeft = (pid, chips) => {
-      this.where.delete(pid);
+      this.where.delete(pid); this.frPush(pid);
       if (this.conns.has(pid)) this.send(pid, { t: 'left', chips, table: t.id });
       else this.refunds.set(pid, money((this.refunds.get(pid) || 0) + chips));
     };
@@ -982,7 +995,8 @@ class Lobby {
       case 'profile': { c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); if (m.lvl != null) c.lvl = cleanLvl(m.lvl); if (m.cos) c.cos = E.cleanCos(m.cos, c.lvl);
         const p = cur && cur.players.get(pid), cosNew = p && m.cos && JSON.stringify(p.cos) !== JSON.stringify(c.cos);
         if (p && ((m.lvl != null && p.lvl !== c.lvl) || cosNew)) { p.lvl = c.lvl; if (m.cos) p.cos = c.cos; cur.broadcast(cur.game === 'poker' ? [{ t: 'seat', seat: p.seat, p: cur.seatView(p.seat) }] : [{ t: 'player', p: cur.playerView(p) }]); }
-        return; }
+        this.frPush(pid); return; }
+      case 'fr': return this.frMsg(pid, c, m);
       case 'create': case 'join': {
         if (cur) return err('Leave your current table first.');
         let t;
@@ -999,7 +1013,7 @@ class Lobby {
         }
         const r = t.join({ pid, name: c.name, avatar: c.avatar, lvl: c.lvl, cos: c.cos, seat: m.seat == null ? null : m.seat | 0 }, m.buyIn);
         if (r.err) { if (!t.players.size && m.t === 'create') this.drop(t); return err(r.err); }
-        this.where.set(pid, t.id); return reply({ t: 'joined', snap: r.snap });
+        this.where.set(pid, t.id); this.frPush(pid); return reply({ t: 'joined', snap: r.snap });
       }
       case 'leave': if (cur) cur.leave(pid); return;
       case 'act': {
@@ -1015,6 +1029,70 @@ class Lobby {
         return;
       }
       default: return err('Unknown message.');
+    }
+  }
+  // ---------- friends ----------
+  // Each player's game keeps their own friends list and tells the server who is on it ('sync'). Two players only see
+  // each other (online, where they are, their table's join code) when both lists hold the other. Requests and invites
+  // only reach players who are online; nothing is kept on disk.
+  mutual(a, b) { const A = this.conns.get(a), B = this.conns.get(b); return !!(A && B && A.friends && B.friends && A.friends.has(b) && B.friends.has(a)); }
+  frInfo(pid) { const c = this.conns.get(pid); return c ? { pid, code: friendCode(pid), name: c.name, avatar: c.avatar, lvl: c.lvl, cos: c.cos } : null; }
+  tableInfo(t) { return Object.assign({}, t.summary(), { code: t.code, players: undefined }); }
+  frView(pid, viewer) {
+    if (!this.mutual(pid, viewer)) return { pid, on: false };
+    const c = this.conns.get(pid), t = this.tables.get(this.where.get(pid)), at = t && !t.solo ? this.tableInfo(t) : null;
+    return Object.assign(this.frInfo(pid), { on: true, doing: at ? null : c.doing, at });
+  }
+  frPush(pid) { // tell everyone who lists this player how they are doing now
+    for (const [q, c] of this.conns) if (q !== pid && c.friends && c.friends.has(pid)) this.send(q, { t: 'fr', op: 'pres', list: [this.frView(pid, q)] });
+  }
+  frReqs(pid) { return this.frReq.get(pid) || this.frReq.set(pid, new Map()).get(pid); }
+  frMsg(pid, c, m) {
+    const reply = msg => this.send(pid, Object.assign({ t: 'fr' }, msg)), err = msg => reply({ op: 'err', msg });
+    const other = okPid(m.pid) ? m.pid : null;
+    switch (m.op) {
+      case 'sync': { // the player's whole list: who they want to see
+        const ids = Array.isArray(m.ids) ? m.ids.filter(okPid).slice(0, FR_MAX) : [];
+        c.friends = new Set(ids); c.friends.delete(pid);
+        reply({ op: 'pres', all: true, list: ids.map(f => this.frView(f, pid)), reqs: [...this.frReqs(pid).values()] });
+        return this.frPush(pid);
+      }
+      case 'doing': c.doing = FR_DOING.includes(m.what) ? m.what : null; return this.frPush(pid);
+      case 'add': {
+        let to = other; const code = cleanCode(m.code);
+        if (!to && code) for (const q of this.conns.keys()) if (friendCode(q) === code) { to = q; break; }
+        if (!to || !this.conns.has(to)) return err(code ? 'Nobody with that friend code is online right now. Requests reach players who are online.' : 'That player isn’t online right now.');
+        if (to === pid) return err('That’s your own friend code.');
+        if (this.mutual(pid, to)) return err(`${this.conns.get(to).name} is already your friend.`);
+        if (this.frReqs(pid).has(to)) return this.frMsg(pid, c, { op: 'accept', pid: to }); // they already asked you
+        const rq = this.frReqs(to); if (rq.size >= 50 && !rq.has(pid)) return err('That player has too many friend requests waiting.');
+        rq.set(pid, Object.assign(this.frInfo(pid), { at: this.clock.now() }));
+        this.send(to, { t: 'fr', op: 'req', from: rq.get(pid) });
+        return reply({ op: 'sent', to: this.frInfo(to) });
+      }
+      case 'accept': {
+        const rq = this.frReqs(pid), r = other && rq.get(other); if (!r) return err('That friend request has expired.');
+        rq.delete(other); c.friends = c.friends || new Set(); c.friends.add(other);
+        const oc = this.conns.get(other); if (oc) { oc.friends = oc.friends || new Set(); oc.friends.add(pid); }
+        reply({ op: 'added', f: oc ? this.frInfo(other) : r });
+        if (oc) this.send(other, { t: 'fr', op: 'added', f: this.frInfo(pid) });
+        this.frPush(pid); if (oc) this.frPush(other); return;
+      }
+      case 'decline': if (other) this.frReqs(pid).delete(other); return;
+      case 'remove': {
+        if (!other) return; if (c.friends) c.friends.delete(other); this.frReqs(pid).delete(other);
+        const oc = this.conns.get(other); if (oc && oc.friends && oc.friends.has(pid)) { oc.friends.delete(pid); this.send(other, { t: 'fr', op: 'removed', pid }); }
+        this.frPush(pid); return;
+      }
+      case 'invite': {
+        if (!other || !this.mutual(pid, other)) return err('You can only invite friends who are online.');
+        const t = this.tables.get(this.where.get(pid)); if (!t || t.solo) return err('Sit at an online table first, then invite your friends.');
+        const now = this.clock.now(), k = pid + '>' + other; this.frInv = this.frInv || new Map();
+        if (this.frInv.has(k) && now - this.frInv.get(k) < 5000) return; this.frInv.set(k, now); if (this.frInv.size > 2000) this.frInv.clear();
+        this.send(other, { t: 'fr', op: 'invite', from: this.frInfo(pid), table: this.tableInfo(t) });
+        return reply({ op: 'invited', to: this.frInfo(other) });
+      }
+      default: return err('Unknown friends message.');
     }
   }
   // ---------- the developer console ----------
@@ -1099,6 +1177,6 @@ class Lobby {
 }
 
 const realClock = { now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
-const Host = { Table, PokerTable, PK_T, Lobby, LIMITS, SEATS, TIMERS, JACKPOT, ANIM, GAMES, GAME_NAME, LAYOUT_GAMES, realClock, cleanName, cleanText };
+const Host = { Table, PokerTable, PK_T, Lobby, LIMITS, SEATS, TIMERS, JACKPOT, ANIM, GAMES, GAME_NAME, LAYOUT_GAMES, realClock, cleanName, cleanText, friendCode };
 if (typeof module !== 'undefined' && module.exports) module.exports = Host; else G.Host = Host;
 })(typeof window !== 'undefined' ? window : globalThis);

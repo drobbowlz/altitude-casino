@@ -38,7 +38,7 @@ const raw = DESKTOP ? {
   keys() { try { return Object.keys(localStorage).filter(k => k.startsWith(PFX)).map(k => k.slice(PFX.length)); } catch (e) { return []; } },
 };
 // Saves: each save has its own cash, chips, stats and player profile. Settings (sound, speed, table rules) are shared.
-const SCOPED = ['wallet', 'chips', 'econ', 'stats', 'profile', 'escrow', 'chip'];
+const SCOPED = ['wallet', 'chips', 'econ', 'stats', 'profile', 'escrow', 'chip', 'friends'];
 let SLOT = null;
 const skey = k => SLOT && SCOPED.includes(k) ? `s.${SLOT}.${k}` : k;
 const store = { get: (k, d) => raw.get(skey(k), d), set: (k, v) => raw.set(skey(k), v), del: k => raw.del(skey(k)) };
@@ -399,6 +399,7 @@ function openTestTools() {
     <h4>Money</h4><div class="row">${[10000, 1000000, 100000000].map(v => `<button class="btn-o sm" data-cash="${v}">+${money(v)} cash</button>`).join('')}</div>
     <h4>Altitude Card</h4><div class="row"><button class="btn-o sm" id="tt-wait">Skip the 5-minute wait</button><button class="btn-o sm" id="tt-late">Make open draws late</button><button class="btn-o sm" id="tt-clear">Clear the balance</button></div>
     <h4>Achievements</h4><div class="row"><button class="btn-o sm" id="tt-near">Bring every achievement one win from its next step</button><button class="btn-o sm" id="tt-achclear">Clear achievements</button></div>
+    <h4>Friends</h4><div class="row"><button class="btn-o sm" id="tt-pal">Add a test friend (sends a request, sits at a private blackjack table, invites you)</button></div>
     <h4>This save</h4><div class="row"><button class="btn-o sm bad" id="tt-fresh">Run the fresh start again</button></div>`,
     after: el => {
       const lvTo = l => { Prog.set(E.xpToReach(Math.max(1, Math.min(100, l)))); toast(`Now level ${Prog.level()}.`, true); closeModal(); renderLobby(); };
@@ -411,8 +412,19 @@ function openTestTools() {
       el.querySelector('#tt-clear').onclick = () => { econ.debt = 0; Card.st().open = []; Card.st().frozen = false; save(); toast('Card balance cleared.', true); renderLobby(); };
       el.querySelector('#tt-near').onclick = () => { const T = Ach.T(); Ach.check(true); for (const a of E.ACH) { const p = E.achProgress(a, T); if (p.done) continue; const g = p.next - 1; if (a.kind === 'max') T.mx[a.key] = g; else if (a.kind === 'streak') T.sk[a.key] = { cur: g, best: g }; else if (a.kind === 'set') T.set[a.key] = Array.from({ length: g }, (_, i) => String(i)); else T.c[a.key] = g; } save(); toast('Every achievement is one step away.', true); };
       el.querySelector('#tt-achclear').onclick = () => { econ.ach = null; save(); toast('Achievements cleared.', true); };
+      el.querySelector('#tt-pal').onclick = () => { closeModal(); toast('A test friend is on the way: watch for the request.', true); testPal(); };
       el.querySelector('#tt-fresh').onclick = () => { econ.season = 0; save(); loadSlot(); closeModal(); renderLobby(); };
     } }]);
+}
+// the test build only: a pretend player on the in-page casino, so friends can be tried without a second person
+function testPal() {
+  Friends.ensure(); if (!Friends.live() || !TEST_LOBBY) { setTimeout(testPal, 150); return; }
+  const n = testPal.n = (testPal.n || 0) + 1, name = ['Sam', 'Riley', 'Jordan', 'Casey'][(n - 1) % 4], pid = 'ptestpal' + n + rhex(4), me = profile().pid, L = TEST_LOBBY;
+  L.hello({ pid, secret: rhex(12), name, avatar: avatarOf((n * 7) % AVATARS.length), lvl: 25 + n * 5 }, () => {});
+  L.handle(pid, { t: 'fr', op: 'sync', ids: [me] });
+  L.handle(pid, { t: 'create', game: 'bj', name: `${name}’s table`, isPublic: false, limitIdx: 0, rules: {}, buyIn: 0 });
+  setTimeout(() => L.handle(pid, { t: 'fr', op: 'add', pid: me }), 900);
+  let tries = 0; const inv = () => { if (L.mutual(pid, me)) setTimeout(() => L.handle(pid, { t: 'fr', op: 'invite', pid: me }), 3000); else if (++tries < 60) setTimeout(inv, 2000); }; inv();
 }
 function renderLobbyIfOpen() { if (!S.game && !$('#lobby').classList.contains('hidden') && $('#modal').classList.contains('hidden')) renderLobby(); }
 
@@ -919,7 +931,7 @@ const Net = {
     const mine = this.view && this.view.conn === conn;
     const xevs = m && m.t === 'ev' ? m.evs : Array.isArray(m) ? m : null; if (xevs && !(mine && !this.view.dead)) creditRewards(xevs); // a table credits them when it shows that moment
     switch (m.t) {
-      case '_status': if (conn === this.conn) { this.status = m.status; renderOnline(); } if (mine) this.view.netStatus(m.status); return;
+      case '_status': if (conn === this.conn) { this.status = m.status; renderOnline(); if (m.status !== 'online') { Friends.pres = {}; Friends.lastDoing = undefined; } renderFriends(); } if (mine) this.view.netStatus(m.status); return;
       case 'welcome': return this.onWelcome(m, conn);
       case 'tables': this.list = m.list; return renderOnline();
       case 'joined': { const pd = this.pending && this.pending.conn === conn ? this.pending : null; this.pending = null;
@@ -933,6 +945,7 @@ const Net = {
       case 'admin': if (conn === this.conn) House.apply(m); return;
       case 'notice': if (conn === this.conn) House.notice(m.text); return;
       case 'hot': if (conn === this.conn) House.hot(m.hot); return;
+      case 'fr': if (conn === this.conn) Friends.onMsg(m); return;
       case 'server': if (WEB && m.version && window.__VERSION && m.version !== window.__VERSION) showUpdateBar(m.version); return;
       case 'error':
         if (this.pending && (m.re === 'create' || m.re === 'join') && this.pending.conn === conn) {
@@ -955,7 +968,7 @@ const Net = {
     if (m.refund > 0) { creditChips(m.refund, `${money(m.refund)} in chips from your last table is back in your chip tray.`); if (es && es.where === where) setEscrow(0); }
     else if (es && es.where === where && !m.at && !this.pending) { creditChips(es.amount, `Your table closed while you were away. ${money(es.amount)} in chips is back in your chip tray.`); setEscrow(0); }
     if (gone) { const v = this.view; this.view = null; v.destroy(); hideTable(); showLobby(); if (!(es && es.where === where)) toast('Your table closed while the casino server restarted.'); }
-    if (conn.kind === 'online') { conn.send({ t: 'list' }); if (conn === this.conn) { Jackpot.onMsg(m.jp); Jackpot.flush(); House.hot(m.hot); House.report(); } }
+    if (conn.kind === 'online') { conn.send({ t: 'list' }); if (conn === this.conn) { Jackpot.onMsg(m.jp); Jackpot.flush(); House.hot(m.hot); House.report(); Friends.sync(); } }
     renderOnline();
   },
   // Leave a table without the server's say-so (it can't be reached, or it closed the table): your chips come back as they
@@ -999,7 +1012,7 @@ const Net = {
     this.pending = { set, cash, conn }; conn.send(Object.assign({ buyIn: total }, msg)); return true;
   },
   startSolo(game, rules, pick) {
-    Snd.ok(); const c = new LocalConn(); c.on(m => this.onMsg(m, c)); c.open();
+    Snd.ok(); Friends.doing('solo'); const c = new LocalConn(); c.on(m => this.onMsg(m, c)); c.open();
     if (!this.seat(pick, c, { t: 'create', game, solo: true, limitIdx: limitIdxOf(game, rules), rules })) c.close();
   },
   startHost(o, pick) {
@@ -1185,7 +1198,7 @@ class TableView {
   hud(title, menuExtra = []) {
     const hud = h('div', 'hud' + (this.solo ? '' : ' online')), me = this.players.get(this.me) || profile();
     const code = this.solo ? '' : `<button class="hb code" data-k="code" title="Copy the join code">${this.t.isPublic ? 'Public' : 'Private'} · <b>${esc(this.t.code)}</b></button>`;
-    const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ...menuExtra, ['settings', IC.set, 'Options']].concat(DESKTOP ? [['full', IC.full, 'Full screen (F11)']] : []);
+    const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ...menuExtra, ...(this.solo ? [] : [['friends', SM_IC.users, 'Friends & invites']]), ['settings', IC.set, 'Options']].concat(DESKTOP ? [['full', IC.full, 'Full screen (F11)']] : []);
     hud.innerHTML = `<button class="hb" data-k="lobby" aria-label="Leave the table">${IC.back}<span class="t">Leave</span></button>
       <div class="ttl">${esc(title)}<small>${money(this.r.min)}–${money(this.r.max)}</small>${TIERS[this.tier].plaque ? `<span class="tierbadge t-${this.tier}">${TIERS[this.tier].plaque}</span>` : ''}</div>${xpPill()}<button class="hb jp" data-k="promos" title="Altitude Jackpot and promotions"><span>Jackpot</span><b class="jpv">${jpMoney()}</b></button>${code}
       ${this.solo ? '' : `<button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>`}
@@ -1212,6 +1225,7 @@ class TableView {
     if (k === 'promos') return openModal('Promotions', [{ name: 'Promos', html: promosHTML }]);
     if (k === 'odds') return this.openOdds();
     if (k === 'settings') return openOptions(this);
+    if (k === 'friends') return openFriends();
   }
   leave() {
     const inHand = this.inRound() && this.inThisHand();
@@ -1396,10 +1410,12 @@ class TableView {
   openGift(pid) {
     const nm = this.name(pid), have = () => Math.floor(this.avail() + 1e-9);
     const presets = [...new Set([this.sel, 5, 25, 100, 500, 1000, 5000, 25000, 100000].filter(v => v >= 1 && v <= have()))].sort((a, b) => a - b).slice(-6);
-    openModal(`Give chips to ${esc(nm)}`, [{ name: 'Give', html: () => `<p class="lead">Spot ${esc(nm)} a bet, or just be generous. The chips come out of your rack (you have ${money(this.avail())} to spare).</p>
+    const fr = Friends.isFriend(pid);
+    openModal(`${esc(nm)}`, [{ name: 'Give chips', html: () => `<div class="giftfr">${fr ? `<span class="ok">✓ ${esc(nm)} is your friend</span>` : `<button class="btn-o sm" id="gift-fr" data-friends>${SM_IC.users} Add ${esc(nm)} as a friend</button>`}</div><p class="lead">Spot ${esc(nm)} a bet, or just be generous. The chips come out of your rack (you have ${money(this.avail())} to spare).</p>
       ${presets.length ? `<div class="buyin">${presets.map(v => `<button class="bi" data-g="${v}"><b>${money(v)}</b><span>Give</span></button>`).join('')}</div>` : '<p class="warn">You have no spare chips right now.</p>'}
       <div class="row2"><label class="fld">Other amount<input id="gift-amt" type="number" min="1" max="${have()}" step="1" placeholder="Up to ${money(have())}"></label><div class="row end"><button class="btn-g" id="gift-go" disabled>Give</button></div></div>`,
       after: el => {
+        const fb = el.querySelector('#gift-fr'); if (fb) fb.onclick = () => { Friends.add({ pid }); fb.disabled = true; fb.textContent = 'Request sent'; };
         const inp = el.querySelector('#gift-amt'), go = el.querySelector('#gift-go'), amt = () => { const v = Math.floor(+inp.value || 0); return v >= 1 && v <= have() ? v : 0; };
         inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go.click(); });
         inp.oninput = () => { go.disabled = !amt(); go.textContent = amt() ? `Give ${money(amt())}` : 'Give'; };
@@ -4827,7 +4843,7 @@ class SlotView {
   myChips() { return 0; }
   updBank() { this.shownCash = wallet; this.renderCash(); }
   mount() {
-    S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'slotwrap';
+    S.game = this; Friends.doing('slots'); document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'slotwrap';
     const M = this.M, el = h('div', 'slotroom sm-' + this.m); el.style.setProperty('--bg', `url(${ART['sl-bg-' + this.m]})`); this.el = el; S.el = el; wrap.appendChild(el);
     el.innerHTML = `<div class="sbar">
         <button class="hb" data-k="lobby" aria-label="Back to the lobby">${IC.back}<span class="t">Lobby</span></button>
@@ -5221,6 +5237,7 @@ class PokerView {
         <button class="hb" data-k="hist" aria-label="Hand history"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="t">Hands</span></button>
         <button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>
         <button class="hb" data-k="add" aria-label="Add chips"><b class="plus">+</b><span class="t">Chips</span></button>
+        <button class="hb" data-k="friends" data-friends aria-label="Friends">${SM_IC.users}<span class="t">Friends</span><i class="frn badge-n hidden"></i></button>
         <button class="hb" data-k="rules" aria-label="Rules">${IC.odds}</button>
         <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
         <div class="pkme"><span>Stack</span><b id="pkstack"></b><em>Cash ${money(wallet)}</em></div></div>
@@ -5532,6 +5549,7 @@ class PokerView {
     if (k === 'chat') return this.toggleChat();
     if (k === 'add') return this.addChips(false);
     if (k === 'rules') return openModal("Texas Hold'em", pokerRulesTabs(this.r));
+    if (k === 'friends') return openFriends();
     if (k === 'sound') { settings.sound = !settings.sound; save(); b.innerHTML = settings.sound ? IC.snd : IC.mute; }
   }
   moveSeat(i) { if (this.inHand()) return toast('Wait for this hand to finish to change seats.'); this.act('seat', { seat: i }); }
@@ -5686,6 +5704,162 @@ const SM_IC = {
   slots: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v16"/></svg>',
   spade: '<svg viewBox="0 0 24 24"><path d="M12 3c3 4 7 6.2 7 10a3.6 3.6 0 0 1-6.2 2.5L13.5 20h-3l.7-4.5A3.6 3.6 0 0 1 5 13c0-3.8 4-6 7-10z" fill="currentColor" stroke="none"/></svg>',
 };
+/* ---------- friends (2.0 playtest) ----------
+   Your friends list lives in your save. The casino server only relays: it tells two players about each other (online,
+   where they are, their table's join code) when both lists hold the other, and passes requests and invites to players
+   who are online. Nothing about friends is kept on the server. */
+const frFmt = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '';
+const Friends = {
+  pres: {}, seen: false, lastDoing: undefined,
+  data() { const d = store.get('friends', null) || {}; return { list: Array.isArray(d.list) ? d.list : [], reqs: Array.isArray(d.reqs) ? d.reqs : [] }; },
+  put(d) { store.set('friends', d); save(); },
+  code() { return frFmt(Host.friendCode(profile().pid)); },
+  can() { return !!(DESKTOP || WEB || settings.server || TEST); },
+  conn() { const c = Net.conn; return c && c.kind === 'online' && !c.closed ? c : null; },
+  ensure() { if (this.can()) Net.online(); },
+  live() { return Net.status === 'online' && !!this.conn(); },
+  send(m) { const c = this.conn(); if (c) c.send(Object.assign({ t: 'fr' }, m)); },
+  sync() { this.send({ op: 'sync', ids: this.data().list.map(f => f.pid) }); this.lastDoing = undefined; this.doing(this.doingNow || null); },
+  doing(what) { this.doingNow = what; if (what === this.lastDoing || !this.live()) return; this.lastDoing = what; this.send({ op: 'doing', what }); },
+  online() { return this.data().list.filter(f => this.pres[f.pid] && this.pres[f.pid].on); },
+  count() { return this.online().length; },
+  reqCount() { return this.data().reqs.length; },
+  isFriend(pid) { return this.data().list.some(f => f.pid === pid); },
+  add(code) { this.ensure(); if (!this.live()) { toast('Connecting to the casino… try again in a moment.'); return; } this.send(code.pid ? { op: 'add', pid: code.pid } : { op: 'add', code }); },
+  onMsg(m) {
+    const d = this.data();
+    switch (m.op) {
+      case 'pres': {
+        for (const p of m.list || []) { const was = this.pres[p.pid]; this.pres[p.pid] = p;
+          const f = d.list.find(x => x.pid === p.pid); if (f && p.on) Object.assign(f, { name: p.name, avatar: p.avatar, lvl: p.lvl, cos: p.cos, code: p.code });
+          if (f && p.on && !m.all && was && !was.on && this.seen) frToast(f, `${esc(f.name)} is online`); }
+        if (m.all) { d.reqs = (m.reqs || []).filter(r => !d.list.some(f => f.pid === r.pid)); this.seen = true; }
+        this.put(d); break;
+      }
+      case 'req': if (!d.reqs.some(r => r.pid === m.from.pid)) d.reqs.unshift(m.from); this.put(d); Snd.ok && Snd.ok(); frToast(m.from, `${esc(m.from.name)} sent you a friend request`, [['Accept', () => this.accept(m.from.pid)], ['Later', null]]); break;
+      case 'sent': toast(`Friend request sent to ${m.to.name}. They’ll see it right away.`, true); break;
+      case 'added': {
+        const f = m.f; d.reqs = d.reqs.filter(r => r.pid !== f.pid); if (!d.list.some(x => x.pid === f.pid)) d.list.push({ pid: f.pid, code: f.code, name: f.name, avatar: f.avatar, lvl: f.lvl, cos: f.cos, since: Date.now() });
+        this.put(d); this.sync(); Snd.cash && Snd.cash(); frToast(f, `You and ${esc(f.name)} are now friends`); break;
+      }
+      case 'removed': d.list = d.list.filter(f => f.pid !== m.pid); delete this.pres[m.pid]; this.put(d); break;
+      case 'invite': return frInvite(m);
+      case 'invited': toast(`Invite sent to ${m.to.name}.`, true); break;
+      case 'err': toast(m.msg); break;
+    }
+    renderFriends();
+  },
+  accept(pid) { this.send({ op: 'accept', pid }); },
+  decline(pid) { const d = this.data(); d.reqs = d.reqs.filter(r => r.pid !== pid); this.put(d); this.send({ op: 'decline', pid }); renderFriends(); },
+  remove(pid) { const d = this.data(); d.list = d.list.filter(f => f.pid !== pid); delete this.pres[pid]; this.put(d); this.send({ op: 'remove', pid }); renderFriends(); },
+  invite(pid) { this.send({ op: 'invite', pid }); },
+  myTable() { const v = Net.view; return v && !v.dead && !v.solo && v.conn === Net.conn && v.t ? v.t : null; },
+  join(at) {
+    if (!at) return; const mt = this.myTable(); if (mt && mt.id === at.id) { closeFriends(); return; }
+    if (S.game) { toast('Leave your table first, then join your friend.'); return; }
+    const lk = E.lockOf(Prog.level(), at.game, at.variant, at.tier); if (lk) { toast(`Reach level ${lk.level} to join that table. You’re level ${Prog.level()}.`); return; }
+    closeFriends(); closeMenu(); frInviteClose();
+    if (at.game === 'poker') { openPoker(0); setTimeout(() => { const i = $('#pcode'), b = $('#pcj'); if (i) { i.value = at.code; if (b) b.click(); } }, 60); return; }
+    Net.join({ code: at.code, name: at.name });
+  },
+};
+function frWhere(p) {
+  if (!p || !p.on) return 'Offline';
+  if (p.at) return `${p.at.game === 'poker' ? "Texas Hold'em" : GNAME[p.at.game] || p.at.game} · ${esc(p.at.name)} · ${p.at.seated}/${p.at.seats}`;
+  return { slots: 'Playing slots', solo: 'At a single-player table', 'poker-lobby': 'In the poker room' }[p.doing] || 'In the menu';
+}
+// a small card in the top corner: someone came online, sent a request, became your friend
+function frToast(f, text, acts) {
+  let box = $('#frtoasts'); if (!box) { box = h('div', 'frtoasts'); box.id = 'frtoasts'; document.body.appendChild(box); }
+  const el = h('div', 'frt'); el.innerHTML = `${avatarHTML(f.avatar, '', f.cos)}<span>${text}</span>${(acts || []).map(([l], i) => `<button class="${i ? 'btn-o' : 'btn-g'} sm" data-i="${i}">${l}</button>`).join('')}`;
+  box.appendChild(el); requestAnimationFrame(() => el.classList.add('in'));
+  const bye = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 300); };
+  el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const fn = acts[+b.dataset.i][1]; if (fn) fn(); bye(); });
+  setTimeout(bye, acts ? 12000 : 4500);
+}
+// an invite to a friend's table: Join or Not now
+function frInviteClose() { const o = $('#frinv'); if (o) o.remove(); }
+function frInvite(m) {
+  frInviteClose(); const t = m.table, f = m.from, el = h('div', 'frinv'); el.id = 'frinv';
+  const lk = E.lockOf(Prog.level(), t.game, t.variant, t.tier);
+  el.innerHTML = `<div class="fi-h">${avatarHTML(f.avatar, 'big', f.cos)}<div><small>Table invite</small><b>${esc(f.name)} invited you</b><span>${t.game === 'poker' ? "Texas Hold'em" : GNAME[t.game] || t.game} · ${esc(t.name)} · ${t.seated}/${t.seats} seated</span></div></div>
+    ${lk ? `<p class="warn">Opens at level ${lk.level}. You’re level ${Prog.level()}.</p>` : ''}<div class="row end"><button class="btn-o" data-n>Not now</button><button class="btn-g" data-j ${lk ? 'disabled' : ''}>Join</button></div>`;
+  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('in')); Snd.ok && Snd.ok();
+  el.querySelector('[data-n]').onclick = frInviteClose; el.querySelector('[data-j]').onclick = () => Friends.join(t);
+  clearTimeout(frInvite.t); frInvite.t = setTimeout(frInviteClose, 30000);
+}
+/* the Friends panel: slides in from the right, over the menu or a table */
+function closeFriends() { const p = $('#frpanel'); if (p) { p.classList.remove('in'); setTimeout(() => p.remove(), 250); } }
+function openFriends() {
+  closeMenu(); Friends.ensure(); if (Friends.live()) Friends.sync();
+  let p = $('#frpanel'); if (!p) { p = h('aside', 'frpanel'); p.id = 'frpanel'; p.setAttribute('aria-label', 'Friends'); document.body.appendChild(p); requestAnimationFrame(() => p.classList.add('in')); }
+  renderFriends();
+}
+function renderFriends() {
+  frBadges(); const p = $('#frpanel'); if (!p) return;
+  const d = Friends.data(), live = Friends.live(), mt = Friends.myTable();
+  const on = d.list.filter(f => Friends.pres[f.pid] && Friends.pres[f.pid].on).sort((a, b) => a.name.localeCompare(b.name));
+  const off = d.list.filter(f => !(Friends.pres[f.pid] && Friends.pres[f.pid].on)).sort((a, b) => a.name.localeCompare(b.name));
+  const row = f => { const pr = Friends.pres[f.pid], isOn = pr && pr.on, at = isOn && pr.at, here = at && mt && at.id === mt.id;
+    return `<div class="frw${isOn ? ' on' : ''}" data-pid="${esc(f.pid)}"><span class="fav">${avatarHTML(f.avatar, '', f.cos)}<i class="dot"></i></span>
+      <span class="fnm"><b>${esc(f.name)} ${lvBadge(f.lvl || 1)}</b><small>${here ? 'At your table' : frWhere(pr)}</small></span>
+      <span class="fbt">${at && !here ? '<button class="btn-g sm" data-fj>Join</button>' : ''}${isOn && mt && !here ? '<button class="btn-o sm" data-fi>Invite</button>' : ''}
+      <button class="fmore" data-fx title="Remove friend" aria-label="Remove ${esc(f.name)}">✕</button></span></div>`; };
+  p.innerHTML = `<header class="frh"><div><h3>Friends</h3><small>${live ? `${on.length} online · ${d.list.length} friend${d.list.length === 1 ? '' : 's'}` : Friends.can() ? 'Connecting to the casino…' : 'Friends need the online casino'}</small></div><button class="frclose" aria-label="Close">✕</button></header>
+    <div class="frbody">
+      <div class="frme"><div><small>Your friend code</small><b>${Friends.code()}</b></div><button class="btn-o sm" id="frcopy">Copy</button></div>
+      <div class="fradd"><input id="frcode" maxlength="9" placeholder="Friend’s code (ABCD-1234)" autocapitalize="characters" spellcheck="false" aria-label="Friend code"><button class="btn-g sm" id="frsend">Add</button></div>
+      <p class="note">Share your code with a friend. Requests reach players who are online right now.</p>
+      ${d.reqs.length ? `<h4>Requests <i class="frc">${d.reqs.length}</i></h4>${d.reqs.map(r => `<div class="frw req" data-pid="${esc(r.pid)}"><span class="fav">${avatarHTML(r.avatar, '', r.cos)}</span><span class="fnm"><b>${esc(r.name)} ${lvBadge(r.lvl || 1)}</b><small>Wants to be friends</small></span><span class="fbt"><button class="btn-g sm" data-fa>Accept</button><button class="btn-o sm" data-fd>Decline</button></span></div>`).join('')}` : ''}
+      <h4>Online <i class="frc">${on.length}</i></h4>${on.length ? on.map(row).join('') : `<p class="note">${d.list.length ? 'None of your friends are online right now.' : 'No friends yet. Add someone with their code, or tap a player at an online table.'}</p>`}
+      ${off.length ? `<h4>Offline <i class="frc">${off.length}</i></h4>${off.map(row).join('')}` : ''}
+    </div>`;
+  p.querySelector('.frclose').onclick = closeFriends;
+  p.querySelector('#frcopy').onclick = () => { const c = Friends.code(); try { navigator.clipboard.writeText(c).then(() => toast(`Friend code ${c} copied.`, true), () => toast(`Your friend code: ${c}`, true)); } catch (e) { toast(`Your friend code: ${c}`, true); } };
+  const inp = p.querySelector('#frcode'), go = () => { const c = inp.value.toUpperCase().replace(/[^0-9A-Z]/g, ''); if (c.length !== 8) { toast('Friend codes are 8 letters and numbers.'); inp.focus(); return; } Friends.add(c); inp.value = ''; };
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); }); p.querySelector('#frsend').onclick = go;
+  p.querySelectorAll('.frw').forEach(r => { const pid = r.dataset.pid, f = d.list.find(x => x.pid === pid);
+    const b = (s, fn) => { const x = r.querySelector(s); if (x) x.onclick = fn; };
+    b('[data-fa]', () => Friends.accept(pid)); b('[data-fd]', () => Friends.decline(pid));
+    b('[data-fj]', () => Friends.join(Friends.pres[pid] && Friends.pres[pid].at)); b('[data-fi]', () => Friends.invite(pid));
+    b('[data-fx]', () => { if (r.classList.contains('confirm')) Friends.remove(pid); else { r.classList.add('confirm'); const x = r.querySelector('[data-fx]'); x.textContent = 'Remove?'; x.title = `Remove ${f ? f.name : ''}`; setTimeout(() => { if (r.isConnected) { r.classList.remove('confirm'); x.textContent = '✕'; } }, 3000); } }); });
+}
+function frBadges() { const n = Friends.count(), r = Friends.reqCount(); document.querySelectorAll('.frn').forEach(e => { e.textContent = r ? r : n || ''; e.classList.toggle('req', !!r); e.classList.toggle('hidden', !(n || r)); }); }
+document.addEventListener('pointerdown', e => { const p = $('#frpanel'); if (p && !e.target.closest('#frpanel,.frtoasts,#frinv,[data-friends],#modal,#ddmenu')) closeFriends(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#ddmenu')) { closeMenu(); e.stopPropagation(); } else if ($('#frpanel')) { closeFriends(); e.stopPropagation(); } } }, true);
+
+/* ---------- the main menu's dropdown (top right): everything that isn't a game ---------- */
+const DD_IC = {
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg>',
+  chip: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M6 18l2.1-2.1M15.9 8.1 18 6"/></svg>',
+  save: '<svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>',
+  menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  grid: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  quit: '<svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>',
+};
+function closeMenu() { const m = $('#ddmenu'); if (m) { m.classList.remove('in'); setTimeout(() => m.remove(), 200); } document.querySelectorAll('[data-menu].on').forEach(b => b.classList.remove('on')); }
+function openMenu(anchor) {
+  if ($('#ddmenu')) { closeMenu(); return; } closeFriends();
+  const me = curSave(), I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100), cos = Cos.mine(), ttl = Cos.title(cos);
+  const items = [['prof', DD_IC.user, 'Profile', 'Level, rewards, unlocks'], ['friends', SM_IC.users, 'Friends', `${Friends.count()} online`], ['ach', SM_IC.trophy, 'Achievements', `${Ach.T().pts || 0} points`],
+    ['climb', SM_IC.mtn, 'The climb', 'Every unlock'], ['rewards', SM_IC.gift, 'Rewards', 'Borders, titles, plates'], ['cash', DD_IC.chip, 'Cashier', 'Chips, cash, allowance'],
+    ['atm', SM_IC.bank, 'Bank', 'Vault and Altitude Card'], ['stats', IC.stats, 'Stats', 'Every game'], ['promos', SM_IC.flame, 'Promotions', 'Jackpot and bonuses'],
+    ['saves', DD_IC.save, 'Saves', 'Switch or edit'], ['opts', IC.set, 'Settings', 'Sound, speed, cards']];
+  const m = h('div', 'ddmenu'); m.id = 'ddmenu'; m.setAttribute('role', 'menu');
+  m.innerHTML = `<div class="dd-me">${avatarHTML(me.avatar, 'big', cos)}<div class="dd-who"><b>${esc(me.name)}</b>${ttl ? `<small class="dd-ttl">${esc(ttl)}</small>` : ''}
+      <span class="dd-lv">Level ${lv}<i class="xpb"><i style="width:${pct}%"></i></i><em>${I.max ? 'Top level' : `${pct}%`}</em></span></div>
+      <button class="dd-code" id="ddcode" title="Copy your friend code"><small>Friend code</small><b>${Friends.code()}</b></button></div>
+    <div class="dd-grid">${items.map(([k, ic, l, s]) => `<button role="menuitem" class="dd-t" data-dd="${k}"${k === 'atm' ? ' id="atm"' : k === 'ach' ? ' id="lach"' : k === 'stats' ? ' id="lstats"' : k === 'opts' ? ' id="lopts"' : ''}><i>${ic}${k === 'friends' ? '<em class="frn hidden"></em>' : ''}</i><span><b>${l}</b><small>${s}</small></span></button>`).join('')}</div>
+    ${DESKTOP ? `<div class="dd-foot"><button data-dd="launch">${DD_IC.grid}<span>Launcher</span></button><button data-dd="full">${IC.full}<span>Full screen</span></button><button data-dd="quit" id="lquit">${DD_IC.quit}<span>Quit</span></button></div>` : ''}`;
+  document.body.appendChild(m);
+  const r = anchor && anchor.getBoundingClientRect(); if (r && innerWidth > 860) { m.style.top = Math.round(r.bottom + 10) + 'px'; m.style.right = Math.max(10, Math.round(innerWidth - r.right)) + 'px'; } else if (r && r.top > innerHeight / 2) m.classList.add('fb');
+  if (anchor) anchor.classList.add('on'); requestAnimationFrame(() => m.classList.add('in')); frBadges();
+  const go = { prof: () => openProfile(0), friends: openFriends, ach: () => openAchievements(), climb: openUnlocks, rewards: () => openProfile(1), cash: () => openCashier(0), atm: () => openBank(),
+    stats: () => openStats('bj'), promos: () => openModal('Promotions', [{ name: 'Promos', html: promosHTML }]), saves: () => openSaves(), opts: () => openOptions(), launch: () => toLauncher(), full: () => toggleFull(), quit: () => quitApp() };
+  m.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { const k = b.dataset.dd; closeMenu(); go[k](); });
+  m.querySelector('#ddcode').onclick = () => { const c = Friends.code(); try { navigator.clipboard.writeText(c).then(() => toast(`Friend code ${c} copied.`, true), () => toast(`Your friend code: ${c}`, true)); } catch (e) { toast(`Your friend code: ${c}`, true); } };
+}
+document.addEventListener('pointerdown', e => { if ($('#ddmenu') && !e.target.closest('#ddmenu,[data-menu]')) closeMenu(); });
 const SM_SUB = { bj: '5 ways to play', uth: 'Raise 4× pre-flop', tcp: 'Pair Plus & 6 Card Bonus', bac: 'Dragon Bonus · Panda 8', rou: 'Hot number', craps: 'Free odds up to 100×', poker: 'Real players & regulars', slots: '3 machines · 4 jackpots' };
 const SM_SHORT = { uth: 'Ultimate Hold’em', poker: 'Texas Hold’em', tcp: 'Three Card Poker' };
 function smGreeting() { const h = new Date().getHours(); return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
@@ -5728,13 +5902,14 @@ function renderLobby() {
   L.innerHTML = `<div class="lob sum">
     <header class="sm-nav sm-glass">
       <div class="sm-brand"><i>${SM_IC.mtn}</i><span>ALTITUDE</span></div>
-      <nav class="sm-links"><button class="on" data-go="top">Home</button><button data-go="floor">Tables</button><button data-go="slots">Slots</button><button data-go="poker">Poker</button><button data-go="live">Live<i class="sm-ld"></i></button><button id="lach">Achievements</button><button data-go="prof">Profile</button><button id="atm">Bank</button></nav>
+      <nav class="sm-links"><button class="on" data-go="top">Home</button><button data-go="floor">Tables</button><button data-go="slots">Slots</button><button data-go="poker">Poker</button><button data-go="live">Live<i class="sm-ld"></i></button></nav>
       <div class="sm-sp"></div>
       ${escrow() ? `<div class="sm-cur esc" title="Chips you left at a table"><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}
       <button class="sm-cur" id="cashier" title="Cashier: buy chips, cash out, daily bonus"><img src="${ART['chip-1000']}" alt=""><span><small>Cash</small><b>${money(wallet)}</b></span><i>${SM_IC.plus}</i></button>
       <button class="sm-cur c2" id="cashier2" title="Your chips"><img src="${ART['chip-25']}" alt=""><span><small>Chips</small><b>${money(chipsTotal(chips))}</b></span></button>
-      <div class="sm-ib"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div>
-      <button class="sm-me" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big', Cos.mine())}${lvBadge(lv, 'corner')}</button>
+      <button class="sm-ic" id="lfr" data-friends title="Friends" aria-label="Friends">${SM_IC.users}<em class="frn hidden"></em></button>
+      <button class="sm-ic sm-mn" id="lmenu" data-menu title="Menu" aria-label="Menu" aria-haspopup="true">${DD_IC.menu}</button>
+      <button class="sm-me" id="lme" data-menu title="Menu" aria-haspopup="true">${avatarHTML(me.avatar, 'big', Cos.mine())}${lvBadge(lv, 'corner')}</button>
     </header>
     ${DESKTOP ? '<div id="upd" class="upd hidden" role="status" aria-live="polite"></div>' : ''}
     <section class="sm-main">
@@ -5759,7 +5934,7 @@ function renderLobby() {
     <section class="sm-tray sm-glass" aria-label="Your chips"><div class="mt-h"><b>Your chips</b><span>${chipCount(chips) ? `${chipCount(chips)} chips · ${money(chipsTotal(chips))}` : ''}</span></div>
       ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
     <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel, tables and the mountain rendered in-house. For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p>
-    <nav class="sm-tabbar sm-glass"><button class="on" data-go="top">${SM_IC.home}<span>Home</span></button><button data-go="floor">${SM_IC.cards}<span>Games</span></button><button data-go="live">${SM_IC.live}<span>Live</span></button><button data-go="ach">${SM_IC.trophy}<span>Achievements</span></button><button data-go="bank">${SM_IC.bank}<span>Bank</span></button><button data-go="prof" class="sm-tbme">${avatarHTML(me.avatar, '', Cos.mine())}<span>Profile</span></button></nav>
+    <nav class="sm-tabbar sm-glass"><button class="on" data-go="top">${SM_IC.home}<span>Home</span></button><button data-go="floor">${SM_IC.cards}<span>Games</span></button><button data-go="live">${SM_IC.live}<span>Live</span></button><button data-go="friends" data-friends>${SM_IC.users}<em class="frn hidden"></em><span>Friends</span></button><button data-go="menu" data-menu class="sm-tbme">${avatarHTML(me.avatar, '', Cos.mine())}<span>Menu</span></button></nav>
   </div>`;
   const play = k => { settings.lastGame = k; save(); return k === 'slots' ? openSlots() : k === 'poker' ? openPoker() : openSetup({ game: k, mode: mode === 'multi' ? 'host' : 'solo' }); };
   L.querySelector('#lcont').onclick = () => play(last.k);
@@ -5768,22 +5943,23 @@ function renderLobby() {
   const ln = L.querySelector('#lnear'); if (ln) ln.onclick = () => openAchievements(near.a.cat);
   L.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const g = b.dataset.go;
     if (g === 'top') L.scrollTo({ top: 0, behavior: 'smooth' }); else if (g === 'floor') $('#floor').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    else if (g === 'slots') play('slots'); else if (g === 'poker') play('poker'); else if (g === 'ach') openAchievements(); else if (g === 'bank') openBank(); else if (g === 'prof') openProfile();
+    else if (g === 'slots') play('slots'); else if (g === 'poker') play('poker'); else if (g === 'ach') openAchievements(); else if (g === 'bank') openBank(); else if (g === 'prof') openProfile(); else if (g === 'friends') openFriends(); else if (g === 'menu') openMenu(b);
     else if (g === 'live') { settings.mode = 'multi'; save(); renderLobby(); setTimeout(() => { const o = $('.sm-online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); } });
   L.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; save(); renderLobby(); if (settings.mode === 'multi') setTimeout(() => { const o = $('.sm-online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); });
   L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = L.scrollTop; renderLobby(); L.scrollTop = y; });
   L.querySelectorAll('[data-host]').forEach(b => b.onclick = () => { settings.lastGame = b.dataset.host; save(); openSetup({ game: b.dataset.host, mode: 'host' }); });
-  L.querySelector('#lme').onclick = () => openSaves();
-  L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#atm').onclick = () => openBank(); wireLvlChip(); L.querySelector('#lach').onclick = () => openAchievements(); setTimeout(() => Ach.show(), 400);
+  L.querySelector('#lme').onclick = e => openMenu(e.currentTarget); L.querySelector('#lmenu').onclick = e => openMenu(L.querySelector('#lmenu')); L.querySelector('#lfr').onclick = () => openFriends();
+  if (Friends.data().list.length || Friends.reqCount()) Friends.ensure(); frBadges();
+  L.querySelector('#cashier').onclick = () => openCashier(0); wireLvlChip(); setTimeout(() => Ach.show(), 400);
   if ((TEST || (WEB && window.__PLAYTEST)) && !$('#testbtn')) { const t = h('button', 'testbtn', 'TEST BUILD · tools'); t.id = 'testbtn'; t.onclick = openTestTools; document.body.appendChild(t); }
   if (SLOT && econ.welcomed === false || SLOT && econ.fresh) setTimeout(() => { if ($('#modal').classList.contains('hidden') && !S.game) openWelcome(); }, 300);
   L.querySelectorAll('[data-locked]').forEach(b => b.onclick = () => { Snd.no && Snd.no(); toast(`Reach level ${b.dataset.locked} to play this. You're level ${Prog.level()}: win rounds to earn XP.`); });
   const be = L.querySelector('#lesc'); if (be) be.onclick = () => { // the server still can't be reached: take the chips back now
-    const es = escrow(); if (!es) return; store.set('abandon', es.where); Net.dropping = es.where; setEscrow(0); creditChips(es.amount, `${money(es.amount)} in chips is back in your chip tray.`); renderLobby(); }; L.querySelector('#lstats').onclick = () => openStats('bj'); L.querySelector('#lopts').onclick = () => openOptions();
+    const es = escrow(); if (!es) return; store.set('abandon', es.where); Net.dropping = es.where; setEscrow(0); creditChips(es.amount, `${money(es.amount)} in chips is back in your chip tray.`); renderLobby(); }; 
   const tc = L.querySelector('#tcash'); if (tc) tc.onclick = () => openCashier(0);
   if (econ.migrated) { delete econ.migrated; save(); }
   if (me.migrated) { delete me.migrated; raw.set('saves', saves); setTimeout(() => toast(`New: saves. Your progress is in the save “${me.name}”. Click your name to start a new save or switch.`, true), 700); }
-  if (DESKTOP) { L.querySelector('#llaunch').onclick = toLauncher; L.querySelector('#lfull').onclick = toggleFull; L.querySelector('#lquit').onclick = quitApp; const c = L.querySelector('#lcheck'); if (c) c.onclick = () => Upd.check(true); Upd.render(); }
+  if (DESKTOP) { const c = L.querySelector('#lcheck'); if (c) c.onclick = () => Upd.check(true); Upd.render(); }
   L.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { settings.lastGame = b.dataset.play; save(); b.dataset.play === 'slots' ? openSlots() : b.dataset.play === 'poker' ? openPoker() : openSetup({ game: b.dataset.play, mode: 'solo' }); });
   wireOnline(L);
   const howTo = { bj: () => bjOddsTabs(settings.bj), uth: () => uthOddsTabs(settings.uth), rou: () => rouOddsTabs(Object.assign({}, E.ROU.DEFAULT, settings.rou)),
@@ -5792,7 +5968,7 @@ function renderLobby() {
   L.querySelector('#lpromos').onclick = () => openModal('Promotions', [{ name: 'Promos', html: promosHTML }]);
 }
 function showLobby() {
-  const lb = $('#lobby'); lb.classList.remove('hidden'); lb.classList.add('enter'); setTimeout(() => lb.classList.remove('enter'), 1400); renderLobby(); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+  Friends.doing(null); const lb = $('#lobby'); lb.classList.remove('hidden'); lb.classList.add('enter'); setTimeout(() => lb.classList.remove('enter'), 1400); renderLobby(); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
   if (Net.after) { const f = Net.after; Net.after = null; f(); }
 }
 /* ---------- updates (desktop) ---------- */
@@ -5866,7 +6042,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { CW, CH, jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { CW, CH, Friends, openFriends, jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash) || null;

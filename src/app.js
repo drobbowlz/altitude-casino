@@ -143,7 +143,12 @@ const UTH_EDGE = 0.02185; // per unit Ante, optimal strategy (Wizard of Odds)
 // Comps: $1 for every $100 you bet, but never more than 70% of what the house expects to win on it, so the cheapest
 // bets (craps odds, Banker, basic-strategy blackjack) earn less and comps can't be farmed into a profit.
 const COMP_PER_BET = 0.01, COMP_CAP = 0.7;
-const DAILY = E.PROG.daily, COMEBACK = E.PROG.comeback, START_CASH = E.PROG.start; // 1.18: $250 a day, $250 comeback, every save starts with $1,000
+const START_CASH = E.PROG.start; // every save starts with $1,000
+// Allowance (every hour) and comeback cash (every 5 minutes, when you're down to under $5) grow with your level
+const ALLOW = () => E.allowance(Prog.level());
+const allowWait = () => Math.max(0, (econ.lastDaily || 0) + E.PROG.allowanceMs - Date.now());
+const backWait = () => Math.max(0, (econ.lastComeback || 0) + E.PROG.comebackMs - Date.now());
+const waitTxt = ms => { const m = Math.ceil(ms / 60000); return m >= 60 ? '1 hour' : m <= 1 ? 'under a minute' : `${m} min`; };
 const START_CHOICES = [START_CASH];
 loadSlot();
 
@@ -384,7 +389,7 @@ function openWelcome() {
     <ul class="welc"><li><b>XP comes from profit.</b> A round counts when you finish it ahead. High Roller tables pay 2× XP, Mega 5×, the Presidential Suite 10×.</li>
       <li><b>Games open as you climb.</b> Blackjack first; slots at level 4, Hold’em at 6, poker at 14, roulette at 18.</li>
       <li><b>The Bank has your Altitude Card.</b> Borrow when you need to, ${money(CARD.cards[0].line)} to start, and pay it back to grow your line.</li>
-      <li><b>${money(DAILY)} free every day</b> at the Cashier, so you can always play.</li></ul>
+      <li><b>${money(ALLOW())} free every hour</b> at the Cashier (it grows as you level up), so you can always play.</li></ul>
     <div class="row end"><button class="btn-g" id="wl-go">Let’s go</button></div>`, after: el => el.querySelector('#wl-go').onclick = () => closeModal() }]);
 }
 // Test build only: jump around the climb without playing it.
@@ -4440,7 +4445,7 @@ function openSetup(o) {
     const anyStake = LIMITS[g].some(([a], i) => needFor(g, a) <= w && !stLock(g, i)) && !stLock(g, li);
     return `${o.mode === 'host' ? `<div class="rgrid"><div class="wide"><label>Game</label>${seg('game', Host.GAMES.map(x => [x, GSHORT[x]]), g)}</div><div class="wide"><label>Who can join</label>${seg('pub', [['1', 'Public: anyone can join'], ['0', 'Private: join code only']], st.pub)}</div></div>` : ''}
       ${games}<h4>Table</h4><div class="stakes">${stakes}</div>
-      ${anyStake ? '' : `<p class="warn">You have ${money(w)} in cash and chips: not enough for any table. Claim your daily allowance or comeback cash at the Cashier.</p>`}
+      ${anyStake ? '' : `<p class="warn">You have ${money(w)} in cash and chips: not enough for any table. Claim your allowance or comeback cash at the Cashier.</p>`}
       <p class="note">House odds and pay tables are in each game’s rules (the <b>?</b> at the table).</p>
       ${g === 'bac' ? '' : `<details class="adv" id="su-custom"${st.custom ? ' open' : ''}><summary>Custom table${st.custom ? ' · <b>on</b>' : ''}</summary>${custom}${st.custom ? '<button type="button" class="linkbtn" id="su-reset">Back to the table’s own rules</button>' : ''}</details>`}
       <div class="su-foot"><p class="note">${chipsTotal(chips) ? `Your ${money(chipsTotal(chips))} in chips comes with you.` : `You have no chips yet: the dealer changes your cash when you sit down.`}</p>
@@ -4618,7 +4623,7 @@ function openBuyChips(view, first) {
   const presets = [...new Set([5, 10, 20, 50].map(k => need * k).filter(v => v <= cash))].slice(0, 4);
   const def = Math.min(cash, need * 10);
   openModal(first ? 'Buy in' : 'Buy chips', [{ name: 'Buy', html: () => cash < need
-    ? `<p class="lead">You have ${money(wallet)} in cash. This table needs at least ${money(need)} to play.</p><p class="note">Claim your daily allowance at the Cashier, or try a lower table.</p><div class="row end"><button class="btn-o" id="bc-later">Not now</button><button class="btn-g" id="bc-lobby">Back to the lobby</button></div>`
+    ? `<p class="lead">You have ${money(wallet)} in cash. This table needs at least ${money(need)} to play.</p><p class="note">Claim your allowance at the Cashier, or try a lower table.</p><div class="row end"><button class="btn-o" id="bc-later">Not now</button><button class="btn-g" id="bc-lobby">Back to the lobby</button></div>`
     : `<p class="lead">${first ? 'How much would you like to buy in for?' : 'Hand the dealer cash and get chips back.'} You have <b>${money(wallet)}</b> in cash.</p>
     <div class="buyin">${presets.map(v => `<button class="bi${v === def ? ' on' : ''}" data-v="${v}"><b>${money(v)}</b><span>${Math.round(v / need)} bets</span></button>`).join('')}<button class="bi${def === cash && !presets.includes(cash) ? ' on' : ''}" data-v="all"><b>${money(cash)}</b><span>All my cash</span></button></div>
     <label class="fld">Or type an amount<input id="bc-amt" type="number" min="1" step="1" value="${def}"></label>
@@ -4686,18 +4691,18 @@ function openCashier(first) {
         el.querySelector('#co-up').onclick = () => { const before = chipCount(chips); chips = colorUp(chipsTotal(chips)); save(); Snd.chip(3); toast(`Colored up: ${before} chips became ${chipCount(chips)}.`, true); openCashier(1); renderLobby(); };
       } },
     { name: 'Rewards', html: () => {
-      const today = dayKey(Date.now()) === dayKey(econ.lastDaily || 0), worth = m2(wallet + chipsTotal(chips) + (escrow() ? escrow().amount : 0));
-      const broke = worth < 5, cool = Date.now() - (econ.lastComeback || 0) < 3600e3;
+      const aw = allowWait(), worth = m2(wallet + chipsTotal(chips) + (escrow() ? escrow().amount : 0));
+      const broke = worth < 5, bw = backWait(), cool = bw > 0;
       return `<div class="tiles">
-        <div><b>${money(DAILY)}</b><span>Daily allowance, once per day</span><button class="btn-g" id="rw-day" ${today ? 'disabled' : ''}>${today ? 'Claimed today' : 'Claim'}</button></div>
+        <div><b>${money(ALLOW())}</b><span>Allowance, every hour. Grows with your level (level ${Prog.level() + 1}: ${money(E.allowance(Prog.level() + 1))})</span><button class="btn-g" id="rw-day" ${aw ? 'disabled' : ''}>${aw ? `Back in ${waitTxt(aw)}` : 'Claim'}</button></div>
         <div><b>${money(econ.comps)}</b><span>Comps earned: about $1 for every $100 you bet</span><button class="btn-g" id="rw-comp" ${econ.comps >= 1 ? '' : 'disabled'}>Cash in comps</button></div>
-        <div><b>${money(COMEBACK)}</b><span>Comeback cash when you’re down to under $5, once an hour</span><button class="btn-g" id="rw-back" ${broke && !cool ? '' : 'disabled'}>${broke ? (cool ? 'Back soon' : 'Claim') : 'Not needed'}</button></div></div>
+        <div><b>${money(ALLOW())}</b><span>Comeback cash when you’re down to under $5, every 5 minutes</span><button class="btn-g" id="rw-back" ${broke && !cool ? '' : 'disabled'}>${broke ? (cool ? `Back in ${waitTxt(bw)}` : 'Claim') : 'Not needed'}</button></div></div>
         <p class="note">All of this is play money. Nothing here can be bought, won or cashed out for real.</p>
         <p class="note">Want a clean slate? Start a new save or reset this one under <button class="linkbtn" id="rw-saves">Saves</button>.</p>`; },
       after: el => {
-        el.querySelector('#rw-day').onclick = () => { econ.lastDaily = Date.now(); creditWallet(DAILY, `${money(DAILY)} daily allowance added to your cash.`); Snd.cash(); openCashier(2); renderLobby(); };
+        el.querySelector('#rw-day').onclick = () => { if (allowWait()) return; const a = ALLOW(); econ.lastDaily = Date.now(); creditWallet(a, `${money(a)} allowance added to your cash.`); Snd.cash(); openCashier(2); renderLobby(); };
         el.querySelector('#rw-comp').onclick = () => { const a = Math.floor(econ.comps * 100) / 100; econ.comps = m2(econ.comps - a); creditWallet(a, `${money(a)} in comps added to your cash.`); Snd.cash(); openCashier(2); renderLobby(); };
-        el.querySelector('#rw-back').onclick = () => { econ.lastComeback = Date.now(); creditWallet(COMEBACK, `${money(COMEBACK)} comeback stake added. Good luck!`); Snd.cash(); openCashier(2); renderLobby(); };
+        el.querySelector('#rw-back').onclick = () => { if (backWait()) return; const a = ALLOW(); econ.lastComeback = Date.now(); creditWallet(a, `${money(a)} comeback stake added. Good luck!`); Snd.cash(); openCashier(2); renderLobby(); };
         el.querySelector('#rw-saves').onclick = () => openSaves();
       } },
   ];
@@ -5711,7 +5716,7 @@ function renderLobby() {
   const I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100), nx = smNext(lv), near = smNear();
   const last = GAMES_INFO.find(g => g.k === settings.lastGame && tileLevel(g.k) <= lv) || GAMES_INFO[0];
   const lastL = last.k === 'slots' ? null : last.k === 'poker' ? null : LIMITS[last.k];
-  const today = dayKey(Date.now()) === dayKey(econ.lastDaily || 0), hot = Promos.hotNumber();
+  const today = allowWait() > 0, hot = Promos.hotNumber();
   const tile = g => {
     const need = tileLevel(g.k), locked = lv < need, host = mode === 'multi' && g.k !== 'slots' && g.k !== 'poker';
     const sub = g.k === 'rou' ? `Hot number ${R_.label(hot)}` : SM_SUB[g.k];
@@ -5741,7 +5746,7 @@ function renderLobby() {
       <div class="sm-side">
         <div class="sm-jp sm-glass"><small>ALTITUDE JACKPOT</small><b class="jpv">${jpMoney()}</b><span>Royal in spades wins it all · ${money(JP_BET)} Jackpot bet at any table</span></div>
         <div class="sm-today sm-glass"><h3>Today <button class="linkbtn" id="lpromos">Promotions</button></h3>
-          <div class="sm-row"><i class="sm-ri g">${SM_IC.gift}</i><span><b>Daily bonus</b><small>${today ? 'Claimed · back tomorrow' : `${money(DAILY)} ready at the Cashier`}</small></span>${today ? '<em class="ok">✓</em>' : '<button class="sm-claim" id="lday">Claim</button>'}</div>
+          <div class="sm-row"><i class="sm-ri g">${SM_IC.gift}</i><span><b>Allowance</b><small>${today ? `Claimed · back in ${waitTxt(allowWait())}` : `${money(ALLOW())} ready at the Cashier`}</small></span>${today ? '<em class="ok">✓</em>' : '<button class="sm-claim" id="lday">Claim</button>'}</div>
           <div class="sm-row"><i class="sm-ri r">${SM_IC.flame}</i><span><b>Hot number</b><small>Roulette lucky pocket of the day</small></span><span class="rn ${R_.color(hot)}">${R_.label(hot)}</span></div>
           ${near ? `<button class="sm-row sm-ach" id="lnear"><img src="${ART['ach-' + Ach.medal(near.a, near.p.step)]}" alt=""><span><b>${esc(near.a.name)}</b><small>${near.p.n.toLocaleString('en-US')} / ${near.p.next.toLocaleString('en-US')} to ${Ach.stepName(near.a, near.p.step + 1)}</small><i class="xpb"><i style="width:${Math.floor(near.r * 100)}%"></i></i></span></button>` : ''}</div></div>
     </section>

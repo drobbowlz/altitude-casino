@@ -1930,6 +1930,7 @@ const PROG = {
     draw: 0.2, wait: 5 * 60000, fee: 0.05, collect: 0.02, resume: 0.8, upgradeUnder: 0.5, onTime: 24 * 3600000, streak: 5, boost: 0.1, boostCap: 0.5,
   },
   daily: 250, comeback: 250, start: 1000,
+  allowanceMs: 3600e3, comebackMs: 300e3, // the allowance comes back every hour, comeback cash (when you're down to under $5) every 5 minutes
 };
 const LEVEL_MAX = LEVEL_COST.length + 1; // 100
 const tierIdxOf = min => { const T = PROG.tiers; for (let i = T.length - 1; i > 0; i--) if (min >= T[i].min) return i; return 0; };
@@ -2166,9 +2167,17 @@ function cosForLevel(lvl) {
 // Cosmetic rewards that open exactly at a level (for the level-up banner and the climb)
 const cosAt = lvl => { const o = []; for (const k of Object.keys(COS)) for (const it of COS[k]) if (it.how && it.how.lvl === lvl) o.push({ type: k, id: it.id, name: it.name }); return o; };
 
+// Allowance and comeback cash grow with your level: $250 at level 1, about $1,000 at 15, $2,500 at 25 (x10 every 24 levels),
+// rounded to tidy amounts. Same amount for both.
+function allowance(level) {
+  const L = Math.max(1, Math.min(LEVEL_MAX, level | 0)), raw = PROG.daily * Math.pow(10, (L - 1) / 24);
+  const step = raw < 1000 ? 50 : raw < 10000 ? 250 : raw < 100000 ? 2500 : raw < 1e6 ? 25000 : 250000;
+  return Math.max(PROG.daily, Math.round(raw / step) * step);
+}
+
 const Engine = {
   achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts,
-  COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
+  allowance, COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,

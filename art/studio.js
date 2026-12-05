@@ -1205,7 +1205,7 @@ Object.assign(SCENES, {
   async pfp2(w, h, arg) {
     await loadSla(); const [id, fr, nf] = parseFrame(arg), [icon, face, rimK, icK, gem, accent] = PFP[id]; rng = 70 + id.charCodeAt(0) + id.length * 7;
     const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = 1; scene.environment = await hdri('studio'); scene.environmentIntensity = .85;
-    scene.environmentRotation.set(0, (nf ? fr / nf : 0) * TAU + 2.2, 0);
+    scene.environmentRotation.set(0, 2.2, 0); // fixed: a turning studio photo sweeps its bright windows through the reflections and flashes the coin
     const leg = !!gem, myth = !!accent, grp = new THREE.Group();
     // the face: colour, and an engraved guilloche (rings and, for legendary pieces, a sunburst) as a normal map
     const [fc, g] = cv(1024, 1024), [hc, hg] = cv(1024, 1024);
@@ -1224,19 +1224,21 @@ Object.assign(SCENES, {
     rimM.side = THREE.DoubleSide; const rim = new THREE.Mesh(new THREE.LatheGeometry(prof, 200), rimM); rim.rotation.x = Math.PI / 2; grp.add(rim);
     const bead = new THREE.Mesh(new THREE.TorusGeometry(.865, .018, 16, 220), myth ? new THREE.MeshPhysicalMaterial({ color: accent, emissive: accent, emissiveIntensity: 2.2, roughness: .3 }) : rimM); bead.position.z = .005; grp.add(bead);
     
-    if (leg) for (let i = 0; i < (myth ? 12 : 8); i++) { const n = myth ? 12 : 8, a = i / n * TAU + Math.PI / 2, gm = new THREE.Mesh(BRILLIANT, gemMat(gem)); gm.scale.setScalar(myth ? 1.35 : 1.15); gm.rotation.x = Math.PI / 2; gm.position.set(Math.cos(a) * .99, Math.sin(a) * .99, .13); grp.add(gm);
+    if (leg) for (let i = 0; i < (myth ? 12 : 8); i++) { const n = myth ? 12 : 8, a = i / n * TAU + Math.PI / 2, gm = new THREE.Mesh(BRILLIANT, gemMat(gem)); gm.userData.gi = i; gm.scale.setScalar(myth ? 1.35 : 1.15); gm.rotation.x = Math.PI / 2; gm.position.set(Math.cos(a) * .99, Math.sin(a) * .99, .13); grp.add(gm);
       const bz = new THREE.Mesh(new THREE.TorusGeometry(myth ? .112 : .097, .015, 12, 40), rimM); bz.position.set(Math.cos(a) * .99, Math.sin(a) * .99, .115); grp.add(bz); }
-    if (myth) for (let i = 0; i < 32; i++) { const a = i / 32 * TAU, ray = new THREE.Mesh(new THREE.BoxGeometry(.01, .16 + (i % 2) * .1, .008), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.4 })); ray.position.set(Math.cos(a) * .74, Math.sin(a) * .74, .01); ray.rotation.z = a - Math.PI / 2; grp.add(ray); }
+    if (myth) for (let i = 0; i < 32; i++) { const a = i / 32 * TAU, ray = new THREE.Mesh(new THREE.BoxGeometry(.01, .16 + (i % 2) * .1, .008), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.4 })); ray.position.set(Math.cos(a) * .74, Math.sin(a) * .74, .01); ray.userData.ray = i; ray.rotation.z = a - Math.PI / 2; grp.add(ray); }
     // the emblem: deeply bevelled metal, enamel, or real glass for crystal pieces
     const imM = icK === 'crystal' ? M2.crystal('#9fdcff') : icK === 'ivory' ? M2.ivory() : icK === 'iri' ? M2.iri() : icK === 'silver' ? M2.silver() : M2.gold();
     if (icK === 'iri' || icK === 'silver') imM.roughness = .3; // satin, so a head-on emblem catches the side lights instead of mirroring the dark
     const im = iconMesh(icon, myth ? 1.1 : 1.18, .26, imM, .055); im.position.z = 0; grp.add(im);
     scene.add(grp);
     const k = (nf ? fr / nf : 0) * TAU, cam = new THREE.PerspectiveCamera(13, w / h, .1, 100); cam.position.set(0, 0, 10.4); cam.lookAt(0, 0, 0);
-    // animated loops: the coin tilts gently so gems and rim catch the light, the key light drifts a little, the fill stays put
-    // (lights swinging through the middle reflect straight off the glossy face and flash it white); frame 0 is the still
-    if (nf) grp.rotation.set(0, (1 - Math.cos(k)) * .07, Math.sin(k) * .05); // turns away from the key light and back, with a slight roll
-    softbox(scene, cam, 6, 5, 7, [-6.5 - (1 - Math.cos(k)) * .8, 7 + Math.sin(k) * .4, -2]); softbox(scene, cam, 2.5, 9, 5, [7 * Math.cos(2), -1.5, -3], '#dfe9ff');
+    // animated loops: the coin and the lights stay exactly as in the still (anything that changes how the glossy face reflects
+    // the lights flashes it); each gem spins on its own axis (an 8-sided cut repeats every 45°, so the loop is seamless) and,
+    // on mythic coins, a wave of light runs round the rays
+    if (nf) grp.traverse(o => { if (o.geometry === BRILLIANT) o.rotation.y += k / 8 + (o.userData.gi || 0) * .37; if (o.userData.ray != null) o.material.emissiveIntensity = 1.4 * (.7 + .3 * Math.sin(k - o.userData.ray / 32 * TAU * 2)); });
+    softbox(scene, cam, 6, 5, 7, [-6.5, 7, -2]); softbox(scene, cam, 2.5, 9, 5, [7 * Math.cos(2), -1.5, -3], '#dfe9ff');
+    if (nf) { const gl = new THREE.PointLight('#fff4e0', 2.2, 1.4, 2); gl.position.set(Math.cos(k + 2.3) * 1.18, Math.sin(k + 2.3) * 1.18, .32); scene.add(gl); } // a glint running round the bezel at a grazing angle
     return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 5, tb: 6 });
   },
   // Trophies, studio 2.0: a glass or metal cup with sculpted handles on veined marble, an engraved plaque

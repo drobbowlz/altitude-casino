@@ -970,7 +970,7 @@ function backImg(col) {
       ${corner(28, 28, 0)}${corner(222, 28, 90)}${corner(222, 322, 180)}${corner(28, 322, 270)}
       <g fill="none" stroke="#f4e6c4" stroke-opacity=".38" stroke-width=".55">${ros}</g><g fill="none" stroke="#f4e6c4" stroke-opacity=".5" stroke-width=".5">${ros2}</g>
       <circle cx="125" cy="175" r="38" fill="${col}" stroke="#f4e6c4" stroke-width="2"/><circle cx="125" cy="175" r="33" fill="none" stroke="#f4e6c4" stroke-opacity=".6" stroke-width=".7"/>
-      <path d="M125 151 141 189h-7.2l-2.8-7h-12l-2.8 7H109zM121.6 175.4h6.8l-3.4-9z" fill="#f4e6c4"/><path d="M104 190h42" stroke="#f4e6c4" stroke-width="1.2"/></svg>`);
+      <path d="M102.5 190.3 111.2 175.5 114.9 179.7 118.6 190.3zM147.5 190.3 139.7 172.3 136.5 176.5 131.9 190.3z" fill="#f4e6c4" fill-opacity=".62"/><path d="M110.7 190.3 124.3 159.0 125.7 159.0 139.3 190.3 134.2 190.3 129.8 179.9 120.2 179.9 115.8 190.3zM122.0 175.5 125.0 168.2 128.0 175.5z" fill="#f4e6c4" fill-rule="evenodd"/><path d="M121.9 166.1 124.3 159.0 125.7 159.0 128.1 166.1 126.6 165.0 125.0 166.6 123.6 164.7z" fill="#fff"/><path d="M98 193.8h54" stroke="#f4e6c4" stroke-width="1.2"/></svg>`); // the summit emblem (same outline as the 3D logo)
   }
   return backURL[col];
 }
@@ -992,6 +992,9 @@ const flipUp = (el, up = true) => {
   d.insertAdjacentHTML('beforeend', pat('txFelt', 'felt', 300) + pat('txLeather', 'leather', 220) + pat('txWood', 'wood', 420, ' patternTransform="scale(1 .5)"')
     + '<radialGradient id="lampPool" cx=".5" cy=".32" r=".75"><stop offset="0" stop-color="#fff2d6" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>');
   for (const k in ART) document.documentElement.style.setProperty('--art-' + k, `url(${ART[k]})`);
+  // 4K pictures: the desktop game and the test file carry them; the web page fetches them only on big screens
+  if (WEB && typeof ART4K !== 'undefined' && ART4K.length && Math.max(screen.width, screen.height) * (devicePixelRatio || 1) >= 2400)
+    for (const k of ART4K) fetch('/img4k/' + k + '.webp').then(r => r.ok ? r.blob() : null).then(b => { if (!b) return; const old = ART[k]; ART[k] = URL.createObjectURL(b); document.documentElement.style.setProperty('--art-' + k, `url(${ART[k]})`); for (const im of document.querySelectorAll('img')) if (im.src === old) im.src = ART[k]; /* pictures already on screen sharpen in place */ }).catch(() => { /* keep HD */ });
 })();
 
 /* ---------- chips ---------- */
@@ -1252,7 +1255,7 @@ const AVATARS = [
   { n: 'Whale', a: ['#16a5a5', '#03383f'], c: 5, s: `<path d="M18 58c0-15 18-22 36-18 12 3 18 10 26 4l7-6-2 18c-6 14-24 19-40 17-15-1-27-6-27-15z" fill="${W_}"/><circle cx="32" cy="55" r="2.6" fill="#03383f"/><path d="M28 65c6 3 14 3 20 0" fill="none" stroke="#03383f" stroke-width="2" stroke-linecap="round"/><path d="M42 36V24M42 26c-4-4-8-4-11-2M42 26c4-4 8-4 11-2" fill="none" stroke="${G_}" stroke-width="3" stroke-linecap="round"/>` },
   { n: 'Poker face', a: ['#f0a63a', '#7a3e00'], c: 4, s: `<circle cx="50" cy="52" r="30" fill="#ffd88a"/><path d="M22 44h56v4c0 10-8 14-15 12-6-2-8-8-9-11h-8c-1 3-3 9-9 11-7 2-15-2-15-12z" fill="#111"/><path d="M28 48l6-3M60 48l6-3" stroke="#fff" stroke-width="2" opacity=".6"/><path d="M40 70h20" stroke="#6a3a00" stroke-width="3.5" stroke-linecap="round"/>` },
 ];
-function avatarHTML(av, cls = '', cos) { av = av || {}; const A = AVATARS[av.i | 0] || AVATARS[0], bd = cos && cos.b && cos.b !== 'none' ? ' bd bd-' + cos.b : '', pf = cos && cos.p && cos.p !== 'none' && ART['pfp-' + cos.p];
+function avatarHTML(av, cls = '', cos) { av = av || {}; const A = AVATARS[av.i | 0] || AVATARS[0], bd = cos && cos.b && cos.b !== 'none' ? ' bd bd-' + cos.b : '', pf = cos && cos.p && cos.p !== 'none' && ((!document.documentElement.classList.contains('rm') && ART['pfpa-' + cos.p]) || ART['pfp-' + cos.p]);
   if (pf) return `<span class="av pfp ${cls}${bd}"><img src="${pf}" alt="" draggable="false"></span>`; return `<span class="av ${cls}${bd}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg></span>`; }
 const avatarOf = i => ({ i, c: (AVATARS[i] || AVATARS[0]).c });
 function escrow() { return store.get('escrow', null); }
@@ -6070,7 +6073,7 @@ function openPoker(tab = 0) {
   ], tab);
 }
 
-const LOGO = `<div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#15110d" stroke="#c9a04a" stroke-width="1.4"/><path d="M20 7 31 32h-5.4l-2.1-5.2h-7l-2.1 5.2H9zM18 22.6h4l-2-5.2z" fill="#e3c27a"/></svg><div><b>ALTITUDE</b><small>CASINO</small></div></div>`;
+const LOGO = ART.logo ? `<div class="logo r2"><img src="${ART.logo}" alt="">${ART.wordmark ? `<img class="lw" src="${ART.wordmark}" alt="Altitude Casino">` : '<b>Altitude</b>'}</div>` : `<div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#15110d" stroke="#c9a04a" stroke-width="1.4"/><path d="M20 7 31 32h-5.4l-2.1-5.2h-7l-2.1 5.2H9zM18 22.6h4l-2-5.2z" fill="#e3c27a"/></svg><div><b>ALTITUDE</b><small>CASINO</small></div></div>`;
 // The games on the floor, by kind. A new game (a card game, a wheel, or a machine such as slots) is added here, with its
 // view class and setup, and the lobby, the category tabs and the menus pick it up.
 const CATS = [{ k: 'all', name: 'All games' }, { k: 'cards', name: 'Card games' }, { k: 'table', name: 'Wheel & dice' }, { k: 'machines', name: 'Machines' }];
@@ -6316,7 +6319,7 @@ function renderLobby() {
   };
   L.innerHTML = `<div class="lob sum">
     <header class="sm-nav sm-glass">
-      <div class="sm-brand"><i>${SM_IC.mtn}</i><span>ALTITUDE</span></div>
+      <div class="sm-brand">${ART.logo ? `<img class="sm-emb" src="${ART.logo}" alt="">` : `<i>${SM_IC.mtn}</i>`}${ART.wordmark ? `<img class="sm-word" src="${ART.wordmark}" alt="Altitude">` : '<span>ALTITUDE</span>'}</div>
       <nav class="sm-links"><button class="on" data-go="top">Home</button><button data-go="floor">Tables</button><button data-go="slots">Slots</button><button data-go="poker">Poker</button><button data-go="live">Live<i class="sm-ld"></i></button></nav>
       <div class="sm-sp"></div>
       ${escrow() ? `<div class="sm-cur esc" title="Chips you left at a table"><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}

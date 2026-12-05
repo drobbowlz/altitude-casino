@@ -5,9 +5,14 @@ html=(s/'index.html').read_text()
 import base64 as _b, json as _j
 _art={f.stem:_b.b64encode(f.read_bytes()).decode() for f in sorted((s/'img').glob('*.webp'))}
 _cards=_j.loads((s/'cards.json').read_text())
-ART_JS=('const ART=(()=>{const b='+_j.dumps(_art,separators=(',',':'))+',o={};for(const k in b){const t=atob(b[k]),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);'
-  'o[k]=URL.createObjectURL(new Blob([u],{type:"image/webp"}));}return o})();\n'
-  'const CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
+# 4K versions of the big pictures (art/render.py --4k writes src/img4k): the desktop page and the test file carry them;
+# the phone/web page carries the HD ones and fetches 4K only on big screens (server/public/img4k).
+_art4k={f.stem:_b.b64encode(f.read_bytes()).decode() for f in sorted((s/'img4k').glob('*.webp'))} if (s/'img4k').exists() else {}
+def _artjs(a, k4):
+    return ('const ART=(()=>{const b='+_j.dumps(a,separators=(',',':'))+',o={};for(const k in b){const t=atob(b[k]),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);'
+      'o[k]=URL.createObjectURL(new Blob([u],{type:"image/webp"}));}return o})();\n'
+      'const ART4K='+_j.dumps(k4)+';\nconst CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
+ART_JS=_artjs(_art, sorted(_art4k)); ART_JS4K=_artjs({**_art, **_art4k}, [])
 html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text()).replace('/*ART*/',ART_JS)
 pathlib.Path('dist').mkdir(exist_ok=True)
 pathlib.Path('dist/index.html').write_text(html)
@@ -30,12 +35,13 @@ for fam,pkg,slug,ws in faces:
         css+="@font-face{font-family:'%s';font-style:normal;font-weight:%d;font-display:block;src:url(data:font/woff2;base64,%s) format('woff2')}\n"%(fam,w,base64.b64encode(f.read_bytes()).decode())
 d=html
 start=d.index('<link rel="preconnect"'); end=d.index('rel="stylesheet">')+len('rel="stylesheet">')
+d=d.replace(ART_JS, ART_JS4K, 1)
 d=d[:start]+'<link rel="icon" type="image/png" href="/favicon.ico">\n<style>\n'+css+'</style>\n<script>window.__DESKTOP=true;</script>'+d[end:]
 web=html[:start]+'<style>\n'+css+'</style>'+html[end:]  # the web build carries its own fonts too, so it looks the same offline or behind a strict network
 pathlib.Path('dist/index.html').write_text(web)
 print('web page with fonts', len(web)//1024, 'KB')
 # ---- a separate test build (dist/test.html): its own saves, "online" tables run inside the page, test tools on ----
-test=web.replace('<title>Altitude Casino</title>', '<title>Altitude Casino · TEST</title>\n<script>window.__TEST=true;</script>', 1)
+test=web.replace('<title>Altitude Casino</title>', '<title>Altitude Casino · TEST</title>\n<script>window.__TEST=true;</script>', 1).replace(ART_JS, ART_JS4K, 1)
 assert '__TEST' in test
 pathlib.Path('dist/test.html').write_text(test)
 d=d.replace('<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">','<meta name="viewport" content="width=device-width, initial-scale=1">')
@@ -44,7 +50,7 @@ pathlib.Path('desktop/launcher').mkdir(parents=True,exist_ok=True)
 pathlib.Path('desktop/launcher/casino.html').write_text(d)
 print('desktop page', len(d)//1024, 'KB')
 # ---- the launcher window (library, downloads, settings) ----
-_la={k:'data:image/webp;base64,'+_art[f] for k,f in [('hero','hero-wide'),('bj','cover-bj'),('uth','cover-uth'),('rou','cover-rou'),('craps','cover-craps'),('bac','cover-bac'),('tcp','cover-tcp')]}
+_la={k:'data:image/webp;base64,'+(_art4k.get(f) or _art[f]) for k,f in [('hero','hero-wide'),('bj','cover-bj'),('uth','cover-uth'),('rou','cover-rou'),('craps','cover-craps'),('bac','cover-bac'),('tcp','cover-tcp')]}
 lh=(s/'launcher.html').read_text().replace('/*FONTS*/', css).replace('/*LAUNCHART*/{}', _j.dumps(_la))
 pathlib.Path('desktop/launcher/launcher.html').write_text(lh)
 pathlib.Path('dist/launcher.html').write_text(lh)
@@ -63,17 +69,24 @@ phone=phone.replace('content="width=device-width, initial-scale=1, maximum-scale
 assert '__WEB' in phone
 (pub/'index.html').write_text(phone)
 (pub/'version.json').write_text(_j.dumps({'version': ver}))
+(pub/'img4k').mkdir(exist_ok=True)
+for f in (pub/'img4k').glob('*.webp'):
+    if f.stem not in _art4k: f.unlink()
+for k in _art4k: (pub/'img4k'/(k+'.webp')).write_bytes(_b.b64decode(_art4k[k]))
 (pub/'manifest.webmanifest').write_text(_j.dumps({'name': 'Altitude Casino', 'short_name': 'Altitude', 'start_url': '/', 'scope': '/', 'display': 'standalone',
   'orientation': 'any', 'background_color': '#120c08', 'theme_color': '#120c08', 'description': 'Real casino rules and real odds. Play money only.',
   'icons': [{'src': '/icon-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': '/icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
             {'src': '/icon-maskable.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]}, indent=1))
 # The home-screen icons are made from the launcher icon once and committed; a machine without Pillow keeps them as they are.
 _icons=[(192, .06, 'icon-192.png'), (512, .06, 'icon-512.png'), (512, .16, 'icon-maskable.png'), (180, .08, 'apple-touch-icon.png')]
-if not all((pub/n).exists() for _, _, n in _icons):
+# 2.0: once the rendered logo tile exists (src/img/logo-tile.webp), the icons come from it, on the tile's own navy.
+_tile=s/'img'/'logo-tile.webp'
+if not all((pub/n).exists() for _, _, n in _icons) or (_tile.exists() and any((pub/n).stat().st_mtime < _tile.stat().st_mtime for _, _, n in _icons if (pub/n).exists())):
     from PIL import Image
-    _ic=Image.open('desktop/launcher/icon_1024.png').convert('RGBA')
+    _ic=Image.open(_tile if _tile.exists() else 'desktop/launcher/icon_1024.png').convert('RGBA')
+    _bgc=(12, 20, 40, 255) if _tile.exists() else (18, 12, 8, 255)
     for size, pad, name in _icons:
-        bg=Image.new('RGBA', (size, size), (18, 12, 8, 255)); inner=int(size*(1-2*pad)); im=_ic.resize((inner, inner), Image.LANCZOS)
+        bg=Image.new('RGBA', (size, size), _bgc); inner=int(size*(1-2*pad)); im=_ic.resize((inner, inner), Image.LANCZOS)
         bg.alpha_composite(im, ((size-inner)//2, (size-inner)//2)); bg.convert('RGB').save(pub/name, optimize=True)
 print('phone page', len(phone)//1024, 'KB, version', ver)
 # ---- the developer console (Altitude Dev): the page is built into desktop/devtool/AltitudeDev.exe ----

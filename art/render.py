@@ -9,8 +9,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]; OUT = ROOT / 'src' / 'img'; 
 JOBS = {  # name: (scene, width, height, arg, webp quality)
     'hero': ('hero', 2400, 1000, None, 80), 'hero-wide': ('hero', 2800, 880, 'wide', 78), 'cover-bj': ('bj', 1600, 900, None, 80), 'cover-uth': ('uth', 1600, 900, None, 80), 'cover-rou': ('rou', 1600, 900, None, 80),
     'tray': ('tray', 1200, 216, None, 82), 'wheel-bowl': ('wheelBowl', 1024, 1024, None, 84), 'wheel-rotor': ('wheelRotor', 1024, 1024, None, 86), **{f'room-{t}': ('room', 1920, 1080, t, 72) for t in ('low', 'main', 'high', 'salon', 'pres')},
-    **{f'chipv-{v}': ('chipview', 256, 236, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000)}, 'shuffler': ('shuffler', 440, 330, None, 86),
-    **{f'chip-{v}': ('chiptop', 256, 256, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000)},
+    **{f'chipv-{v}': ('chipview', 320, 295, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000)}, 'shuffler': ('shuffler', 440, 330, None, 86),
+    **{f'chip-{v}': ('chiptop', 320, 320, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000)},
     'cover-craps': ('craps', 1600, 900, None, 80), 'cover-bac': ('bac', 1600, 900, None, 80), 'cover-tcp': ('tcp', 1600, 900, None, 80),
     **{f'die-{v}': ('dieface', 160, 160, v, 90) for v in range(1, 7)},
     **{f'sl-{m}-{y}': ('slsym', 220, 220, f'{m}:{y}', 86) for m in ('dragon', 'fire', 'goal') for y in ('W', 'S', 'P1', 'P2', 'P3', 'P4')},
@@ -29,8 +29,26 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     **{f'emo-{k}': ('emote', 160, 160, k, 88) for k in ('gg', 'nice', 'fire', 'wow', 'luck', 'ouch', 'lol', 'money', 'rain', 'dice', 'crown', 'rocket', 'dragon', 'whale', 'shock', 'jackpot', 'ice', 'champ', 'ggm')},
     **{f'btn-{c}': ('button', 256, 256, c, 90) for c in ('green', 'red', 'gold', 'blue', 'slate', 'teal', 'ivory', 'violet')}, 'mode-solo': ('modesolo', 1400, 820, None, 80), 'mode-multi': ('modemulti', 1400, 820, None, 80), 'puck-on': ('puck', 128, 128, 'on', 90), 'puck-off': ('puck', 128, 128, 'off', 90),
 }
-# Studio 2.0 jobs: name: (scene, w, h, arg, quality, samples, frames). frames > 0 makes an animated WebP loop.
-JOBS2 = {}
+# 4K versions of the big pictures (--4k writes them to src/img4k; the pages pick them up, see build.py)
+K4 = {'menu-alpine': (3840, 2160), 'hero': (3840, 1600), 'hero-wide': (3840, 1207), **{f'room-{t}': (3840, 2160) for t in ('low', 'main', 'high', 'salon', 'pres')},
+  **{f'sl-bg-{m}': (3840, 2400) for m in ('dragon', 'fire', 'goal')}, **{f'pk-{t}-L': (3000, 1880) for t in ('low', 'main', 'high', 'salon', 'pres')}, **{f'pk-{t}-P': (1880, 3000) for t in ('low', 'main', 'high', 'salon', 'pres')},
+  **{f'cover-{g}': (2560, 1440) for g in ('bj', 'uth', 'rou', 'craps', 'bac', 'tcp', 'slots', 'poker')}, 'mode-solo': (2400, 1406), 'mode-multi': (2400, 1406),
+  'tray': (2400, 432), 'shuffler': (880, 660), **{f'sl-pot-{c}': (520, 520) for c in 'rgb'},
+  **{n: (480, 480) for n in [f'sl-{m}-{y}' for m in ('dragon', 'fire', 'goal') for y in ('W', 'S', 'P1', 'P2', 'P3', 'P4')] + [f'sl-{m}-{y}' for m in ('dragon', 'goal') for y in ('A', 'K', 'Q', 'J', 'T', 'N', 'O')] + [f'sl-fire-{y}' for y in ('Or', 'Og', 'Ob', 'Oy')]},
+  'wheel-bowl': (2048, 2048), 'wheel-rotor': (2048, 2048), **{f'card-{k}': (1800, 1200) for k in ('silver', 'gold', 'platinum', 'black')}}
+# Studio 2.0 jobs: name: (scene, w, h, arg, quality, samples, frames, path-trace an older scene). frames > 0 makes an animated WebP loop.
+PFP_IDS = ('ace', 'dice', 'chest', 'bandit', 'crown', 'lion', 'wolf', 'shark', 'eagle', 'rocket', 'royal', 'dragon', 'diamond', 'whale', 'skull', 'pegasus', 'galaxy', 'unicorn', 'griffin', 'jewels')
+TROPHY = {'s7': 'cup:bronze:calendar:Week Warrior', 's30': 'cup:silver:calendar:Monthly Regular', 's100': 'cup:gold:laurel-crown:Centurion', 's365': 'cup:crystal:aztec-calendar-sun:A Year at the Summit',
+  'l25': 'obelisk:bronze:mountains:Base Camp', 'l50': 'obelisk:silver:mountain-climbing:Halfway Up', 'l75': 'obelisk:gold:peaks:Above the Clouds', 'l100': 'obelisk:obsidian:mountaintop:The Summit',
+  'd10': 'star:bronze:hourglass:Daily Grind', 'd100': 'star:gold:hourglass:Hundred Days', 'w10': 'cup:silver:laurels:Weekly Warrior', 'w52': 'cup:crystal:champions:Season Champion',
+  'm1': 'cup:gold:money-stack:Millionaire', 'm100': 'obelisk:obsidian:crown-coin:Midas', 'p1500': 'star:gold:star-medal:Collector', 'p4000': 'star:crystal:diamond-trophy:Hall of Fame', 'all': 'star:silver:compass:Grand Tour'}
+JOBS2 = {**{f'pfp-{k}': ('pfp2', 320, 320, k, 88, 128, 0, False) for k in PFP_IDS},
+  **{f'pfpa-{k}': ('pfp2', 192, 192, k, 82, 64, 16, False) for k in ('galaxy', 'unicorn', 'griffin', 'jewels')},  # Mythic pictures move
+  **{f'tr-{k}': ('trophy2', 300, 375, a, 88, 128, 0, False) for k, a in TROPHY.items()},
+  'logo': ('logo', 640, 640, '', 90, 160, 0, False), 'logo-tile': ('logo', 512, 512, 'tile', 92, 128, 0, False), 'wordmark': ('wordmark', 1200, 174, 'ALTITUDE', 92, 128, 0, False),
+  **{f'medal-{b}': ('medal', 192, 192, b, 90, 80, 0, True) for b in ('normal', 'high', 'mega', 'pres')},
+  **{f'ach-{b}': ('medal', 160, 160, b, 90, 80, 0, True) for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')},
+  **{f'ach-{c}-{b}': ('medal', 160, 160, f'{b}:{c}', 90, 80, 0, True) for c in ('bj', 'uth', 'tcp', 'rou', 'bac', 'craps') for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')}}
 def fonts_css():
     import re
     fp = ROOT / 'desktop/fontpkgs'; css = ''
@@ -49,24 +67,25 @@ async def main(names):
             pt = '--pt' in sys.argv
             for name in names:
                 if name in JOBS2:  # path traced, maybe animated
-                    scene, w, h, arg, q, samples, frames = JOBS2[name]; t = time.time(); ims = []
+                    scene, w, h, arg, q, samples, frames, old = JOBS2[name]; t = time.time(); ims = []
                     for f in range(max(1, frames)):
-                        await pg.evaluate('n => { window.PT_MODE.samples = n; }', samples)
+                        await pg.evaluate('([n, old]) => Object.assign(window.PT_MODE, { samples: n, denoise: {}, on: old, env: .6, softbox: old ? 3 : 0, hdri: "studio" })', [samples, old])
                         url = await pg.evaluate('([s, w, h, a]) => renderScene(s, w, h, a)', [scene, w, h, f'{arg}@{f}/{frames}' if frames else arg])
                         ims.append(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))).convert('RGBA'))
                         await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)
                     if frames: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6, save_all=True, append_images=ims[1:], duration=int(2400 / frames), loop=0)
                     else: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6)
                     print(f'{name}: {w}x{h}{f" x{frames} frames" if frames else ""}, {(OUT / f"{name}.webp").stat().st_size // 1024} KB, {time.time() - t:.0f}s'); continue
-                scene, w, h, arg, q = JOBS[name]; t = time.time()
+                scene, w, h, arg, q = JOBS[name]; t = time.time(); out = OUT
+                if '--4k' in sys.argv and name in K4: w, h = K4[name]; out = OUT.parent / 'img4k'; out.mkdir(exist_ok=True)
                 if pt: await pg.evaluate('() => { window.PT_MODE.on = true; window.PT_MODE.samples = 256; }')
                 url = await pg.evaluate('([s, w, h, a]) => renderScene(s, w, h, a)', [scene, w, h, arg])
                 im = Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1])))
                 if name.startswith('card-'):  # the credit card: cropped to the card itself (plus its shadow), so the page can print on its face
-                    a = im.convert('RGBA').split()[3].point(lambda v: 255 if v > 200 else 0); bb = a.getbbox(); pad = 14
+                    a = im.convert('RGBA').split()[3].point(lambda v: 255 if v > 200 else 0); bb = a.getbbox(); pad = round(14 * im.width / 1200)  # same shape at any size
                     im = im.crop((max(0, bb[0] - pad), max(0, bb[1] - pad), min(im.width, bb[2] + pad), min(im.height, bb[3] + pad)))
-                im.save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6)
-                print(f'{name}: {w}x{h}, {(OUT / f"{name}.webp").stat().st_size // 1024} KB, {time.time() - t:.0f}s', errs[-1:] if errs else '')
+                im.save(out / f'{name}.webp', 'WEBP', quality=q, method=6)
+                print(f'{name}: {w}x{h}, {(out / f"{name}.webp").stat().st_size // 1024} KB, {time.time() - t:.0f}s', errs[-1:] if errs else '', flush=True)
                 await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)
             await b.close()
     finally: srv.kill()

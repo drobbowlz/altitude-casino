@@ -9,7 +9,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
-import { WebGLPathTracer, PhysicalCamera } from 'three-gpu-pathtracer';
+import { WebGLPathTracer, PhysicalCamera, DenoiseMaterial } from 'three-gpu-pathtracer';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const TAU = Math.PI * 2;
 let rng = 1; const rnd = () => (rng = (rng * 16807) % 2147483647) / 2147483647; // repeatable randomness
@@ -58,8 +59,8 @@ const CHIPS = {
   5000000: { c: '#0f5c4e', e: '#f6e7b2', t: '#073a31', in: '#f3efe2' }, 10000000: { c: '#4b1468', e: '#e9e9f2', t: '#2b0a3d', in: '#f6e7b2' },
 };
 const chipLabel = v => v >= 1e6 ? v / 1e6 + 'M' : v >= 1000 ? v / 1000 + 'K' : String(v);
-function chipFaceCanvas(v, S = 1024) {
-  const D = CHIPS[v], [c, g] = cv(S, S), C = S / 2, R = S / 2;
+function chipFaceCanvas(v, S = 1024, foilCol) {
+  const D0 = CHIPS[v], D = foilCol ? Object.assign({}, D0, { t: foilCol }) : D0, [c, g] = cv(S, S), C = S / 2, R = S / 2;
   g.fillStyle = D.c; g.beginPath(); g.arc(C, C, R, 0, TAU); g.fill();
   // edge spots: six rectangular inserts, each with a thin inlaid line, as on clay chips
   for (let k = 0; k < 6; k++) {
@@ -73,16 +74,50 @@ function chipFaceCanvas(v, S = 1024) {
   g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = S * .004; g.beginPath(); g.arc(C, C, R * .755, 0, TAU); g.stroke();
   const ir = R * .6; const ig = g.createRadialGradient(C - ir * .2, C - ir * .3, ir * .1, C, C, ir); ig.addColorStop(0, '#fffdf6'); ig.addColorStop(1, D.in || '#efe8d6');
   g.fillStyle = ig; g.beginPath(); g.arc(C, C, ir, 0, TAU); g.fill();
-  g.strokeStyle = D.c; g.lineWidth = S * .012; g.beginPath(); g.arc(C, C, ir * .93, 0, TAU); g.stroke();
-  g.strokeStyle = '#b8954a'; g.lineWidth = S * .004; g.beginPath(); g.arc(C, C, ir * .86, 0, TAU); g.stroke();
+  g.strokeStyle = foilCol || D.c; g.lineWidth = S * .012; g.beginPath(); g.arc(C, C, ir * .93, 0, TAU); g.stroke();
+  g.strokeStyle = foilCol || '#b8954a'; g.lineWidth = S * .004; g.beginPath(); g.arc(C, C, ir * .86, 0, TAU); g.stroke();
   // lettering around the inlay
   g.fillStyle = D.t; g.font = `600 ${S * .042}px Cinzel, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const arc = (txt, rad, start, dir) => { const chars = txt.split(''), step = dir * .13; let a = start - step * (chars.length - 1) / 2; for (const ch of chars) { g.save(); g.translate(C + Math.sin(a) * rad, C - Math.cos(a) * rad); g.rotate(dir > 0 ? a : a + Math.PI); g.fillText(ch, 0, 0); g.restore(); a += step; } };
+  const arc = (txt, rad, start, dir) => { // letters spaced by their own widths, so a narrow I doesn't leave a gap
+    const ch = txt.split(''), aw = ch.map(x => g.measureText(x).width / rad), gap = .05, steps = ch.slice(1).map((_, i) => (aw[i] + aw[i + 1]) / 2 + gap), tot = steps.reduce((a, b) => a + b, 0);
+    let a = start - dir * tot / 2; ch.forEach((x, i) => { g.save(); g.translate(C + Math.sin(a) * rad, C - Math.cos(a) * rad); g.rotate(dir > 0 ? a : a + Math.PI); g.fillText(x, 0, 0); g.restore(); if (i < steps.length) a += dir * steps[i]; }); };
   arc('ALTITUDE', ir * .72, 0, 1); arc('CASINO', ir * .72, Math.PI, -1);
-  g.fillStyle = D.t; g.font = `700 ${S * (chipLabel(v).length > 3 ? .13 : chipLabel(v).length > 2 ? .16 : .2)}px Cinzel, Georgia, serif`; g.fillText(chipLabel(v), C, C + S * .012);
+  g.fillStyle = D.t; g.font = `700 ${S * (chipLabel(v).length > 3 ? .13 : chipLabel(v).length > 2 ? .16 : .2)}px Cinzel, Georgia, serif`;
+  if (v >= 1000) { // foil chips: a printed outline in the chip's colour around the stamping, so the foil reads on the cream inlay
+    const lum = h => { const n = parseInt(h.slice(1), 16); return (.3 * (n >> 16) + .59 * (n >> 8 & 255) + .11 * (n & 255)) / 255; }, ol = lum(D.c) > .45 ? D.t : D.c;
+    g.strokeStyle = ol; g.lineJoin = 'round'; g.lineWidth = S * .016; g.strokeText(chipLabel(v), C, C + S * .05); chipSummit(g, C, C - S * .105, S * .064, ol); g.fillStyle = ol; }
+  g.fillText(chipLabel(v), C, C + S * .05);
+  chipSummit(g, C, C - S * .105, S * .055, D.t); // the casino's emblem above the value
   for (const s of [-1, 1]) { g.save(); g.translate(C + s * ir * .62, C); g.rotate(Math.PI / 4); g.fillStyle = '#b8954a'; g.fillRect(-S * .012, -S * .012, S * .024, S * .024); g.restore(); }
   grain(g, S, S, 9);
   return c;
+}
+// The Altitude emblem (the A that is a summit) drawn flat, for chip inlays
+function chipSummit(g, x, y, k, col) {
+  g.save(); g.translate(x, y); g.scale(k, -k); g.fillStyle = col;
+  const P = [[-.62, -.62], [-.03, .74], [.03, .74], [.62, -.62], [.4, -.62], [.21, -.17], [-.21, -.17], [-.4, -.62]];
+  g.beginPath(); P.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath(); g.moveTo(-.13, .02); g.lineTo(0, .34); g.lineTo(.13, .02); g.closePath(); g.fill('evenodd');
+  g.beginPath(); g.moveTo(-.98, -.62); g.lineTo(-.6, .02); g.lineTo(-.44, -.16); g.lineTo(-.28, -.62); g.closePath(); g.moveTo(.98, -.62); g.lineTo(.64, .16); g.lineTo(.5, -.02); g.lineTo(.3, -.62); g.closePath(); g.globalAlpha = .7; g.fill(); g.restore();
+}
+// Chip relief and foil (Studio 2.0): a height map (moulded ring of card suits, raised inlay rim and insert edges, clay speckle) and a
+// metal/roughness map where the value and rings are hot-stamped foil: gold from $1K, a colour-shifting holographic foil from $1M.
+const SUIT = ['♠', '♥', '♦', '♣'];
+function chipReliefCanvas(v, S = 1024) {
+  const [c, g] = cv(S, S), C = S / 2, R = S / 2; g.fillStyle = '#7a7a7a'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < S * S / 60; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '255,255,255' : '0,0,0'},${.08 + rnd() * .12})`; g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2, 1 + rnd() * 2); } // clay grain
+  g.font = `700 ${S * .05}px "DejaVu Sans", serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let k = 0; k < 24; k++) { const a = k / 24 * TAU + TAU / 48; g.save(); g.translate(C + Math.sin(a) * R * .685, C - Math.cos(a) * R * .685); g.rotate(a); g.fillStyle = '#a8a8a8'; g.fillText(SUIT[k % 4], 0, 0); g.restore(); } // the moulded ring
+  g.lineWidth = S * .016; g.strokeStyle = '#d0d0d0'; g.beginPath(); g.arc(C, C, R * .6, 0, TAU); g.stroke(); // the inlay's raised rim
+  g.lineWidth = S * .006; g.strokeStyle = '#b4b4b4'; g.beginPath(); g.arc(C, C, R * .775, 0, TAU); g.stroke();
+  for (let k = 0; k < 6; k++) { g.save(); g.translate(C, C); g.rotate(k * TAU / 6); g.strokeStyle = '#a0a0a0'; g.lineWidth = S * .005; g.beginPath(); g.moveTo(-R * .16, -R); g.lineTo(-R * .12, -R * .79); g.lineTo(R * .12, -R * .79); g.lineTo(R * .16, -R); g.stroke(); g.restore(); }
+  const ir = R * .6; g.fillStyle = '#7a7a7a'; g.beginPath(); g.arc(C, C, ir * .97, 0, TAU); g.fill(); // the paper inlay is flat
+  return c;
+}
+function chipFoilMask(v, S = 1024) { // white = hot-stamped foil (the inlay rings, the value and the emblem)
+  const [c, g] = cv(S, S), C = S / 2, R = S / 2, ir = R * .6; g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.strokeStyle = g.fillStyle = '#fff';
+  g.lineWidth = S * .009; g.beginPath(); g.arc(C, C, ir * .93, 0, TAU); g.stroke();
+  g.font = `700 ${S * (chipLabel(v).length > 3 ? .13 : chipLabel(v).length > 2 ? .16 : .2)}px Cinzel, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(chipLabel(v), C, C + S * .05);
+  chipSummit(g, C, C - S * .105, S * .055, '#fff'); return c;
 }
 function chipEdgeCanvas(v, W = 1024, H = 64) {
   const D = CHIPS[v], [c, g] = cv(W, H); g.fillStyle = D.c; g.fillRect(0, 0, W, H);
@@ -92,9 +127,13 @@ function chipEdgeCanvas(v, W = 1024, H = 64) {
 const chipMats = {};
 function chipMaterials(v) {
   if (chipMats[v]) return chipMats[v];
-  const face = new THREE.MeshPhysicalMaterial({ map: tex(chipFaceCanvas(v)), roughness: .48, clearcoat: .25, clearcoatRoughness: .5 });
+  const face = new THREE.MeshPhysicalMaterial({ map: tex(chipFaceCanvas(v)), normalMap: heightNormal(chipReliefCanvas(v), 2.2), normalScale: new THREE.Vector2(.45, .45),
+    roughness: .48, clearcoat: .25, clearcoatRoughness: .5 });
+  let foil = null; // $1K and up: gold foil; $1M and up: holographic foil that shifts colour as the chip tilts
+  if (v >= 1000) { const holo = v >= 1e6; foil = new THREE.MeshPhysicalMaterial({ color: holo ? '#dfe4f2' : '#e6ac45', metalness: 1, roughness: holo ? .2 : .3, alphaMap: tex(chipFoilMask(v), false), alphaTest: .5,
+    iridescence: holo ? 1 : 0, iridescenceIOR: 1.8, iridescenceThicknessRange: [300, 800], polygonOffset: true, polygonOffsetFactor: -2 }); foil.userData.foil = holo ? 1 : .85; }
   const edge = new THREE.MeshPhysicalMaterial({ map: tex(chipEdgeCanvas(v)), roughness: .55, clearcoat: .15 });
-  return (chipMats[v] = { face, edge });
+  return (chipMats[v] = { face, edge, foil });
 }
 // One clay chip: a rounded rim (lathe) plus two textured faces.
 const CR = 1, CH = .33;
@@ -105,6 +144,7 @@ function chip(v) {
   const rim = new THREE.Mesh(rimGeo, m.edge); rim.castShadow = rim.receiveShadow = true; g.add(rim);
   const top = new THREE.Mesh(faceGeo, m.face); top.rotation.x = -Math.PI / 2; top.position.y = CH / 2 - .001; top.castShadow = top.receiveShadow = true; g.add(top);
   const bot = new THREE.Mesh(faceGeo, m.face); bot.rotation.x = Math.PI / 2; bot.position.y = -CH / 2 + .001; g.add(bot);
+  if (m.foil) for (const sd of [1, -1]) { const f = new THREE.Mesh(faceGeo, m.foil); f.rotation.x = -sd * Math.PI / 2; f.position.y = sd * (CH / 2 + .0015); g.add(f); }
   return g;
 }
 function stack(vals, x, z, mess = .03) {
@@ -127,7 +167,7 @@ function backCanvas(col = '#7d1626', W = 750, H = 1050) {
   g.strokeStyle = 'rgba(255,245,230,.8)'; g.lineWidth = 4; g.beginPath(); g.roundRect(46, 46, W - 92, H - 92, 12); g.stroke();
   const cx = W / 2, cy = H / 2; g.fillStyle = col; g.beginPath(); g.ellipse(cx, cy, 150, 190, 0, 0, TAU); g.fill();
   g.strokeStyle = '#f3e3bf'; g.lineWidth = 6; g.beginPath(); g.ellipse(cx, cy, 138, 178, 0, 0, TAU); g.stroke(); g.lineWidth = 2; g.beginPath(); g.ellipse(cx, cy, 124, 164, 0, 0, TAU); g.stroke();
-  g.fillStyle = '#f3e3bf'; g.font = '700 150px Cinzel, Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('A', cx, cy + 8);
+  chipSummit(g, cx, cy + 10, 96, '#f3e3bf'); g.fillStyle = '#f3e3bf'; g.fillRect(cx - 100, cy + 82, 200, 4); // the summit emblem, as on the game's own card backs
   grain(g, W, H, 8); return c;
 }
 const cardGeo = (() => { const w = .63 * 3.4, h = .88 * 3.4, r = .14, s = new THREE.Shape(); s.moveTo(-w / 2 + r, -h / 2); s.lineTo(w / 2 - r, -h / 2); s.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r); s.lineTo(w / 2, h / 2 - r); s.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2); s.lineTo(-w / 2 + r, h / 2); s.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r); s.lineTo(-w / 2, -h / 2 + r); s.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
@@ -306,7 +346,7 @@ function topWheel(w, h, part) {
   const key = new THREE.SpotLight('#fff1dc', part === 'bowl' ? 60 : 40, 0, .5, .9, 1.4); key.position.set(part === 'bowl' ? -1.2 : 0, 8, part === 'bowl' ? -1.6 : 0); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -.0004; key.shadow.radius = 4; scene.add(key);
   scene.add(new THREE.HemisphereLight('#fff6e8', '#1a1008', .18));
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 20); cam.up.set(0, 0, -1); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
-  r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  return snap(r, scene, cam);
 }
 /* ---------------- 2.0 menu backdrops ---------------- */
 // gradient noise for terrain: repeatable, smooth, cheap
@@ -475,14 +515,14 @@ const SCENES = {
     const d = dieUp(die(), v); scene.add(d);
     lamp(scene, -5, 11, 7, 0, 0, 230, .45); scene.add(new THREE.HemisphereLight('#fff3e0', '#331', .22));
     const cam = new THREE.OrthographicCamera(-.5, .5, .5, -.5, .1, 50); cam.position.set(0, 10, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
   async puck(w, h, on) {
     const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .9;
     const p = puck(on === 'on'); scene.add(p);
     lamp(scene, -3, 12, 5, 0, 0, 500, .5); scene.add(new THREE.HemisphereLight('#fff3e0', '#222', .45));
     const cam = new THREE.OrthographicCamera(-1.08, 1.08, 1.08, -1.08, .1, 50); cam.position.set(0, 10, 2.2); cam.lookAt(0, 0, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
   // The dealer's chip rack: ten tubes of chips lying on edge, seen from the player's side.
   async tray(w, h) {
@@ -495,7 +535,7 @@ const SCENES = {
       for (let k = 0; k < n; k++) { const c = chip(v); c.rotation.set(Math.PI / 2, rnd() * TAU, (rnd() - .5) * .03); c.position.set(-X + (i + .5) * tw, -.15, L / 2 - CH / 2 - k * CH * 1.01); scene.add(c); } });
     lamp(scene, 0, 16, 9, 0, 0, 700, .6); scene.add(new THREE.HemisphereLight('#fff3e0', '#222', .25));
     const aspect = w / h, hw = X + .4, cam = new THREE.OrthographicCamera(-hw, hw, hw / aspect, -hw / aspect, .1, 80);
-    cam.position.set(0, 14, 5.2); cam.lookAt(0, -.4, -.1); r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    cam.position.set(0, 14, 5.2); cam.lookAt(0, -.4, -.1); return snap(r, scene, cam);
   },
   // The room around each stakes level, out of focus behind the table: lamps, slot lights and carpet.
   async room(w, h, tier) {
@@ -533,10 +573,10 @@ const SCENES = {
   // A chip seen at the table's angle (55 degrees up), so a stack of them reads as a real stack.
   async chipview(w, h, v) {
     const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .78; scene.environmentIntensity = .08;
-    const c = chip(+v); c.rotation.y = .35; scene.add(c); lamp(scene, -3, 12, 6, 0, 0, 230, .5); scene.add(new THREE.HemisphereLight('#fff6e6', '#2a2a2a', .14));
+    const c = chip(+v); c.rotation.y = .35; scene.add(c); scene.environmentIntensity = .08; lamp(scene, -3, 12, 6, 0, 0, 230, .5); scene.add(new THREE.HemisphereLight('#fff6e6', '#2a2a2a', .14));
     const el = 55 * Math.PI / 180, hw = 1.06, hh = hw * h / w, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, .1, 50);
     cam.position.set(0, Math.sin(el) * 10, Math.cos(el) * 10); cam.lookAt(0, 0, 0);
-    const off = (CH / 2) * Math.cos(el) / 2; cam.position.y -= 0; cam.translateY(-off * 0); r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    const off = (CH / 2) * Math.cos(el) / 2; cam.position.y -= 0; cam.translateY(-off * 0); return snap(r, scene, cam);
   },
   // The discard holder: smoked acrylic walls with a brass top edge around a black well, seen from above like the shoe.
   async discard(w, h) {
@@ -552,7 +592,7 @@ const SCENES = {
     const well = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * t, D - 2 * t), new THREE.MeshStandardMaterial({ color: '#060607', roughness: 1 })); well.rotation.x = -Math.PI / 2; well.position.y = .101; scene.add(well);
     lamp(scene, -2, 10, 4, 0, 0, 420, .5); scene.add(new THREE.HemisphereLight('#fff6e6', '#202020', .25));
     const hw = W / 2 + .12, hh = hw * h / w, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, .1, 50); cam.position.set(0, 10, 2.2); cam.lookAt(0, .2, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
   // The continuous shuffler: a dark machine with a card well, a brushed top and a green status light.
   async shuffler(w, h) {
@@ -567,7 +607,7 @@ const SCENES = {
     const btn = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, .05, 32), top); btn.position.set(1.2, .98, .78); scene.add(btn);
     lamp(scene, -2, 10, 5, 0, 0, 360, .5); scene.add(new THREE.HemisphereLight('#fff6e6', '#202020', .2));
     const hw = W / 2 + .25, hh = hw * h / w, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, .1, 50); cam.position.set(0, 7.5, 7.5); cam.lookAt(0, .45, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
   // A casino button-deck button seen from above: a glossy domed cap in a brushed brass bezel (1.14 action buttons).
   async button(w, h, col) {
@@ -586,7 +626,7 @@ const SCENES = {
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShadowMaterial({ opacity: .45 })); sh.rotation.x = -Math.PI / 2; sh.position.y = -.01; sh.receiveShadow = true; scene.add(sh);
     lamp(scene, -2.2, 9, 3.2, 0, 0, 150, .5, '#fff4e0'); lamp(scene, 4, 6, -3, 0, 0, 22, .6, '#cfe3ff'); scene.add(new THREE.HemisphereLight('#fff6e6', '#1a1410', .12));
     const cam = new THREE.OrthographicCamera(-1.24, 1.24, 1.24, -1.24, .1, 50); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
   // Main menu banners: one seat under its own lamp (single player) and a busy table (multiplayer).
   async modesolo(w, h) {
@@ -622,9 +662,9 @@ const SCENES = {
   // A single chip seen from above, for the bets on the felt.
   async chiptop(w, h, v) {
     const { r, scene } = stage(w, h); scene.background = null;
-    const c = chip(+v); scene.add(c); r.toneMappingExposure = .72; scene.environmentIntensity = .05; lamp(scene, -3, 12, 4, 0, 0, 190, .5); scene.add(new THREE.HemisphereLight('#fff6e6', '#2a2a2a', .12));
+    const c = chip(+v); scene.add(c); r.toneMappingExposure = .72; scene.environmentIntensity = .05; scene.userData.foilK = .38; lamp(scene, -3, 12, 4, 0, 0, 190, .5); scene.add(new THREE.HemisphereLight('#fff6e6', '#2a2a2a', .12));
     const cam = new THREE.OrthographicCamera(-1.06, 1.06, 1.06, -1.06, .1, 50); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
 };
 /* ---------------- slot machines (1.16): symbols, orbs, pots and backdrops ----------------
@@ -798,7 +838,7 @@ Object.assign(SCENES, {
     g.font = `600 44px Cinzel, Georgia, serif`; g.fillText('C A S I N O   C R E D I T', 126, 300);
     g.textAlign = 'right'; g.font = `700 64px Cinzel, Georgia, serif`; g.fillText(kind.toUpperCase(), W - 120, 230); g.textAlign = 'left';
     // the mountain mark, engraved
-    g.save(); g.translate(W - 300, H - 300); g.strokeStyle = K.ink; g.lineWidth = 10; g.lineJoin = 'round'; g.beginPath(); g.moveTo(-120, 90); g.lineTo(-30, -60); g.lineTo(20, 10); g.lineTo(60, -30); g.lineTo(150, 90); g.stroke(); g.restore();
+    g.save(); g.globalAlpha = .9; chipSummit(g, W - 290, H - 300, 118, K.ink); g.restore(); // the summit emblem, engraved
     const ftex = tex(fc, true, 1); ftex.anisotropy = 8;
     const shape = new THREE.Shape(), x0 = -CW / 2, y0 = -CH / 2;
     shape.moveTo(x0 + rad, y0); shape.lineTo(x0 + CW - rad, y0); shape.quadraticCurveTo(x0 + CW, y0, x0 + CW, y0 + rad); shape.lineTo(x0 + CW, y0 + CH - rad); shape.quadraticCurveTo(x0 + CW, y0 + CH, x0 + CW - rad, y0 + CH);
@@ -850,7 +890,7 @@ Object.assign(SCENES, {
     g.rotation.x = -Math.PI / 2; scene.add(g);
     lamp(scene, -6, 5, 5, 0, 0, 120, .5, '#fff4e0'); lamp(scene, 5, 4, -4, 0, 0, 40, .6, '#dbe8ff'); scene.add(new THREE.HemisphereLight('#fff6e6', '#141010', .12));
     const cam = new THREE.OrthographicCamera(-1.22, 1.22, 1.22, -1.22, .1, 50); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
   // A poker table seen from above: an oval of felt in a padded leather rail with a wooden racetrack (1.17).
   // arg 'main:L' (landscape) or 'high:P' (portrait). The felt colors follow the stakes levels.
@@ -878,14 +918,14 @@ Object.assign(SCENES, {
     const line = new THREE.Mesh(new THREE.RingGeometry(1, 1.012, 256), new THREE.MeshBasicMaterial({ color: '#f3dfa0', transparent: true, opacity: .16 })); line.scale.set(A * .62, B * .62, 1); line.rotation.x = -Math.PI / 2; line.position.y = .004; scene.add(line);
     lamp(scene, 0, 16, 2, 0, 0, 300, .62); lamp(scene, -6, 12, -4, 0, 0, 60, .9, '#ffd9a0'); scene.add(new THREE.HemisphereLight('#fff1dc', '#100804', .05));
     const hw = A + 1.6, hh = B + 1.6, cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, .1, 50); cam.position.set(0, 20, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
   // One reel symbol, seen face on with a slight tilt: "dragon:P1", "fire:Or", "goal:A" …
   async slsym(w, h, arg) {
     await loadSla(); const [m, sym] = arg.split(':'); const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .82; scene.environmentIntensity = .4;
     const g = slotSymbol(m, sym); g.rotation.set(-.12, .1, 0); scene.add(g); symbolLights(scene, m === 'goal');
     const cam = new THREE.PerspectiveCamera(22, w / h, .1, 100); cam.position.set(0, 0, 6.4); cam.lookAt(0, 0, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
   // A firecracker pot above the Firecracker Festival reels (red, green or blue lacquer, gold bands).
   async slpot(w, h, col) {
@@ -898,7 +938,7 @@ Object.assign(SCENES, {
     const coin = iconMesh('crown-coin', .7, .08, GOLD(), .02); coin.position.set(0, .05, 1.0); g.add(coin);
     g.rotation.x = .18; scene.add(g); symbolLights(scene, false);
     const cam = new THREE.PerspectiveCamera(24, w / h, .1, 100); cam.position.set(0, .2, 7.2); cam.lookAt(0, .1, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
   // The room behind each machine.
   async slbg(w, h, m) {
@@ -1003,7 +1043,7 @@ Object.assign(SCENES, {
     grp.rotation.x = -Math.PI / 2; scene.add(grp);
     lamp(scene, -6, 6, 5, 0, 0, 140, .5, '#fff4e0'); lamp(scene, 5, 4, -4, 0, 0, 50, .6, '#dbe8ff'); scene.add(new THREE.HemisphereLight('#fff6e6', '#141010', .14));
     const cam = new THREE.OrthographicCamera(-1.16, 1.16, 1.16, -1.16, .1, 50); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
-    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+    return snap(r, scene, cam);
   },
   async trophy(w, h, arg) {
     await loadSla(); const [shape, metal, icon] = arg.split(':'); rng = 90 + arg.length;
@@ -1051,9 +1091,18 @@ Object.assign(SCENES, {
   },
 });
 /* ---------------- studio 2.0: real studio lighting and path tracing ---------------- */
+// The end of every older scene: a plain render, or path traced in the studio light when PT_MODE is on
+function foilLight(scene) { if (!scene.environment) return; scene.traverse(o => { const m = o.material; if (m && m.userData && m.userData.foil) { m.envMap = scene.environment; m.envMapIntensity = m.userData.foil * (scene.userData.foilK || 1); m.needsUpdate = true; } }); }
+function snap(r, scene, cam) {
+  if (!(window.PT_MODE && window.PT_MODE.on)) { foilLight(scene); r.render(scene, cam); return r.domElement.toDataURL('image/png'); }
+  return (async () => { scene.environment = await hdri(window.PT_MODE.hdri || 'studio'); scene.environmentIntensity = window.PT_MODE.env != null ? window.PT_MODE.env : .6;
+    if (window.PT_MODE.softbox) softbox(scene, cam, 8, 6, window.PT_MODE.softbox, [-1.5, 1.5, 0]);
+    return pathTrace(r, scene, cam, { samples: window.PT_MODE.samples, bounces: 6, tb: 8 }); })();
+}
+async function studioEnv(r, scene, name = 'studio', k = .3) { const pm = new THREE.PMREMGenerator(r); scene.environment = pm.fromEquirectangular(await hdri(name)).texture; scene.environmentIntensity = k; }
 async function ptFinish(r, scene, cam, focus) { // an existing scene, path traced in the studio light (with real depth of field)
   scene.environment = await hdri(window.PT_MODE.hdri || 'lobby'); scene.environmentIntensity = window.PT_MODE.env != null ? window.PT_MODE.env : .25;
-  const pc = new PhysicalCamera(); pc.copy(cam); if (focus) { pc.focusDistance = focus; pc.fStop = 5.6; pc.apertureBlades = 6; } else pc.fStop = 1e4;
+  const pc = new PhysicalCamera(); pc.copy(cam); pc.apertureBlades = 6; pc.apertureRotation = 0; pc.anamorphicRatio = 1; if (focus) { pc.focusDistance = focus; pc.fStop = 5.6; } else { pc.focusDistance = 10; pc.fStop = 1e4; }
   return pathTrace(r, scene, pc, { samples: window.PT_MODE.samples, bounces: 6 });
 }
 // HDRIs: 360° photos of real places (Poly Haven, CC0, via @pmndrs/assets) used as the light around an object.
@@ -1064,12 +1113,17 @@ async function hdri(name = 'studio') {
 }
 // Path tracing: follows light as it really bounces (reflections, glass, soft shadows), averaging many passes.
 async function pathTrace(r, scene, cam, opt = {}) {
+  scene.traverse(o => { if (o.material && o.material.isShadowMaterial) o.visible = false; });
   const pt = new WebGLPathTracer(r); pt.renderDelay = 0; pt.fadeDuration = 0; pt.minSamples = 1; pt.bounces = opt.bounces || 10; pt.transmissiveBounces = opt.tb || 12;
   pt.filterGlossyFactor = opt.glossy != null ? opt.glossy : .4; pt.multipleImportanceSampling = true; pt.tiles.set(opt.tiles || 1, opt.tiles || 1);
   pt.setScene(scene, cam); const n = opt.samples || 256, t0 = performance.now();
   while (pt.isCompiling) await new Promise(res => setTimeout(res, 50));
   while (pt.samples < n) { pt.renderSample(); if ((pt.samples | 0) % 4 === 0) await new Promise(res => setTimeout(res)); if (performance.now() - t0 > (opt.maxMs || 9e5)) break; }
   window.lastPT = { samples: pt.samples, ms: performance.now() - t0 };
+  const dn = opt.denoise != null ? opt.denoise : (window.PT_MODE && window.PT_MODE.denoise);
+  if (dn) { // a quick render's grain smoothed away while keeping edges sharp
+    const q = new FullScreenQuad(new DenoiseMaterial({ map: pt.target.texture, sigma: dn.sigma || 2.5, kSigma: dn.k || 1.2, threshold: dn.th || .05, transparent: true, premultipliedAlpha: true }));
+    r.setRenderTarget(null); r.setClearColor(0x000000, 0); r.clear(); q.render(r); }
   return r.domElement.toDataURL('image/png');
 }
 // A height map (white = raised) turned into a normal map, so flat textures catch the light like real engraving
@@ -1109,8 +1163,8 @@ Object.assign(SCENES, {
     hg.fillStyle = '#808080'; hg.fillRect(0, 0, 1024, 1024); hg.translate(512, 512); hg.lineWidth = 2.2;
     if (face !== 'space') { for (let k = 0; k < 46; k++) { hg.strokeStyle = k % 2 ? '#a0a0a0' : '#606060'; hg.beginPath(); for (let i = 0; i <= 360; i++) { const a = i / 360 * TAU, rr = 40 + k * 10 + Math.sin(a * 24 + k * .7) * 4; i ? hg.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : hg.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } hg.stroke(); }
       if (leg) { hg.lineWidth = 5; for (let i = 0; i < 96; i++) { hg.rotate(TAU / 96); hg.strokeStyle = i % 2 ? '#9a9a9a' : '#6a6a6a'; hg.beginPath(); hg.moveTo(0, 60); hg.lineTo(0, 520); hg.stroke(); } } }
-    const ft = tex(fc, true, 1), faceM = new THREE.MeshPhysicalMaterial({ map: ft, normalMap: heightNormal(hc, 3), normalScale: new THREE.Vector2(.5, .5), roughness: .38, clearcoat: 1, clearcoatRoughness: .06, metalness: .05 });
-    if (face === 'space') { faceM.emissiveMap = ft; faceM.emissive = new THREE.Color('#ffffff'); faceM.emissiveIntensity = 1.1; }
+    const ft = tex(fc, true, 1), faceM = new THREE.MeshPhysicalMaterial({ map: ft, normalMap: heightNormal(hc, 3), normalScale: new THREE.Vector2(.5, .5), roughness: .42, clearcoat: .8, clearcoatRoughness: .12, metalness: .05 });
+    if (face === 'space') { faceM.emissiveMap = ft; faceM.emissive = new THREE.Color('#ffffff'); faceM.emissiveIntensity = .75; }
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(.9, .9, .1, 160), faceM); disc.rotation.x = Math.PI / 2; disc.position.z = -.05; grp.add(disc);
     // the rim: a rounded, raised profile turned on a lathe, a fine bead inside it, and a reeded (milled) outer edge
     const rimM = rimK === 'iri' ? M2.iri() : rimK === 'silver' ? M2.silver() : M2.gold(), prof = [];
@@ -1124,10 +1178,11 @@ Object.assign(SCENES, {
     if (myth) for (let i = 0; i < 32; i++) { const a = i / 32 * TAU, ray = new THREE.Mesh(new THREE.BoxGeometry(.01, .16 + (i % 2) * .1, .008), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.4 })); ray.position.set(Math.cos(a) * .74, Math.sin(a) * .74, .01); ray.rotation.z = a - Math.PI / 2; grp.add(ray); }
     // the emblem: deeply bevelled metal, enamel, or real glass for crystal pieces
     const imM = icK === 'crystal' ? M2.crystal('#9fdcff') : icK === 'ivory' ? M2.ivory() : icK === 'iri' ? M2.iri() : icK === 'silver' ? M2.silver() : M2.gold();
+    if (icK === 'iri' || icK === 'silver') imM.roughness = .3; // satin, so a head-on emblem catches the side lights instead of mirroring the dark
     const im = iconMesh(icon, myth ? 1.1 : 1.18, .26, imM, .055); im.position.z = 0; grp.add(im);
     scene.add(grp);
     const k = (nf ? fr / nf : 0) * TAU, cam = new THREE.PerspectiveCamera(13, w / h, .1, 100); cam.position.set(0, 0, 10.4); cam.lookAt(0, 0, 0);
-    softbox(scene, cam, 7, 5, 4.5, [Math.sin(k) * 2.5 - 1, 2.2 + Math.cos(k) * 1.2, 1.5]); softbox(scene, cam, 2, 9, 3, [5.5 * Math.cos(k + 2), 0, -2], '#dfe9ff');
+    softbox(scene, cam, 6, 5, 7, [Math.sin(k) * 3 - 6.5, 5.5 + Math.cos(k) * 1.5, -2]); softbox(scene, cam, 2.5, 9, 5, [7 * Math.cos(k + 2), -1.5, -3], '#dfe9ff');
     return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 5, tb: 6 });
   },
   // Trophies, studio 2.0: a glass or metal cup with sculpted handles on veined marble, an engraved plaque
@@ -1167,6 +1222,68 @@ Object.assign(SCENES, {
     const cam = new THREE.PerspectiveCamera(30, w / h, .1, 100); cam.position.set(0, top * .6 + .5, 6.9); cam.lookAt(0, top * .5 - .05, 0);
     softbox(scene, cam, 6, 6, 3.5, [-2, 1.5, 1]);
     return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 6, tb: 10 });
+  },
+});
+// ---- Brand 2.0: the Altitude emblem (an A that is a snow-capped summit), the wordmark and the app icon ----
+function summitShapes() {
+  const A = new THREE.Shape(); // the A: two legs meeting at the summit, a ridge for the crossbar
+  A.moveTo(-.62, -.62); A.lineTo(-.03, .74); A.lineTo(.03, .74); A.lineTo(.62, -.62); A.lineTo(.4, -.62); A.lineTo(.21, -.17); A.lineTo(-.21, -.17); A.lineTo(-.4, -.62); A.closePath();
+  const hole = new THREE.Path(); hole.moveTo(-.13, .02); hole.lineTo(0, .34); hole.lineTo(.13, .02); hole.closePath(); A.holes.push(hole);
+  const left = new THREE.Shape(); left.moveTo(-.98, -.62); left.lineTo(-.6, .02); left.lineTo(-.44, -.16); left.lineTo(-.28, -.62); left.closePath();
+  const right = new THREE.Shape(); right.moveTo(.98, -.62); right.lineTo(.64, .16); right.lineTo(.5, -.02); right.lineTo(.3, -.62); right.closePath();
+  const snow = new THREE.Shape(); snow.moveTo(-.135, .43); snow.lineTo(-.03, .74); snow.lineTo(.03, .74); snow.lineTo(.135, .43); snow.lineTo(.07, .48); snow.lineTo(.0, .41); snow.lineTo(-.06, .49); snow.closePath();
+  return { A, left, right, snow };
+}
+const ext = (sh, depth, bevel, mat) => { const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * .8, bevelSegments: 6, curveSegments: 8 }); const m = new THREE.Mesh(g, mat); return m; };
+function emblem(k = 1) { // the summit A with its two lower peaks, a platinum snow cap and a diamond spark
+  const g = new THREE.Group(), S = summitShapes(), gold = new THREE.MeshPhysicalMaterial({ color: '#e7b24a', metalness: 1, roughness: .24, clearcoat: .35, clearcoatRoughness: .2 });
+  const dark = new THREE.MeshPhysicalMaterial({ color: '#b07a2c', metalness: 1, roughness: .38 }), plat = new THREE.MeshPhysicalMaterial({ color: '#f3f6fa', metalness: 1, roughness: .18 });
+  const l = ext(S.left, .12, .03, dark), rr = ext(S.right, .12, .03, dark); l.position.z = rr.position.z = -.05; g.add(l, rr);
+  g.add(ext(S.A, .2, .045, gold)); const sn = ext(S.snow, .05, .015, plat); sn.position.z = .245; g.add(sn);
+  const spark = new THREE.Mesh(BRILLIANT, gemMat('#bfe9ff')); spark.scale.setScalar(1.25); spark.rotation.x = Math.PI / 2; spark.position.set(.52, .55, .12); g.add(spark);
+  const bz = new THREE.Mesh(new THREE.TorusGeometry(.11, .018, 12, 40), plat); bz.position.set(.52, .55, .1); g.add(bz);
+  g.scale.setScalar(k); return g;
+}
+Object.assign(SCENES, {
+  // the emblem on a navy enamel medallion (menus, profile, loading); arg 'tile' puts it on a rounded square for the app icon
+  async logo(w, h, arg) {
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = 1; scene.environment = await hdri('studio'); scene.environmentIntensity = .5; rng = 7;
+    const grp = new THREE.Group(), tile = arg === 'tile', rimM = new THREE.MeshPhysicalMaterial({ color: '#e7b24a', metalness: 1, roughness: .2, side: THREE.DoubleSide });
+    const [fc, fg] = cv(1024, 1024), [hc, hg] = cv(1024, 1024); let gr = fg.createRadialGradient(470, 360, 30, 512, 512, 640); gr.addColorStop(0, '#1d3a72'); gr.addColorStop(.55, '#0c1a3a'); gr.addColorStop(1, '#040916'); fg.fillStyle = gr; fg.fillRect(0, 0, 1024, 1024);
+    hg.fillStyle = '#808080'; hg.fillRect(0, 0, 1024, 1024); hg.translate(512, 512); hg.lineWidth = 2.2;
+    for (let q = 0; q < 50; q++) { hg.strokeStyle = q % 2 ? '#a2a2a2' : '#5e5e5e'; hg.beginPath(); for (let i = 0; i <= 360; i++) { const a = i / 360 * TAU, rr = 30 + q * 10 + Math.sin(a * 30 + q * .5) * 4; i ? hg.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : hg.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } hg.stroke(); }
+    const faceM = new THREE.MeshPhysicalMaterial({ map: tex(fc, true, 1), normalMap: heightNormal(hc, 3), normalScale: new THREE.Vector2(.4, .4), roughness: .32, clearcoat: .6, clearcoatRoughness: .08 }); // deep navy enamel: the gold reads at any size
+    if (tile) { // a rounded enamel tile with a gold border, filling the square
+      const sh = new THREE.Shape(), R = 1.08, c = .34; sh.moveTo(-R + c, -R); sh.lineTo(R - c, -R); sh.quadraticCurveTo(R, -R, R, -R + c); sh.lineTo(R, R - c); sh.quadraticCurveTo(R, R, R - c, R); sh.lineTo(-R + c, R); sh.quadraticCurveTo(-R, R, -R, R - c); sh.lineTo(-R, -R + c); sh.quadraticCurveTo(-R, -R, -R + c, -R);
+      const base = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .1, bevelEnabled: true, bevelThickness: .05, bevelSize: .05, bevelSegments: 6 }), rimM); base.position.z = -.2; grp.add(base);
+      const inner = new THREE.Shape(), Ri = .98, ci = .28; inner.moveTo(-Ri + ci, -Ri); inner.lineTo(Ri - ci, -Ri); inner.quadraticCurveTo(Ri, -Ri, Ri, -Ri + ci); inner.lineTo(Ri, Ri - ci); inner.quadraticCurveTo(Ri, Ri, Ri - ci, Ri); inner.lineTo(-Ri + ci, Ri); inner.quadraticCurveTo(-Ri, Ri, -Ri, Ri - ci); inner.lineTo(-Ri, -Ri + ci); inner.quadraticCurveTo(-Ri, -Ri, -Ri + ci, -Ri);
+      const ig = new THREE.ShapeGeometry(inner, 24); ig.computeBoundingBox(); const uv = ig.attributes.uv, P = ig.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (P.getX(i) + 1) / 2, (P.getY(i) + 1) / 2);
+      const face = new THREE.Mesh(ig, faceM); face.position.z = -.04; grp.add(face);
+      grp.add(emblem(.78));
+    } else {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(.9, .9, .1, 160), faceM); disc.rotation.x = Math.PI / 2; disc.position.z = -.05; grp.add(disc);
+      const prof = []; for (let i = 0; i <= 24; i++) { const a = Math.PI * (1 - i / 24); prof.push(new THREE.Vector2(.99 + Math.cos(a) * .1, .03 + Math.sin(a) * .13)); } prof.unshift(new THREE.Vector2(.88, -.08)); prof.push(new THREE.Vector2(1.1, -.08));
+      const rim = new THREE.Mesh(new THREE.LatheGeometry(prof, 200), rimM); rim.rotation.x = Math.PI / 2; grp.add(rim);
+      const bead = new THREE.Mesh(new THREE.TorusGeometry(.865, .018, 16, 220), rimM); grp.add(bead);
+      grp.add(emblem(.66));
+    }
+    scene.add(grp);
+    const cam = new THREE.PerspectiveCamera(13, w / h, .1, 100); cam.position.set(0, 0, tile ? 10 : 10.4); cam.lookAt(0, 0, 0);
+    softbox(scene, cam, 6, 5, 5, [-6.5, 5.5, -2]); softbox(scene, cam, 2.5, 9, 3.2, [7, -1.5, -3], '#dfe9ff');
+    return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 6, tb: 8 });
+  },
+  // the wordmark: ALTITUDE in raised gold capitals
+  async wordmark(w, h, arg) {
+    await loadSla(); const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = 1; scene.environment = await hdri('studio'); scene.environmentIntensity = .9;
+    const gold = new THREE.MeshPhysicalMaterial({ color: '#e7b24a', metalness: 1, roughness: .22, clearcoat: .3 }), g = new THREE.Group();
+    const word = String(arg || 'ALTITUDE'), F = SLA.fonts.serif; let x = 0; const parts = [];
+    for (const ch of word) { const m = textMesh(ch, 'serif', 1, .22, gold, .035, 9); m.position.x = x + m.userData.w / 2; parts.push(m); x += m.userData.w + .42; }
+    for (const m of parts) { m.position.x -= (x - .42) / 2; g.add(m); }
+    scene.add(g); const span = x - .42;
+    const cam = new THREE.OrthographicCamera(-span / 2 - .2, span / 2 + .2, (span / 2 + .2) * h / w, -(span / 2 + .2) * h / w, .1, 100); cam.position.set(0, 0, 10); cam.lookAt(0, 0, 0);
+    const pc = new THREE.PerspectiveCamera(20, w / h, .1, 100); pc.position.set(0, 0, 10);
+    softbox(scene, pc, 14, 4, 6, [-6, 6, -2]); softbox(scene, pc, 4, 8, 4, [9, -2, -3], '#dfe9ff');
+    return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 5 });
   },
 });
 window.ptProbe = async (w, h, samples) => { // speed check: a gold sphere and a glass sphere in the studio light

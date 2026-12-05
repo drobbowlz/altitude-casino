@@ -17,9 +17,11 @@ const started = Date.now();
 // The phone and browser version of the casino (built into server/public by build.py). Every page load checks with the
 // server (no-cache + ETag), so players always get the newest version; their saves stay in their own browser.
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
-const PUB = path.join(__dirname, 'public'), TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
-const FILES = new Map();
-for (const f of fs.existsSync(PUB) ? fs.readdirSync(PUB) : []) {
+const PUB = path.join(__dirname, 'public'), TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp' };
+const FILES = new Map(), K4 = path.join(PUB, 'img4k');
+const pubFiles = (fs.existsSync(PUB) ? fs.readdirSync(PUB) : []).filter(f => f !== 'img4k').concat(fs.existsSync(K4) ? fs.readdirSync(K4).map(f => 'img4k/' + f) : []); // 4K pictures for big screens
+for (const f of pubFiles) {
+  if (!fs.statSync(path.join(PUB, f)).isFile()) continue;
   let body = fs.readFileSync(path.join(PUB, f)); const type = TYPES[path.extname(f)]; if (!type) continue;
   // A playtest server (PLAYTEST=1 on its host) turns on the test tools in the page it serves
   if (process.env.PLAYTEST && f === 'index.html') body = Buffer.from(body.toString('utf8').replace('window.__WEB=true;', 'window.__WEB=true;window.__PLAYTEST=true;'));
@@ -34,7 +36,7 @@ const server = http.createServer((req, res) => {
   if (url === '/tables') { res.writeHead(200, { ...h, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(lobby.list())); }
   const f = FILES.get(url === '/' || url === '/play' ? '/index.html' : url);
   if (f && (req.method === 'GET' || req.method === 'HEAD')) {
-    const hd = { 'Content-Type': f.type, 'Cache-Control': f.type.startsWith('image') ? 'public, max-age=86400' : 'no-cache', ETag: f.etag, Vary: 'Accept-Encoding' };
+    const hd = { 'Content-Type': f.type, 'Cache-Control': 'no-cache', ETag: f.etag, Vary: 'Accept-Encoding' };
     if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, hd); return res.end(); }
     const gz = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
     res.writeHead(200, Object.assign(hd, gz ? { 'Content-Encoding': 'gzip' } : {}, { 'Content-Length': (gz ? f.gz : f.body).length }));

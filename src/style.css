@@ -677,6 +677,9 @@ body>.promo{position:fixed}
 .su-foot .btn-g{min-width:180px}
 /* notices sit at the bottom while a menu is open, so they never cover its title */
 .modal:not(.hidden)~#toast{top:auto;bottom:28px}
+/* menus (Summit look): toasts in the menus' own type and glass; tables keep the classic toast */
+body:not(.attable) #toast{font:600 15px/1.35 Outfit,system-ui,sans-serif;letter-spacing:0;background:rgba(12,20,38,.9);border:1px solid rgba(207,226,255,.22);border-left:3px solid #f0604f;color:#eaf1ff;border-radius:14px;padding:11px 18px;box-shadow:0 18px 44px rgba(0,8,24,.55)}
+body:not(.attable) #toast.ok{border-left-color:#ffbf5e}
 .say.wrap{white-space:normal;text-align:center;border-radius:16px;font-size:19px;padding:8px 16px}
 .spot.side{width:48px;height:48px;margin:-24px 0 0 -24px;font-size:12.5px}
 .spot.side.sm{width:34px;height:34px;margin:-17px 0 0 -17px;font-size:9.5px}
@@ -1249,12 +1252,13 @@ body:has(#tableWrap:not(.hidden)) .testbtn{display:none}
 .sm-climb:hover{border-color:rgba(207,226,255,.4)}
 .sm-ct{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
 .sm-ct b{font:700 22px Outfit}.sm-ct b em{font-style:normal;color:var(--amb)}.sm-ct>span{font:500 13.5px Outfit;color:var(--sm)}
-.sm-path{display:block;position:relative;height:70px;margin:8px 0 26px}
+.sm-path{display:block;position:relative;height:70px;margin:8px 0 40px}
 .sm-path svg{display:block;width:100%;height:70px}
 .sm-dot{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--amb);border:2px solid #2a1300;box-shadow:0 0 0 7px rgba(255,191,94,.22),0 0 18px rgba(255,191,94,.6)}
 .sm-camps{position:absolute;left:0;right:0;top:78px;height:16px}
 .sm-camps span{position:absolute;font:600 11px Outfit;letter-spacing:.12em;text-transform:uppercase;color:var(--sm);white-space:nowrap}
 .sm-camps span:last-child{transform:translateX(-100%)}
+.sm-camps span:nth-child(even){top:15px} /* every other camp a row lower, so close camps never collide */
 .sm-camps span.on{color:var(--amb)}
 .sm-cta{display:flex;gap:12px;flex-wrap:wrap;align-items:stretch}
 .sm-b1{display:inline-flex;align-items:center;gap:12px;min-height:60px;padding:0 26px 0 11px;border:0;border-radius:18px;font:700 18px Outfit;color:#2a1300;text-align:left;background:linear-gradient(180deg,#ffd58a,#ffab45);box-shadow:0 14px 34px rgba(255,160,60,.35),inset 0 1px 0 rgba(255,255,255,.6);transition:transform .15s}
@@ -1332,6 +1336,11 @@ body:has(#tableWrap:not(.hidden)) .testbtn{display:none}
 .modal .tab{flex:1 0 auto;min-height:40px;border:0;border-radius:11px;font:600 15px Outfit,sans-serif;color:#9fb0cf;background:none}
 .modal .tab.on{background:#cfe2ff;color:#0b1630;font-weight:700}
 .modal .sh-b h4{font-family:Outfit,sans-serif;color:#eef3ff}
+.modal .seg{gap:3px;padding:3px;border-radius:13px;background:rgba(0,0,0,.28);border:1px solid rgba(190,215,255,.14)} /* switches match the tabs */
+.modal .seg button{border:0;border-radius:10px;padding:8px 14px;font:600 14px Outfit,sans-serif;color:#9fb0cf}
+.modal .seg button.on{background:#cfe2ff;color:#0b1630;font-weight:700}
+.modal .seg button:not(.on):hover{background:rgba(207,226,255,.08);color:#dfe9ff}
+.modal .rgrid{grid-template-columns:repeat(auto-fit,minmax(min(236px,100%),1fr))}
 @media (max-width:700px){
   .modal{place-items:end stretch;padding:0}
   .modal .sheet{width:100%;max-height:92vh;border-radius:28px 28px 0 0;border-bottom:0}
@@ -1840,3 +1849,8 @@ body:has(#frpanel.in) .frtoasts{right:420px}@media (max-width:860px){body:has(#f
 .frt.lgcard{border-color:rgba(255,170,80,.55)}.lgcard small{display:block;font:600 11px Outfit;letter-spacing:.08em;text-transform:uppercase;color:#ffb36b}.lgcard>span:nth-child(2){flex:1}
 .lgmini{position:relative;width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle at 50% 70%,#ff9a3c,#b3261e 70%)}.lgmini svg{position:absolute;width:30px;height:30px;color:#fff3b0;opacity:.35;fill:none;stroke:currentColor;stroke-width:1.6}.lgmini b{position:relative;font:800 16px Outfit;color:#fff}
 body.attable .frt.lgcard{display:none}
+/* Brand 2.0: the rendered emblem and wordmark */
+.sm-emb{width:42px;height:42px;display:block;filter:drop-shadow(0 4px 10px rgba(0,0,0,.45))}
+.sm-word{height:21px;width:auto;display:block;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+.logo.r2{display:flex;align-items:center;gap:12px}.logo.r2 img{width:46px;height:46px}.logo.r2 .lw{width:auto;height:24px}
+@media (max-width:860px){.sm-emb{width:36px;height:36px}.sm-word{display:none}}

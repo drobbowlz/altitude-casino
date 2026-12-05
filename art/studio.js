@@ -8,6 +8,8 @@ import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
+import { WebGLPathTracer, PhysicalCamera } from 'three-gpu-pathtracer';
 
 const TAU = Math.PI * 2;
 let rng = 1; const rnd = () => (rng = (rng * 16807) % 2147483647) / 2147483647; // repeatable randomness
@@ -246,6 +248,7 @@ function lamp(scene, x, y, z, tx = 0, tz = 0, intensity = 900, angle = .7, color
   const s = new THREE.SpotLight(color, intensity, 0, angle, .85, 1.6); s.position.set(x, y, z); s.target.position.set(tx, 0, tz); s.castShadow = true; s.shadow.mapSize.set(4096, 4096); s.shadow.bias = -.0002; s.shadow.radius = 6; s.shadow.camera.near = 1; s.shadow.camera.far = 80; scene.add(s, s.target); return s;
 }
 function finish(r, scene, cam, w, h, focus, aperture = .00028) {
+  if (window.PT_MODE && window.PT_MODE.on) return ptFinish(r, scene, cam, focus);
   const comp = new EffectComposer(r); comp.setSize(w, h); comp.addPass(new RenderPass(scene, cam));
   if (focus) comp.addPass(new BokehPass(scene, cam, { focus, aperture, maxblur: .008 }));
   comp.addPass(new OutputPass()); comp.render();
@@ -1047,5 +1050,131 @@ Object.assign(SCENES, {
     return finish(r, scene, cam, w, h, 0);
   },
 });
+/* ---------------- studio 2.0: real studio lighting and path tracing ---------------- */
+async function ptFinish(r, scene, cam, focus) { // an existing scene, path traced in the studio light (with real depth of field)
+  scene.environment = await hdri(window.PT_MODE.hdri || 'lobby'); scene.environmentIntensity = window.PT_MODE.env != null ? window.PT_MODE.env : .25;
+  const pc = new PhysicalCamera(); pc.copy(cam); if (focus) { pc.focusDistance = focus; pc.fStop = 5.6; pc.apertureBlades = 6; } else pc.fStop = 1e4;
+  return pathTrace(r, scene, pc, { samples: window.PT_MODE.samples, bounces: 6 });
+}
+// HDRIs: 360° photos of real places (Poly Haven, CC0, via @pmndrs/assets) used as the light around an object.
+const HDRI = {};
+async function hdri(name = 'studio') {
+  if (!HDRI[name]) { const mod = await import(`/art/node_modules/@pmndrs/assets/hdri/${name}.exr.js`); const t = await new EXRLoader().loadAsync(mod.default); t.mapping = THREE.EquirectangularReflectionMapping; HDRI[name] = t; }
+  return HDRI[name];
+}
+// Path tracing: follows light as it really bounces (reflections, glass, soft shadows), averaging many passes.
+async function pathTrace(r, scene, cam, opt = {}) {
+  const pt = new WebGLPathTracer(r); pt.renderDelay = 0; pt.fadeDuration = 0; pt.minSamples = 1; pt.bounces = opt.bounces || 10; pt.transmissiveBounces = opt.tb || 12;
+  pt.filterGlossyFactor = opt.glossy != null ? opt.glossy : .4; pt.multipleImportanceSampling = true; pt.tiles.set(opt.tiles || 1, opt.tiles || 1);
+  pt.setScene(scene, cam); const n = opt.samples || 256, t0 = performance.now();
+  while (pt.isCompiling) await new Promise(res => setTimeout(res, 50));
+  while (pt.samples < n) { pt.renderSample(); if ((pt.samples | 0) % 4 === 0) await new Promise(res => setTimeout(res)); if (performance.now() - t0 > (opt.maxMs || 9e5)) break; }
+  window.lastPT = { samples: pt.samples, ms: performance.now() - t0 };
+  return r.domElement.toDataURL('image/png');
+}
+// A height map (white = raised) turned into a normal map, so flat textures catch the light like real engraving
+function heightNormal(hc, strength = 2) {
+  const w = hc.width, h = hc.height, src = hc.getContext('2d').getImageData(0, 0, w, h).data, [c, g] = cv(w, h), out = g.createImageData(w, h), o = out.data;
+  const H = (x, y) => src[((Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4)] / 255;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = (H(x + 1, y) - H(x - 1, y)) * strength, dy = (H(x, y + 1) - H(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
+    o[i] = (-dx / l * .5 + .5) * 255; o[i + 1] = (dy / l * .5 + .5) * 255; o[i + 2] = (1 / l * .5 + .5) * 255; o[i + 3] = 255; }
+  g.putImageData(out, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t;
+}
+const M2 = {
+  gold: () => new THREE.MeshPhysicalMaterial({ color: '#e9b44c', metalness: 1, roughness: .2, clearcoat: .3, clearcoatRoughness: .2 }),
+  silver: () => new THREE.MeshPhysicalMaterial({ color: '#e8edf3', metalness: 1, roughness: .16 }),
+  iri: () => new THREE.MeshPhysicalMaterial({ color: '#f0f2ff', metalness: 1, roughness: .12, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [200, 800] }),
+  ivory: () => new THREE.MeshPhysicalMaterial({ color: '#f1e6cf', roughness: .35, clearcoat: 1, clearcoatRoughness: .1 }),
+  crystal: (tint = '#cfeaff') => new THREE.MeshPhysicalMaterial({ color: '#ffffff', metalness: 0, roughness: .02, transmission: 1, ior: 1.55, thickness: .6, attenuationColor: new THREE.Color(tint), attenuationDistance: 1.2, specularIntensity: 1 }),
+  bronze: () => new THREE.MeshPhysicalMaterial({ color: '#c6844e', metalness: 1, roughness: .26, clearcoat: .2 }),
+  obsidian: () => new THREE.MeshPhysicalMaterial({ color: '#08070b', metalness: .2, roughness: .06, clearcoat: 1, iridescence: .4 }),
+};
+const gemMat = col => new THREE.MeshPhysicalMaterial({ color: '#ffffff', transmission: 1, ior: 2.1, thickness: .25, roughness: 0, attenuationColor: new THREE.Color(col), attenuationDistance: .09, specularIntensity: 1 });
+const BRILLIANT = new THREE.LatheGeometry([[0, -.085], [.08, -.005], [.082, .005], [.055, .035], [0, .036]].map(([x, y]) => new THREE.Vector2(x, y)), 8); // a faceted brilliant cut
+const parseFrame = a => { const m = /@(\d+)\/(\d+)$/.exec(a || ''); return m ? [a.slice(0, m.index), +m[1], +m[2]] : [a, 0, 0]; };
+const PT_MODE = window.PT_MODE = { on: false, samples: 400 };
+function softbox(scene, cam, w = 6, h = 4, intensity = 6, off = [0, 0, 0], color = '#fff6ea') { // a big soft light just behind the camera, as in product photography
+  const l = new THREE.RectAreaLight(color, intensity, w, h); l.position.copy(cam.position).add(new THREE.Vector3(...off)); l.lookAt(0, 0, 0); scene.add(l); return l; }
+Object.assign(SCENES, {
+  // Profile pictures, studio 2.0: a struck coin with a reeded edge, engraved face, real gems, lit by a photographed studio
+  async pfp2(w, h, arg) {
+    await loadSla(); const [id, fr, nf] = parseFrame(arg), [icon, face, rimK, icK, gem, accent] = PFP[id]; rng = 70 + id.charCodeAt(0) + id.length * 7;
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = 1; scene.environment = await hdri('studio'); scene.environmentIntensity = .85;
+    scene.environmentRotation.set(0, (nf ? fr / nf : 0) * TAU + 2.2, 0);
+    const leg = !!gem, myth = !!accent, grp = new THREE.Group();
+    // the face: colour, and an engraved guilloche (rings and, for legendary pieces, a sunburst) as a normal map
+    const [fc, g] = cv(1024, 1024), [hc, hg] = cv(1024, 1024);
+    if (face === 'space') g.drawImage(nightSky(1024, 1024, true), 0, 0);
+    else { const gr = g.createRadialGradient(470, 380, 20, 512, 512, 620); gr.addColorStop(0, shade(face, .3)); gr.addColorStop(.5, face); gr.addColorStop(1, shade(face, -.65)); g.fillStyle = gr; g.fillRect(0, 0, 1024, 1024); }
+    hg.fillStyle = '#808080'; hg.fillRect(0, 0, 1024, 1024); hg.translate(512, 512); hg.lineWidth = 2.2;
+    if (face !== 'space') { for (let k = 0; k < 46; k++) { hg.strokeStyle = k % 2 ? '#a0a0a0' : '#606060'; hg.beginPath(); for (let i = 0; i <= 360; i++) { const a = i / 360 * TAU, rr = 40 + k * 10 + Math.sin(a * 24 + k * .7) * 4; i ? hg.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : hg.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } hg.stroke(); }
+      if (leg) { hg.lineWidth = 5; for (let i = 0; i < 96; i++) { hg.rotate(TAU / 96); hg.strokeStyle = i % 2 ? '#9a9a9a' : '#6a6a6a'; hg.beginPath(); hg.moveTo(0, 60); hg.lineTo(0, 520); hg.stroke(); } } }
+    const ft = tex(fc, true, 1), faceM = new THREE.MeshPhysicalMaterial({ map: ft, normalMap: heightNormal(hc, 3), normalScale: new THREE.Vector2(.5, .5), roughness: .38, clearcoat: 1, clearcoatRoughness: .06, metalness: .05 });
+    if (face === 'space') { faceM.emissiveMap = ft; faceM.emissive = new THREE.Color('#ffffff'); faceM.emissiveIntensity = 1.1; }
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(.9, .9, .1, 160), faceM); disc.rotation.x = Math.PI / 2; disc.position.z = -.05; grp.add(disc);
+    // the rim: a rounded, raised profile turned on a lathe, a fine bead inside it, and a reeded (milled) outer edge
+    const rimM = rimK === 'iri' ? M2.iri() : rimK === 'silver' ? M2.silver() : M2.gold(), prof = [];
+    for (let i = 0; i <= 24; i++) { const a = Math.PI * (1 - i / 24); prof.push(new THREE.Vector2(.99 + Math.cos(a) * .1, .03 + Math.sin(a) * (leg ? .13 : .1))); }
+    prof.unshift(new THREE.Vector2(.88, -.08)); prof.push(new THREE.Vector2(1.1, -.08));
+    rimM.side = THREE.DoubleSide; const rim = new THREE.Mesh(new THREE.LatheGeometry(prof, 200), rimM); rim.rotation.x = Math.PI / 2; grp.add(rim);
+    const bead = new THREE.Mesh(new THREE.TorusGeometry(.865, .018, 16, 220), myth ? new THREE.MeshPhysicalMaterial({ color: accent, emissive: accent, emissiveIntensity: 2.2, roughness: .3 }) : rimM); bead.position.z = .005; grp.add(bead);
+    
+    if (leg) for (let i = 0; i < (myth ? 12 : 8); i++) { const n = myth ? 12 : 8, a = i / n * TAU + Math.PI / 2, gm = new THREE.Mesh(BRILLIANT, gemMat(gem)); gm.scale.setScalar(myth ? 1.35 : 1.15); gm.rotation.x = Math.PI / 2; gm.position.set(Math.cos(a) * .99, Math.sin(a) * .99, .13); grp.add(gm);
+      const bz = new THREE.Mesh(new THREE.TorusGeometry(myth ? .112 : .097, .015, 12, 40), rimM); bz.position.set(Math.cos(a) * .99, Math.sin(a) * .99, .115); grp.add(bz); }
+    if (myth) for (let i = 0; i < 32; i++) { const a = i / 32 * TAU, ray = new THREE.Mesh(new THREE.BoxGeometry(.01, .16 + (i % 2) * .1, .008), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.4 })); ray.position.set(Math.cos(a) * .74, Math.sin(a) * .74, .01); ray.rotation.z = a - Math.PI / 2; grp.add(ray); }
+    // the emblem: deeply bevelled metal, enamel, or real glass for crystal pieces
+    const imM = icK === 'crystal' ? M2.crystal('#9fdcff') : icK === 'ivory' ? M2.ivory() : icK === 'iri' ? M2.iri() : icK === 'silver' ? M2.silver() : M2.gold();
+    const im = iconMesh(icon, myth ? 1.1 : 1.18, .26, imM, .055); im.position.z = 0; grp.add(im);
+    scene.add(grp);
+    const k = (nf ? fr / nf : 0) * TAU, cam = new THREE.PerspectiveCamera(13, w / h, .1, 100); cam.position.set(0, 0, 10.4); cam.lookAt(0, 0, 0);
+    softbox(scene, cam, 7, 5, 4.5, [Math.sin(k) * 2.5 - 1, 2.2 + Math.cos(k) * 1.2, 1.5]); softbox(scene, cam, 2, 9, 3, [5.5 * Math.cos(k + 2), 0, -2], '#dfe9ff');
+    return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 5, tb: 6 });
+  },
+  // Trophies, studio 2.0: a glass or metal cup with sculpted handles on veined marble, an engraved plaque
+  async trophy2(w, h, arg) {
+    await loadSla(); const [a0, fr, nf] = parseFrame(arg), [shape, metal, icon, label] = a0.split(':'); rng = 90 + a0.length;
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = 1; scene.environment = await hdri('studio'); scene.environmentIntensity = 1; scene.environmentRotation.set(0, 1.2, 0);
+    const glass = metal === 'crystal', M = glass ? M2.crystal() : (M2[metal] || M2.gold)(), trim = glass || metal === 'obsidian' ? M2.gold() : M, g = new THREE.Group();
+    const marble = (() => { const [c, x] = cv(1024, 1024); x.fillStyle = '#101014'; x.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 40; i++) { let px = rnd() * 1024, py = rnd() * 1024; x.strokeStyle = `rgba(${rnd() < .3 ? '220,200,160' : '255,255,255'},${.05 + rnd() * .14})`; x.lineWidth = .6 + rnd() * 2.2; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 30; k++) { px += (rnd() - .45) * 50 + fbm(px * .01, py * .01) * 40; py += (rnd() - .3) * 36; x.lineTo(px, py); } x.stroke(); }
+      grain(x, 1024, 1024, 5); return new THREE.MeshPhysicalMaterial({ map: tex(c), roughness: .2, clearcoat: 1, clearcoatRoughness: .04 }); })();
+    const b1 = new THREE.Mesh(new RoundedBoxGeometry(2.3, .46, 1.5, 6, .06), marble); b1.position.y = .23; g.add(b1);
+    const b2 = new THREE.Mesh(new RoundedBoxGeometry(1.66, .32, 1.06, 6, .05), marble); b2.position.y = .62; g.add(b2);
+    const band = new THREE.Mesh(new RoundedBoxGeometry(2.34, .045, 1.54, 2, .02), trim); band.position.y = .46; g.add(band);
+    // the plaque: gold with the trophy's name engraved
+    const [pc, px] = cv(1024, 160); px.fillStyle = '#c9952e'; px.fillRect(0, 0, 1024, 160); px.fillStyle = '#3a2405'; px.font = '700 64px Cinzel, Georgia, serif'; px.textAlign = 'center'; px.textBaseline = 'middle'; px.fillText((label || '').toUpperCase(), 512, 84, 960);
+    const [ph, phx] = cv(1024, 160); phx.fillStyle = '#ffffff'; phx.fillRect(0, 0, 1024, 160); phx.fillStyle = '#000000'; phx.font = '700 64px Cinzel, Georgia, serif'; phx.textAlign = 'center'; phx.textBaseline = 'middle'; phx.fillText((label || '').toUpperCase(), 512, 84, 960);
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.5, .23), new THREE.MeshPhysicalMaterial({ map: tex(pc), normalMap: heightNormal(ph, 2.5), metalness: 1, roughness: .28 })); pl.position.set(0, .23, .752); g.add(pl);
+    let top = .78;
+    if (shape === 'cup') {
+      const P = [[0, 0], [.46, 0], [.48, .03], [.46, .07], [.22, .13], [.13, .22], [.1, .45], [.09, .66], [.15, .72], [.19, .76], [.13, .82], [.2, .9], [.38, 1.02], [.56, 1.22], [.67, 1.5], [.72, 1.76], [.75, 1.92], [.8, 1.96], [.78, 2.0], [.72, 1.97], [.69, 1.9], [.66, 1.7], [.6, 1.45], [.48, 1.2], [.3, 1.04], [.15, .98], [0, .97]].map(([x, y]) => new THREE.Vector2(x, y));
+      M.side = THREE.DoubleSide; const cup = new THREE.Mesh(new THREE.LatheGeometry(P, 128), M); cup.position.y = top; g.add(cup);
+      for (const sd of [-1, 1]) { const curve = new THREE.CatmullRomCurve3([[.62, 1.78], [.98, 1.86], [1.12, 1.6], [.98, 1.32], [.72, 1.22], [.55, 1.1]].map(([x, y]) => new THREE.Vector3(x * sd, y + top, 0)));
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 80, .055, 20, false), trim)); }
+      const em = new THREE.Group(); em.add(medallion(.34, '#0c0c10', M2.gold())); const ic = iconMesh(icon, .46, .07, glass ? M2.gold() : M2.silver(), .015); ic.position.z = .02; em.add(ic);
+      em.position.set(0, top + 1.42, glass ? .62 : .64); em.rotation.x = -.14; g.add(em); top += 2.05;
+    } else if (shape === 'star') {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(.12, .2, .6, 64), trim); col.position.y = top + .3; g.add(col);
+      const st = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape(5, .95, .42), { depth: .24, bevelEnabled: true, bevelThickness: .09, bevelSize: .07, bevelSegments: 8, curveSegments: 4 }), M); st.position.set(0, top + 1.5, -.12); g.add(st);
+      const ic = iconMesh(icon, .52, .08, glass || metal !== 'gold' ? M2.gold() : M2.silver(), .016); ic.position.set(0, top + 1.47, .25); g.add(ic); top += 2.5;
+    } else {
+      const ob = new THREE.Mesh(new THREE.CylinderGeometry(.33, .5, 2.1, 4, 1), M); ob.rotation.y = Math.PI / 4; ob.position.y = top + 1.05; g.add(ob);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(.33 * Math.SQRT2 * .72, .45, 4), trim); tip.rotation.y = Math.PI / 4; tip.position.y = top + 2.32; g.add(tip);
+      const ic = iconMesh(icon, .5, .07, M2.gold(), .014); ic.position.set(0, top + 1.2, .42); ic.rotation.x = -.09; g.add(ic); top += 2.6;
+    }
+    g.rotation.y = (nf ? fr / nf : 0) * TAU; scene.add(g);
+    lamp(scene, -4, 7, 6, 0, 0, 240, .55, '#fff1dc'); lamp(scene, 5, 5, 3, 0, 0, 110, .6, '#dfe9ff');
+    const cam = new THREE.PerspectiveCamera(30, w / h, .1, 100); cam.position.set(0, top * .6 + .5, 6.9); cam.lookAt(0, top * .5 - .05, 0);
+    softbox(scene, cam, 6, 6, 3.5, [-2, 1.5, 1]);
+    return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 6, tb: 10 });
+  },
+});
+window.ptProbe = async (w, h, samples) => { // speed check: a gold sphere and a glass sphere in the studio light
+  const { r, scene } = stage(w, h); scene.background = null; scene.environment = await hdri('studio'); scene.environmentIntensity = 1;
+  const a = new THREE.Mesh(new THREE.SphereGeometry(.8, 64, 32), GOLD()); a.position.x = -.9; scene.add(a);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(.8, 64, 32), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transmission: 1, roughness: 0, ior: 1.5, thickness: 1.6 })); b.position.x = .9; scene.add(b);
+  const cam = new THREE.PerspectiveCamera(30, w / h, .1, 100); cam.position.set(0, 0, 7); cam.lookAt(0, 0, 0);
+  const url = await pathTrace(r, scene, cam, { samples }); return { url, ...window.lastPT };
+};
 window.renderScene = async (name, w, h, arg) => { if (!CARDS) CARDS = await (await fetch('/src/cards.json')).json(); await document.fonts.ready; return SCENES[name](w, h, arg); };
 window.studioReady = true;

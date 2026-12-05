@@ -1,1 +1,1 @@
-{ "name": "altitude-art", "private": true, "description": "Renders the game's images (see render.py)", "devDependencies": { "three": "0.187.0" } }
+{"name":"altitude-art","private":true,"description":"Renders the game's images (see render.py)","devDependencies":{"@pmndrs/assets":"^1.7.0","three":"0.187.0","three-gpu-pathtracer":"^0.0.28","three-mesh-bvh":"^0.9.17"}}

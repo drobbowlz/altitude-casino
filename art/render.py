@@ -1,5 +1,7 @@
 """Render the game's images with the 3D studio (art/studio.js) and save them as WebP in src/img/.
-Needs: art/node_modules (npm i in art/), Google Chrome, Playwright, Pillow.   python3 art/render.py [scene ...]"""
+Needs: art/node_modules (npm i in art/), Google Chrome, Playwright, Pillow.   python3 art/render.py [scene ...]
+Studio 2.0 (path traced): jobs whose scene ends in 2 (pfp2, trophy2) path-trace with real studio light; `--pt` path-traces
+the older scenes that end in finish(); a job with frames (see ANIM) renders a loop and saves an animated WebP."""
 import asyncio, base64, io, pathlib, subprocess, sys, time
 from PIL import Image
 from playwright.async_api import async_playwright
@@ -27,6 +29,8 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     **{f'emo-{k}': ('emote', 160, 160, k, 88) for k in ('gg', 'nice', 'fire', 'wow', 'luck', 'ouch', 'lol', 'money', 'rain', 'dice', 'crown', 'rocket', 'dragon', 'whale', 'shock', 'jackpot', 'ice', 'champ', 'ggm')},
     **{f'btn-{c}': ('button', 256, 256, c, 90) for c in ('green', 'red', 'gold', 'blue', 'slate', 'teal', 'ivory', 'violet')}, 'mode-solo': ('modesolo', 1400, 820, None, 80), 'mode-multi': ('modemulti', 1400, 820, None, 80), 'puck-on': ('puck', 128, 128, 'on', 90), 'puck-off': ('puck', 128, 128, 'off', 90),
 }
+# Studio 2.0 jobs: name: (scene, w, h, arg, quality, samples, frames). frames > 0 makes an animated WebP loop.
+JOBS2 = {}
 def fonts_css():
     import re
     fp = ROOT / 'desktop/fontpkgs'; css = ''
@@ -42,8 +46,20 @@ async def main(names):
             b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
             pg = await b.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
             await pg.goto('http://127.0.0.1:8812/art/studio.html'); await pg.wait_for_function('window.studioReady', timeout=30000)
+            pt = '--pt' in sys.argv
             for name in names:
+                if name in JOBS2:  # path traced, maybe animated
+                    scene, w, h, arg, q, samples, frames = JOBS2[name]; t = time.time(); ims = []
+                    for f in range(max(1, frames)):
+                        await pg.evaluate('n => { window.PT_MODE.samples = n; }', samples)
+                        url = await pg.evaluate('([s, w, h, a]) => renderScene(s, w, h, a)', [scene, w, h, f'{arg}@{f}/{frames}' if frames else arg])
+                        ims.append(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))).convert('RGBA'))
+                        await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)
+                    if frames: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6, save_all=True, append_images=ims[1:], duration=int(2400 / frames), loop=0)
+                    else: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6)
+                    print(f'{name}: {w}x{h}{f" x{frames} frames" if frames else ""}, {(OUT / f"{name}.webp").stat().st_size // 1024} KB, {time.time() - t:.0f}s'); continue
                 scene, w, h, arg, q = JOBS[name]; t = time.time()
+                if pt: await pg.evaluate('() => { window.PT_MODE.on = true; window.PT_MODE.samples = 256; }')
                 url = await pg.evaluate('([s, w, h, a]) => renderScene(s, w, h, a)', [scene, w, h, arg])
                 im = Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1])))
                 if name.startswith('card-'):  # the credit card: cropped to the card itself (plus its shadow), so the page can print on its face
@@ -54,4 +70,4 @@ async def main(names):
                 await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)
             await b.close()
     finally: srv.kill()
-asyncio.run(main(sys.argv[1:] or list(JOBS)))
+asyncio.run(main([a for a in sys.argv[1:] if not a.startswith('--')] or list(JOBS)))

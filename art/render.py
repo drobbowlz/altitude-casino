@@ -19,6 +19,12 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     'menu-alpine': ('alpine', 2400, 1350, 'L', 80), 'menu-alpine-p': ('alpine', 1170, 2532, 'P', 80),
     **{f'pk-{t}-{o}': ('pktable', 1500 if o == 'L' else 940, 940 if o == 'L' else 1500, f'{t}:{o}', 74) for t in ('low', 'main', 'high', 'salon', 'pres') for o in 'LP'},
     **{f'card-{k}': ('ccard', 1200, 800, k, 88) for k in ('silver', 'gold', 'platinum', 'black')}, **{f'medal-{b}': ('medal', 192, 192, b, 90) for b in ('normal', 'high', 'mega', 'pres')}, **{f'ach-{b}': ('medal', 160, 160, b, 90) for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')}, **{f'ach-{c}-{b}': ('medal', 160, 160, f'{b}:{c}', 90) for c in ('bj', 'uth', 'tcp', 'rou', 'bac', 'craps') for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')},
+    **{f'pfp-{k}': ('pfp', 256, 256, k, 88) for k in ('ace', 'dice', 'chest', 'bandit', 'crown', 'lion', 'wolf', 'shark', 'eagle', 'rocket', 'royal', 'dragon', 'diamond', 'whale', 'skull', 'pegasus', 'galaxy', 'unicorn', 'griffin', 'jewels')},
+    **{f'tr-{k}': ('trophy', 240, 300, a, 88) for k, a in {'s7': 'cup:bronze:calendar', 's30': 'cup:silver:calendar', 's100': 'cup:gold:laurel-crown', 's365': 'cup:crystal:aztec-calendar-sun',
+        'l25': 'obelisk:bronze:mountains', 'l50': 'obelisk:silver:mountain-climbing', 'l75': 'obelisk:gold:peaks', 'l100': 'obelisk:obsidian:mountaintop',
+        'd10': 'star:bronze:hourglass', 'd100': 'star:gold:hourglass', 'w10': 'cup:silver:laurels', 'w52': 'cup:crystal:champions',
+        'm1': 'cup:gold:money-stack', 'm100': 'obelisk:obsidian:crown-coin', 'p1500': 'star:gold:star-medal', 'p4000': 'star:crystal:diamond-trophy', 'all': 'star:silver:compass'}.items()},
+    **{f'emo-{k}': ('emote', 160, 160, k, 88) for k in ('gg', 'nice', 'fire', 'wow', 'luck', 'ouch', 'lol', 'money', 'rain', 'dice', 'crown', 'rocket', 'dragon', 'whale', 'shock', 'jackpot', 'ice', 'champ', 'ggm')},
     **{f'btn-{c}': ('button', 256, 256, c, 90) for c in ('green', 'red', 'gold', 'blue', 'slate', 'teal', 'ivory', 'violet')}, 'mode-solo': ('modesolo', 1400, 820, None, 80), 'mode-multi': ('modemulti', 1400, 820, None, 80), 'puck-on': ('puck', 128, 128, 'on', 90), 'puck-off': ('puck', 128, 128, 'off', 90),
 }
 def fonts_css():

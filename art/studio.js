@@ -940,5 +940,112 @@ Object.assign(SCENES, {
     return finish(r, scene, cam, w, h, 11, .0006);
   },
 });
+/* ---------------- 2.0 rewards: profile pictures, trophies and emotes (all earned in the game) ---------------- */
+const RW_MAT = {
+  gold: GOLD, silver: () => new THREE.MeshPhysicalMaterial({ color: '#e6ebf1', metalness: 1, roughness: .15, clearcoat: .7 }),
+  bronze: () => new THREE.MeshPhysicalMaterial({ color: '#c98650', metalness: 1, roughness: .27, clearcoat: .5 }),
+  rose: () => new THREE.MeshPhysicalMaterial({ color: '#f2b49c', metalness: 1, roughness: .2, clearcoat: .6 }),
+  black: () => new THREE.MeshPhysicalMaterial({ color: '#16161a', metalness: .85, roughness: .16, clearcoat: 1 }),
+  iri: () => new THREE.MeshPhysicalMaterial({ color: '#eef1ff', metalness: 1, roughness: .1, clearcoat: 1, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [180, 820] }),
+  ivory: () => P('#efe4cc', { roughness: .4, clearcoat: .5, clearcoatRoughness: .3 }),
+  crystal: () => new THREE.MeshPhysicalMaterial({ color: '#a9d8ff', metalness: .15, roughness: .03, clearcoat: 1, iridescence: .9, iridescenceIOR: 1.5, sheen: 1, sheenColor: new THREE.Color('#a9dcff'), emissive: '#7fc4ff', emissiveIntensity: .08 }),
+  obsidian: () => new THREE.MeshPhysicalMaterial({ color: '#0b0a0f', metalness: .35, roughness: .07, clearcoat: 1, iridescence: .45, iridescenceIOR: 1.4 }),
+};
+const rwMat = k => (RW_MAT[k] || RW_MAT.gold)();
+const shade = (hex, k) => { const c = new THREE.Color(hex); return (k > 0 ? c.lerp(new THREE.Color('#ffffff'), k) : c.multiplyScalar(1 + k)).getStyle(); };
+function starShape(n, ro, ri) { const s = new THREE.Shape(); for (let i = 0; i < n * 2; i++) { const rr = i % 2 ? ri : ro, a = Math.PI / 2 + i * Math.PI / n; const x = Math.cos(a) * rr, y = Math.sin(a) * rr; i ? s.lineTo(x, y) : s.moveTo(x, y); } return s; }
+// profile pictures: [icon, enamel ('space' = a starfield), rim metal, icon material, gem colour, mythic accent]
+const PFP = {
+  ace: ['card-ace-spades', '#0f4430', 'silver', 'ivory'], dice: ['rolling-dices', '#6a0f1c', 'silver', 'ivory'], chest: ['open-treasure-chest', '#3a220f', 'silver', 'gold'],
+  bandit: ['slot-machine', '#3e0b5c', 'silver', 'gold'], crown: ['crown', '#5e0c1a', 'gold', 'gold'], lion: ['lion', '#47250a', 'gold', 'gold'],
+  wolf: ['wolf-howl', '#0f1c3a', 'gold', 'silver'], shark: ['shark-jaws', '#06303f', 'gold', 'silver'], eagle: ['eagle-head', '#1b2d52', 'gold', 'gold'],
+  rocket: ['rocket-flight', '#180d3a', 'gold', 'silver'], royal: ['imperial-crown', '#2c0b58', 'gold', 'gold'],
+  dragon: ['double-dragon', '#06342a', 'gold', 'gold', '#3ee89a'], diamond: ['cut-diamond', '#0a1c38', 'silver', 'crystal', '#9be7ff'],
+  whale: ['sperm-whale', '#042b47', 'gold', 'silver', '#41b8ff'], skull: ['crowned-skull', '#140909', 'gold', 'ivory', '#ff3350'], pegasus: ['pegasus', '#1d1650', 'gold', 'silver', '#caa8ff'],
+  galaxy: ['galaxy', 'space', 'iri', 'iri', '#9fe0ff', '#b48cff'], unicorn: ['unicorn', 'space', 'iri', 'iri', '#ffb3f0', '#7af0ff'],
+  griffin: ['griffin-symbol', '#160707', 'iri', 'gold', '#ff9a3c', '#ff5a3c'], jewels: ['jewel-crown', '#07070a', 'gold', 'gold', '#ff3350', '#ffd35a'],
+};
+// trophies: shape:metal:icon:base
+const EMO = { // emotes: [text or icon, front colour, back metal]
+  gg: ['T:GG', '#ffd23a', 'black'], nice: ['thumb-up', '#3b8cff', 'silver'], fire: ['fire', '#ff7a1a', 'gold'], wow: ['star-struck', '#ffd21f', 'black'], luck: ['clover', '#2bc46a', 'gold'],
+  ouch: ['broken-heart', '#e8213f', 'silver'], lol: ['imp-laugh', '#a855f7', 'gold'], money: ['take-my-money', '#1fa45a', 'gold'],
+  rain: ['money-stack', '#2cc46c', 'gold'], dice: ['rolling-dices', '#f4eddc', 'gold'], crown: ['crown', '#ffcf3a', 'black'], rocket: ['rocket', '#ff4d4d', 'silver'],
+  dragon: ['dragon-head', '#16c08a', 'gold'], whale: ['sperm-whale', '#3b8cff', 'silver'], shock: ['heavy-lightning', '#ffe14d', 'black'], jackpot: ['T:777', '#ff2a4a', 'gold'],
+  ice: ['cut-diamond', '#a8f2ff', 'silver'], champ: ['trophy-cup', '#ffcf3a', 'iri'], ggm: ['T:GG', '#f2f4ff', 'iri'],
+};
+Object.assign(SCENES, {
+  async pfp(w, h, id) {
+    await loadSla(); const [icon, face, rimK, icK, gem, accent] = PFP[id]; rng = 70 + id.charCodeAt(0) + id.length * 7;
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .85; scene.environmentIntensity = .28;
+    const leg = !!gem, myth = !!accent;
+    // the enamel face: a deep glossy colour, a sunburst for legendary pictures, a starfield for the mythic ones
+    const [fc, g] = cv(1024, 1024);
+    if (face === 'space') g.drawImage(nightSky(1024, 1024, true), 0, 0);
+    else { const gr = g.createRadialGradient(512, 400, 30, 512, 512, 600); gr.addColorStop(0, shade(face, .22)); gr.addColorStop(.55, face); gr.addColorStop(1, shade(face, -.6)); g.fillStyle = gr; g.fillRect(0, 0, 1024, 1024); }
+    if (leg && face !== 'space') { g.save(); g.translate(512, 512); g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 72; i++) { g.rotate(Math.PI * 2 / 72); g.fillStyle = `rgba(255,236,190,${i % 2 ? .035 : .07})`; g.beginPath(); g.moveTo(0, 0); g.lineTo(-18, -520); g.lineTo(18, -520); g.fill(); } g.restore(); }
+    if (myth && face !== 'space') { g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(512, 512, 40, 512, 512, 520); gr.addColorStop(0, accent + '66'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 1024); g.restore(); }
+    grain(g, 1024, 1024, 5);
+    const t = tex(fc, true, 1); t.center.set(.5, .5); t.rotation = Math.PI / 2;
+    const faceM = new THREE.MeshPhysicalMaterial({ map: t, roughness: .5, clearcoat: .45, clearcoatRoughness: .35, metalness: .05 });
+    const grp = new THREE.Group(), rimM = rwMat(rimK);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .14, 128), faceM); disc.rotation.x = Math.PI / 2; grp.add(disc);
+    grp.add(new THREE.Mesh(new THREE.TorusGeometry(1.0, leg ? .11 : .085, 32, 180), rimM));
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(.86, .02, 16, 180), myth ? GLOW(accent, 1.6) : rimM); inner.position.z = .08; grp.add(inner);
+    if (leg) for (let i = 0; i < (myth ? 12 : 8); i++) { // gems set in little bezels around the rim
+      const a = i / (myth ? 12 : 8) * TAU + Math.PI / 2, gm = new THREE.Mesh(new THREE.OctahedronGeometry(.072, 0), P(gem, { roughness: .04, emissive: gem, emissiveIntensity: .35 }));
+      gm.position.set(Math.cos(a), Math.sin(a), .1); gm.rotation.set(Math.PI / 2, 0, a); gm.scale.set(1, 1, .7); grp.add(gm);
+      const bz = new THREE.Mesh(new THREE.TorusGeometry(.075, .018, 10, 32), rimM); bz.position.set(Math.cos(a), Math.sin(a), .085); grp.add(bz); }
+    if (myth) for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, ray = new THREE.Mesh(new THREE.BoxGeometry(.012, .2 + (i % 2) * .1, .01), GLOW(accent, 1.2)); ray.position.set(Math.cos(a) * .72, Math.sin(a) * .72, .07); ray.rotation.z = a - Math.PI / 2; grp.add(ray); }
+    const im = iconMesh(icon, myth ? 1.12 : 1.2, .24, icK === 'gold' ? new THREE.MeshPhysicalMaterial({ color: '#dba23a', metalness: 1, roughness: .34, clearcoat: .35, clearcoatRoughness: .3 }) : rwMat(icK), .04); im.position.z = .07; grp.add(im);
+    grp.rotation.x = -Math.PI / 2; scene.add(grp);
+    lamp(scene, -6, 6, 5, 0, 0, 140, .5, '#fff4e0'); lamp(scene, 5, 4, -4, 0, 0, 50, .6, '#dbe8ff'); scene.add(new THREE.HemisphereLight('#fff6e6', '#141010', .14));
+    const cam = new THREE.OrthographicCamera(-1.16, 1.16, 1.16, -1.16, .1, 50); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
+  },
+  async trophy(w, h, arg) {
+    await loadSla(); const [shape, metal, icon] = arg.split(':'); rng = 90 + arg.length;
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .95; scene.environmentIntensity = .6;
+    const M = rwMat(metal), trim = metal === 'obsidian' || metal === 'crystal' ? GOLD() : M, g = new THREE.Group();
+    // a two-step base of black marble with a gold plaque
+    const marble = (() => { const [c, x] = cv(512, 512); x.fillStyle = '#121216'; x.fillRect(0, 0, 512, 512); x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 2; for (let i = 0; i < 26; i++) { x.beginPath(); let px = rnd() * 512, py = rnd() * 512; x.moveTo(px, py); for (let k = 0; k < 8; k++) { px += (rnd() - .5) * 120; py += (rnd() - .3) * 80; x.lineTo(px, py); } x.stroke(); } grain(x, 512, 512, 6); return new THREE.MeshPhysicalMaterial({ map: tex(c), roughness: .12, clearcoat: 1 }); })();
+    const b1 = new THREE.Mesh(new RoundedBoxGeometry(2.3, .42, 1.5, 4, .05), marble); b1.position.y = .21; g.add(b1);
+    const b2 = new THREE.Mesh(new RoundedBoxGeometry(1.7, .3, 1.1, 4, .04), marble); b2.position.y = .57; g.add(b2);
+    const pl = new THREE.Mesh(new RoundedBoxGeometry(1.4, .22, .03, 3, .01), GOLD()); pl.position.set(0, .23, .76); g.add(pl);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(2.32, .04, 1.52), trim); band.position.y = .42; g.add(band);
+    let top = .72;
+    if (shape === 'cup') {
+      const pts = [[0, 0], [.5, 0], [.5, .06], [.2, .12], [.12, .3], [.09, .62], [.16, .7], [.12, .78], [.3, .86], [.52, 1.02], [.66, 1.3], [.72, 1.62], [.74, 1.86], [.79, 1.9], [.76, 1.93], [.7, 1.88], [.68, 1.86]].map(([x, y]) => new THREE.Vector2(x, y));
+      const cup = new THREE.Mesh(new THREE.LatheGeometry(pts, 96), M); cup.position.y = top; cup.castShadow = true; g.add(cup);
+      for (const sd of [-1, 1]) { const hd = new THREE.Mesh(new THREE.TorusGeometry(.32, .055, 16, 48, Math.PI * 1.15), trim); hd.position.set(sd * .74, top + 1.42, 0); hd.rotation.z = sd > 0 ? -Math.PI * .55 : Math.PI * 1.55; g.add(hd); }
+      const em = new THREE.Group(); em.add(medallion(.36, '#101014', GOLD())); const ic = iconMesh(icon, .5, .07, metal === 'gold' ? CHROME() : GOLD(), .012); ic.position.z = .02; em.add(ic);
+      em.position.set(0, top + 1.38, .66); em.rotation.x = -.12; g.add(em); top += 1.95;
+    } else if (shape === 'star') {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(.13, .2, .55, 48), trim); col.position.y = top + .27; g.add(col);
+      const st = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape(5, .95, .42), { depth: .22, bevelEnabled: true, bevelThickness: .07, bevelSize: .06, bevelSegments: 5 }), M); st.position.set(0, top + 1.45, -.11); g.add(st);
+      const ic = iconMesh(icon, .56, .08, metal === 'gold' ? CHROME() : GOLD(), .015); ic.position.set(0, top + 1.42, .22); g.add(ic); top += 2.45;
+    } else { // an obelisk with the emblem on its face
+      const ob = new THREE.Mesh(new THREE.CylinderGeometry(.34, .5, 2.1, 4, 1), M); ob.rotation.y = Math.PI / 4; ob.position.y = top + 1.05; g.add(ob);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(.34 * Math.SQRT2 * .72, .45, 4), trim); tip.rotation.y = Math.PI / 4; tip.position.y = top + 2.32; g.add(tip);
+      const ic = iconMesh(icon, .52, .07, metal === 'gold' ? CHROME() : GOLD(), .012); ic.position.set(0, top + 1.2, .42); ic.rotation.x = -.09; g.add(ic); top += 2.55;
+    }
+    scene.add(g);
+    lamp(scene, -4, 7, 6, 0, 0, 220, .55, '#fff1dc'); lamp(scene, 5, 5, 3, 0, 0, 120, .6, '#dfe9ff');
+    const rim = new THREE.DirectionalLight('#ffffff', 1.6); rim.position.set(-2, 4, -5); scene.add(rim); scene.add(new THREE.HemisphereLight('#fff6e6', '#161210', .2));
+    const cam = new THREE.PerspectiveCamera(30, w / h, .1, 100); cam.position.set(0, top * .6 + .5, 6.9); cam.lookAt(0, top * .5 - .05, 0);
+    return finish(r, scene, cam, w, h, 0);
+  },
+  async emote(w, h, id) {
+    await loadSla(); const [what, col, back] = EMO[id]; rng = 120 + id.length;
+    const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .82; scene.environmentIntensity = .22;
+    const g = new THREE.Group(), isT = what.startsWith('T:'), frontM = P(col, { roughness: .22, clearcoat: .7, clearcoatRoughness: .15, emissive: col, emissiveIntensity: .12 });
+    const mk = (m, bev, d) => isT ? textMesh(what.slice(2), 'cond', 1.25, d, m, bev, 1.9) : iconMesh(what, 1.7, d, m, bev);
+    const bk = mk(rwMat(back), .1, .14); bk.position.z = -.08; const fr = mk(frontM, .035, .22); g.add(bk, fr);
+    g.rotation.set(.1, -.28, .03); scene.add(g);
+    lamp(scene, -5, 6, 7, 0, 0, 200, .6, '#fff4e0'); lamp(scene, 6, 3, 5, 0, 0, 90, .6, '#dfe9ff');
+    const rim = new THREE.DirectionalLight('#ffffff', 1.4); rim.position.set(2, 5, -4); scene.add(rim); scene.add(new THREE.HemisphereLight('#fff6e6', '#141010', .25));
+    const cam = new THREE.PerspectiveCamera(26, w / h, .1, 100); cam.position.set(0, 0, 5.1); cam.lookAt(0, 0, 0);
+    return finish(r, scene, cam, w, h, 0);
+  },
+});
 window.renderScene = async (name, w, h, arg) => { if (!CARDS) CARDS = await (await fetch('/src/cards.json')).json(); await document.fonts.ready; return SCENES[name](w, h, arg); };
 window.studioReady = true;

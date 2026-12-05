@@ -171,12 +171,14 @@ const Prog = {
   add(xp, info) {
     if (!(xp > 0) || !SLOT) return; const before = this.level();
     econ.xp = (econ.xp || 0) + xp; if (!info.bonus) { econ.wins = (econ.wins || 0) + 1; econ.bigWin = Math.max(econ.bigWin || 0, info.profit || 0); }
+    Chal.bump('xp', xp); if (!info.bonus && info.profit > 0) { Chal.bump('any.won', 1); Chal.bump('profit', info.profit); if (info.tier != null) Chal.bump('tier.win', 1, info.tier);
+      if (info.game === 'poker') { Rw.played('poker'); Chal.bump('poker.won', 1); } if (info.game) { const W = econ.wonN || (econ.wonN = {}); W[info.game] = (W[info.game] || 0) + 1; } }
     (econ.xplog || (econ.xplog = [])).unshift(Object.assign({ at: Date.now(), xp }, info)); if (econ.xplog.length > 200) econ.xplog.length = 200;
     save(); const after = this.level(); renderXP();
     if (after > before) { this.sendLvl(); Card.checkUpgrade(true); for (let l = before + 1; l <= after; l++) LevelUp.q.push(l); LevelUp.next(); }
   },
   set(xp) { econ.xp = Math.max(0, Math.round(xp)); save(); Card.checkUpgrade(true); this.sendLvl(); renderXP(); },
-  sendLvl() { if (!SLOT) return; const p = profile(), m = { t: 'profile', name: p.name, avatar: p.avatar, lvl: this.level(), cos: Cos.mine() }; for (const c of new Set([Net.conn, Net.view && Net.view.conn])) if (c && !c.closed) try { c.send(m); } catch (e) { /* closed */ } },
+  sendLvl() { if (!SLOT) return; const p = profile(), m = { t: 'profile', name: p.name, avatar: p.avatar, lvl: this.level(), cos: Cos.mine(), card: Rw.card() }; for (const c of new Set([Net.conn, Net.view && Net.view.conn])) if (c && !c.closed) try { c.send(m); } catch (e) { /* closed */ } },
 };
 // The level badge: a rendered medallion per stakes band, the number on top.
 const lvBadge = (lv, cls = '') => { lv = lv || 1; const b = Prog.bandOf(lv); return `<span class="lvb b-${b} ${cls}" style="--m:url(${ART['medal-' + b]})" title="Level ${lv}"><b>${lv}</b></span>`; };
@@ -203,6 +205,10 @@ const LevelUp = {
   held() { const v = Net.view; return !!(v && !v.dead && (v.pumping || (v.q && v.q.length) || v.busy)); },
   next() {
     if (this.busy || !this.q.length) return; if (this.held()) { clearTimeout(this._t); this._t = setTimeout(() => this.next(), 250); return; } this.busy = true; const lvs = this.q.splice(0), lv = lvs[lvs.length - 1], opens = lvs.flatMap(l => E.unlocksAt(l).concat(E.cosAt(l).map(c => ({ kind: 'cos', ...c })))); // several levels at once: one banner
+    const ms = lvs.filter(l => E.MILESTONES[l] && !(econ.msPaid || []).includes(l));
+    if (ms.length && !this._ms) { this._ms = true; ms.slice(0, -1).forEach(l => { (econ.msPaid = econ.msPaid || []).push(l); creditWallet(E.milestoneCash(l)); });
+      milestone(ms[ms.length - 1]).then(() => { this._ms = false; this.busy = false; this.q.unshift(...lvs); this._skipMs = true; this.next(); }); return; }
+    this._skipMs = false;
     const el = h('div', 'lvup'); el.innerHTML = `<div class="lvin">${lvBadge(lv, 'huge')}<span class="eyebrow">Level up</span><h2>Level ${lv}</h2>${opens.length ? `<ul>${opens.map(o => `<li>${unlockName(o)}</li>`).join('')}</ul>` : '<p>Keep climbing.</p>'}<button class="btn-g" id="lvok">${opens.length ? 'Nice' : 'Continue'}</button></div>`;
     document.body.appendChild(el); Snd.win && Snd.win(); const done = () => { el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); };
     el.querySelector('#lvok').onclick = done; setTimeout(() => { if (el.isConnected) done(); }, opens.length ? 9000 : 3500);
@@ -231,6 +237,7 @@ const Ach = {
     for (const k in f.st || {}) { const x = T.sk[k] || { cur: 0, best: 0 }; x.cur = f.st[k] ? x.cur + 1 : 0; x.best = Math.max(x.best, x.cur); T.sk[k] = x; }
     for (const k in f.set || {}) T.set[k] = [...new Set((T.set[k] || []).concat(f.set[k]))];
     if (f.hot != null && f.hot === Promos.hotNumber()) T.c['rou.hot'] = (T.c['rou.hot'] || 0) + 1;
+    const k0 = Object.keys(Object.assign({}, f.c, f.mx, f.st))[0]; if (k0) Rw.played(k0.split('.')[0]); for (const k in f.c || {}) Chal.bump(k, f.c[k]);
     this.check(); save();
   },
   check(quiet) { const T = this.T(); let xp = 0;
@@ -255,22 +262,384 @@ const Ach = {
 // Cosmetics you've earned (roadmap phase 3): worked out from your level and achievements, so nothing can be lost.
 // What you wear lives in your profile (profile().cos) and goes with you to every table, where other players see it.
 const Cos = {
-  own() { const T = Ach.T(); return { level: Prog.level(), got: T.got, pts: T.pts }; },
+  own() { const T = Ach.T(), L = econ.login || {}, C = econ.ch || {}; return { level: Prog.level(), got: T.got, pts: T.pts, streak: L.best || 0, dch: C.dD || 0, wch: C.wD || 0, big: econ.bigWin || 0, wins: econ.wins || 0, games: Object.keys(econ.playedN || {}).length }; },
   has(type, id) { return E.cosOwned(E.cosItem(type, id), this.own()); },
   mine() { const p = store.get('profile', null) || {}, c = Object.assign({}, E.COS_DEFAULT, p.cos || {}); for (const k in E.COS_DEFAULT) if (!this.has(k, c[k])) c[k] = E.COS_DEFAULT[k]; return c; },
   equip(type, id) { if (!this.has(type, id)) return false; const p = profile(); p.cos = Object.assign({}, p.cos || {}, { [type]: id }); store.set('profile', p); save(); Prog.sendLvl(); renderLobbyIfOpen(); return true; },
   title(c) { const it = c && E.cosItem('t', c.t); return it && it.id !== 'none' ? it.name : ''; },
   how(it) { const h = it.how; if (!h) return 'Yours from the start';
     if (h.lvl) return `Reach level ${h.lvl}`; if (h.pts) return `Earn ${h.pts.toLocaleString('en-US')} achievement points`;
+    if (h.streak) return `Log in ${h.streak} days in a row`; if (h.dch) return `Complete ${h.dch} daily challenges`; if (h.wch) return `Complete ${h.wch} weekly challenge${h.wch === 1 ? '' : 's'}`;
+    if (h.big) return `Win ${money(h.big)} profit in one round`; if (h.wins) return `Win ${h.wins.toLocaleString('en-US')} rounds`; if (h.games) return `Play all ${h.games} kinds of game`;
     const a = E.ACH.find(x => x.id === h.ach); return a ? `${a.steps.length > 1 ? ACH_STEP[h.step] + ' in ' : ''}“${a.name}”: ${a.desc}` : ''; },
   progress(it) { const h = it.how, o = this.own(); if (!h) return 1; if (h.lvl) return Math.min(1, (o.level || 1) / h.lvl); if (h.pts) return Math.min(1, (o.pts || 0) / h.pts);
+    for (const k of ['streak', 'dch', 'wch', 'big', 'wins', 'games']) if (h[k]) return Math.min(1, (o[k] || 0) / h[k]);
     const a = E.ACH.find(x => x.id === h.ach); if (!a) return 0; const p = E.achProgress(a, Ach.T()); return Math.min(1, p.n / a.steps[h.step]); },
   // newly earned items: the level-up banner names level rewards; anything else gets a toast once
   scan(quiet) { const seen = econ.cosSeen || (econ.cosSeen = []), first = !seen.length, fresh = [];
-    for (const k in E.COS) for (const it of E.COS[k]) { const key = k + ':' + it.id; if (!seen.includes(key) && this.has(k, it.id)) { seen.push(key); if (it.how && !it.how.lvl) fresh.push({ k, it }); } }
-    if (!quiet && !first) for (const { k, it } of fresh) toast(`New reward: ${it.name} (${E.COS_TYPES[k].toLowerCase().replace(/s$/, '')}). Wear it from Profile → Rewards.`, 6000);
+    const own = this.own(); for (const { k, it } of rwAll()) { const key = k + ':' + it.id; if (!seen.includes(key) && E.howOK(it.how, own)) { seen.push(key); if (it.how && !it.how.lvl) fresh.push({ k, it }); } }
+    if (!quiet && !first) fresh.forEach(({ k, it }, i) => setTimeout(() => rwToast(k, it), i * 1400));
     if (fresh.length) save(); },
 };
+/* =====================================================================
+   Rewards 2.0 (Dec 5): rarities, profile pictures, win effects, emotes, trophies, daily and weekly challenges,
+   the login streak and milestone levels. Everything is earned; nothing changes the games.
+   ===================================================================== */
+const RAR = E.RARITY, rarK = it => RAR[(it && it.r) || 0].k;
+const rarTag = it => `<i class="rar r-${rarK(it)}">${RAR[(it && it.r) || 0].name}</i>`;
+const dayNum = (t = Date.now()) => { const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
+const weekNum = d => Math.floor((d + 3) / 7); // weeks start on Monday
+const untilTxt = ms => { const m = Math.max(1, Math.ceil(ms / 60000)), hh = Math.floor(m / 60), d = Math.floor(hh / 24); return d >= 1 ? `${d}d ${hh % 24}h` : hh >= 1 ? `${hh}h ${m % 60}m` : `${m}m`; };
+const nextMidnight = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(); };
+const nextMonday = () => { const d = new Date(), k = (8 - d.getDay()) % 7 || 7; return new Date(d.getFullYear(), d.getMonth(), d.getDate() + k).getTime(); };
+const GNM = g => ({ bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', tcp: 'Three Card Poker', rou: 'Roulette', bac: 'Baccarat', craps: 'Craps', poker: 'Texas Hold’em poker', slot: 'Slots' })[g] || g;
+function netWorth() { return m2(wallet + chipsTotal(chips) + (escrow() ? escrow().amount : 0) + (econ.savings || 0) - (econ.debt || 0)); }
+// Shared tallies: games played and won, the public card others see, money over time
+const Rw = {
+  played(g, won) { if (!SLOT || !g) return; const P = econ.playedN || (econ.playedN = {}), W = econ.wonN || (econ.wonN = {}); P[g] = (P[g] || 0) + 1; if (won) W[g] = (W[g] || 0) + 1; econ.hands = (econ.hands || 0) + 1; if (!econ.since) econ.since = Date.now(); Chal.bump('games', 1, g); this.snap(); },
+  games() { return Object.keys(econ.playedN || {}).length; },
+  fav() { const P = econ.playedN || {}; let b = null; for (const g in P) if (!b || P[g] > P[b]) b = g; return b; },
+  card() { const T = Ach.T(), L = Login.st(), C = Chal.st(); return { got: T.got, pins: T.pins, pts: T.pts, wins: econ.wins || 0, big: Math.round(econ.bigWin || 0), streak: L.streak || 0, best: L.best || 0, dch: C.dD || 0, wch: C.wD || 0, games: this.games(), hands: econ.hands || 0, fav: this.fav(), since: econ.since || 0 }; },
+  snap(force) {
+    if (!SLOT) return; const H = econ.worthH || (econ.worthH = []), now = Date.now(), w = Math.round(netWorth()), last = H[H.length - 1];
+    if (!force && last && now - last[0] < 60e3 && Math.abs(w - last[1]) < Math.max(1, Math.abs(last[1]) * .002)) return;
+    if (last && now - last[0] < 60e3) H[H.length - 1] = [now, w]; else H.push([now, w]);
+    if (H.length > 900) { const old = H.splice(0, 400); for (let i = 0; i < old.length; i += 2) H.splice(i / 2, 0, old[i]); }
+  },
+};
+// ---------- the login streak ----------
+const Login = {
+  st() { return econ.login || (econ.login = { last: null, streak: 0, best: 0 }); },
+  due() { return !!SLOT && this.st().last !== dayNum(); },
+  next() { const L = this.st(), d = dayNum(); return L.last === d ? L.streak : L.last === d - 1 ? (L.streak || 0) + 1 : 1; },
+  claim() { const L = this.st(), d = dayNum(); if (L.last === d) return 0; const s = this.next(), cash = E.loginReward(s, Prog.level());
+    L.streak = s; L.best = Math.max(L.best || 0, s); L.last = d; creditWallet(cash); save(); Cos.scan(); Prog.sendLvl(); return cash; },
+};
+// a card in the corner when today's login reward is waiting: it never blocks the screen
+function loginCard() {
+  if (!Login.due() || S.game) return; let box = $('#frtoasts'); if (!box) { box = h('div', 'frtoasts'); box.id = 'frtoasts'; document.body.appendChild(box); }
+  const s = Login.next(), el = h('div', 'frt lgcard'); el.innerHTML = `<span class="lgmini">${SM_IC.flame}<b>${s}</b></span><span><small>Daily login · day ${s}</small><b>${money(E.loginReward(s, Prog.level()))} is waiting</b></span><button class="btn-g sm" data-c>Claim</button><button class="btn-o sm" data-l>Later</button>`;
+  box.appendChild(el); requestAnimationFrame(() => el.classList.add('in')); const bye = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 300); };
+  el.querySelector('[data-c]').onclick = () => { bye(); openLogin(); }; el.querySelector('[data-l]').onclick = bye; setTimeout(bye, 15000);
+}
+function openLogin() {
+  if (!SLOT) return; const L = Login.st(), claimed = L.last === dayNum(), s = Login.next(), lv = Prog.level(), start = s - ((s - 1) % 7);
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const n = start + i, st = n < s || (claimed && n === s) ? 'got' : n === s ? 'now' : 'next';
+    return `<div class="lgd ${st}${i === 6 ? ' big' : ''}"><small>Day ${n}</small><b>${E.loginReward(n, lv) >= 1e5 ? short$(E.loginReward(n, lv)) : money(E.loginReward(n, lv))}</b>${st === 'got' ? '<i>✓</i>' : i === 6 ? '<em>Jackpot day</em>' : ''}</div>`; }).join('');
+  const own = Cos.own(), soon = [...rwAll()].filter(x => x.it.how && x.it.how.streak && !E.howOK(x.it.how, own)).sort((a, b) => a.it.how.streak - b.it.how.streak).slice(0, 4);
+  openModal('Daily login', [{ name: 'Login streak', html: () => `<div class="lghead"><div class="lgflame">${SM_IC.flame}<b>${s}</b></div><div><span class="eyebrow">Login streak</span><h2>${s === 1 ? 'Day 1' : `${s} days in a row`}</h2>
+      <p class="note">Come back every day: each day pays more, and day 7 pays the most. Miss a day and the streak starts again. Best streak: ${Math.max(L.best || 0, s)} days.</p></div></div>
+      <div class="lgtrack">${days}</div>
+      ${soon.length ? `<h4>Streak rewards</h4><div class="lgsoon">${soon.map(x => `<div class="lgs r-${rarK(x.it)}">${rwPreview(x.k, x.it, true)}<span><b>${esc(x.it.name)}</b><small>${x.it.how.streak - Math.max(L.best || 0, s)} more days · ${RAR[x.it.r || 0].name}</small></span></div>`).join('')}</div>` : ''}
+      <div class="row end"><button class="btn-g big" id="lg-go" ${claimed ? 'disabled' : ''}>${claimed ? 'Claimed today · back tomorrow' : `Claim ${money(E.loginReward(s, lv))}`}</button></div>`,
+    after: el => { const b = el.querySelector('#lg-go'); if (b) b.onclick = () => { const c = Login.claim(); if (!c) return; Snd.cash(); burst(b, 'gold'); toast(`${money(c)} login reward added to your cash. See you tomorrow!`, true); setTimeout(() => { closeModal(); renderLobbyIfOpen(); }, 900); }; } }]);
+}
+// ---------- daily and weekly challenges ----------
+const Chal = {
+  q: [], busy: false,
+  st() { return econ.ch || (econ.ch = { d: null, w: null, dD: 0, wD: 0, sweeps: 0 }); },
+  ensure() {
+    const c = this.st(); if (!SLOT) return c; const d = dayNum(), P = { d, w: weekNum(d) }, lv = Prog.level(), pid = profile().pid;
+    for (const k of ['d', 'w']) if (!c[k] || c[k].p !== P[k]) c[k] = { p: P[k], lvl: lv, rr: 0, swept: false, list: E.challengesFor(pid, k, P[k], lv, 0).map(x => Object.assign(x, { prog: 0, done: false, seen: [] })) };
+    return c;
+  },
+  bump(key, n = 1, extra) {
+    if (!SLOT || !(n > 0)) return; const c = this.ensure(); let hit = false;
+    for (const k of ['d', 'w']) for (const ch of c[k].list) {
+      if (ch.done || ch.key !== key) continue;
+      if (ch.set) { if (extra == null || ch.seen.includes(extra)) continue; ch.seen.push(extra); ch.prog = ch.seen.length; }
+      else if (key === 'tier.win') { if (!(extra >= ch.tier)) continue; ch.prog = Math.min(ch.n, ch.prog + n); }
+      else ch.prog = Math.min(ch.n, m2(ch.prog + n));
+      hit = true; if (ch.prog >= ch.n) this.complete(k, ch);
+    }
+    if (hit) { save(); const m = $('#lchal'); if (m) m.outerHTML = chalMiniHTML(), wireChalMini(); }
+  },
+  complete(k, ch) {
+    const c = this.st(); ch.done = true; ch.prog = ch.n; if (k === 'd') c.dD = (c.dD || 0) + 1; else c.wD = (c.wD || 0) + 1;
+    creditWallet(ch.cash); this.q.push({ k, ch });
+    if (!c[k].swept && c[k].list.every(x => x.done)) { c[k].swept = true; c.sweeps = (c.sweeps || 0) + 1; const b = E.chSweep(k, c[k].lvl); creditWallet(b); this.q.push({ k, sweep: b }); }
+    Cos.scan(); Prog.sendLvl(); setTimeout(() => this.show(), 900);
+  },
+  reroll(i) { const c = this.ensure(), D = c.d, ch = D.list[i]; if (!ch || ch.done || D.rr >= 1) return false;
+    const nx = E.challengeSwap(D.list, i, profile().pid, 'd', D.p, D.lvl, ++D.rr); if (!nx) return false; D.list[i] = Object.assign(nx, { prog: 0, done: false, seen: [] }); save(); return true; },
+  show() {
+    if (this.busy || !this.q.length) return; if (LevelUp.held()) { setTimeout(() => this.show(), 400); return; } this.busy = true; const x = this.q.shift();
+    const el = h('div', 'chban'); el.innerHTML = `<i class="chic">${x.sweep ? SM_IC.trophy : '✓'}</i><div><span class="eyebrow">${x.sweep ? (x.k === 'w' ? 'All weekly challenges' : 'All daily challenges') : x.k === 'w' ? 'Weekly challenge complete' : 'Daily challenge complete'}</span><b>${x.sweep ? 'Clean sweep bonus' : esc(x.ch.txt)}</b><span class="chrw">+${money(x.sweep || x.ch.cash)}</span></div>`;
+    document.body.appendChild(el); Snd.cash && Snd.cash(); el.onclick = () => openChallenges(x.k === 'w' ? 1 : 0);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); this.busy = false; this.show(); }, 400); }, 3800);
+  },
+};
+function chalRow(ch, k, i, rr) {
+  const pct = Math.floor(Math.min(1, ch.prog / ch.n) * 100), diff = ['Easy', 'Medium', 'Hard'][ch.slot] || '';
+  return `<div class="chr${ch.done ? ' done' : ''}"><i class="chd d${ch.slot}">${ch.done ? '✓' : diff[0]}</i><div class="chb"><b>${esc(ch.txt)}</b><div class="achp"><i class="xpb"><i style="width:${pct}%"></i></i><em>${ch.done ? 'Done' : `${(ch.key === 'profit' ? money(ch.prog) : Math.floor(ch.prog).toLocaleString('en-US'))} / ${ch.key === 'profit' ? money(ch.n) : ch.n.toLocaleString('en-US')}`}</em></div></div>
+    <span class="chcash">${money(ch.cash)}</span>${k === 'd' && !ch.done && !rr ? `<button class="chrr" data-rr="${i}" title="Swap this challenge for another (once a day)">↻</button>` : ''}</div>`;
+}
+function chalHTML(k) {
+  const c = Chal.ensure(), P = c[k], all = P.list.every(x => x.done), left = (k === 'd' ? nextMidnight() : nextMonday()) - Date.now();
+  return `<div class="chhead"><div><span class="eyebrow">${k === 'd' ? 'Daily' : 'Weekly'} challenges · level ${P.lvl}</span><h3>${P.list.filter(x => x.done).length} of 3 done</h3><p class="note">New ${k === 'd' ? 'challenges in' : 'week in'} ${untilTxt(left)}. Higher levels get bigger targets and bigger prizes.</p></div>
+    <div class="chtot"><b>${(k === 'd' ? c.dD : c.wD) || 0}</b><small>${k === 'd' ? 'daily' : 'weekly'} challenges completed</small></div></div>
+    <div class="chlist">${P.list.map((ch, i) => chalRow(ch, k, i, P.rr >= 1)).join('')}</div>
+    <div class="chsweep${all ? ' done' : ''}">${SM_IC.trophy}<span><b>Clean sweep</b><small>Finish all three for a bonus</small></span><em>${all ? 'Paid ✓' : '+' + money(E.chSweep(k, P.lvl))}</em></div>
+    ${k === 'd' && P.rr < 1 ? '<p class="note">Don’t like one? Tap ↻ to swap it (one swap a day).</p>' : ''}`;
+}
+function openChallenges(tab = 0) {
+  if (!SLOT) return; Chal.ensure();
+  const wire = (el, k) => el.querySelectorAll('[data-rr]').forEach(b => b.onclick = () => { if (Chal.reroll(+b.dataset.rr)) { Snd.chip(1); const pane = b.closest('.tb'); pane.innerHTML = chalHTML(k); wire(pane, k); } });
+  openModal('Challenges', [{ name: 'Daily', html: () => chalHTML('d'), after: el => wire(el, 'd') }, { name: 'Weekly', html: () => chalHTML('w'), after: el => wire(el, 'w') }], tab);
+}
+function chalMiniHTML() {
+  if (!SLOT) return ''; const c = Chal.ensure(), dn = c.d.list.filter(x => x.done).length, wn = c.w.list.filter(x => x.done).length, nx = c.d.list.find(x => !x.done);
+  return `<button class="sm-row sm-ch" id="lchal"><i class="sm-ri b">${SM_IC.trophy}</i><span><b>Challenges</b><small>${nx ? esc(nx.txt) : 'All daily challenges done'}</small><i class="xpb"><i style="width:${Math.round(dn / 3 * 100)}%"></i></i></span><em class="chpill">${dn}/3 · ${wn}/3</em></button>`;
+}
+function wireChalMini() { const b = $('#lchal'); if (b) b.onclick = () => openChallenges(); }
+// ---------- milestone levels: a celebration, a prize and the rewards that open ----------
+function milestone(lv) {
+  const paid = econ.msPaid || (econ.msPaid = []), first = !paid.includes(lv), cash = E.milestoneCash(lv); if (first) { paid.push(lv); creditWallet(cash); save(); }
+  const t = PROG.tiers.find(x => x.level === lv), own = Cos.own(), opens = rwAll().filter(x => x.it.how && x.it.how.lvl === lv);
+  const el = h('div', 'mscel'); el.innerHTML = `<div class="msrays"></div><div class="msin"><span class="eyebrow">Milestone</span>${lvBadge(lv, 'huge')}<h2>Level ${lv}</h2>
+    ${t ? `<p class="mst">${esc(t.name)} tables are open</p>` : `<p class="mst">${lv === 100 ? 'You reached the summit' : 'Keep climbing'}</p>`}
+    <div class="mscash"><small>Milestone prize</small><b>${money(cash)}</b></div>
+    ${opens.length ? `<div class="msrw">${opens.slice(0, 6).map(x => `<div class="msi r-${rarK(x.it)}">${rwPreview(x.k, x.it, true)}<small>${x.k === 't' ? 'New title' : esc(x.it.name)}</small></div>`).join('')}</div>` : ''}
+    <button class="btn-g big" id="msok">Continue</button></div>`;
+  document.body.appendChild(el); confetti(el, 90); Snd.win && Snd.win(); setTimeout(() => Snd.cash && Snd.cash(), 500);
+  return new Promise(res => { const done = () => { el.classList.add('out'); setTimeout(() => { el.remove(); res(); }, 350); }; el.querySelector('#msok').onclick = done; setTimeout(() => { if (el.isConnected) done(); }, 12000); });
+}
+function confetti(host, n = 60, cols = ['#ffd35a', '#ff5470', '#5fd3ff', '#7ef0b5', '#c9a8ff', '#ffffff']) {
+  const box = h('div', 'cfbox'); for (let i = 0; i < n; i++) { const p = h('i'); p.style.cssText = `--x:${Math.random() * 100}%;--dx:${(Math.random() - .5) * 220}px;--r:${Math.random() * 900 - 450}deg;--d:${(Math.random() * 1.2).toFixed(2)}s;--t:${(2.2 + Math.random() * 1.6).toFixed(2)}s;background:${cols[i % cols.length]}`; box.appendChild(p); }
+  host.appendChild(box); setTimeout(() => box.remove(), 4400);
+}
+function burst(el, kind) { const r = el.getBoundingClientRect(); winFx({ getBoundingClientRect: () => r }, kind === 'gold' ? 'midas' : 'sparkle', true); }
+// ---------- win effects: shown on your plate, for everyone at the table, when you win big ----------
+const FX_COL = { sparkle: ['#fff6c9', '#ffd35a'], confetti: ['#ffd35a', '#ff5470', '#5fd3ff', '#7ef0b5', '#c9a8ff'], chips: [], fireworks: ['#ff5470', '#ffd35a', '#5fd3ff', '#7ef0b5', '#e08cff'],
+  lightning: ['#e9f6ff', '#8fd3ff'], jade: ['#7ef0b5', '#2bc46a', '#eedb94'], aurora: ['#7ef0b5', '#5fd3ff', '#b48cff'], supernova: ['#ffffff', '#9fe0ff', '#c9a8ff', '#ffd35a'], midas: ['#ffe27a', '#f2b632', '#fff6c9'] };
+function winFx(el, id, big) {
+  if (!el || !id || id === 'none' || document.documentElement.classList.contains('rm')) return; const r = el.getBoundingClientRect(); if (!r.width && !r.height) return;
+  const fx = h('div', `wfx wfx-${id}${big ? ' big' : ''}`); fx.style.left = (r.left + r.width / 2) + 'px'; fx.style.top = (r.top + r.height / 2) + 'px';
+  const cols = FX_COL[id] || ['#fff'], n = { sparkle: 18, confetti: 46, chips: 18, fireworks: 54, lightning: 3, jade: 16, aurora: 5, supernova: 40, midas: 34 }[id] || 20;
+  const chipArt = [5, 25, 100, 500, 1000, 5000].map(v => ART['chip-' + v]).filter(Boolean);
+  for (let i = 0; i < n; i++) {
+    const p = h('i'), a = Math.random() * Math.PI * 2, d = 40 + Math.random() * (big ? 120 : 80), c = cols[i % cols.length];
+    let css = `--dx:${(Math.cos(a) * d).toFixed(0)}px;--dy:${(Math.sin(a) * d).toFixed(0)}px;--r:${(Math.random() * 720 - 360).toFixed(0)}deg;--d:${(Math.random() * .5).toFixed(2)}s;--c:${c};`;
+    if (id === 'fireworks') { const b = Math.floor(i / 18), ba = (i % 18) / 18 * Math.PI * 2, bx = (b - 1) * 70, by = -50 - b % 2 * 30; css = `--bx:${bx}px;--by:${by}px;--dx:${(bx + Math.cos(ba) * 55).toFixed(0)}px;--dy:${(by + Math.sin(ba) * 55).toFixed(0)}px;--d:${(b * .28).toFixed(2)}s;--c:${c};`; }
+    if (id === 'confetti' || id === 'midas' || id === 'chips') css += `--x:${((Math.random() - .5) * (big ? 260 : 180)).toFixed(0)}px;--y0:${(-70 - Math.random() * 60).toFixed(0)}px;--t:${(1.3 + Math.random() * .9).toFixed(2)}s;`;
+    p.style.cssText = css; if (id === 'chips') p.style.backgroundImage = `url(${chipArt[i % chipArt.length]})`; fx.appendChild(p);
+  }
+  if (id === 'lightning') fx.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 60 120"><path d="M34 0L8 66h18l-8 54 34-74H32z"/></svg>');
+  if (id === 'supernova' || id === 'aurora' || id === 'jade') fx.insertAdjacentHTML('afterbegin', '<b class="core"></b>');
+  document.body.appendChild(fx); setTimeout(() => fx.remove(), 2600);
+}
+// ---------- emotes ----------
+const EMO_CD = 1300;
+function emoteOwned(it) { return E.howOK(it.how, Cos.own()); }
+function sendEmote(id) {
+  const v = Net.view, c = v && !v.dead && v.conn; if (!c || c.closed) return; const now = Date.now(); if (now - (sendEmote.at || 0) < EMO_CD) return; sendEmote.at = now;
+  try { c.send({ t: 'emote', e: id }); } catch (e) { /* closed */ } closeEmotes(); Snd.tone && Snd.tone(990, .05, .04);
+}
+function closeEmotes() { const p = $('#emopick'); if (p) p.remove(); }
+function openEmotes(anchor) {
+  if ($('#emopick')) return closeEmotes(); const own = Cos.own(), have = E.EMOTES.filter(x => E.howOK(x.how, own)), lock = E.EMOTES.filter(x => !E.howOK(x.how, own));
+  const p = h('div', 'emopick'); p.id = 'emopick';
+  p.innerHTML = `<div class="emgrid">${have.map(x => `<button class="emb r-${rarK(x)}" data-e="${x.id}" title="${esc(x.name)}"><img src="${ART['emo-' + x.id]}" alt="${esc(x.name)}"></button>`).join('')}</div>
+    ${lock.length ? `<details class="emlock"><summary>${lock.length} more to earn</summary><div class="emgrid">${lock.map(x => `<span class="emb lock r-${rarK(x)}" title="${esc(x.name)}: ${esc(Cos.how({ how: x.how }))}"><img src="${ART['emo-' + x.id]}" alt=""></span>`).join('')}</div></details>` : ''}`;
+  document.body.appendChild(p); const r = anchor.getBoundingClientRect(), pw = Math.min(300, innerWidth - 16);
+  p.style.width = pw + 'px'; p.style.left = Math.max(8, Math.min(innerWidth - pw - 8, r.left + r.width / 2 - pw / 2)) + 'px';
+  if (r.top > innerHeight / 2) p.style.bottom = (innerHeight - r.top + 8) + 'px'; else p.style.top = (r.bottom + 8) + 'px';
+  p.querySelectorAll('[data-e]').forEach(b => b.onclick = () => sendEmote(b.dataset.e));
+}
+document.addEventListener('pointerdown', e => { if ($('#emopick') && !e.target.closest('#emopick,[data-k="emote"]')) closeEmotes(); });
+function plateOf(pid) { for (const el of document.querySelectorAll(`[data-pid]`)) if (el.dataset.pid === pid && el.offsetParent && el.closest('#tableWrap')) return el; return null; }
+function showEmote(pid, id) {
+  const it = E.EMOTES.find(x => x.id === id), el = plateOf(pid); if (!it || !el) return; const r = el.getBoundingClientRect();
+  const old = document.querySelector(`.emo[data-pid="${CSS.escape(pid)}"]`); if (old) old.remove();
+  const em = h('div', `emo r-${rarK(it)} emo-${id}`); em.dataset.pid = pid; em.innerHTML = `<img src="${ART['emo-' + id]}" alt="${esc(it.name)}">`;
+  em.style.left = (r.left + r.width / 2) + 'px'; em.style.top = r.top + 'px'; document.body.appendChild(em);
+  if (id === 'rain' || id === 'jackpot' || id === 'champ' || id === 'ggm') winFx(el, id === 'rain' ? 'chips' : id === 'champ' ? 'midas' : id === 'ggm' ? 'supernova' : 'confetti');
+  setTimeout(() => em.remove(), 2900);
+}
+// ---------- another player's card: click a name at any table ----------
+const PCardWait = new Map();
+function reqCard(pid) { return new Promise(res => { const v = Net.view, c = (v && !v.dead && v.conn) || Net.conn; if (!c || c.closed) return res(null); PCardWait.set(pid, res); try { c.send({ t: 'pcard', pid }); } catch (e) { return res(null); } setTimeout(() => { if (PCardWait.get(pid) === res) { PCardWait.delete(pid); res(null); } }, 4000); }); }
+function cardOwn(d) { const c = d.card || {}; return { level: d.lvl || 1, got: c.got || {}, pts: c.pts || 0, streak: c.best || 0, dch: c.dch || 0, wch: c.wch || 0, big: c.big || 0, wins: c.wins || 0, games: c.games || 0 }; }
+async function openPlayerCard(pid, view) {
+  if (!pid) return; const me = profile().pid, self = pid === me; let d;
+  const local = view && (view.players && view.players.get ? view.players.get(pid) : null) || (view && view.seats && view.seats.find && view.seats.find(s => s && s.pid === pid)) || null;
+  if (self) { const sv = curSave() || {}; d = { pid, name: sv.name || profile().name, avatar: sv.avatar || profile().avatar, lvl: Prog.level(), cos: Cos.mine(), card: Rw.card(), code: Host.friendCode(pid), self: true }; }
+  else { openModal('Player', [{ name: 'Profile', html: () => '<p class="note">Loading…</p>' }]); d = await reqCard(pid); if (!d || d.gone) d = Object.assign({ pid, gone: true }, local ? { name: local.name, avatar: local.avatar, lvl: local.lvl, cos: local.cos } : {}); }
+  if (!d.name) { closeModal(); toast('That player has left.'); return; }
+  const c = d.card, own = cardOwn(d), cos = Object.assign({}, E.COS_DEFAULT, d.cos || {}), tl = Cos.title(cos), ti = E.cosItem('t', cos.t);
+  const trophies = c ? E.TROPHIES.filter(t => E.howOK(t.how, own)) : [], fr = !self && !d.bot && (d.friend || Friends.isFriend(pid));
+  const canGift = !self && !d.bot && view && view.openGift && !view.solo && view.seats && view.seats.includes && view.seats.includes(me) && view.seats.includes(pid);
+  const head = `<div class="pcard pcbig bgfx-${cos.g}" style="--bg:url(${ART[COS_BG[cos.g] || 'menu-alpine']})"><i class="bgo"></i><div class="pcin">${avatarHTML(d.avatar, 'huge', cos)}<div class="pcw">
+    <b class="pcn">${esc(d.name)}</b>${tl ? `<span class="pct t-${rarK(ti)}">${esc(tl)}</span>` : ''}<span class="pclv">${lvBadge(d.lvl || 1)} Level ${d.lvl || 1}${d.bot ? ' · Casino regular' : ''}</span>
+    <span class="pcplate"><span class="plate demo${cos.n !== 'classic' ? ' np np-' + cos.n : ''}"><span class="avw">${avatarHTML(d.avatar, '', cos)}</span><span class="pnw"><span class="pn">${esc(d.name)}</span>${tl ? `<small class="ptl t-${rarK(ti)}">${esc(tl)}</small>` : ''}</span></span></span>
+    ${d.code && !d.bot ? `<span class="pccode">Friend code <b>${frFmt(d.code)}</b></span>` : ''}</div></div></div>`;
+  const acts = `<div class="pcacts">${!self && !d.bot && !d.gone ? (fr ? '<span class="ok">✓ Friends</span>' : '<button class="btn-o" id="pc-fr">' + SM_IC.users + ' Add friend</button>') : ''}${canGift ? '<button class="btn-g" id="pc-gift">Send chips</button>' : ''}</div>`;
+  const tiles = c ? `<div class="tiles">${tile((c.pts || 0).toLocaleString('en-US'), 'Achievement points')}${tile((c.wins || 0).toLocaleString('en-US'), 'Rounds won')}${tile(money(c.big || 0), 'Biggest win')}${tile(`${c.best || 0} days`, 'Best login streak')}${tile(`${c.dch || 0} · ${c.wch || 0}`, 'Challenges (daily · weekly)')}${tile(c.fav ? GNM(c.fav) : '—', 'Favourite game')}</div>` : `<p class="note">${d.bot ? 'One of the casino’s poker regulars.' : 'This player’s full card isn’t available right now.'}</p>`;
+  const pins = c && c.pins && c.pins.length ? `<h4>Pinned achievements</h4><div class="pinrow">${c.pins.map(id => { const a = E.ACH.find(x => x.id === id); return a ? `<span class="pin1"><img src="${ART['ach-' + Ach.medal(a, c.got[id] != null ? c.got[id] : -1)]}" alt=""><b>${esc(a.name)}</b></span>` : ''; }).join('')}</div>` : '';
+  const shelf = c ? `<h4>Trophy case <i class="frc">${trophies.length}/${E.TROPHIES.length}</i></h4>${trophies.length ? `<div class="shelf">${trophies.map(t => `<span class="tro r-${rarK(t)}" title="${esc(t.name)}"><img src="${ART['tr-' + t.id]}" alt=""><small>${esc(t.name)}</small></span>`).join('')}</div>` : '<p class="note">No trophies yet.</p>'}` : '';
+  const achTab = c ? Object.keys(E.ACH_CATS).map(cat => `<h4>${E.ACH_CATS[cat]}</h4><div class="achmini">${E.ACH.filter(a => a.cat === cat).map(a => { const st = c.got[a.id] != null ? c.got[a.id] : -1; return `<span class="am${st >= 0 ? ' got' : ''}" title="${esc(a.name)}: ${esc(a.desc)}"><img src="${ART['ach-' + Ach.medal(a, st)]}" alt=""><b>${esc(a.name)}</b><small>${st >= 0 ? Ach.stepName(a, st) : 'Not yet'}</small></span>`; }).join('')}</div>`).join('') : '<p class="note">No achievements to show.</p>';
+  openModal(esc(d.name), [{ name: 'Profile', html: () => head + acts + tiles + pins + shelf, after: el => {
+      const f = el.querySelector('#pc-fr'); if (f) f.onclick = () => { Friends.add({ pid }); f.disabled = true; f.textContent = 'Request sent'; };
+      const g = el.querySelector('#pc-gift'); if (g) g.onclick = () => { closeModal(); view.openGift(pid); }; } },
+    { name: 'Achievements', html: () => head + achTab }]);
+}
+document.addEventListener('click', e => { const p = e.target.closest('.pplate[data-pid]'); if (p && p.closest('#tableWrap')) openPlayerCard(p.dataset.pid, Net.view); });
+// ---------- every reward in one list (cosmetics, emotes, trophies) ----------
+function rwAll() { const out = []; for (const k in E.COS) for (const it of E.COS[k]) out.push({ k, it }); for (const it of E.EMOTES) out.push({ k: 'e', it }); for (const it of E.TROPHIES) out.push({ k: 'tr', it }); return out; }
+const RW_TYPE = { e: 'Emotes', tr: 'Trophies' };
+function rwPreview(k, it, small) {
+  const c = Cos.mine(), d = Object.assign({}, c, { [k]: it.id }), sv = curSave() || {}, av = sv.avatar;
+  if (k === 'p') return avatarHTML(av, small ? 'big' : 'huge', Object.assign({}, d, { b: c.b }));
+  if (k === 'b') return avatarHTML(av, small ? 'big' : 'big', d);
+  if (k === 't') return `<span class="rwt t-${rarK(it)}">${it.id === 'none' ? '—' : esc(it.name)}</span>`;
+  if (k === 'n') return `<span class="plate demo${it.id !== 'classic' ? ' np np-' + it.id : ''}"><span class="pn">${esc(sv.name || 'Player')}</span></span>`;
+  if (k === 'g') return `<span class="rwbg bgfx-${it.id}" style="background-image:url(${ART[COS_BG[it.id] || 'menu-alpine']})"><i class="bgo"></i></span>`;
+  if (k === 'w') return `<span class="rwfx" data-fx="${it.id}">${it.id === 'none' ? '—' : '<b>▶</b><small>Preview</small>'}</span>`;
+  if (k === 'e') return `<img class="rwemo" src="${ART['emo-' + it.id]}" alt="">`;
+  if (k === 'tr') return `<img class="rwtro" src="${ART['tr-' + it.id]}" alt="">`;
+  return '';
+}
+/* =====================================================================
+   Quality of life (Dec 5): recent hands with replays, money and win-rate graphs, accessibility, music
+   ===================================================================== */
+// ---------- recent hands: every round you played at a table, kept with the save, replayed card by card ----------
+const HL_KEEP = ['card', 'reveal', 'settle', 'side', 'spin', 'roll', 'result', 'showdown', 'split', 'double', 'play', 'fold', 'point', 'insResult'];
+const HandLog = {
+  ev(v, e) {
+    if (e.t === 'round') { v._rec = { game: v.game, at: Date.now(), name: (v.t && v.t.name) || GNM(v.game), names: {}, evs: [] }; for (const [pid, p] of v.players || []) v._rec.names[pid] = p.name; }
+    const R = v._rec; if (R && R.evs.length < 240 && HL_KEEP.includes(e.t)) R.evs.push(JSON.parse(JSON.stringify(e)));
+  },
+  end(v, e) {
+    const R = v._rec; v._rec = null; if (!R || !SLOT) return; const wb = e.wageredBy || {}, nets = e.nets || (e.net != null ? { [v.me]: e.net } : {});
+    if (!(wb[v.me] > 0) && nets[v.me] == null) return;
+    Object.assign(R, { net: +nets[v.me] || 0, bet: +wb[v.me] || 0, me: v.me, seats: v.seats.slice() });
+    const L = econ.handlog || (econ.handlog = []); L.unshift(R); if (L.length > 20) L.length = 20;
+  },
+};
+const agoTxt = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
+function openHistory() {
+  const L = (SLOT && econ.handlog) || [];
+  openModal('Recent hands', [{ name: 'Recent hands', html: () => L.length ? `<p class="note">Your last ${L.length} rounds at the tables. Tap one to replay it.</p><div class="hlist">${L.map((R, i) => `<button class="hrow" data-h="${i}"><span class="hg">${GNM(R.game)}</span><span class="hn">${esc(R.name)}<small>${agoTxt(R.at)}</small></span><span class="hv ${R.net > 0 ? 'pos' : R.net < 0 ? 'neg' : ''}">${signed$(R.net)}</span><i>▶</i></button>`).join('')}</div>` : '<p class="note">No hands yet. Play a round at any table and it shows up here.</p>',
+    after: el => el.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { const pane = b.closest('.tb'); replay(pane, L[+b.dataset.h]); }) }]);
+}
+function replay(pane, R) {
+  pane.innerHTML = `<div class="rph"><button class="btn-o sm" id="rp-back">← All hands</button><b>${GNM(R.game)}${R.name && R.name !== GNM(R.game) ? ' · ' + esc(R.name) : ''}</b><small>${new Date(R.at).toLocaleString()}</small></div><div class="rpt"></div><div class="rpres"></div><div class="row end"><button class="btn-o" id="rp-again">Replay again</button></div>`;
+  pane.querySelector('#rp-back').onclick = () => { closeModal(); openHistory(); };
+  const run = async () => {
+    const T = pane.querySelector('.rpt'), RS = pane.querySelector('.rpres'); T.innerHTML = ''; RS.innerHTML = ''; const token = replay.tok = {}, groups = {};
+    const who = pid => pid === R.me ? 'You' : (R.names[pid] || 'Player');
+    const grp = (key, label, mine) => { if (groups[key]) return groups[key]; const g = h('div', 'rpg' + (mine ? ' mine' : '')); g.innerHTML = `<small>${esc(label)}</small><div class="rpc"></div><em></em>`; if (/dealer|banker/i.test(label)) T.prepend(g); else T.appendChild(g); return groups[key] = g; };
+    const total = g => { const cs = (g._c || []).filter(c => c != null); if (!cs.length) return; try { if (R.game === 'bj') { const t = E.bjTotal(cs).total; g.querySelector('em').textContent = cs.length === 2 && t === 21 && !g._s ? 'Blackjack' : t > 21 ? `${t} · bust` : t; } else if (R.game === 'bac') g.querySelector('em').textContent = E.bacTot(cs); } catch (x) { /* */ } };
+    const put = (g, c) => { const el = h('span', 'rpcard' + (c == null ? ' back' : '')); el.innerHTML = c == null ? backSVG() : cardSVG(c); g.querySelector('.rpc').appendChild(el); (g._c = g._c || []).push(c); total(g); requestAnimationFrame(() => el.classList.add('in')); };
+    const mine = e => e.pid === R.me || (e.spot != null && e.spot >= 0 && R.seats[e.spot] === R.me) || (e.seat != null && R.seats[e.seat] === R.me);
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    for (const e of R.evs) {
+      if (replay.tok !== token || !pane.isConnected) return;
+      if (e.t === 'card') {
+        let g; if (e.spot === -1 || e.to === 'dealer') g = grp('d', 'Dealer'); else if (e.to === 'board') g = grp('b', 'Board'); else if (e.to === 'player' || e.to === 'banker') g = grp(e.to, e.to === 'player' ? 'Player' : 'Banker');
+        else if (e.spot != null) g = grp(`s${e.spot}h${e.hand || 0}`, `${who(R.seats[e.spot])}${e.hand ? ` · hand ${e.hand + 1}` : ''}`, R.seats[e.spot] === R.me);
+        else if (e.to === 'seat' || e.seat != null) g = grp(`seat${e.seat}`, who(R.seats[e.seat]), R.seats[e.seat] === R.me); else continue;
+        put(g, e.card); await wait(380);
+      } else if (e.t === 'reveal') { const g = groups.d || grp('d', 'Dealer'), b = g.querySelector('.rpcard.back'), cs = e.cards || (e.card != null ? [e.card] : []);
+        if (b && cs.length === 1) { b.classList.remove('back'); b.innerHTML = cardSVG(cs[0]); const k = (g._c || []).indexOf(null); if (k >= 0) g._c[k] = cs[0]; total(g); } else for (const c of cs) put(g, c); await wait(420);
+      } else if (e.t === 'showdown' && e.hole && e.seat != null) { const g = groups['seat' + e.seat]; if (g) { g.querySelectorAll('.rpcard.back').forEach((b, j) => { if (e.hole[j] != null) { b.classList.remove('back'); b.innerHTML = cardSVG(e.hole[j]); } }); if (e.ps && E.describe) try { g.querySelector('em').textContent = E.describe(e.ps); } catch (x) { /* */ } } await wait(300);
+      } else if (e.t === 'spin') { const g = grp('spin', 'The wheel'); g.querySelector('.rpc').innerHTML = `<span class="rn ${e.color} big">${e.label}</span>`; await wait(500);
+      } else if (e.t === 'roll') { const g = grp('roll' + Object.keys(groups).length, 'The dice'); g.querySelector('.rpc').innerHTML = (e.dice || []).map(d => `<img class="rpdie" src="${ART['die-' + d]}" alt="${d}">`).join('') + `<b class="rptot">${e.total}</b>`; await wait(500);
+      } else if (e.t === 'result' && e.win) { RS.insertAdjacentHTML('beforeend', `<p class="rpline">${e.win === 'tie' ? 'Tie' : e.win === 'player' ? 'Player wins' : 'Banker wins'} ${e.pt != null ? `${e.pt}–${e.bt}` : ''}</p>`); await wait(250);
+      } else if ((e.t === 'settle' || e.t === 'side') && mine(e)) { const bet = typeof e.bet === 'number' ? e.bet : null, ret = typeof e.ret === 'number' ? e.ret : null, lab = e.key || (typeof e.bet === 'string' ? e.bet : e.t === 'side' ? 'Side bet' : 'Bet');
+        RS.insertAdjacentHTML('beforeend', `<p class="rpline"><span>${esc(String(lab)).replace(/^\w/, c => c.toUpperCase())}</span><b>${esc(String(e.result || (e.win ? 'win' : 'lose')))}</b>${bet != null && ret != null ? `<em class="${ret - bet > 0 ? 'pos' : ret - bet < 0 ? 'neg' : ''}">${signed$(m2(ret - bet))}</em>` : ''}</p>`); await wait(160); }
+    }
+    RS.insertAdjacentHTML('beforeend', `<p class="rpfin ${R.net > 0 ? 'pos' : R.net < 0 ? 'neg' : ''}">Round result <b>${signed$(R.net)}</b>${R.bet ? ` <small>on ${money(R.bet)} bet</small>` : ''}</p>`);
+  };
+  pane.querySelector('#rp-again').onclick = run; run();
+}
+// ---------- graphs: money over time and win rate per game ----------
+const short$ = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return s + '$' + (a >= 1e9 ? (a / 1e9).toFixed(a >= 1e10 ? 0 : 1) + 'B' : a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(a >= 1e4 ? 0 : 1) + 'K' : Math.round(a)); };
+function worthChart(range) {
+  Rw.snap(true); const H = (econ.worthH || []).filter(p => !range || p[0] >= Date.now() - range); if (H.length < 2) return '<p class="note">Play a little and your money over time shows up here.</p>';
+  const W = 640, Ht = 220, pl = 54, pr = 12, pt = 12, pb = 26, xs = H.map(p => p[0]), ys = H.map(p => p[1]);
+  let y0 = Math.min(...ys), y1 = Math.max(...ys); if (y1 - y0 < 1) { y0 -= 1; y1 += 1; } const pad = (y1 - y0) * .08; y0 -= pad; y1 += pad;
+  const X = t => pl + (t - xs[0]) / Math.max(1, xs[xs.length - 1] - xs[0]) * (W - pl - pr), Y = v => pt + (1 - (v - y0) / (y1 - y0)) * (Ht - pt - pb);
+  const line = H.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(''), area = line + `L${X(xs[xs.length - 1]).toFixed(1)},${Ht - pb}L${pl},${Ht - pb}Z`;
+  const ticks = [0, 1, 2, 3].map(i => y0 + (y1 - y0) * i / 3), span = xs[xs.length - 1] - xs[0], fmtT = t => { const d = new Date(t); return span < 864e5 * 1.5 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+  const up = ys[ys.length - 1] >= ys[0];
+  return `<svg class="wchart ${up ? 'up' : 'down'}" viewBox="0 0 ${W} ${Ht}" role="img" aria-label="Your money over time"><defs><linearGradient id="wcg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".35"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+    ${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="gl"/><text x="${pl - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${short$(v)}</text>`).join('')}
+    <path d="${area}" fill="url(#wcg)"/><path d="${line}" class="ln"/>
+    <text x="${pl}" y="${Ht - 6}">${fmtT(xs[0])}</text><text x="${W - pr}" y="${Ht - 6}" text-anchor="end">${fmtT(xs[xs.length - 1])}</text></svg>
+    <p class="note">${short$(ys[0])} → ${short$(ys[ys.length - 1])} (${signed$(m2(ys[ys.length - 1] - ys[0]))}). Counts cash, chips, the Vault, and what you owe on your Altitude Card.</p>`;
+}
+function rateBars() {
+  const P = econ.playedN || {}, W = econ.wonN || {}, gs = Object.keys(P).sort((a, b) => P[b] - P[a]); if (!gs.length) return '<p class="note">No rounds yet.</p>';
+  return `<div class="rbars">${gs.map(g => { const r = Math.min(1, (W[g] || 0) / P[g]); return `<div class="rbar"><span>${GNM(g)}</span><i><i style="width:${(r * 100).toFixed(1)}%"></i></i><b>${(r * 100).toFixed(0)}%</b><small>${(W[g] || 0).toLocaleString('en-US')} of ${P[g].toLocaleString('en-US')}</small></div>`; }).join('')}</div><p class="note">Share of rounds you finished ahead. Slots count a spin as a win when it pays more than the bet.</p>`;
+}
+function graphsHTML(range = 7 * 864e5) {
+  return `<div class="seg gseg">${[[864e5, '24 hours'], [7 * 864e5, '7 days'], [30 * 864e5, '30 days'], [0, 'All time']].map(([v, l]) => `<button data-gr="${v}" class="${v === range ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <h4>Your money over time</h4>${worthChart(range)}<h4>Win rate by game</h4>${rateBars()}
+    <div class="tiles">${tile((econ.hands || 0).toLocaleString('en-US'), 'Rounds played')}${tile((econ.wins || 0).toLocaleString('en-US'), 'Rounds won')}${tile(money(econ.bigWin || 0), 'Biggest win')}${tile(Rw.fav() ? GNM(Rw.fav()) : '—', 'Most played')}</div>`;
+}
+function wireGraphs(el) { el.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => { const pane = b.closest('.tb'); pane.innerHTML = graphsHTML(+b.dataset.gr); wireGraphs(pane); }); }
+// ---------- accessibility: text size, colour-blind help, reduced motion ----------
+function applyAccess() {
+  const d = document.documentElement; d.style.setProperty('--ts', settings.textScale || 1);
+  d.classList.toggle('ts-big', (settings.textScale || 1) > 1); d.classList.toggle('cb', !!settings.cb);
+  d.classList.toggle('rm', settings.rm != null ? !!settings.rm : !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches));
+  if (settings.cb) settings.fourColor = true;
+}
+// ---------- music: three moods, made live in the browser (nothing to download) ----------
+const Music = {
+  ctx: null, out: null, mood: 'off', timer: null, step: 0,
+  start(mood) {
+    mood = mood || settings.music || 'off'; this.stop(); this.mood = mood; if (mood === 'off' || !settings.sound) return;
+    try { if (!this.ctx) { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } } catch (e) { return; }
+    const c = this.ctx; if (c.state === 'suspended') c.resume();
+    this.out = c.createGain(); this.out.gain.value = 0; this.out.gain.linearRampToValueAtTime((settings.musicVol != null ? settings.musicVol : .35) * .5, c.currentTime + 2.5);
+    const rev = c.createConvolver(), n = c.sampleRate * 2.6, b = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); } rev.buffer = b;
+    const wet = c.createGain(); wet.gain.value = mood === 'floor' ? .5 : .32; this.dry = c.createGain(); this.dry.connect(this.out); this.dry.connect(rev); rev.connect(wet).connect(this.out); this.out.connect(c.destination);
+    this.t0 = c.currentTime + .1; this.step = 0; this.bar = 0; this.tick();
+  },
+  stop() { clearTimeout(this.timer); if (this.out && this.ctx) { const o = this.out; o.gain.cancelScheduledValues(this.ctx.currentTime); o.gain.setTargetAtTime(0, this.ctx.currentTime, .4); setTimeout(() => o.disconnect(), 2000); } this.out = null; },
+  setVol(v) { settings.musicVol = v; if (this.out && this.ctx) this.out.gain.setTargetAtTime(v * .5, this.ctx.currentTime, .2); },
+  // an electric-piano voice (FM), a soft bass, brushes, bells and a pad
+  ep(f, t, dur, vel = .14) { const c = this.ctx, o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), g = c.createGain(), lp = c.createBiquadFilter();
+    o.frequency.value = f; m.frequency.value = f * 14; mg.gain.setValueAtTime(f * 1.6, t); mg.gain.exponentialRampToValueAtTime(f * .05, t + .5); m.connect(mg).connect(o.frequency);
+    lp.type = 'lowpass'; lp.frequency.value = 2600; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + .01); g.gain.exponentialRampToValueAtTime(vel * .35, t + .35); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
+    o.connect(lp).connect(g).connect(this.dry); o.start(t); m.start(t); o.stop(t + dur + .05); m.stop(t + dur + .05); },
+  bass(f, t, dur, vel = .22) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter(); o.type = 'triangle'; o.frequency.value = f; lp.type = 'lowpass'; lp.frequency.value = 520;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + .015); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(lp).connect(g).connect(this.out); o.start(t); o.stop(t + dur + .05); },
+  brush(t, vel = .05, len = .09) { const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), hp = c.createBiquadFilter(); s.buffer = Snd.nb || (Snd.ok() && Snd.nb); if (!s.buffer) return;
+    hp.type = 'highpass'; hp.frequency.value = 5200; g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(.0005, t + len); s.connect(hp).connect(g).connect(this.dry); s.start(t, Math.random() * .5, len + .05); },
+  bell(f, t, vel = .05) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(.0004, t + 1.4); o.connect(g).connect(this.dry); o.start(t); o.stop(t + 1.5); },
+  pad(fs, t, dur, vel = .045) { const c = this.ctx; for (const f of fs) for (const dt of [-6, 6]) { const o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = dt; lp.type = 'lowpass'; lp.frequency.value = 900;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel / fs.length, t + dur * .35); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(lp).connect(g).connect(this.dry); o.start(t); o.stop(t + dur + .05); } },
+  hz: m => 440 * Math.pow(2, (m - 69) / 12),
+  // chord progressions (MIDI root and chord tones); lounge: ii-V-I-vi in a few keys, high roller: slow minor colours
+  PROG: { lounge: [[50, [53, 57, 60, 64]], [55, [53, 57, 59, 64]], [48, [52, 55, 59, 62]], [57, [55, 60, 64, 67]], [52, [55, 59, 62, 65]], [57, [55, 59, 61, 64]], [50, [53, 57, 60, 64]], [55, [53, 56, 59, 64]]],
+    high: [[45, [57, 60, 64, 71]], [41, [57, 60, 64, 69]], [43, [55, 59, 62, 66]], [40, [55, 59, 62, 67]]] },
+  tick() {
+    if (!this.out) return; const c = this.ctx, mood = this.mood, ahead = c.currentTime + 1.2;
+    while (this.t0 < ahead) { const t = this.t0;
+      if (mood === 'lounge') { const beat = 60 / 84, sw = beat * .62, P = this.PROG.lounge, [root, ch] = P[this.bar % P.length], s = this.step % 8;
+        if (s === 0) { ch.forEach((m, i) => this.ep(this.hz(m), t + i * .012, beat * 3.6, .1)); }
+        if (s === 5 && Math.random() < .6) ch.slice(1).forEach(m => this.ep(this.hz(m + 12), t, beat * 1.2, .05));
+        if (s % 2 === 0) this.bass(this.hz(root - 12 + [0, 7, 12, 10][s / 2]), t, beat * .9);
+        this.brush(t, s % 2 ? .02 : .04); if (s % 2 === 1) this.brush(t + sw - beat / 2, .015);
+        if (Math.random() < .18) this.ep(this.hz(ch[Math.floor(Math.random() * 4)] + 12), t + beat * .5, beat * .9, .06);
+        this.t0 += beat / 2 * (s % 2 ? .76 : 1.24); this.step++; if (this.step % 8 === 0) this.bar++;
+      } else if (mood === 'high') { const beat = 60 / 62, P = this.PROG.high, [root, ch] = P[this.bar % P.length], s = this.step % 8;
+        if (s === 0) { this.pad(ch.map(this.hz), t, beat * 8.2); this.bass(this.hz(root - 12), t, beat * 6, .18); }
+        if (s % 2 === 1 && Math.random() < .55) this.ep(this.hz(ch[Math.floor(Math.random() * 4)] + (Math.random() < .5 ? 12 : 0)), t, beat * 2.2, .07);
+        this.t0 += beat; this.step++; if (this.step % 8 === 0) this.bar++;
+      } else { // the casino floor: a murmur of voices, distant machines, chips
+        if (this.step % 8 === 0) { const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(); s.buffer = Snd.nb || (Snd.ok() && Snd.nb); if (s.buffer) { s.loop = true; bp.type = 'bandpass'; bp.frequency.value = 420 + Math.random() * 300; bp.Q.value = .7; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05, t + 1.5); g.gain.linearRampToValueAtTime(0, t + 6.2); s.connect(bp).connect(g).connect(this.dry); s.start(t); s.stop(t + 6.4); } }
+        if (Math.random() < .14) { const base = [72, 76, 79, 84][Math.floor(Math.random() * 4)]; [0, 4, 7, 12].forEach((d, i) => this.bell(this.hz(base + d), t + i * .09, .018)); }
+        if (Math.random() < .2) for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) this.brush(t + i * .05, .03, .04);
+        this.t0 += .8; this.step++; }
+    }
+    this.timer = setTimeout(() => this.tick(), 400);
+  },
+};
+document.addEventListener('pointerdown', () => { if (settings.music && settings.music !== 'off' && !Music.out && SLOT) Music.start(); }, true);
 function achCard(a) {
   const T = Ach.T(), p = E.achProgress(a, T), med = Ach.medal(a, p.step), pinned = T.pins.includes(a.id);
   const goal = p.done ? a.steps[a.steps.length - 1] : p.next, pct = p.done ? 100 : Math.min(100, Math.floor(p.n / goal * 100));
@@ -288,6 +657,13 @@ function openAchievements(cat) {
   openModal('Achievements', cats.map(c => ({ name: E.ACH_CATS[c].replace('Ultimate Texas Hold’em', 'Hold’em').replace('Three Card Poker', 'Three Card'),
     html: () => head + `<div class="achgrid">${E.ACH.filter(a => a.cat === c).map(achCard).join('')}</div>`,
     after: el => el.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => { Ach.pin(b.dataset.pin); openAchievements(c); }) })), tab);
+}
+// A new reward: a card with its picture and rarity
+function rwToast(k, it) {
+  let box = $('#frtoasts'); if (!box) { box = h('div', 'frtoasts'); box.id = 'frtoasts'; document.body.appendChild(box); }
+  const el = h('div', `frt rwt-card r-${rarK(it)}`); el.innerHTML = `<span class="rwtp">${rwPreview(k, it, true)}</span><span><small>New ${(E.COS_TYPES[k] || RW_TYPE[k]).toLowerCase().replace(/s$/, '').replace('trophie', 'trophy')} · ${RAR[it.r || 0].name}</small><b>${esc(it.name)}</b></span>`;
+  box.appendChild(el); requestAnimationFrame(() => el.classList.add('in')); el.onclick = () => openProfile(1); Snd.tone && Snd.tone(1175, .1, .05);
+  setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 300); }, 6000);
 }
 // Your profile: level, XP and everything the climb opens.
 function openProfile(tab = 0) {
@@ -310,32 +686,34 @@ function openProfile(tab = 0) {
   ], tab);
 }
 // Profile backgrounds are the casino's own rendered rooms and machines
-const COS_BG = { summit: 'menu-alpine', main: 'room-main', high: 'room-high', salon: 'room-salon', pres: 'room-pres', dragon: 'sl-bg-dragon', fire: 'sl-bg-fire', goal: 'sl-bg-goal', poker: 'pk-main-L' };
+const COS_BG = { summit: 'menu-alpine', main: 'room-main', high: 'room-high', salon: 'room-salon', pres: 'room-pres', dragon: 'sl-bg-dragon', fire: 'sl-bg-fire', goal: 'sl-bg-goal', poker: 'pk-main-L', aurora: 'menu-alpine', stars: 'menu-alpine', neon: 'room-main', goldrush: 'room-pres', storm: 'menu-alpine', dragonfire: 'sl-bg-dragon' };
 // Your card as other players see you: background, avatar with its border, name, title and nameplate
 function profCard(c) {
   c = c || Cos.mine(); const sv = curSave() || {}, tl = Cos.title(c), lv = Prog.level();
-  return `<div class="pcard" style="--bg:url(${ART[COS_BG[c.g] || 'menu-alpine']})"><div class="pcin">${avatarHTML(sv.avatar, 'huge', c)}<div class="pcw">
-    <b class="pcn">${esc(sv.name || 'Player')}</b>${tl ? `<span class="pct">${esc(tl)}</span>` : ''}
+  const ti = E.cosItem('t', c.t);
+  return `<div class="pcard bgfx-${c.g}" style="--bg:url(${ART[COS_BG[c.g] || 'menu-alpine']})"><i class="bgo"></i><div class="pcin">${avatarHTML(sv.avatar, 'huge', c)}<div class="pcw">
+    <b class="pcn">${esc(sv.name || 'Player')}</b>${tl ? `<span class="pct t-${rarK(ti)}">${esc(tl)}</span>` : ''}
     <span class="pcplate"><span class="plate demo${c.n !== 'classic' ? ' np np-' + c.n : ''}"><span class="avw">${avatarHTML(sv.avatar, '', c)}${lvBadge(lv, 'corner')}</span><span class="pnw"><span class="pn">${esc(sv.name || 'Player')}</span>${tl ? `<small class="ptl">${esc(tl)}</small>` : ''}</span><span class="pc">$1,250</span></span><em>Your seat at the tables</em></span>
   </div></div></div>`;
 }
 function rewardsHTML() {
-  const c = Cos.mine(), own = Cos.own(); let got = 0, all = 0;
-  for (const k in E.COS) for (const it of E.COS[k]) { all++; if (E.cosOwned(it, own)) got++; }
-  const sample = (k, it) => { const d = Object.assign({}, c, { [k]: it.id }), av = (curSave() || {}).avatar;
-    if (k === 'b') return avatarHTML(av, 'big', d);
-    if (k === 't') return `<span class="rwt">${it.id === 'none' ? '—' : esc(it.name)}</span>`;
-    if (k === 'n') return `<span class="plate demo${it.id !== 'classic' ? ' np np-' + it.id : ''}"><span class="pn">${esc((curSave() || {}).name || 'Player')}</span></span>`;
-    return `<span class="rwbg" style="background-image:url(${ART[COS_BG[it.id]]})"></span>`; };
-  return profCard(c) + `<p class="note rwsum">${got} of ${all} rewards earned. Rewards are only for show: they never change the games. Click one you own to wear it.</p>` +
-    Object.keys(E.COS).map(k => `<h4>${E.COS_TYPES[k]}</h4><div class="rwgrid">${E.COS[k].map(it => { const has = E.cosOwned(it, own), on = c[k] === it.id, pr = has ? 1 : Cos.progress(it);
-      return `<button class="rw${has ? '' : ' lock'}${on ? ' on' : ''} rw-${k}" data-rw="${k}:${it.id}" ${has ? '' : 'aria-disabled="true"'} title="${esc(Cos.how(it))}">
-        <span class="rwp">${sample(k, it)}</span><b>${esc(it.name)}</b><small>${on ? 'Wearing' : has ? 'Owned' : esc(Cos.how(it))}</small>${has ? '' : `<i class="xpb"><i style="width:${Math.floor(pr * 100)}%"></i></i>`}</button>`; }).join('')}</div>`).join('');
+  const c = Cos.mine(), own = Cos.own(), all = rwAll(), has = x => E.howOK(x.it.how, own), got = all.filter(has).length;
+  const byR = RAR.map((R, r) => `<span class="rcount r-${R.k}"><b>${all.filter(x => (x.it.r || 0) === r && has(x)).length}</b>/${all.filter(x => (x.it.r || 0) === r).length} ${R.name}</span>`).join('');
+  const card = (k, it) => { const ok = E.howOK(it.how, own), wear = k in E.COS, on = wear && c[k] === it.id, pr = ok ? 1 : Cos.progress(it);
+    return `<button class="rw r-${rarK(it)}${ok ? '' : ' lock'}${on ? ' on' : ''} rw-${k}" data-rw="${k}:${it.id}" ${ok ? '' : 'aria-disabled="true"'} title="${esc(Cos.how(it))}">
+      <span class="rwp">${rwPreview(k, it)}</span>${rarTag(it)}<b>${esc(it.name)}</b><small>${on ? 'Wearing' : ok ? (wear ? 'Owned · tap to wear' : k === 'e' ? 'Use it at any table' : 'In your trophy case') : esc(Cos.how(it))}</small>${ok ? '' : `<i class="xpb"><i style="width:${Math.floor(pr * 100)}%"></i></i>`}</button>`; };
+  const sec = k => { const items = k === 'e' ? E.EMOTES : k === 'tr' ? E.TROPHIES : E.COS[k], n = items.filter(it => E.howOK(it.how, own)).length;
+    return `<h4 id="rw-${k}">${E.COS_TYPES[k] || RW_TYPE[k]} <i class="frc">${n}/${items.length}</i></h4><div class="rwgrid">${items.slice().sort((a, b) => (a.r || 0) - (b.r || 0)).map(it => card(k, it)).join('')}</div>`; };
+  return profCard(c) + `<div class="rwsum"><p class="note">${got} of ${all.length} rewards earned. Rewards are only for show: they never change the games.</p><div class="rcounts">${byR}</div></div>` +
+    ['p', 'b', 't', 'n', 'g', 'w', 'e', 'tr'].map(sec).join('');
 }
 function wireRewards(el) {
+  el.querySelectorAll('[data-fx]').forEach(f => f.onclick = e => { e.stopPropagation(); if (f.dataset.fx !== 'none') winFx(f, f.dataset.fx, true); });
   el.querySelectorAll('[data-rw]').forEach(b => b.onclick = () => { const [k, id] = b.dataset.rw.split(':');
+    if (!(k in E.COS)) { if (b.classList.contains('lock')) toast(Cos.how(k === 'e' ? E.EMOTES.find(x => x.id === id) : E.TROPHIES.find(x => x.id === id)) + ' to earn this.'); return; }
     if (!Cos.equip(k, id)) { toast(Cos.how(E.cosItem(k, id)) + ' to earn this.'); return; } Snd.click ? Snd.click() : Snd.chip && Snd.chip(1);
-    const pane = b.closest('.tb'); pane.innerHTML = rewardsHTML(); wireRewards(pane); });
+    if (k === 'w' && id !== 'none') winFx(b, id, true);
+    const pane = b.closest('.tb'), y = pane.scrollTop; pane.innerHTML = rewardsHTML(); wireRewards(pane); pane.scrollTop = y; });
 }
 // The climb: every unlock on one left-to-right track with a picture for each, like a game's level track.
 function unlockCard(o) {
@@ -672,7 +1050,7 @@ const S = {
     // a phone on its side: a slim deck and top bar so the felt gets the height
     ui.classList.toggle('short', vh < 560 && vw > vh);
     if (vh < 560 && vw > vh && matchMedia('(pointer: coarse)').matches && !S.rotHinted) { S.rotHinted = true; setTimeout(() => toast('Tip: hold your phone upright for bigger cards and betting spots.'), 900); }
-    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: pan ? pan.getBoundingClientRect().height : 0 }; };
+    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o) * (1 + ((settings.textScale || 1) - 1) * .75)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: pan ? pan.getBoundingClientRect().height : 0 }; };
     const scaleFor = o => { const L = g.L(o), c = measure(o), bx = this.box(o); return { s: Math.min(vw / L.W, Math.max(80, vh - c.top - c.bot) / (bx.bot - bx.top)), c, bx }; };
     if (!this.el.dataset.o) { this.el.dataset.o = this.orient; g.relayout(); }
     const cur = this.orient, other = cur === 'L' ? 'P' : 'L';
@@ -874,7 +1252,8 @@ const AVATARS = [
   { n: 'Whale', a: ['#16a5a5', '#03383f'], c: 5, s: `<path d="M18 58c0-15 18-22 36-18 12 3 18 10 26 4l7-6-2 18c-6 14-24 19-40 17-15-1-27-6-27-15z" fill="${W_}"/><circle cx="32" cy="55" r="2.6" fill="#03383f"/><path d="M28 65c6 3 14 3 20 0" fill="none" stroke="#03383f" stroke-width="2" stroke-linecap="round"/><path d="M42 36V24M42 26c-4-4-8-4-11-2M42 26c4-4 8-4 11-2" fill="none" stroke="${G_}" stroke-width="3" stroke-linecap="round"/>` },
   { n: 'Poker face', a: ['#f0a63a', '#7a3e00'], c: 4, s: `<circle cx="50" cy="52" r="30" fill="#ffd88a"/><path d="M22 44h56v4c0 10-8 14-15 12-6-2-8-8-9-11h-8c-1 3-3 9-9 11-7 2-15-2-15-12z" fill="#111"/><path d="M28 48l6-3M60 48l6-3" stroke="#fff" stroke-width="2" opacity=".6"/><path d="M40 70h20" stroke="#6a3a00" stroke-width="3.5" stroke-linecap="round"/>` },
 ];
-function avatarHTML(av, cls = '', cos) { av = av || {}; const A = AVATARS[av.i | 0] || AVATARS[0], bd = cos && cos.b && cos.b !== 'none' ? ' bd bd-' + cos.b : ''; return `<span class="av ${cls}${bd}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg></span>`; }
+function avatarHTML(av, cls = '', cos) { av = av || {}; const A = AVATARS[av.i | 0] || AVATARS[0], bd = cos && cos.b && cos.b !== 'none' ? ' bd bd-' + cos.b : '', pf = cos && cos.p && cos.p !== 'none' && ART['pfp-' + cos.p];
+  if (pf) return `<span class="av pfp ${cls}${bd}"><img src="${pf}" alt="" draggable="false"></span>`; return `<span class="av ${cls}${bd}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg></span>`; }
 const avatarOf = i => ({ i, c: (AVATARS[i] || AVATARS[0]).c });
 function escrow() { return store.get('escrow', null); }
 function setEscrow(amount, where) { store.set('escrow', amount > 0 ? { amount: m2(amount), where, at: Date.now() } : null); if (DESKTOP) pushSave(true); } // chips at a table are written to disk at once
@@ -902,7 +1281,7 @@ class NetConn {
     this.wakeT = setTimeout(() => { if (this.status === 'connecting' || this.status === 'reconnecting') this.setStatus('waking'); }, 4000);
     ws.onopen = () => {
       clearTimeout(this.wakeT); this.tries = 0; const p = profile();
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, pid: p.pid, secret: p.secret, name: p.name, avatar: p.avatar, lvl: Prog.level(), cos: Cos.mine() }));
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, pid: p.pid, secret: p.secret, name: p.name, avatar: p.avatar, lvl: Prog.level(), cos: Cos.mine(), card: SLOT ? Rw.card() : null }));
       this.setStatus('online'); for (const m of this.q.splice(0)) ws.send(JSON.stringify(m));
       clearInterval(this.pingT); this.pingT = setInterval(() => this.send({ t: 'ping' }), 20000);
     };
@@ -946,6 +1325,8 @@ const Net = {
       case 'notice': if (conn === this.conn) House.notice(m.text); return;
       case 'hot': if (conn === this.conn) House.hot(m.hot); return;
       case 'fr': if (conn === this.conn) Friends.onMsg(m); return;
+      case 'emote': showEmote(m.pid, m.e); return;
+      case 'pcard': { const f = PCardWait.get(m.pid); if (f) { PCardWait.delete(m.pid); f(m); } return; }
       case 'server': if (WEB && m.version && window.__VERSION && m.version !== window.__VERSION) showUpdateBar(m.version); return;
       case 'error':
         if (this.pending && (m.re === 'create' || m.re === 'join') && this.pending.conn === conn) {
@@ -1170,6 +1551,7 @@ class TableView {
     if (e.t === 'ach') { Ach.onEvent(e); setTimeout(() => Ach.show(), 700); return; }
     if (e.t === 'side' || e.t === 'settle') this.sessSide(e);
     if (e.t === 'end' && e.wageredBy && e.wageredBy[this.me] > 0 && this.sess) this.sess.hands++;
+    HandLog.ev(this, e); if (e.t === 'end') { this.winEffects(e); HandLog.end(this, e); Rw.snap(); }
     switch (e.t) {
       case 'player': this.players.set(e.p.pid, Object.assign(this.players.get(e.p.pid) || {}, e.p)); this.renderSeats(); if (e.p.pid === this.me) { this.reconcile(); this.trackEscrow(); } else this.updBank(); return;
       case 'seat': this.seats[e.seat] = e.pid; this.renderSeats(); this.renderBets(); this.updBank(); return;
@@ -1198,10 +1580,11 @@ class TableView {
   hud(title, menuExtra = []) {
     const hud = h('div', 'hud' + (this.solo ? '' : ' online')), me = this.players.get(this.me) || profile();
     const code = this.solo ? '' : `<button class="hb code" data-k="code" title="Copy the join code">${this.t.isPublic ? 'Public' : 'Private'} · <b>${esc(this.t.code)}</b></button>`;
-    const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ...menuExtra, ...(this.solo ? [] : [['friends', SM_IC.users, 'Friends & invites']]), ['settings', IC.set, 'Options']].concat(DESKTOP ? [['full', IC.full, 'Full screen (F11)']] : []);
+    const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ['hands', DD_IC.hist, 'Recent hands'], ...menuExtra, ...(this.solo ? [] : [['friends', SM_IC.users, 'Friends & invites']]), ['settings', IC.set, 'Options']].concat(DESKTOP ? [['full', IC.full, 'Full screen (F11)']] : []);
     hud.innerHTML = `<button class="hb" data-k="lobby" aria-label="Leave the table">${IC.back}<span class="t">Leave</span></button>
       <div class="ttl">${esc(title)}<small>${money(this.r.min)}–${money(this.r.max)}</small>${TIERS[this.tier].plaque ? `<span class="tierbadge t-${this.tier}">${TIERS[this.tier].plaque}</span>` : ''}</div>${xpPill()}<button class="hb jp" data-k="promos" title="Altitude Jackpot and promotions"><span>Jackpot</span><b class="jpv">${jpMoney()}</b></button>${code}
       ${this.solo ? '' : `<button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>`}
+      <button class="hb" data-k="emote" aria-label="Emotes">${DD_IC.smile}<span class="t">Emote</span></button>
       <button class="hb${settings.coach ? ' on' : ''}" data-k="coach" aria-pressed="${settings.coach}" title="Coach highlights the best play">${IC.coach}<span class="t">Coach</span></button>
       <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
       <div class="hmw"><button class="hb" data-k="menu" aria-haspopup="true" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -1226,6 +1609,8 @@ class TableView {
     if (k === 'odds') return this.openOdds();
     if (k === 'settings') return openOptions(this);
     if (k === 'friends') return openFriends();
+    if (k === 'emote') return openEmotes(b);
+    if (k === 'hands') return openHistory();
   }
   leave() {
     const inHand = this.inRound() && this.inThisHand();
@@ -1404,7 +1789,13 @@ class TableView {
     const pid = this.seats[i];
     if (!pid) { this.act('sit', { seat: i }); Snd.chip(1); return; }
     if (pid === this.me && this.canBet()) this.addChip(i);
-    else if (pid !== this.me && !this.solo && this.seats.includes(this.me)) this.openGift(pid);
+    else openPlayerCard(pid, this);
+  }
+  // Win effects: everyone at the table sees yours on your plate when you win big (at least 1.5× what you bet)
+  winEffects(e) {
+    const nets = e.nets || (e.net != null ? { [this.me]: e.net } : {}), wb = e.wageredBy || {}, min = (this.r && this.r.min) || 5;
+    for (const pid in nets) { const n = +nets[pid] || 0, w = +wb[pid] || 0; if (n <= 0 || !(w ? n >= w * 1.5 : n >= min * 3)) continue;
+      const p = this.players.get(pid), fx = p && p.cos && p.cos.w, i = this.seats.indexOf(pid); if (fx && fx !== 'none' && i >= 0 && this.plates[i]) winFx(this.plates[i], fx, w ? n >= w * 4 : n >= min * 20); }
   }
   // Give chips to another player: to spot them a bet, or just to be generous. The chips go across in their own colors.
   openGift(pid) {
@@ -1447,7 +1838,8 @@ class TableView {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
       const pc = p && p.cos; el.className = 'plate' + (pc && pc.n && pc.n !== 'classic' ? ' np np-' + pc.n : '') + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
       el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `<span class="avw">${avatarHTML(p && p.avatar, '', pc)}${p && p.lvl ? lvBadge(p.lvl, 'corner') : ''}</span><span class="pnw"><span class="pn">${esc(p ? p.name : '…')}</span>${Cos.title(pc) ? `<small class="ptl">${esc(Cos.title(pc))}</small>` : ''}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
-      el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : '';
+      el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : 'See their profile';
+      if (pid) el.dataset.pid = pid; else delete el.dataset.pid;
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
       // Only seats with someone in them are drawn; open seats appear only while you're standing, so you can sit.
       const show = !!pid || !this.seats.includes(this.me);
@@ -4320,7 +4712,8 @@ function rouStatsHTML() {
 function openStats(first) {
   const tabs = [{ name: 'Blackjack', g: 'bj', html: bjStatsHTML }, { name: "Hold'em", g: 'uth', html: uthStatsHTML }, { name: 'Roulette', g: 'rou', html: rouStatsHTML }, { name: 'Baccarat', g: 'bac', html: bacStatsHTML }, { name: '3 Card Poker', g: 'tcp', html: tcpStatsHTML }, { name: 'Craps', g: 'craps', html: crapsStatsHTML }, { name: 'Slots', g: 'slots', html: slotStatsHTML }, { name: 'Poker', g: 'poker', html: pokerStatsHTML }, { name: 'Bankroll', html: bankChartHTML, after: el => { const b = el.querySelector('#st-reset'); if (b) b.onclick = () => { stats = freshStats(); save(); closeModal(); toast('Statistics reset.', true); renderLobby(); }; } }];
   const fi = tabs.findIndex(t => t.g === first); if (fi > 0) tabs.unshift(tabs.splice(fi, 1)[0]);
-  openModal('Your statistics', tabs);
+  if (SLOT) tabs.unshift({ name: 'Graphs', html: () => graphsHTML(), after: wireGraphs });
+  openModal('Your statistics', tabs, first && first !== 'bj' ? 1 : 0);
 }
 /* =====================================================================
    Money screens: chip stacks, cashier cage, sitting down, options
@@ -4767,15 +5160,27 @@ function openOptions() {
     <div><label>Volume</label><input type="range" id="op-vol" min="0" max="100" value="${Math.round(settings.volume * 100)}" aria-label="Volume"></div>
     <div><label>Dealing speed</label>${seg('spd', [[1.4, 'Relaxed'], [1, 'Normal'], [0.6, 'Fast']], settings.speed)}</div>
     <div><label>Card colors</label>${seg('fc', [[0, 'Classic'], [1, 'Four-color']], settings.fourColor ? 1 : 0)}</div></div>
-    <p class="note">Four-color cards show diamonds in blue and clubs in green, so suits are easier to tell apart at a glance. New cards use it from the next hand.</p>`,
+    <p class="note">Four-color cards show diamonds in blue and clubs in green, so suits are easier to tell apart at a glance. New cards use it from the next hand.</p>
+    <h4>Music</h4><div class="rgrid"><div><label>Music</label>${seg('mus', [['off', 'Off'], ['lounge', 'Lounge jazz'], ['high', 'Late night'], ['floor', 'Casino floor']], settings.music || 'off')}</div>
+    <div><label>Music volume</label><input type="range" id="op-mvol" min="0" max="100" value="${Math.round((settings.musicVol != null ? settings.musicVol : .35) * 100)}" aria-label="Music volume"></div></div>
+    <p class="note">The music is played live by the game: lounge jazz, a slow late-night mood, or the sound of a busy casino floor. It follows the Sound switch.</p>
+    <h4>Accessibility</h4><div class="rgrid"><div><label>Text and buttons</label>${seg('ts', [[1, 'Normal'], [1.15, 'Large'], [1.3, 'Larger']], settings.textScale || 1)}</div>
+    <div><label>Colour-blind help</label>${seg('cb', [[0, 'Off'], [1, 'On']], settings.cb ? 1 : 0)}</div>
+    <div><label>Motion</label>${seg('rm', [[0, 'Full'], [1, 'Reduced']], document.documentElement.classList.contains('rm') ? 1 : 0)}</div></div>
+    <p class="note">Colour-blind help uses four-colour cards, marks red roulette numbers and shows ▲ ▼ beside wins and losses. Reduced motion stills the animated rewards and effects.</p>`,
     after: el => {
       wireSeg(el, (k, v) => {
         if (k === 'snd') { settings.sound = v === '1'; document.querySelectorAll('[data-k="sound"]').forEach(b => b.innerHTML = settings.sound ? IC.snd : IC.mute); if (settings.sound) Snd.chip(2); }
         if (k === 'spd') settings.speed = +v;
         if (k === 'fc') settings.fourColor = v === '1';
+        if (k === 'mus') { settings.music = v; Music.start(v); }
+        if (k === 'ts') { settings.textScale = +v; applyAccess(); if (S.fit) try { S.fit(); } catch (e) { /* no table */ } }
+        if (k === 'cb') { settings.cb = v === '1'; if (!settings.cb) settings.fourColor = false; applyAccess(); }
+        if (k === 'rm') { settings.rm = v === '1'; applyAccess(); }
         save();
       });
       const vol = el.querySelector('#op-vol'); vol.oninput = () => { Snd.setVolume(+vol.value / 100); }; vol.onchange = () => { save(); Snd.chip(2); };
+      const mv = el.querySelector('#op-mvol'); mv.oninput = () => Music.setVol(+mv.value / 100); mv.onchange = () => save();
     } }]);
 }
 
@@ -4961,6 +5366,7 @@ class SlotView {
     this.paid = 0;
     try { await this.play(res); } catch (e) { console.error(e); }
     this.shownCash = wallet; this.renderCash(); this.onMeters(); this.renderPots();
+    Rw.played('slot'); Chal.bump('slot.spin', 1); if (res.hs || (res.fg && res.fg.spins.some(x => x.hs))) Chal.bump('slot.hs', 1); if (res.fg) Chal.bump('slot.fg', 1);
     if (xp && !this.dead) { Prog.add(xp, { game: 'slot', machine: this.m, profit: m2(res.win - B), tier: this.band }); xpFloat(xp); }
     this.busy = false; this.el.classList.remove('busy');
     if (this.leaving) return this.leave();
@@ -5237,6 +5643,7 @@ class PokerView {
         <button class="hb" data-k="hist" aria-label="Hand history"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="t">Hands</span></button>
         <button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>
         <button class="hb" data-k="add" aria-label="Add chips"><b class="plus">+</b><span class="t">Chips</span></button>
+        <button class="hb" data-k="emote" aria-label="Emotes">${DD_IC.smile}<span class="t">Emote</span></button>
         <button class="hb" data-k="friends" data-friends aria-label="Friends">${SM_IC.users}<span class="t">Friends</span><i class="frn badge-n hidden"></i></button>
         <button class="hb" data-k="rules" aria-label="Rules">${IC.odds}</button>
         <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
@@ -5285,7 +5692,7 @@ class PokerView {
     const s = this.seats[i];
     if (!s) return this.inHand() || this.mySeat() < 0 ? '<div class="pempty dim"></div>' : '<div class="pempty"><span>Open seat</span></div>';
     const me = s.pid === this.me, av = avatarHTML(s.avatar, 'big', s.cos), np = s.cos && s.cos.n && s.cos.n !== 'classic' ? ' np np-' + s.cos.n : '', tl = Cos.title(s.cos);
-    return `<div class="pplate${me ? ' me' : ''}${np}"><div class="pav">${av}<svg class="pring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/></svg></div>
+    return `<div class="pplate${me ? ' me' : ''}${np}" data-pid="${esc(s.pid)}" title="See their profile"><div class="pav">${av}<svg class="pring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/></svg></div>
       <div class="pinfo"><b class="pn">${s.lvl ? lvBadge(s.lvl, 'mini') : ''}${esc(s.name)}</b>${tl ? `<small class="ptl">${esc(tl)}</small>` : ''}<span class="ps">${s.sitout ? (s.stack > 0 ? 'Sitting out' : 'Busted') : money(s.stack)}</span></div>${s.bot ? '<i class="ptag" title="One of the casino\'s regulars (a computer player)">AI</i>' : ''}${!s.connected ? '<i class="ptag off">away</i>' : ''}</div>
       <div class="pact"></div><div class="pbub"></div><div class="pdesc"></div>`;
   }
@@ -5433,6 +5840,7 @@ class PokerView {
         for (const w of ws) { this.seatEl[w].classList.add('win'); this.bubble(w, `Wins ${money(pay[w])}${e.side ? ' (side pot)' : ''}`, 'win'); }
         await Promise.all(ws.map(w => this.flyChips(pay[w], this.potEl, this.seatEl[w], 650 * k)));
         if (ws.includes(me)) Snd.win(); else Snd.chip(2);
+        for (const w of ws) { const st = this.seats[w], fx = st && st.cos && st.cos.w; if (fx && fx !== 'none' && pay[w] >= this.r.bb * 15) winFx(this.seatEl[w], fx, pay[w] >= this.r.bb * 60); }
         H.pot = Math.max(0, m2(H.pot - e.amt - (e.rake || 0))); if (H.pot < .01 || e.uncontested) H.pot = 0; this.setPot(H.pot);
         if (e.stacks) ws.forEach((w, j) => this.stackSet(w, e.stacks[j])); else if (e.stack != null) this.stackSet(e.seat, e.stack);
         return 900 * k;
@@ -5550,6 +5958,7 @@ class PokerView {
     if (k === 'add') return this.addChips(false);
     if (k === 'rules') return openModal("Texas Hold'em", pokerRulesTabs(this.r));
     if (k === 'friends') return openFriends();
+    if (k === 'emote') return openEmotes(this.el.querySelector('[data-k="emote"]'));
     if (k === 'sound') { settings.sound = !settings.sound; save(); b.innerHTML = settings.sound ? IC.snd : IC.mute; }
   }
   moveSeat(i) { if (this.inHand()) return toast('Wait for this hand to finish to change seats.'); this.act('seat', { seat: i }); }
@@ -5803,7 +6212,7 @@ function renderFriends() {
   const row = f => { const pr = Friends.pres[f.pid], isOn = pr && pr.on, at = isOn && pr.at, here = at && mt && at.id === mt.id;
     return `<div class="frw${isOn ? ' on' : ''}" data-pid="${esc(f.pid)}"><span class="fav">${avatarHTML(f.avatar, '', f.cos)}<i class="dot"></i></span>
       <span class="fnm"><b>${esc(f.name)} ${lvBadge(f.lvl || 1)}</b><small>${here ? 'At your table' : frWhere(pr)}</small></span>
-      <span class="fbt">${at && !here ? '<button class="btn-g sm" data-fj>Join</button>' : ''}${isOn && mt && !here ? '<button class="btn-o sm" data-fi>Invite</button>' : ''}
+      <span class="fbt">${at && !here ? (() => { const lk = E.lockOf(Prog.level(), at.game, at.variant, at.tier); return at.full ? '<span class="fst">Table full</span>' : lk ? `<span class="fst">Opens at level ${lk.level}</span>` : '<button class="btn-g sm" data-fj>Join</button>'; })() : ''}${isOn && mt && !here ? '<button class="btn-o sm" data-fi>Invite</button>' : ''}
       <button class="fmore" data-fx title="Remove friend" aria-label="Remove ${esc(f.name)}">✕</button></span></div>`; };
   p.innerHTML = `<header class="frh"><div><h3>Friends</h3><small>${live ? `${on.length} online · ${d.list.length} friend${d.list.length === 1 ? '' : 's'}` : Friends.can() ? 'Connecting to the casino…' : 'Friends need the online casino'}</small></div><button class="frclose" aria-label="Close">✕</button></header>
     <div class="frbody">
@@ -5834,6 +6243,10 @@ const DD_IC = {
   chip: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M6 18l2.1-2.1M15.9 8.1 18 6"/></svg>',
   save: '<svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>',
   menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  smile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14.5c1 1.4 2.4 2.1 4 2.1s3-.7 4-2.1"/><circle cx="9" cy="10" r=".9" fill="currentColor"/><circle cx="15" cy="10" r=".9" fill="currentColor"/></svg>',
+  target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
+  cup: '<svg viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8M9.5 17h5"/></svg>',
+  hist: '<svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v4h4M12 7.5V12l3 2"/></svg>',
   grid: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
   quit: '<svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>',
 };
@@ -5841,7 +6254,9 @@ function closeMenu() { const m = $('#ddmenu'); if (m) { m.classList.remove('in')
 function openMenu(anchor) {
   if ($('#ddmenu')) { closeMenu(); return; } closeFriends();
   const me = curSave(), I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100), cos = Cos.mine(), ttl = Cos.title(cos);
-  const items = [['prof', DD_IC.user, 'Profile', 'Level, rewards, unlocks'], ['friends', SM_IC.users, 'Friends', `${Friends.count()} online`], ['ach', SM_IC.trophy, 'Achievements', `${Ach.T().pts || 0} points`],
+  const cd = SLOT ? Chal.ensure() : null;
+  const items = [['prof', DD_IC.user, 'Profile', 'Level, rewards, unlocks'], ['friends', SM_IC.users, 'Friends', `${Friends.count()} online`], ['chal', DD_IC.target, 'Challenges', cd ? `${cd.d.list.filter(x => x.done).length}/3 today · ${cd.w.list.filter(x => x.done).length}/3 this week` : ''],
+    ['ach', SM_IC.trophy, 'Achievements', `${Ach.T().pts || 0} points`], ['login', SM_IC.flame, 'Daily login', Login.due() ? 'Reward ready' : `${Login.st().streak} day streak`], ['tro', DD_IC.cup, 'Trophy case', `${E.TROPHIES.filter(t => E.howOK(t.how, Cos.own())).length} of ${E.TROPHIES.length}`], ['hist', DD_IC.hist, 'Recent hands', 'Replay your last rounds'],
     ['climb', SM_IC.mtn, 'The climb', 'Every unlock'], ['rewards', SM_IC.gift, 'Rewards', 'Borders, titles, plates'], ['cash', DD_IC.chip, 'Cashier', 'Chips, cash, allowance'],
     ['atm', SM_IC.bank, 'Bank', 'Vault and Altitude Card'], ['stats', IC.stats, 'Stats', 'Every game'], ['promos', SM_IC.flame, 'Promotions', 'Jackpot and bonuses'],
     ['saves', DD_IC.save, 'Saves', 'Switch or edit'], ['opts', IC.set, 'Settings', 'Sound, speed, cards']];
@@ -5854,7 +6269,7 @@ function openMenu(anchor) {
   document.body.appendChild(m);
   const r = anchor && anchor.getBoundingClientRect(); if (r && innerWidth > 860) { m.style.top = Math.round(r.bottom + 10) + 'px'; m.style.right = Math.max(10, Math.round(innerWidth - r.right)) + 'px'; } else if (r && r.top > innerHeight / 2) m.classList.add('fb');
   if (anchor) anchor.classList.add('on'); requestAnimationFrame(() => m.classList.add('in')); frBadges();
-  const go = { prof: () => openProfile(0), friends: openFriends, ach: () => openAchievements(), climb: openUnlocks, rewards: () => openProfile(1), cash: () => openCashier(0), atm: () => openBank(),
+  const go = { chal: () => openChallenges(), login: openLogin, tro: () => { openProfile(1); setTimeout(() => { const t = document.querySelector('#rw-tr'); if (t) t.scrollIntoView({ block: 'start' }); }, 80); }, hist: () => openHistory(), prof: () => openProfile(0), friends: openFriends, ach: () => openAchievements(), climb: openUnlocks, rewards: () => openProfile(1), cash: () => openCashier(0), atm: () => openBank(),
     stats: () => openStats('bj'), promos: () => openModal('Promotions', [{ name: 'Promos', html: promosHTML }]), saves: () => openSaves(), opts: () => openOptions(), launch: () => toLauncher(), full: () => toggleFull(), quit: () => quitApp() };
   m.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { const k = b.dataset.dd; closeMenu(); go[k](); });
   m.querySelector('#ddcode').onclick = () => { const c = Friends.code(); try { navigator.clipboard.writeText(c).then(() => toast(`Friend code ${c} copied.`, true), () => toast(`Your friend code: ${c}`, true)); } catch (e) { toast(`Your friend code: ${c}`, true); } };
@@ -5922,6 +6337,8 @@ function renderLobby() {
         <div class="sm-jp sm-glass"><small>ALTITUDE JACKPOT</small><b class="jpv">${jpMoney()}</b><span>Royal in spades wins it all · ${money(JP_BET)} Jackpot bet at any table</span></div>
         <div class="sm-today sm-glass"><h3>Today <button class="linkbtn" id="lpromos">Promotions</button></h3>
           <div class="sm-row"><i class="sm-ri g">${SM_IC.gift}</i><span><b>Allowance</b><small>${today ? `Claimed · back in ${waitTxt(allowWait())}` : `${money(ALLOW())} ready at the Cashier`}</small></span>${today ? '<em class="ok">✓</em>' : '<button class="sm-claim" id="lday">Claim</button>'}</div>
+          <div class="sm-row"><i class="sm-ri r">${SM_IC.flame}</i><span><b>Login streak</b><small>${Login.due() ? `Day ${Login.next()} reward is ready` : `${Login.st().streak} day${Login.st().streak === 1 ? '' : 's'} · back tomorrow`}</small></span>${Login.due() ? '<button class="sm-claim" id="llogin">Claim</button>' : '<button class="sm-claim ghost" id="llogin">View</button>'}</div>
+          ${chalMiniHTML()}
           <div class="sm-row"><i class="sm-ri r">${SM_IC.flame}</i><span><b>Hot number</b><small>Roulette lucky pocket of the day</small></span><span class="rn ${R_.color(hot)}">${R_.label(hot)}</span></div>
           ${near ? `<button class="sm-row sm-ach" id="lnear"><img src="${ART['ach-' + Ach.medal(near.a, near.p.step)]}" alt=""><span><b>${esc(near.a.name)}</b><small>${near.p.n.toLocaleString('en-US')} / ${near.p.next.toLocaleString('en-US')} to ${Ach.stepName(near.a, near.p.step + 1)}</small><i class="xpb"><i style="width:${Math.floor(near.r * 100)}%"></i></i></span></button>` : ''}</div></div>
     </section>
@@ -5949,7 +6366,9 @@ function renderLobby() {
   L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = L.scrollTop; renderLobby(); L.scrollTop = y; });
   L.querySelectorAll('[data-host]').forEach(b => b.onclick = () => { settings.lastGame = b.dataset.host; save(); openSetup({ game: b.dataset.host, mode: 'host' }); });
   L.querySelector('#lme').onclick = e => openMenu(e.currentTarget); L.querySelector('#lmenu').onclick = e => openMenu(L.querySelector('#lmenu')); L.querySelector('#lfr').onclick = () => openFriends();
-  if (Friends.data().list.length || Friends.reqCount()) Friends.ensure(); frBadges();
+  if (Friends.data().list.length || Friends.reqCount()) Friends.ensure(); frBadges(); wireChalMini(); Rw.snap();
+  { const lg = L.querySelector('#llogin'); if (lg) lg.onclick = openLogin; }
+  if (Login.due() && Login.auto !== dayNum()) { Login.auto = dayNum(); setTimeout(loginCard, 1200); }
   L.querySelector('#cashier').onclick = () => openCashier(0); wireLvlChip(); setTimeout(() => Ach.show(), 400);
   if ((TEST || (WEB && window.__PLAYTEST)) && !$('#testbtn')) { const t = h('button', 'testbtn', 'TEST BUILD · tools'); t.id = 'testbtn'; t.onclick = openTestTools; document.body.appendChild(t); }
   if (SLOT && econ.welcomed === false || SLOT && econ.fresh) setTimeout(() => { if ($('#modal').classList.contains('hidden') && !S.game) openWelcome(); }, 300);
@@ -6042,10 +6461,10 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { CW, CH, Friends, openFriends, jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { CW, CH, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash) || null;
-showLobby(); if (start && SLOT) openSetup({ game: start, mode: 'solo' });
+applyAccess(); showLobby(); if (start && SLOT) openSetup({ game: start, mode: 'solo' });
 if (WEB) { Net.online(); homeScreenTip(); } // connect at once: the shared jackpot and the tables live on the server
 }

@@ -2081,76 +2081,118 @@ const achPts = (a, step) => a.steps.length === 1 ? (a.pts || 25) : ACH_PTS[step]
 // ---- Cosmetics (2.0, roadmap phase 3): things you earn and show off, never an advantage ----
 // how: { lvl } a level, { ach, step } an achievement step (0 Bronze .. 3 Platinum, 0 for a one-time feat), { pts } achievement points.
 // Items without `how` are owned from the start. Ids are short because they travel with every seat ({b, t, n, g}).
-const COS_TYPES = { b: 'Avatar borders', t: 'Titles', n: 'Nameplates', g: 'Profile backgrounds' };
+const COS_TYPES = { p: 'Profile pictures', b: 'Avatar borders', t: 'Titles', n: 'Nameplates', g: 'Profile backgrounds', w: 'Win effects' };
 const COS = {
   b: [
-    { id: 'none', name: 'No border' },
-    { id: 'bronze', name: 'Bronze ring', how: { lvl: 5 } },
-    { id: 'silver', name: 'Silver ring', how: { lvl: 15 } },
-    { id: 'gold', name: 'Gold ring', how: { lvl: 35 } },
-    { id: 'plat', name: 'Platinum ring', how: { lvl: 65 } },
-    { id: 'diamond', name: 'Diamond ring', how: { lvl: 100 } },
-    { id: 'emerald', name: 'Emerald ring', how: { pts: 250 } },
-    { id: 'ruby', name: 'Ruby ring', how: { pts: 1000 } },
-    { id: 'royal', name: 'Royal ring', how: { ach: 'uth-royal', step: 0 } },
-    { id: 'fire', name: 'Fire ring', how: { ach: 'craps-fire', step: 2 } },
-    { id: 'jade', name: 'Jade dragon ring', how: { ach: 'bac-d7', step: 2 } },
+    { id: 'none', name: 'No border', r: 0 },
+    { id: 'bronze', name: 'Bronze ring', r: 0, how: { lvl: 5 } },
+    { id: 'silver', name: 'Silver ring', r: 1, how: { lvl: 15 } },
+    { id: 'sapphire', name: 'Sapphire ring', r: 1, how: { lvl: 25 } },
+    { id: 'gold', name: 'Gold ring', r: 2, how: { lvl: 35 } },
+    { id: 'plat', name: 'Platinum ring', r: 3, how: { lvl: 65 } },
+    { id: 'aurora', name: 'Aurora', r: 3, how: { lvl: 50 } },
+    { id: 'galaxy', name: 'Galaxy', r: 3, how: { lvl: 75 } },
+    { id: 'diamond', name: 'Diamond ring', r: 4, how: { lvl: 100 } },
+    { id: 'emerald', name: 'Emerald ring', r: 1, how: { pts: 250 } },
+    { id: 'ruby', name: 'Ruby ring', r: 2, how: { pts: 1000 } },
+    { id: 'prism', name: 'Prismatic', r: 4, how: { pts: 3000 } },
+    { id: 'royal', name: 'Royal ring', r: 2, how: { ach: 'uth-royal', step: 0 } },
+    { id: 'fire', name: 'Fire ring', r: 3, how: { ach: 'craps-fire', step: 2 } },
+    { id: 'jade', name: 'Jade dragon ring', r: 2, how: { ach: 'bac-d7', step: 2 } },
+    { id: 'ember', name: 'Ember ring', r: 1, how: { streak: 7 } }, { id: 'flame', name: 'Eternal flame', r: 3, how: { streak: 30 } }, { id: 'phoenix', name: 'Phoenix', r: 4, how: { streak: 100 } },
+    { id: 'coil', name: 'Copper coil', r: 1, how: { dch: 10 } }, { id: 'clock', name: 'Clockwork', r: 2, how: { dch: 50 } },
+    { id: 'marquee', name: 'Marquee lights', r: 3, how: { wch: 10 } }, { id: 'vegas', name: 'Neon Vegas', r: 4, how: { wch: 52 } },
+    { id: 'clover', name: 'Lucky clover', r: 2, how: { wins: 1000 } }, { id: 'thunder', name: 'Thunderstrike', r: 3, how: { wins: 10000 } },
+    { id: 'deep', name: 'Deep sea', r: 3, how: { big: 1e6 } }, { id: 'midas', name: 'Midas touch', r: 4, how: { big: 1e8 } },
   ],
   t: [
-    { id: 'none', name: 'No title' },
-    { id: 'new', name: 'Newcomer' },
-    { id: 'reg', name: 'Regular', how: { lvl: 10 } },
-    { id: 'high', name: 'High Roller', how: { lvl: 15 } },
-    { id: 'mega', name: 'Mega Millionaire', how: { lvl: 35 } },
-    { id: 'pres', name: 'The President', how: { lvl: 65 } },
-    { id: 'legend', name: 'Living Legend', how: { lvl: 100 } },
-    { id: 'night', name: 'Dealer’s Nightmare', how: { ach: 'bj-wins', step: 1 } },
-    { id: 'split', name: 'Split Personality', how: { ach: 'bj-split4', step: 0 } },
-    { id: 'six', name: 'Six-Card Wonder', how: { ach: 'bj-six', step: 0 } },
-    { id: 'mad', name: 'Mad Doubler', how: { ach: 'bj-ddm', step: 0 } },
-    { id: 'river', name: 'River Rat', how: { ach: 'uth-river', step: 1 } },
-    { id: 'royalty', name: 'Royalty', how: { ach: 'uth-royal', step: 0 } },
-    { id: 'mini', name: 'Mini Royal', how: { ach: 'tcp-mini', step: 0 } },
-    { id: 'shooter', name: 'Straight Shooter', how: { ach: 'rou-straight', step: 1 } },
-    { id: 'zero', name: 'Double Zero Hero', how: { ach: 'rou-00', step: 0 } },
-    { id: 'tamer', name: 'Dragon Tamer', how: { ach: 'bac-d7', step: 1 } },
-    { id: 'hard', name: 'Hardway Hero', how: { ach: 'craps-hard', step: 1 } },
-    { id: 'hot', name: 'Hot Hand', how: { ach: 'craps-hand', step: 1 } },
-    { id: 'coll', name: 'Collector', how: { pts: 1500 } },
-    { id: 'fame', name: 'Hall of Famer', how: { pts: 3000 } },
+    { id: 'none', name: 'No title', r: 0 },
+    { id: 'new', name: 'Newcomer', r: 0 },
+    { id: 'reg', name: 'Regular', r: 0, how: { lvl: 10 } },
+    { id: 'high', name: 'High Roller', r: 1, how: { lvl: 15 } },
+    { id: 'climber', name: 'Climber', r: 1, how: { lvl: 25 } },
+    { id: 'mega', name: 'Mega Millionaire', r: 2, how: { lvl: 35 } },
+    { id: 'seeker', name: 'Summit Seeker', r: 2, how: { lvl: 50 } },
+    { id: 'pres', name: 'The President', r: 3, how: { lvl: 65 } },
+    { id: 'apexp', name: 'Apex Predator', r: 3, how: { lvl: 75 } },
+    { id: 'legend', name: 'Living Legend', r: 4, how: { lvl: 100 } },
+    { id: 'night', name: 'Dealer’s Nightmare', r: 1, how: { ach: 'bj-wins', step: 1 } },
+    { id: 'split', name: 'Split Personality', r: 3, how: { ach: 'bj-split4', step: 0 } },
+    { id: 'six', name: 'Six-Card Wonder', r: 2, how: { ach: 'bj-six', step: 0 } },
+    { id: 'mad', name: 'Mad Doubler', r: 3, how: { ach: 'bj-ddm', step: 0 } },
+    { id: 'river', name: 'River Rat', r: 1, how: { ach: 'uth-river', step: 1 } },
+    { id: 'royalty', name: 'Royalty', r: 3, how: { ach: 'uth-royal', step: 0 } },
+    { id: 'mini', name: 'Mini Royal', r: 3, how: { ach: 'tcp-mini', step: 0 } },
+    { id: 'shooter', name: 'Straight Shooter', r: 1, how: { ach: 'rou-straight', step: 1 } },
+    { id: 'zero', name: 'Double Zero Hero', r: 2, how: { ach: 'rou-00', step: 0 } },
+    { id: 'tamer', name: 'Dragon Tamer', r: 2, how: { ach: 'bac-d7', step: 1 } },
+    { id: 'hard', name: 'Hardway Hero', r: 1, how: { ach: 'craps-hard', step: 1 } },
+    { id: 'hot', name: 'Hot Hand', r: 2, how: { ach: 'craps-hand', step: 1 } },
+    { id: 'coll', name: 'Collector', r: 2, how: { pts: 1500 } },
+    { id: 'fame', name: 'Hall of Famer', r: 3, how: { pts: 3000 } },
+    { id: 'early', name: 'Early Bird', r: 1, how: { streak: 7 } }, { id: 'devoted', name: 'Devoted', r: 2, how: { streak: 30 } }, { id: 'unbreak', name: 'Unbreakable', r: 4, how: { streak: 100 } },
+    { id: 'grind', name: 'Grinder', r: 1, how: { dch: 25 } }, { id: 'chall', name: 'Challenger', r: 2, how: { wch: 10 } }, { id: 'champ', name: 'Season Champion', r: 4, how: { wch: 52 } },
+    { id: 'fish', name: 'Big Fish', r: 2, how: { big: 1e5 } }, { id: 'whale', name: 'The Whale', r: 3, how: { big: 1e6 } }, { id: 'midas', name: 'King Midas', r: 4, how: { big: 1e8 } },
+    { id: 'shark', name: 'Card Shark', r: 3, how: { wins: 5000 } }, { id: 'tourist', name: 'Grand Tourist', r: 2, how: { games: 8 } },
   ],
   n: [
-    { id: 'classic', name: 'Classic' },
-    { id: 'felt', name: 'Green felt', how: { lvl: 8 } },
-    { id: 'walnut', name: 'Walnut', how: { lvl: 20 } },
-    { id: 'marble', name: 'Marble', how: { lvl: 40 } },
-    { id: 'gold', name: 'Gold leaf', how: { lvl: 65 } },
-    { id: 'onyx', name: 'Black diamond', how: { lvl: 100 } },
-    { id: 'neon', name: 'Neon', how: { pts: 500 } },
-    { id: 'lucky', name: 'Lucky red', how: { ach: 'rou-hot', step: 1 } },
-    { id: 'jade', name: 'Jade', how: { ach: 'bac-p8', step: 1 } },
+    { id: 'classic', name: 'Classic', r: 0 },
+    { id: 'felt', name: 'Green felt', r: 0, how: { lvl: 8 } },
+    { id: 'walnut', name: 'Walnut', r: 1, how: { lvl: 20 } },
+    { id: 'sapphire', name: 'Sapphire', r: 1, how: { lvl: 25 } },
+    { id: 'carbon', name: 'Carbon fibre', r: 2, how: { lvl: 30 } },
+    { id: 'marble', name: 'Marble', r: 2, how: { lvl: 40 } },
+    { id: 'aurora', name: 'Aurora', r: 3, how: { lvl: 50 } },
+    { id: 'gold', name: 'Gold leaf', r: 3, how: { lvl: 65 } },
+    { id: 'cosmos', name: 'Cosmos', r: 3, how: { lvl: 75 } },
+    { id: 'onyx', name: 'Black diamond', r: 4, how: { lvl: 100 } },
+    { id: 'neon', name: 'Neon', r: 2, how: { pts: 500 } },
+    { id: 'prism', name: 'Prismatic', r: 4, how: { pts: 3000 } },
+    { id: 'lucky', name: 'Lucky red', r: 1, how: { ach: 'rou-hot', step: 1 } },
+    { id: 'jade', name: 'Jade', r: 2, how: { ach: 'bac-p8', step: 1 } },
+    { id: 'velvet', name: 'Velvet rope', r: 2, how: { streak: 14 } }, { id: 'phoenix', name: 'Phoenix', r: 4, how: { streak: 100 } },
+    { id: 'circuit', name: 'Circuit', r: 2, how: { dch: 50 } }, { id: 'marquee', name: 'Marquee', r: 3, how: { wch: 10 } }, { id: 'vegas', name: 'Neon Vegas', r: 4, how: { wch: 52 } },
+    { id: 'molten', name: 'Molten gold', r: 3, how: { big: 1e6 } },
   ],
   g: [
-    { id: 'summit', name: 'Summit' },
-    { id: 'main', name: 'Main floor', how: { lvl: 3 } },
-    { id: 'high', name: 'High Roller room', how: { lvl: 15 } },
-    { id: 'salon', name: 'Mega salon', how: { lvl: 35 } },
-    { id: 'pres', name: 'Presidential Suite', how: { lvl: 65 } },
-    { id: 'dragon', name: 'Jade Dragon', how: { lvl: 4 } },
-    { id: 'fire', name: 'Firecracker Festival', how: { lvl: 10 } },
-    { id: 'goal', name: 'Turbo Strikers', how: { lvl: 13 } },
-    { id: 'poker', name: 'Poker room', how: { lvl: 14 } },
+    { id: 'summit', name: 'Summit', r: 0 },
+    { id: 'main', name: 'Main floor', r: 0, how: { lvl: 3 } },
+    { id: 'high', name: 'High Roller room', r: 1, how: { lvl: 15 } },
+    { id: 'salon', name: 'Mega salon', r: 2, how: { lvl: 35 } },
+    { id: 'pres', name: 'Presidential Suite', r: 3, how: { lvl: 65 } },
+    { id: 'dragon', name: 'Jade Dragon', r: 1, how: { lvl: 4 } },
+    { id: 'fire', name: 'Firecracker Festival', r: 1, how: { lvl: 10 } },
+    { id: 'goal', name: 'Turbo Strikers', r: 1, how: { lvl: 13 } },
+    { id: 'poker', name: 'Poker room', r: 1, how: { lvl: 14 } },
+    { id: 'aurora', name: 'Northern lights', r: 3, how: { lvl: 50 } }, { id: 'stars', name: 'Night watch', r: 3, how: { streak: 30 } },
+    { id: 'neon', name: 'Neon strip', r: 3, how: { wch: 10 } }, { id: 'goldrush', name: 'Gold rush', r: 3, how: { big: 1e7 } },
+    { id: 'storm', name: 'Summit storm', r: 4, how: { wins: 10000 } }, { id: 'dragonfire', name: 'Dragonfire', r: 4, how: { ach: 'bac-d7', step: 3 } },
+  ],
+  p: [
+    { id: 'none', name: 'Your avatar', r: 0 },
+    { id: 'ace', name: 'Ace of Spades', r: 1, how: { ach: 'bj-club', step: 0 } }, { id: 'dice', name: 'Lucky dice', r: 1, how: { ach: 'craps-pass', step: 0 } },
+    { id: 'chest', name: 'Treasure', r: 1, how: { dch: 10 } }, { id: 'bandit', name: 'One-armed bandit', r: 1, how: { lvl: 8 } },
+    { id: 'crown', name: 'The Crown', r: 2, how: { lvl: 30 } }, { id: 'lion', name: 'Lion’s share', r: 2, how: { wins: 1000 } }, { id: 'wolf', name: 'Lone wolf', r: 2, how: { streak: 14 } },
+    { id: 'shark', name: 'Card shark', r: 2, how: { ach: 'bj-wins', step: 2 } }, { id: 'eagle', name: 'High flyer', r: 2, how: { lvl: 45 } }, { id: 'rocket', name: 'To the moon', r: 2, how: { wch: 5 } },
+    { id: 'royal', name: 'Royal flush', r: 2, how: { ach: 'uth-royal', step: 0 } },
+    { id: 'dragon', name: 'Twin dragons', r: 3, how: { lvl: 60 } }, { id: 'diamond', name: 'Flawless', r: 3, how: { pts: 2000 } }, { id: 'whale', name: 'The Whale', r: 3, how: { big: 1e6 } },
+    { id: 'skull', name: 'King of bones', r: 3, how: { ach: 'bj-streak', step: 3 } }, { id: 'pegasus', name: 'Pegasus', r: 3, how: { wch: 26 } },
+    { id: 'galaxy', name: 'Galaxy', r: 4, how: { lvl: 90 } }, { id: 'unicorn', name: 'Unicorn', r: 4, how: { ach: 'rou-circle', step: 0 } },
+    { id: 'griffin', name: 'Griffin', r: 4, how: { streak: 100 } }, { id: 'jewels', name: 'Crown jewels', r: 4, how: { lvl: 100 } },
+  ],
+  w: [
+    { id: 'none', name: 'No effect', r: 0 },
+    { id: 'sparkle', name: 'Sparkles', r: 1, how: { lvl: 7 } }, { id: 'confetti', name: 'Confetti', r: 1, how: { lvl: 12 } },
+    { id: 'chips', name: 'Chip shower', r: 2, how: { lvl: 22 } }, { id: 'fireworks', name: 'Fireworks', r: 2, how: { wch: 5 } },
+    { id: 'lightning', name: 'Lightning', r: 3, how: { wins: 2500 } }, { id: 'jade', name: 'Dragon’s breath', r: 3, how: { lvl: 60 } }, { id: 'aurora', name: 'Aurora', r: 3, how: { streak: 30 } },
+    { id: 'supernova', name: 'Supernova', r: 4, how: { lvl: 100 } }, { id: 'midas', name: 'Midas rain', r: 4, how: { big: 1e6 } },
   ],
 };
-const COS_DEFAULT = { b: 'none', t: 'new', n: 'classic', g: 'summit' };
+const COS_DEFAULT = { p: 'none', b: 'none', t: 'new', n: 'classic', g: 'summit', w: 'none' };
 const cosItem = (type, id) => (COS[type] || []).find(x => x.id === id) || null;
 // own = { level, got (achievement id -> step reached), pts }
 function cosOwned(it, own) {
-  const h = it && it.how; if (!it) return false; if (!h) return true; own = own || {};
-  if (h.lvl) return (own.level || 1) >= h.lvl;
-  if (h.pts) return (own.pts || 0) >= h.pts;
-  if (h.ach) { const g = own.got && own.got[h.ach]; return g != null && g >= (h.step || 0); }
-  return false;
+  if (!it) return false; return howOK(it.how, own);
 }
 // What a seat may show: known ids only, and nothing above the level the player reports (achievement items are trusted
 // like the level itself until accounts exist). Bots and anyone without a choice get the defaults.
@@ -2161,7 +2203,7 @@ function cleanCos(c, lvl) {
 }
 // The best level rewards for a level (bots dress by their level)
 function cosForLevel(lvl) {
-  const out = {}; for (const k of Object.keys(COS)) { let best = COS_DEFAULT[k], bl = 0; for (const it of COS[k]) if (it.how && it.how.lvl && it.how.lvl <= lvl && it.how.lvl > bl && k !== 'g') { best = it.id; bl = it.how.lvl; } out[k] = best; }
+  const out = {}; for (const k of Object.keys(COS)) { let best = COS_DEFAULT[k], bl = 0; for (const it of COS[k]) if (it.how && it.how.lvl && it.how.lvl <= lvl && it.how.lvl > bl && k !== 'g' && k !== 'p' && k !== 'w') { best = it.id; bl = it.how.lvl; } out[k] = best; }
   return out;
 }
 // Cosmetic rewards that open exactly at a level (for the level-up banner and the climb)
@@ -2175,9 +2217,97 @@ function allowance(level) {
   return Math.max(PROG.daily, Math.round(raw / step) * step);
 }
 
+// ---- Rewards 2.0 (Dec 5): rarities, more ways to earn, pictures, win effects, emotes, trophies, challenges, streaks, milestones ----
+// Rarity: 0 Common, 1 Rare, 2 Epic, 3 Legendary (animated), 4 Mythic (animated, the rarest things in the casino).
+const RARITY = [{ k: 'common', name: 'Common' }, { k: 'rare', name: 'Rare' }, { k: 'epic', name: 'Epic' }, { k: 'legendary', name: 'Legendary' }, { k: 'mythic', name: 'Mythic' }];
+// More ways to earn things: { streak } best login streak in days, { dch } / { wch } daily / weekly challenges completed,
+// { big } biggest profit in one round, { wins } winning rounds, { games } different games played.
+function howOK(h, own) {
+  if (!h) return true; own = own || {};
+  if (h.lvl) return (own.level || 1) >= h.lvl;
+  if (h.pts) return (own.pts || 0) >= h.pts;
+  if (h.ach) { const g = own.got && own.got[h.ach]; return g != null && g >= (h.step || 0); }
+  for (const k of ['streak', 'dch', 'wch', 'big', 'wins', 'games']) if (h[k] != null) return (own[k] || 0) >= h[k];
+  return false;
+}
+const EMOTES = [
+  { id: 'gg', name: 'GG', r: 0 }, { id: 'nice', name: 'Nice', r: 0 }, { id: 'fire', name: 'On fire', r: 0 }, { id: 'wow', name: 'Starstruck', r: 0 },
+  { id: 'luck', name: 'Good luck', r: 0 }, { id: 'ouch', name: 'Heartbreak', r: 0 }, { id: 'lol', name: 'Cackle', r: 0, how: { lvl: 3 } }, { id: 'money', name: 'Take my money', r: 0, how: { lvl: 5 } },
+  { id: 'rain', name: 'Make it rain', r: 1, how: { lvl: 12 } }, { id: 'dice', name: 'Roll ’em', r: 1, how: { ach: 'craps-pass', step: 1 } },
+  { id: 'crown', name: 'Bow down', r: 2, how: { lvl: 25 } }, { id: 'rocket', name: 'Liftoff', r: 2, how: { wch: 3 } }, { id: 'dragon', name: 'Dragon roar', r: 2, how: { lvl: 40 } },
+  { id: 'whale', name: 'Whale alert', r: 3, how: { big: 1e6 } }, { id: 'shock', name: 'Shocker', r: 3, how: { wins: 2500 } }, { id: 'jackpot', name: 'Jackpot', r: 3, how: { wch: 20 } }, { id: 'ice', name: 'Ice cold', r: 3, how: { lvl: 75 } },
+  { id: 'champ', name: 'Champion', r: 4, how: { wch: 52 } }, { id: 'ggm', name: 'Mythic GG', r: 4, how: { lvl: 100 } },
+];
+const TROPHIES = [
+  { id: 's7', name: 'Week Warrior', r: 1, how: { streak: 7 } }, { id: 's30', name: 'Monthly Regular', r: 2, how: { streak: 30 } }, { id: 's100', name: 'Centurion', r: 3, how: { streak: 100 } }, { id: 's365', name: 'A Year at the Summit', r: 4, how: { streak: 365 } },
+  { id: 'l25', name: 'Base Camp', r: 1, how: { lvl: 25 } }, { id: 'l50', name: 'Halfway Up', r: 2, how: { lvl: 50 } }, { id: 'l75', name: 'Above the Clouds', r: 3, how: { lvl: 75 } }, { id: 'l100', name: 'The Summit', r: 4, how: { lvl: 100 } },
+  { id: 'd10', name: 'Daily Grind', r: 1, how: { dch: 10 } }, { id: 'd100', name: 'Hundred Days', r: 3, how: { dch: 100 } }, { id: 'w10', name: 'Weekly Warrior', r: 2, how: { wch: 10 } }, { id: 'w52', name: 'Season Champion', r: 4, how: { wch: 52 } },
+  { id: 'm1', name: 'Millionaire', r: 3, how: { big: 1e6 } }, { id: 'm100', name: 'Midas', r: 4, how: { big: 1e8 } },
+  { id: 'p1500', name: 'Collector', r: 2, how: { pts: 1500 } }, { id: 'p4000', name: 'Hall of Fame', r: 3, how: { pts: 4000 } }, { id: 'all', name: 'Grand Tour', r: 2, how: { games: 8 } },
+];
+// Login streak: a reward every day you come back, growing through each week; day 7 is the big one. Scales with level.
+const LOGIN_DAYS = [1, 1.5, 2, 2.5, 3, 4, 8];
+const tidy = v => { const st = v < 1000 ? 25 : v < 10000 ? 250 : v < 100000 ? 2500 : v < 1e6 ? 25000 : 250000; return Math.max(st, Math.round(v / st) * st); };
+const loginReward = (streak, level) => tidy(allowance(level) * LOGIN_DAYS[(Math.max(1, streak) - 1) % 7]);
+// Milestone levels: a celebration, a cash prize (in allowances at that level) and the rewards that open there.
+const MILESTONES = { 5: 3, 10: 5, 15: 8, 25: 10, 35: 15, 50: 20, 65: 25, 75: 30, 90: 40, 100: 60 };
+const milestoneCash = lvl => MILESTONES[lvl] ? tidy(allowance(lvl) * MILESTONES[lvl]) : 0;
+// ---- Challenges: three daily and three weekly, picked for each player from the games they have unlocked.
+// The higher your level, the bigger the targets and the bigger the cash. Progress comes from the same facts as achievements.
+const CH_T = [
+  { id: 'bj-win', g: 'bj', key: 'bj.won', txt: 'Win {n} blackjack hand{s}', n: 6 }, { id: 'bj-bj', g: 'bj', key: 'bj.bj', txt: 'Get {n} blackjack{s}', n: 2 },
+  { id: 'bj-dbl', g: 'bj', key: 'bj.dbl', txt: 'Win {n} doubled blackjack hand{s}', n: 2 },
+  { id: 'uth-win', g: 'uth', key: 'uth.won', txt: 'Win {n} Ultimate Texas Hold’em hand{s}', n: 4 }, { id: 'uth-4x', g: 'uth', key: 'uth.4x', txt: 'Win {n} 4× Play bet{s} at Ultimate Texas Hold’em', n: 1 },
+  { id: 'tcp-win', g: 'tcp', key: 'tcp.won', txt: 'Win {n} Three Card Poker hand{s}', n: 4 }, { id: 'tcp-pp', g: 'tcp', key: 'tcp.pp', txt: 'Win the Pair Plus bet {n} time{s}', n: 2 },
+  { id: 'rou-win', g: 'rou', key: 'rou.won', txt: 'Win {n} roulette spin{s}', n: 5 }, { id: 'rou-st', g: 'rou', key: 'rou.straight', txt: 'Hit {n} straight-up number{s} at roulette', n: 1 },
+  { id: 'bac-win', g: 'bac', key: 'bac.won', txt: 'Win {n} baccarat coup{s}', n: 5 }, { id: 'bac-nat', g: 'bac', key: 'bac.nat', txt: 'Win {n} baccarat bet{s} on a natural', n: 2 },
+  { id: 'craps-pass', g: 'craps', key: 'craps.pass', txt: 'Win {n} Pass Line bet{s} at craps', n: 3 }, { id: 'craps-win', g: 'craps', key: 'craps.won', txt: 'Win {n} craps roll{s}', n: 5 },
+  { id: 'poker-win', g: 'poker', key: 'poker.won', txt: 'Win {n} pot{s} at Texas Hold’em poker', n: 3 },
+  { id: 'slot-spin', g: 'slot', key: 'slot.spin', txt: 'Spin the slot machines {n} time{s}', n: 60 }, { id: 'slot-hs', g: 'slot', key: 'slot.hs', txt: 'Trigger Hold & Spin {n} time{s}', n: 1 },
+  { id: 'slot-fg', g: 'slot', key: 'slot.fg', txt: 'Trigger free games {n} time{s} on the slots', n: 1 },
+  { id: 'any-win', g: '', key: 'any.won', txt: 'Win {n} round{s} of anything', n: 12 }, { id: 'xp', g: '', key: 'xp', txt: 'Earn {n} XP', n: 600, xp: true },
+  { id: 'profit', g: '', key: 'profit', txt: 'Win {$} in profit', n: 6, cash: true }, { id: 'variety', g: '', key: 'game{s}', txt: 'Play {n} different game{s}', n: 2, set: true },
+  { id: 'high', g: '', key: 'tier.win', txt: 'Win {n} round{s} at {tier} stakes or higher', n: 3, tier: true },
+];
+const CH_DIFF = { d: [[1, 1], [1.7, 1.6], [2.6, 2.6]], w: [[6, 5], [9, 8], [14, 12]] }; // [target ×, reward in allowances]
+const chHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; };
+const chRng = seed => () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296;
+const chLevelK = lvl => 1 + (Math.max(1, lvl) - 1) / 30; // targets grow with level: about ×4.3 at level 100
+function chBand(lvl) { let i = 0; PROG.tiers.forEach((t, k) => { if (lvl >= t.level) i = k; }); return i; }
+function chOpen(t, lvl) {
+  if (t.g === 'slot') return lvl >= (PROG.games['slot:dragon'] || 1); if (t.g === 'bj' || !t.g) return !t.tier || chBand(lvl) > 0;
+  return lvl >= (PROG.games[t.g] || 1);
+}
+function chMake(t, slot, kind, lvl) {
+  const [tx, rx] = CH_DIFF[kind][slot], k = chLevelK(lvl), band = chBand(lvl), T = PROG.tiers[band];
+  const rare = t.n <= 2; // rare events (a blackjack, Hold & Spin, a natural) grow more slowly than everyday ones
+  let n = t.n * (rare ? Math.pow(tx, .75) : tx) * (t.set ? 1 : rare ? Math.sqrt(k) : k); if (t.xp) n *= T.mult; if (t.cash) n *= T.min;
+  if (t.set) n = Math.min(8, Math.max(2, Math.round(t.n + slot + (kind === 'w' ? 2 : 0))));
+  else n = t.cash ? tidy(n) : n >= 100 ? Math.round(n / 25) * 25 : Math.max(1, Math.round(n));
+  const txt = t.txt.replace(/\{s\}/g, n === 1 ? '' : 's').replace('{n}', n.toLocaleString('en-US')).replace('{$}', '$' + n.toLocaleString('en-US')).replace('{tier}', T.name);
+  return { t: t.id, key: t.key, n, txt, cash: tidy(allowance(lvl) * rx), tier: t.tier ? band : undefined, set: !!t.set, slot };
+}
+// The challenges for one day (kind 'd', period = day number) or week (kind 'w', period = week number). Same input, same list.
+function challengesFor(pid, kind, period, lvl, rerolls) {
+  const rnd = chRng(chHash(`${pid}|${kind}|${period}|${rerolls || 0}`)), open = CH_T.filter(t => chOpen(t, lvl)), out = [], used = new Set();
+  for (let slot = 0; slot < 3; slot++) {
+    const generic = out.filter(o => !CH_T.find(x => x.id === o.t).g).length, pool = open.filter(t => !used.has(t.id) && !(t.g === '' && generic >= 1));
+    const t = pool[Math.floor(rnd() * pool.length)] || open[0]; used.add(t.id); out.push(chMake(t, slot, kind, lvl));
+  }
+  return out;
+}
+// Swap one challenge for another the player doesn't have (a reroll)
+function challengeSwap(list, i, pid, kind, period, lvl, nth) {
+  const rnd = chRng(chHash(`${pid}|${kind}|${period}|swap${nth}`)), have = new Set(list.map(c => c.t));
+  const pool = CH_T.filter(t => chOpen(t, lvl) && !have.has(t.id)); if (!pool.length) return null;
+  return chMake(pool[Math.floor(rnd() * pool.length)], list[i].slot, kind, lvl);
+}
+const chSweep = (kind, lvl) => tidy(allowance(lvl) * (kind === 'w' ? 10 : 2)); // a bonus for finishing all three
+
 const Engine = {
   achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts,
-  allowance, COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
+  allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
+  COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,

@@ -5,7 +5,7 @@ from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 icons = json.load(open(sys.argv[1]))['icons']
-NAMES = ['spiked-dragon-head', 'tiger-head', 'turtle', 'pagoda', 'asian-lantern', 'gong', 'dragon-spiral', 'fluffy-flame', 'gold-bar', 'drum', 'lotus-flower', 'handheld-fan', 'crown-coin', 'lantern', 'dynamite', 'laurels-trophy', 'soccer-field', 'city-car', 'soccer-ball', 'speedometer', 'fire', 'lightning-helix', 'sparkles', 'coins-pile', 'checkered-flag']
+NAMES = ['spiked-dragon-head', 'tiger-head', 'turtle', 'pagoda', 'asian-lantern', 'gong', 'dragon-spiral', 'fluffy-flame', 'gold-bar', 'drum', 'lotus-flower', 'handheld-fan', 'crown-coin', 'lantern', 'dynamite', 'laurels-trophy', 'soccer-field', 'city-car', 'soccer-ball', 'speedometer', 'fire', 'lightning-helix', 'sparkles', 'coins-pile', 'checkered-flag', 'card-ace-spades', 'rolling-dices', 'open-treasure-chest', 'crown', 'lion', 'wolf-howl', 'shark-jaws', 'eagle-head', 'rocket-flight', 'double-dragon', 'cut-diamond', 'sperm-whale', 'crowned-skull', 'pegasus', 'galaxy', 'unicorn', 'griffin-symbol', 'jewel-crown', 'imperial-crown', 'slot-machine', 'calendar', 'laurel-crown', 'aztec-calendar-sun', 'mountains', 'mountain-climbing', 'peaks', 'mountaintop', 'hourglass', 'laurels', 'champions', 'money-stack', 'star-medal', 'diamond-trophy', 'compass', 'thumb-up', 'star-struck', 'clover', 'broken-heart', 'imp-laugh', 'take-my-money', 'rocket', 'dragon-head', 'heavy-lightning', 'trophy-cup']
 out = {'icons': {}, 'fonts': {}, 'credit': 'Symbol shapes: game-icons.net (Lorc, Delapouite and contributors), CC BY 3.0'}
 for n in NAMES:
     ic = icons[n]; ds = re.findall(r'\sd="([^"]+)"', ic['body'])
@@ -14,7 +14,7 @@ for key, fam, w in [('serif', 'cinzel', 900), ('cond', 'barlow-condensed', 800)]
     f = next((ROOT / 'desktop/fontpkgs').glob(f'*/package/files/{fam}-latin-{w}-normal.woff'))
     font = TTFont(str(f)); gs = font.getGlyphSet(); cmap = font.getBestCmap(); upm = font['head'].unitsPerEm
     chars = {}
-    for ch in 'AKQJ10987WILDBONUSFREGMTVPXH!':
+    for ch in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$!?+':
         g = cmap.get(ord(ch));
         if not g: continue
         pen = SVGPathPen(gs); gs[g].draw(pen); chars[ch] = {'d': pen.getCommands(), 'adv': gs[g].width}

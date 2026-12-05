@@ -13,6 +13,16 @@ const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // Mega Millionaire $25,000-$1M and the Presidential Suite from $500,000 with no maximum (E.NO_MAX).
 const LIMITS = {}; for (const g of ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps']) LIMITS[g] = E.PROG.tiers.map(t => [t.min, t.max]);
 const cleanLvl = v => Math.max(1, Math.min(E.LEVEL_MAX, Math.floor(+v || 1)));
+// A player's public card (what others see when they click your name): achievements and a few totals. Reported by the
+// player's own game and trusted like their level until accounts exist; anything unknown is dropped.
+const ACH_IDS = new Map(E.ACH.map(a => [a.id, a.steps.length - 1])), CARD_GAMES = ['bj', 'uth', 'tcp', 'rou', 'bac', 'craps', 'poker', 'slot'];
+const cnum = (v, max = 1e15) => Math.max(0, Math.min(max, Math.floor(+v || 0)));
+function cleanCard(c) {
+  if (!c || typeof c !== 'object') return null; const got = {};
+  if (c.got && typeof c.got === 'object') for (const [k, v] of Object.entries(c.got).slice(0, 80)) if (ACH_IDS.has(k)) { const st = Math.floor(+v); if (st >= 0 && st <= ACH_IDS.get(k)) got[k] = st; }
+  return { got, pins: Array.isArray(c.pins) ? c.pins.filter(x => ACH_IDS.has(x)).slice(0, 3) : [], pts: cnum(c.pts, 1e6), wins: cnum(c.wins), big: cnum(c.big), streak: cnum(c.streak, 1e5),
+    best: cnum(c.best, 1e5), dch: cnum(c.dch, 1e6), wch: cnum(c.wch, 1e6), games: cnum(c.games, 8), hands: cnum(c.hands), fav: CARD_GAMES.includes(c.fav) ? c.fav : null, since: cnum(c.since) };
+}
 const GAMES = ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps'];
 const GAME_NAME = { bj: 'Blackjack', uth: "Ultimate Texas Hold'em", rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card Poker', craps: 'Craps' };
 const LAYOUT_GAMES = ['rou', 'bac', 'craps']; // bets are {key: amount} on a printed layout, one place per player
@@ -945,7 +955,7 @@ class Lobby {
     if (known && known !== secret) return { err: 'That player id belongs to someone else.' };
     this.secrets.set(pid, secret);
     const prev = this.conns.get(pid); if (prev && prev.send !== send) prev.send({ t: 'kicked', msg: 'You connected from another window.' });
-    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl), cos: E.cleanCos(m.cos, cleanLvl(m.lvl)), friends: prev ? prev.friends : null, doing: null });
+    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl), cos: E.cleanCos(m.cos, cleanLvl(m.lvl)), card: cleanCard(m.card), friends: prev ? prev.friends : null, doing: null });
     const refund = this.refunds.get(pid) || 0; this.refunds.delete(pid);
     const tid = this.where.get(pid); const t = tid && this.tables.get(tid);
     send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, jp: this.jpView(), hot: this.hot }); send(this.slView());
@@ -992,11 +1002,22 @@ class Lobby {
         return reply({ t: 'adminAuth', ok });
       }
       case 'adm': if (!c.admin) return err('Not allowed.'); return reply(Object.assign({ t: 'adm', re: m.op }, this.adminCmd(pid, m)));
-      case 'profile': { c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); if (m.lvl != null) c.lvl = cleanLvl(m.lvl); if (m.cos) c.cos = E.cleanCos(m.cos, c.lvl);
+      case 'profile': { c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); if (m.lvl != null) c.lvl = cleanLvl(m.lvl); if (m.cos) c.cos = E.cleanCos(m.cos, c.lvl); if (m.card) c.card = cleanCard(m.card);
         const p = cur && cur.players.get(pid), cosNew = p && m.cos && JSON.stringify(p.cos) !== JSON.stringify(c.cos);
         if (p && ((m.lvl != null && p.lvl !== c.lvl) || cosNew)) { p.lvl = c.lvl; if (m.cos) p.cos = c.cos; cur.broadcast(cur.game === 'poker' ? [{ t: 'seat', seat: p.seat, p: cur.seatView(p.seat) }] : [{ t: 'player', p: cur.playerView(p) }]); }
         this.frPush(pid); return; }
       case 'fr': return this.frMsg(pid, c, m);
+      case 'emote': { // a reaction over your name plate, seen by everyone at your table
+        const it = E.EMOTES.find(x => x.id === m.e), now = this.clock.now(); if (!it || !cur || (it.how && it.how.lvl > c.lvl)) return;
+        if (c.emoteAt != null && now - c.emoteAt < 1200) return; c.emoteAt = now;
+        const to = cur.game === 'poker' ? cur.humans().filter(x => x.connected).map(x => x.pid) : [...cur.players.values()].filter(x => x.connected).map(x => x.pid);
+        for (const q of to) this.send(q, { t: 'emote', pid, e: it.id }); return; }
+      case 'pcard': { // another player's public card: someone at your table, a friend, or yourself
+        const q = String(m.pid || ''), qc = this.conns.get(q), sameT = cur && this.where.get(q) === cur.id;
+        if (qc && (q === pid || sameT || this.mutual(pid, q))) return reply({ t: 'pcard', pid: q, name: qc.name, avatar: qc.avatar, lvl: qc.lvl, cos: qc.cos, card: qc.card, code: friendCode(q), friend: this.mutual(pid, q) });
+        const bs = cur && cur.game === 'poker' && cur.seats.findIndex(x => x && x.bot && x.pid === q);
+        if (bs != null && bs >= 0) { const v = cur.seatView(bs); return reply({ t: 'pcard', pid: q, bot: true, name: v.name, avatar: v.avatar, lvl: v.lvl, cos: v.cos }); }
+        return reply({ t: 'pcard', pid: q, gone: true }); }
       case 'create': case 'join': {
         if (cur) return err('Leave your current table first.');
         let t;
@@ -1041,7 +1062,7 @@ class Lobby {
   frView(pid, viewer) {
     if (!this.mutual(pid, viewer)) return { pid, on: false };
     const c = this.conns.get(pid), t = this.tables.get(this.where.get(pid)), at = t && !t.solo ? this.tableInfo(t) : null;
-    return Object.assign(this.frInfo(pid), { on: true, doing: at ? null : c.doing, at });
+    if (at) at.full = at.seated >= at.seats; return Object.assign(this.frInfo(pid), { on: true, doing: at ? null : c.doing, at });
   }
   frPush(pid) { // tell everyone who lists this player how they are doing now
     for (const [q, c] of this.conns) if (q !== pid && c.friends && c.friends.has(pid)) this.send(q, { t: 'fr', op: 'pres', list: [this.frView(pid, q)] });

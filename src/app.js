@@ -993,7 +993,7 @@ const flipUp = (el, up = true) => {
     + '<radialGradient id="lampPool" cx=".5" cy=".32" r=".75"><stop offset="0" stop-color="#fff2d6" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>');
   for (const k in ART) document.documentElement.style.setProperty('--art-' + k, `url(${ART[k]})`);
   // 4K pictures: the desktop game and the test file carry them; the web page fetches them only on big screens
-  if (WEB && typeof ART4K !== 'undefined' && ART4K.length && Math.max(screen.width, screen.height) * (devicePixelRatio || 1) >= 2400)
+  if (WEB && typeof ART4K !== 'undefined' && ART4K.length && Math.max(screen.width, screen.height) * (devicePixelRatio || 1) >= 2400 && Math.min(screen.width, screen.height) >= 700) // big screens only: a sharp phone would download 4K it can't show
     for (const k of ART4K) fetch('/img4k/' + k + '.webp').then(r => r.ok ? r.blob() : null).then(b => { if (!b) return; const old = ART[k]; ART[k] = URL.createObjectURL(b); document.documentElement.style.setProperty('--art-' + k, `url(${ART[k]})`); for (const im of document.querySelectorAll('img')) if (im.src === old) im.src = ART[k]; /* pictures already on screen sharpen in place */ }).catch(() => { /* keep HD */ });
 })();
 
@@ -1037,7 +1037,7 @@ const S = {
   wrap: null, el: null, ui: null, fx: null, scale: 1, orient: 'L', game: null,
   // The felt is drawn at its layout size and scaled to the window; the top bar and the button deck (S.ui) stay at
   // screen size (scaled by uiZoom), so buttons and text stay big on a phone. The felt fills the space between them.
-  uiZoom(vw, vh, o) { if (vh < 560 && vw > vh) return Math.max(0.7, Math.min(0.9, vh / 470)); const z = o === 'P' ? Math.min(vw / 470, vh / 900) : Math.min(vw / 1240, vh / 780); return Math.max(0.74, Math.min(1.3, z * 1.08)); },
+  uiZoom(vw, vh, o) { if (vh < 560 && vw > vh) return Math.max(0.7, Math.min(0.9, vh / 470)); const z = o === 'P' ? Math.min(vw / 470, vh / 900) : Math.min(vw / 1240, vh / 780); return Math.max(0.74, Math.min(Math.max(1.3, vh / 830), z * 1.08)); },
   box(o) { // the part of the layout with things on it (seats, cards, bets): measured once per orientation
     const g = this.game, L = g.L(o), key = o + ':' + L.W + 'x' + L.H; g._box = g._box || {}; if (g._box[key]) return g._box[key];
     const sr = this.el.getBoundingClientRect(), sc = this.scale || 1, A = L.W * L.H; let bot = 0;
@@ -6270,7 +6270,7 @@ function openMenu(anchor) {
     <div class="dd-grid">${items.map(([k, ic, l, s]) => `<button role="menuitem" class="dd-t" data-dd="${k}"${k === 'atm' ? ' id="atm"' : k === 'ach' ? ' id="lach"' : k === 'stats' ? ' id="lstats"' : k === 'opts' ? ' id="lopts"' : ''}><i>${ic}${k === 'friends' ? '<em class="frn hidden"></em>' : ''}</i><span><b>${l}</b><small>${s}</small></span></button>`).join('')}</div>
     ${DESKTOP ? `<div class="dd-foot"><button data-dd="launch">${DD_IC.grid}<span>Launcher</span></button><button data-dd="full">${IC.full}<span>Full screen</span></button><button data-dd="quit" id="lquit">${DD_IC.quit}<span>Quit</span></button></div>` : ''}`;
   document.body.appendChild(m);
-  const r = anchor && anchor.getBoundingClientRect(); if (r && innerWidth > 860) { m.style.top = Math.round(r.bottom + 10) + 'px'; m.style.right = Math.max(10, Math.round(innerWidth - r.right)) + 'px'; } else if (r && r.top > innerHeight / 2) m.classList.add('fb');
+  const r = anchor && anchor.getBoundingClientRect(); if (r && innerWidth > 860) { const lz = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lz')) || 1; /* the menu is zoomed on big screens: place it in its own units */ m.style.top = Math.round((r.bottom + 10) / lz) + 'px'; m.style.right = Math.max(10, Math.round((innerWidth - r.right) / lz)) + 'px'; } else if (r && r.top > innerHeight / 2) m.classList.add('fb');
   if (anchor) anchor.classList.add('on'); requestAnimationFrame(() => m.classList.add('in')); frBadges();
   const go = { chal: () => openChallenges(), login: openLogin, tro: () => { openProfile(1); setTimeout(() => { const t = document.querySelector('#rw-tr'); if (t) t.scrollIntoView({ block: 'start' }); }, 80); }, hist: () => openHistory(), prof: () => openProfile(0), friends: openFriends, ach: () => openAchievements(), climb: openUnlocks, rewards: () => openProfile(1), cash: () => openCashier(0), atm: () => openBank(),
     stats: () => openStats('bj'), promos: () => openModal('Promotions', [{ name: 'Promos', html: promosHTML }]), saves: () => openSaves(), opts: () => openOptions(), launch: () => toLauncher(), full: () => toggleFull(), quit: () => quitApp() };
@@ -6458,7 +6458,10 @@ if (DESKTOP) {
   document.documentElement.classList.add('desktop');
   Upd.start();
 }
-addEventListener('resize', () => S.fit());
+// big screens (1440p, 4K): menus, dialogs and panels grow with the screen beyond 1080p, so they keep the size they have on a 1080p screen
+function menuZoom() { const z = Math.max(1, Math.min(innerWidth / 1920, innerHeight / 1080)); document.documentElement.style.setProperty('--lz', z.toFixed(3)); }
+menuZoom();
+addEventListener('resize', () => { menuZoom(); S.fit(); });
 addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key === 'Escape') closeModal(); });
 // Write the save straight away when the window is closed, reloaded for an update, or hidden: nothing waits on a timer.
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };

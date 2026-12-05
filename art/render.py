@@ -69,7 +69,7 @@ async def main(names):
                 if name in JOBS2:  # path traced, maybe animated
                     scene, w, h, arg, q, samples, frames, old = JOBS2[name]; t = time.time(); ims = []
                     for f in range(max(1, frames)):
-                        await pg.evaluate('([n, old]) => Object.assign(window.PT_MODE, { samples: n, denoise: {}, on: old, env: .6, softbox: old ? 3 : 0, hdri: "studio" })', [samples, old])
+                        await pg.evaluate('([n, old]) => Object.assign(window.PT_MODE, { samples: n, denoise: {}, on: old, env: old ? .35 : .6, softbox: old ? 1.6 : 0, hdri: "studio" })', [samples, old])
                         url = await pg.evaluate('([s, w, h, a]) => renderScene(s, w, h, a)', [scene, w, h, f'{arg}@{f}/{frames}' if frames else arg])
                         ims.append(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))).convert('RGBA'))
                         await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)

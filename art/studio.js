@@ -289,7 +289,7 @@ function lamp(scene, x, y, z, tx = 0, tz = 0, intensity = 900, angle = .7, color
 }
 function finish(r, scene, cam, w, h, focus, aperture = .00028) {
   if (window.PT_MODE && window.PT_MODE.on) return ptFinish(r, scene, cam, focus);
-  const comp = new EffectComposer(r); comp.setSize(w, h); comp.addPass(new RenderPass(scene, cam));
+  foilLight(scene); const comp = new EffectComposer(r); comp.setSize(w, h); comp.addPass(new RenderPass(scene, cam));
   if (focus) comp.addPass(new BokehPass(scene, cam, { focus, aperture, maxblur: .008 }));
   comp.addPass(new OutputPass()); comp.render();
   return r.domElement.toDataURL('image/png');
@@ -375,15 +375,61 @@ function nightSky(w, h, aurora = true) {
     g.restore(); }
   grain(g, w, h, 4); return c;
 }
-function terrain(size, seg, hfn, snowAt) {
-  const geo = new THREE.PlaneGeometry(size[0], size[1], seg[0], seg[1]); geo.rotateX(-Math.PI / 2); const P = geo.attributes.position;
+function terrain(size, seg, hfn, snowAt, off, o = {}) { // o: snow = [steep, flat] normal thresholds, rock = lightness boost
+  const geo = new THREE.PlaneGeometry(size[0], size[1], seg[0], seg[1]); geo.rotateX(-Math.PI / 2); if (off) geo.translate(off[0], 0, off[1]); const P = geo.attributes.position;
   for (let i = 0; i < P.count; i++) P.setY(i, hfn(P.getX(i), P.getZ(i)));
   geo.computeVertexNormals(); const N = geo.attributes.normal, col = new Float32Array(P.count * 3), c = new THREE.Color();
   for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ny = N.getY(i), line = snowAt + fbm(x * .03, z * .03) * 10;
-    const snow = THREE.MathUtils.smoothstep(ny, .62, .86) * THREE.MathUtils.smoothstep(y, line - 5, line + 8);
-    const rock = new THREE.Color().setHSL(.6, .14, .03 + Math.max(0, fbm(x * .2, z * .2)) * .06); c.setRGB(.82, .87, .97).lerp(rock, 1 - snow); col.set([c.r, c.g, c.b], i * 3); }
+    const snow = THREE.MathUtils.smoothstep(ny, (o.snow || [.62])[0], (o.snow || [0, .86])[1]) * THREE.MathUtils.smoothstep(y, line - 5, line + 8);
+    const rock = new THREE.Color().setHSL(.6, .14, .03 + (o.rock || 0) + Math.max(0, fbm(x * .2, z * .2)) * (.06 + (o.rock || 0))); c.setRGB(.82, .87, .97).lerp(rock, 1 - snow); col.set([c.r, c.g, c.b], i * 3); }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, metalness: 0 })); m.castShadow = m.receiveShadow = true; return m;
+}
+// The Altitude lodge (2.0 art pass): an alpine chalet on the summit. Stone plinth, dark timber planks, a deep snow-laden gable roof
+// with eaves, a glazed gable full of warm light behind mullions, a balcony with railings, a stone chimney, and a lower wing.
+// A craggy boulder: a subdivided icosahedron pushed in and out by noise, stretched, snow wherever it faces up.
+function crag(sx, sy, sz, seed, rockL = .07) {
+  const geo = new THREE.IcosahedronGeometry(1, 3), P = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); const n = ridged(v.x * 1.6 + seed, v.y * 1.6 + v.z * .9, 4) * .75 + fbm(v.x * 3 + seed, v.z * 3 + v.y, 3) * .22;
+    v.multiplyScalar(.78 + n); v.y = v.y > .35 ? .35 + (v.y - .35) * .55 : v.y; P.setXYZ(i, v.x * sx, v.y * sy, v.z * sz); } // flattened tops hold snow
+  geo.computeVertexNormals(); const N = geo.attributes.normal, col = new Float32Array(P.count * 3), c = new THREE.Color();
+  for (let i = 0; i < P.count; i++) { const snow = THREE.MathUtils.smoothstep(N.getY(i), .5, .78); c.setHSL(.6, .14, rockL + Math.max(0, fbm(P.getX(i) * .8 + seed, P.getZ(i) * .8)) * .05).lerp(new THREE.Color(.82, .87, .97), snow); col.set([c.r, c.g, c.b], i * 3); }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, flatShading: true })); m.castShadow = m.receiveShadow = true; return m; // flat shading: fractured facets
+}
+function chalet() {
+  const g = new THREE.Group(), add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const [pc, pg] = cv(512, 512); pg.fillStyle = '#2b1b11'; pg.fillRect(0, 0, 512, 512); for (let y = 0; y < 512; y += 32) { pg.fillStyle = `rgba(0,0,0,${.5 + rnd() * .2})`; pg.fillRect(0, y, 512, 3); for (let x = 0; x < 512; x += 4) { pg.fillStyle = `rgba(${rnd() < .5 ? '255,220,180' : '0,0,0'},${rnd() * .08})`; pg.fillRect(x, y + 3, 4, 29); } }
+  const plank = tex(pc, true, 1); plank.wrapS = plank.wrapT = THREE.RepeatWrapping; plank.repeat.set(2, 2);
+  const [sc, sg] = cv(512, 512); sg.fillStyle = '#2a2c33'; sg.fillRect(0, 0, 512, 512); for (let y = 0; y < 512; y += 40) for (let x = (y / 40) % 2 * 30; x < 512; x += 60 + rnd() * 20) { const v = 70 + rnd() * 50; sg.fillStyle = `rgb(${v},${v + 2},${v + 8})`; sg.beginPath(); sg.roundRect(x + 3, y + 3, 50 + rnd() * 14, 34, 8); sg.fill(); }
+  const stoneT = tex(sc, true, 1); stoneT.wrapS = stoneT.wrapT = THREE.RepeatWrapping; stoneT.repeat.set(3, 1);
+  const wood = new THREE.MeshStandardMaterial({ map: plank, color: '#c9a98a', roughness: .82 }), dark = new THREE.MeshStandardMaterial({ color: '#0e0906', roughness: .7 });
+  const stone = new THREE.MeshStandardMaterial({ map: stoneT, roughness: .95 }), snowM = new THREE.MeshStandardMaterial({ color: '#e6eefc', roughness: .55 });
+  const glow = new THREE.MeshStandardMaterial({ color: '#ffc677', emissive: '#ff9a36', emissiveIntensity: 2.6 }), deck = new THREE.MeshStandardMaterial({ color: '#3a2618', roughness: .8 });
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  // main hall
+  add(box(5.6, .7, 3.0), stone, 0, .35, 0); add(box(5.2, 1.6, 2.6), wood, 0, 1.5, 0);
+  const W = 3.35, P = .62, slope = Math.hypot(W, W * Math.tan(P)), rh = W * Math.tan(P); // eaves 3.35 from the ridge, about 35°
+  for (const sd of [-1, 1]) { const a = sd * P, cx = -sd * Math.cos(P) * slope / 2, cy = 2.3 + rh - Math.sin(P) * slope / 2;
+    add(box(slope, .2, 3.6), dark, cx, cy, 0, 0, 0, a); // timber roof deck with fascia
+    const nx = Math.sin(a) * -1, ny = Math.cos(a); add(box(slope - .05, .16, 3.5), snowM, cx + nx * .17 * -1 * 0 + (-Math.sin(a)) * .17, cy + ny * .17, 0, 0, 0, a); }
+  // the glazed gable: a warm triangle behind dark mullions
+  const tri = new THREE.Shape(); tri.moveTo(-2.55, 0); tri.lineTo(0, rh * 2.55 / W); tri.lineTo(2.55, 0); tri.closePath();
+  add(new THREE.ShapeGeometry(tri), glow, 0, 2.3, 1.31); for (const x of [-1.7, -.85, 0, .85, 1.7]) { const ht = rh * (2.55 - Math.abs(x)) / W; add(box(.07, ht, .06), dark, x, 2.3 + ht / 2, 1.34); }
+  add(box(5.2, .08, .08), dark, 0, 2.32, 1.34); add(box(3.4, .06, .06), dark, 0, 2.3 + rh * .45, 1.34);
+  // tall windows on the hall, each with a cross mullion
+  for (const x of [-1.9, -.95, .95, 1.9]) { add(box(.62, 1.05, .04), glow, x, 1.48, 1.31); add(box(.06, 1.05, .06), dark, x, 1.48, 1.34); add(box(.62, .06, .06), dark, x, 1.62, 1.34); add(box(.74, .08, .1), dark, x, .93, 1.35); }
+  add(box(.9, 1.25, .04), glow, 0, 1.33, 1.31); add(box(.06, 1.25, .06), dark, 0, 1.33, 1.34); // the door, lit
+  // balcony across the front
+  add(box(5.8, .12, .9), deck, 0, 2.28, 1.75); for (let i = 0; i <= 12; i++) add(box(.05, .42, .05), dark, -2.85 + i * .475, 2.55, 2.17); add(box(5.8, .07, .08), dark, 0, 2.77, 2.17); add(box(5.8, .05, .9), snowM, 0, 2.36, 1.75);
+  for (const x of [-2.7, 0, 2.7]) add(box(.12, 1.6, .12), dark, x, 1.5, 2.1);
+  // chimney
+  add(box(.5, 1.7, .5), stone, -1.5, 3.9, -.5); add(box(.66, .1, .66), dark, -1.5, 4.8, -.5); add(box(.6, .08, .6), snowM, -1.5, 4.88, -.5);
+  // the lower wing to the right, with its own roof and a row of windows
+  add(box(2.8, .6, 2.5), stone, 4.1, .3, -.1); add(box(2.6, 1.0, 2.3), wood, 4.1, 1.1, -.1);
+  for (const sd of [-1, 1]) { const a = sd * .55; add(box(2.95, .14, 1.5), dark, 4.1, 1.9, -.1 + sd * .62, a, 0, 0); add(box(2.9, .12, 1.45), snowM, 4.1, 1.98, -.1 + sd * .62, a, 0, 0); }
+  for (let i = 0; i < 3; i++) { const x = 3.3 + i * .8; add(box(.5, .55, .04), glow, x, 1.15, 1.06); add(box(.05, .55, .06), dark, x, 1.15, 1.09); add(box(.58, .07, .08), dark, x, .85, 1.1); }
+  return g;
 }
 const SCENES = {
   // 2.0 menu backdrop: the Altitude lodge on a moonlit summit, peaks into the haze, an aurora overhead.
@@ -398,24 +444,29 @@ const SCENES = {
       const range = Math.pow(ridged(x * .0048 + 3, z * .0048 + 7, 8), 1.5) * (16 + 105 * d);
       return range * (.15 + .85 * d) + peak(x, z, LX, LZ, 15, 40) + peak(x, z, LX - 28, LZ + 6, 18, 18) + peak(x, z, -140, -380, 70, 70) + peak(x, z, 160, -420, 80, 60) - 12 + fbm(x * .05, z * .05) * 4; };
     const T0 = H0(LX, LZ) * .94, H = (x, z) => { const q = Math.hypot(x - LX, z - LZ); return q > 8 ? H0(x, z) : THREE.MathUtils.lerp(T0, Math.min(H0(x, z), T0 + 2), THREE.MathUtils.smoothstep(q, 4.5, 8)); };
-    scene.add(terrain([1200, 1000], [700, 580], H, 30));
-    // the lodge: dark timber, a snowy roof, warm windows
-    const top = T0 + .3, lodge = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: '#140d08', roughness: .8 }), glow = new THREE.MeshStandardMaterial({ color: '#ffcf7a', emissive: '#ffb14a', emissiveIntensity: 7 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.7, 2.6), wood); body.position.y = .85; lodge.add(body);
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 2.2), wood); wing.position.set(3.6, .6, .1); lodge.add(wing);
-    const roofS = new THREE.Shape(); roofS.moveTo(-3, 0); roofS.lineTo(0, 1.6); roofS.lineTo(3, 0); roofS.lineTo(-3, 0);
-    const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(roofS, { depth: 3.2, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: '#cdd9ee', roughness: .55 })); roof.position.set(0, 1.7, -1.6); lodge.add(roof);
-    for (let i = 0; i < 6; i++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(.5, .75), glow); win.position.set(-2.1 + i * .84, .9, 1.31); lodge.add(win); }
-    for (let i = 0; i < 3; i++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(.45, .55), glow); win.position.set(2.9 + i * .7, .65, 1.21); lodge.add(win); }
-    const big = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), glow); big.position.set(0, 2.35, 1.62); lodge.add(big);
-    lodge.position.set(LX, top - .4, LZ); lodge.rotation.y = portrait ? .25 : -.25; lodge.scale.setScalar(1.1); lodge.traverse(o => { o.castShadow = true; }); scene.add(lodge);
+    scene.add(terrain([1200, 1000], [700, 580], (x, z) => H(x, z) - 1.4 * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - LX, z - LZ), 36, 41)), 30));
+    // the summit: a detailed rock patch (crags, ledges holding snow) blended into the range; the lodge's pad stays flat
+    const det = (x, z) => ridged(x * .07 + 11, z * .07 + 5, 5) * 7.5 + ridged(x * .2 + 3, z * .2, 4) * 2.6 + fbm(x * .8, z * .8, 4) * .7; // buttresses, crags, then grit
+    const env = q => THREE.MathUtils.smoothstep(q, 6.5, 12) * (1 - THREE.MathUtils.smoothstep(q, 28, 40));
+    const Hp = (x, z) => { const q = Math.hypot(x - LX, z - LZ); return H(x, z) + det(x, z) * env(q) - 3 * THREE.MathUtils.smoothstep(q, 40, 43); };
+    scene.add(terrain([92, 92], [460, 460], Hp, 30, [LX, LZ], { snow: [.42, .7], rock: .03 }));
+    // crags on the cliffs below the pad: boulders and stacked rock columns at heights all the way up the wall (each placed where the cliff
+    // reaches its height, found by searching outward), so the smooth pillar becomes a real summit
+    const wallAt = (a, y) => { let lo = 4, hi = 40; for (let n = 0; n < 24; n++) { const m = (lo + hi) / 2; if (H(LX + Math.cos(a) * m, LZ + Math.sin(a) * m) > y) lo = m; else hi = m; } return lo; };
+    for (let k = 0; k < 170; k++) { const a = rnd() * TAU, col = rnd() < .55, sc = .7 + rnd() * 1.5, sy = sc * (col ? 1.6 + rnd() * 1.2 : .8 + rnd() * .5), y = Math.min(T0 - 1.2 - Math.pow(rnd(), 1.2) * 28, T0 - .45 - sy * .62), q = wallAt(a, y);
+      const b = crag(sc * (col ? .7 : 1.1), sy, sc * (col ? .7 : 1), k * 7.3); b.position.set(LX + Math.cos(a) * (q - sc * .35), y, LZ + Math.sin(a) * (q - sc * .35)); b.rotation.set((rnd() - .5) * .25, rnd() * TAU, (rnd() - .5) * .25); scene.add(b); }
+    for (let k = 0; k < 18; k++) { const a = k / 18 * TAU + rnd() * .25, q = wallAt(a, T0 - .3) - .2, sc = .45 + rnd() * .5;
+      const b = crag(sc * 1.2, sc * .7, sc, 100 + k); b.position.set(LX + Math.cos(a) * q, T0 - .35 - rnd() * .3, LZ + Math.sin(a) * q); b.rotation.y = rnd() * TAU; scene.add(b); } // a few rocks on the pad's lip
+    const lodge = chalet(), top = T0 + .3; lodge.position.set(LX, top - .35, LZ); lodge.rotation.y = portrait ? .25 : -.25; lodge.scale.setScalar(.98); scene.add(lodge);
+    const glow = new THREE.MeshStandardMaterial({ color: '#ffcf7a', emissive: '#ffb14a', emissiveIntensity: 7 });
+    const wl = new THREE.PointLight('#ffb35a', 90, 9, 1.6); wl.position.set(LX + Math.sin(lodge.rotation.y) * 3, top + 2.4, LZ + Math.cos(lodge.rotation.y) * 3); scene.add(wl); // window light on the snow
     const pl = new THREE.PointLight('#ffb35a', 260, 22, 1.8); pl.position.set(LX, top + 2.5, LZ + 4); scene.add(pl);
-    for (let i = 1; i < 12; i++) { const x = LX - i * 1.6 + Math.sin(i * 1.3) * 1.5, z = LZ + i * 2.6; const b = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), glow); b.position.set(x, H(x, z) + .35, z); scene.add(b); }
+    for (let i = 1; i < 12; i++) { const x = LX - i * 1.6 + Math.sin(i * 1.3) * 1.5, z = LZ + i * 2.6; const b = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), glow); b.position.set(x, Math.max(H(x, z), Hp(x, z)) + .35, z); scene.add(b); }
     const moon = new THREE.DirectionalLight('#b9ccff', 2.6); moon.position.set(-160, 70, -40); moon.target.position.set(0, 0, -120); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096);
     Object.assign(moon.shadow.camera, { left: -320, right: 320, top: 320, bottom: -320, near: 1, far: 900 }); moon.shadow.bias = -.0008; scene.add(moon, moon.target);
     scene.add(new THREE.HemisphereLight('#36559a', '#04060b', .35));
     const cam = new THREE.PerspectiveCamera(portrait ? 58 : 40, w / h, .5, 1400);
-    if (portrait) { cam.position.set(-6, top + 2, 0); cam.lookAt(LX - 4, top + 26, LZ - 120); } else { cam.position.set(-10, top + 4, 30); cam.lookAt(LX - 30, top + 16, LZ - 150); }
+    if (portrait) { cam.position.set(-6, top + 2, 0); cam.lookAt(LX - 4, top + 26, LZ - 120); } else { cam.position.set(-10, top + 4, 30); cam.lookAt(LX + 36, top + 15.8, LZ - 138); } // the lodge at about 57% across, 62% down: in the menu's open gap beside the Play button, the aurora still clear
     return finish(r, scene, cam, w, h);
   },
   // Lobby and launcher banner: the wheel, a blackjack and chips under a warm lamp.

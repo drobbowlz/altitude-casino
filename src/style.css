@@ -1858,3 +1858,4 @@ body.attable .frt.lgcard{display:none}
 /* big screens: --lz (1 up to 1080p, then the screen's size over 1080p) scales the menus like the tables' controls */
 .lob.sum,.frtoasts,#toast,#testbtn{zoom:var(--lz,1)}
 @media (min-width:861px){#ddmenu{max-height:calc(100vh / var(--lz,1) - 100px)}}
+.sv-brand{display:flex;flex-direction:column;align-items:center;gap:10px;margin:-4px 0 14px}.sv-brand img{width:112px;height:112px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.55))}.sv-brand .sv-wm{width:auto;height:30px}

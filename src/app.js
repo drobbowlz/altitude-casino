@@ -4965,6 +4965,7 @@ function openSaveEditor(o = {}) {
   let ai = m ? m.avatar.i | 0 : Math.floor(Math.random() * AVATARS.length);
   const sum = m ? saveSummary(m.id) : null, idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   openModal(m ? 'Edit save' : first ? 'Welcome to Altitude Casino' : 'New save', [{ name: 'Save', html: () => `
+    ${first && ART.logo ? `<div class="sv-brand"><img src="${ART.logo}" alt="">${ART.wordmark ? `<img class="sv-wm" src="${ART.wordmark}" alt="Altitude">` : ''}</div>` : ''}
     ${m ? '' : `<p class="lead">Pick the name other players see at your table, a profile picture, and how much cash to take out of the bank to start.</p>`}
     <div class="sv-top"><span id="sv-prev">${avatarHTML(avatarOf(ai), 'huge')}</span><label class="fld grow">Table name<input id="sv-name" maxlength="18" value="${m ? esc(m.name) : ''}" placeholder="${idea}" spellcheck="false"></label></div>
     <h4>Profile picture</h4>${avGrid(ai)}

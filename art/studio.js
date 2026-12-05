@@ -1133,7 +1133,7 @@ Object.assign(SCENES, {
     const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .82; scene.environmentIntensity = .22;
     const g = new THREE.Group(), isT = what.startsWith('T:'), frontM = P(col, { roughness: .22, clearcoat: .7, clearcoatRoughness: .15, emissive: col, emissiveIntensity: .12 });
     const mk = (m, bev, d) => isT ? textMesh(what.slice(2), 'cond', 1.25, d, m, bev, 1.9) : iconMesh(what, 1.7, d, m, bev);
-    const bk = mk(rwMat(back), .1, .14); bk.position.z = -.08; const fr = mk(frontM, .035, .22); g.add(bk, fr);
+    const bk = mk(rwMat(back), .14, .16); bk.position.z = -.1; const fr = mk(frontM, .06, .3); g.add(bk, fr); // 2.0: a puffier enamel face on a thicker metal border
     g.rotation.set(.1, -.28, .03); scene.add(g);
     lamp(scene, -5, 6, 7, 0, 0, 200, .6, '#fff4e0'); lamp(scene, 6, 3, 5, 0, 0, 90, .6, '#dfe9ff');
     const rim = new THREE.DirectionalLight('#ffffff', 1.4); rim.position.set(2, 5, -4); scene.add(rim); scene.add(new THREE.HemisphereLight('#fff6e6', '#141010', .25));

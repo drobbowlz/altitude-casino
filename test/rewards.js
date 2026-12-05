@@ -57,4 +57,15 @@ ok(pc && pc.name === 'Danny' && pc.card && pc.card.pts === 500 && pc.card.got['b
 ok(pc.card.got.fake === undefined && pc.card.pins.length === 1, 'unknown achievements are dropped from a card');
 L.handle(C, { t: 'pcard', pid: A }); ok(box[C].filter(m => m.t === 'pcard').pop().gone, 'a stranger elsewhere can’t look up your card');
 
+// Claimed achievement rewards (Dec 5): each tier pays more, in allowances and a share of a level, at the level the step was earned
+{ const a = E.ACH.find(x => x.steps.length === 4), f25 = E.ACH.find(x => x.steps.length === 1 && (x.pts || 25) === 25), f50 = E.ACH.find(x => x.pts === 50);
+  for (const L of [1, 15, 40, 80, 100]) { const r = [0, 1, 2, 3].map(s => E.achReward(a, s, L));
+    ok(r.every((x, i) => !i || (x.cash > r[i - 1].cash && x.xp > r[i - 1].xp)), `level ${L}: Bronze < Silver < Gold < Platinum in cash and XP`);
+    ok(r[0].cash === E.allowance(L) || Math.abs(r[0].cash - E.allowance(L)) / E.allowance(L) < .1, `level ${L}: Bronze pays about one allowance (${r[0].cash})`); }
+  const lc = L => E.xpToReach(L + 1) - E.xpToReach(L);
+  ok(E.achReward(a, 2, 20).xp === lc(20) && E.achReward(a, 3, 20).xp === 2 * lc(20), 'Gold pays a whole level of XP, Platinum two');
+  ok(E.achReward(a, 3, 60).cash > E.achReward(a, 3, 20).cash, 'rewards grow with the level they were earned at');
+  ok(Math.abs(E.achReward(f50, 0, 30).cash / E.achReward(f25, 0, 30).cash - 2) < .2, 'a 50-point feat pays about twice a 25-point one (rounded to tidy amounts)');
+  ok(E.achReward(a, 3, 100).xp > 0, 'the top level still shows an XP reward'); ok(E.PROG.achXp === 0, 'points no longer pay XP on their own'); }
+
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

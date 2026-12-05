@@ -228,7 +228,7 @@ function unlockName(o) {
 const ACH_STEP = ['Bronze', 'Silver', 'Gold', 'Platinum'];
 const Ach = {
   q: [], busy: false,
-  T() { const T = econ.ach || (econ.ach = {}); for (const k of ['c', 'mx', 'sk', 'set', 'got']) T[k] = T[k] || {}; T.pts = T.pts || 0; T.pins = T.pins || []; T.ids = T.ids || []; return T; },
+  T() { const T = econ.ach || (econ.ach = {}); for (const k of ['c', 'mx', 'sk', 'set', 'got', 'claim', 'at']) T[k] = T[k] || {}; T.pts = T.pts || 0; T.pins = T.pins || []; T.ids = T.ids || []; return T; },
   onEvent(e) { // facts for one settled round, counted once per round id
     if (!e || !SLOT) return; const f = e.facts && e.facts[profile().pid]; if (!f) return; const T = this.T(); if (T.ids.includes(e.id)) return;
     T.ids.push(e.id); if (T.ids.length > 300) T.ids.splice(0, T.ids.length - 300);
@@ -240,21 +240,32 @@ const Ach = {
     const k0 = Object.keys(Object.assign({}, f.c, f.mx, f.st))[0]; if (k0) Rw.played(k0.split('.')[0]); for (const k in f.c || {}) Chal.bump(k, f.c[k]);
     this.check(); save();
   },
-  check(quiet) { const T = this.T(); let xp = 0;
+  check(quiet) { const T = this.T(), lv = Prog.level();
     for (const a of E.ACH) { const p = E.achProgress(a, T), had = T.got[a.id] != null ? T.got[a.id] : -1;
-      if (p.step > had) { let pts = 0; for (let s = had + 1; s <= p.step; s++) pts += E.achPts(a, s); T.pts += pts; T.got[a.id] = p.step; if (!quiet) this.q.push({ a, step: p.step, pts });
-        xp += pts * (PROG.achXp || 0); } }
-    if (xp > 0) Prog.add(xp, { game: 'ach', bonus: true });
-    Cos.scan(quiet);
+      if (p.step > had) { let pts = 0; const at = T.at[a.id] || (T.at[a.id] = []); for (let s = had + 1; s <= p.step; s++) { pts += E.achPts(a, s); if (at[s] == null) at[s] = lv; }
+        T.pts += pts; T.got[a.id] = p.step; if (!quiet) this.q.push({ a, step: p.step, pts }); } }
+    Cos.scan(quiet); achBadges();
   },
+  // Rewards (Dec 5): every step you've reached pays XP and cash when you claim it, at the level you had when you reached it
+  reward(a, step) { const T = this.T(), at = T.at[a.id] || []; return E.achReward(a, step, at[step] != null ? at[step] : Prog.level()); },
+  open(id) { const T = this.T(), a = E.ACH.find(x => x.id === id); if (!a) return []; const got = T.got[id] != null ? T.got[id] : -1, done = T.claim[id] != null ? T.claim[id] : -1, out = [];
+    for (let s = done + 1; s <= got; s++) out.push({ a, step: s }); return out; },
+  unclaimed() { return E.ACH.flatMap(a => this.open(a.id)); },
+  total(list) { return (list || this.unclaimed()).reduce((t, { a, step }) => { const r = this.reward(a, step); t.xp += r.xp; t.cash += r.cash; return t; }, { xp: 0, cash: 0 }); },
+  claim(id) { // id = one achievement, or nothing for every reward waiting
+    const T = this.T(), list = id ? this.open(id) : this.unclaimed(); if (!list.length) return null; const tot = this.total(list);
+    for (const { a, step } of list) T.claim[a.id] = Math.max(T.claim[a.id] != null ? T.claim[a.id] : -1, step);
+    if (tot.cash > 0) creditWallet(tot.cash); if (tot.xp > 0) Prog.add(tot.xp, { game: 'ach', bonus: true }); save(); achBadges(); renderLobbyIfOpen();
+    toast(`Claimed ${list.length > 1 ? list.length + ' rewards' : 'a reward'}: +${money(tot.cash)} and +${tot.xp.toLocaleString('en-US')} XP`, true); Snd.tone && Snd.tone(1568, .14, .06);
+    return tot; },
   medal(a, step) { return a.cat + '-' + (a.steps.length === 1 ? (step >= 0 ? 'feat' : 'locked') : step >= 0 ? ['bronze', 'silver', 'gold', 'platinum'][step] : 'locked'); },
   stepName(a, step) { return a.steps.length === 1 ? 'Feat' : ACH_STEP[step]; },
   // the gold banner, one at a time, when the table reaches the round that earned it
   show() {
-    if (this.busy || !this.q.length) return; this.busy = true; const { a, step, pts } = this.q.shift(), xp = (pts || E.achPts(a, step)) * (PROG.achXp || 0);
-    const el = h('div', 'achban'); el.innerHTML = `<img src="${ART['ach-' + this.medal(a, step)]}" alt=""><div><span class="eyebrow">Achievement · ${this.stepName(a, step)}</span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small><span class="achrw"><i>+${pts || E.achPts(a, step)} points</i>${xp ? `<i class="x">+${xp.toLocaleString('en-US')} XP</i>` : ''}</span></div>`;
+    if (this.busy || !this.q.length) return; this.busy = true; const { a, step, pts } = this.q.shift(), rw = this.reward(a, step);
+    const el = h('div', 'achban'); el.innerHTML = `<img src="${ART['ach-' + this.medal(a, step)]}" alt=""><div><span class="eyebrow">Achievement · ${this.stepName(a, step)}</span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small><span class="achrw"><i>+${pts || E.achPts(a, step)} points</i><i class="c">${money(rw.cash)}</i><i class="x">+${rw.xp.toLocaleString('en-US')} XP</i><i class="cl">Tap to claim</i></span></div>`;
     document.body.appendChild(el); Snd.tone && Snd.tone(1318, .12, .06); setTimeout(() => Snd.tone && Snd.tone(1760, .16, .06), 120);
-    el.onclick = () => { el.remove(); openAchievements(a.cat); };
+    el.onclick = () => { el.remove(); Ach.claim(a.id); }; // tap to claim it there and then
     setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); this.busy = false; this.show(); }, 400); }, 4200);
   },
   pin(id) { const T = this.T(), i = T.pins.indexOf(id); if (i >= 0) T.pins.splice(i, 1); else { if (T.pins.length >= 3) T.pins.shift(); T.pins.push(id); } save(); },
@@ -641,22 +652,33 @@ const Music = {
 };
 document.addEventListener('pointerdown', () => { if (settings.music && settings.music !== 'off' && !Music.out && SLOT) Music.start(); }, true);
 function achCard(a) {
-  const T = Ach.T(), p = E.achProgress(a, T), med = Ach.medal(a, p.step), pinned = T.pins.includes(a.id);
+  const T = Ach.T(), p = E.achProgress(a, T), med = Ach.medal(a, p.step), pinned = T.pins.includes(a.id), wait = Ach.open(a.id);
+  const rw = wait.length ? Ach.total(wait) : !p.done ? E.achReward(a, p.step + 1, Prog.level()) : null;
+  const claimHTML = wait.length ? `<button class="achclaim" data-claim="${a.id}"><b>Claim</b><span>${money(rw.cash)} · ${rw.xp.toLocaleString('en-US')} XP</span></button>`
+    : rw ? `<span class="achnext" title="What the next step pays at your level">Next: ${money(rw.cash)} · ${rw.xp.toLocaleString('en-US')} XP</span>` : '';
   const goal = p.done ? a.steps[a.steps.length - 1] : p.next, pct = p.done ? 100 : Math.min(100, Math.floor(p.n / goal * 100));
   const pips = a.steps.length > 1 ? `<span class="pips">${a.steps.map((x, i) => `<i class="${i <= p.step ? ['b', 's', 'g', 'p'][i] : ''}" title="${ACH_STEP[i]}: ${x.toLocaleString('en-US')}"></i>`).join('')}</span>` : '';
-  return `<div class="achc${p.step >= 0 ? ' got' : ''}${p.done ? ' done' : ''}"><img src="${ART['ach-' + med]}" alt="">
+  return `<div class="achc${p.step >= 0 ? ' got' : ''}${p.done ? ' done' : ''}${wait.length ? ' claimable' : ''}"><img src="${ART['ach-' + med]}" alt="">
     <div class="achb"><b>${esc(a.name)}</b><span>${esc(a.desc)}</span>
       <div class="achp"><i class="xpb"><i style="width:${pct}%"></i></i><em>${p.done ? 'Complete' : `${Math.min(p.n, goal).toLocaleString('en-US')} / ${goal.toLocaleString('en-US')}`}</em></div>
-      <div class="achf">${pips}<span class="apts">${a.steps.length === 1 ? `${a.pts || 25} pts` : `${E.achPts(a, Math.min(p.step + 1, 3))} pts next`}</span>${p.step >= 0 ? `<button class="pin${pinned ? ' on' : ''}" data-pin="${a.id}" title="${pinned ? 'Unpin from your profile' : 'Pin to your profile'}">★</button>` : ''}</div></div></div>`;
+      <div class="achf">${pips}<span class="apts">${a.steps.length === 1 ? `${a.pts || 25} pts` : `${E.achPts(a, Math.min(p.step + 1, 3))} pts next`}</span>${p.step >= 0 ? `<button class="pin${pinned ? ' on' : ''}" data-pin="${a.id}" title="${pinned ? 'Unpin from your profile' : 'Pin to your profile'}">★</button>` : ''}</div>${claimHTML}</div></div>`;
 }
 function openAchievements(cat) {
   Ach.check(true); const T = Ach.T(), cats = Object.keys(E.ACH_CATS), tab = Math.max(0, cats.indexOf(cat || ''));
   const total = E.ACH.reduce((n, a) => n + a.steps.length, 0), got = E.ACH.reduce((n, a) => n + ((T.got[a.id] != null ? T.got[a.id] : -1) + 1), 0);
-  const head = `<div class="achhead"><div><span class="eyebrow">Achievement points</span><b>${T.pts.toLocaleString('en-US')}</b></div><div><span class="eyebrow">Steps earned</span><b>${got} / ${total}</b></div>
+  const wait = Ach.unclaimed(), wt = Ach.total(wait);
+  const head = `${wait.length ? `<div class="achall"><div><span class="eyebrow">Rewards waiting</span><b>${wait.length} to claim</b><small>${money(wt.cash)} and ${wt.xp.toLocaleString('en-US')} XP</small></div><button class="btn-g" id="ach-all">Claim all</button></div>` : ''}<div class="achhead"><div><span class="eyebrow">Achievement points</span><b>${T.pts.toLocaleString('en-US')}</b></div><div><span class="eyebrow">Steps earned</span><b>${got} / ${total}</b></div>
     <div class="pinned"><span class="eyebrow">Pinned to your profile</span>${T.pins.length ? T.pins.map(id => { const a = E.ACH.find(x => x.id === id); return a ? `<img src="${ART['ach-' + Ach.medal(a, T.got[a.id])]}" title="${esc(a.name)}">` : ''; }).join('') : '<small>Tap ★ on an earned achievement</small>'}</div></div>`;
   openModal('Achievements', cats.map(c => ({ name: E.ACH_CATS[c].replace('Ultimate Texas Hold’em', 'Hold’em').replace('Three Card Poker', 'Three Card'),
     html: () => head + `<div class="achgrid">${E.ACH.filter(a => a.cat === c).map(achCard).join('')}</div>`,
-    after: el => el.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => { Ach.pin(b.dataset.pin); openAchievements(c); }) })), tab);
+    after: el => { el.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => { Ach.pin(b.dataset.pin); openAchievements(c); });
+      el.querySelectorAll('[data-claim]').forEach(b => b.onclick = () => { Ach.claim(b.dataset.claim); openAchievements(c); });
+      const all = el.querySelector('#ach-all'); if (all) all.onclick = () => { Ach.claim(); openAchievements(c); }; } })), tab);
+}
+// Unclaimed achievement rewards: a count on the menu's Achievements tile and a dot on the menu button
+function achBadges() { const n = SLOT ? Ach.unclaimed().length : 0;
+  document.querySelectorAll('.achn').forEach(e => { e.textContent = n || ''; e.classList.toggle('hidden', !n); });
+  document.querySelectorAll('#lmenu, #lme, .sm-tabbar [data-go="menu"]').forEach(b => b.classList.toggle('dotted', !!n));
 }
 // A new reward: a card with its picture and rarity
 function rwToast(k, it) {
@@ -6262,7 +6284,7 @@ function openMenu(anchor) {
   const me = curSave(), I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100), cos = Cos.mine(), ttl = Cos.title(cos);
   const cd = SLOT ? Chal.ensure() : null;
   const items = [['prof', DD_IC.user, 'Profile', 'Level, rewards, unlocks'], ['friends', SM_IC.users, 'Friends', `${Friends.count()} online`], ['chal', DD_IC.target, 'Challenges', cd ? `${cd.d.list.filter(x => x.done).length}/3 today · ${cd.w.list.filter(x => x.done).length}/3 this week` : ''],
-    ['ach', SM_IC.trophy, 'Achievements', `${Ach.T().pts || 0} points`], ['login', SM_IC.flame, 'Daily login', Login.due() ? 'Reward ready' : `${Login.st().streak} day streak`], ['tro', DD_IC.cup, 'Trophy case', `${E.TROPHIES.filter(t => E.howOK(t.how, Cos.own())).length} of ${E.TROPHIES.length}`], ['hist', DD_IC.hist, 'Recent hands', 'Replay your last rounds'],
+    ['ach', SM_IC.trophy, 'Achievements', (n => n ? `${n} reward${n > 1 ? 's' : ''} to claim` : `${Ach.T().pts || 0} points`)(Ach.unclaimed().length)], ['login', SM_IC.flame, 'Daily login', Login.due() ? 'Reward ready' : `${Login.st().streak} day streak`], ['tro', DD_IC.cup, 'Trophy case', `${E.TROPHIES.filter(t => E.howOK(t.how, Cos.own())).length} of ${E.TROPHIES.length}`], ['hist', DD_IC.hist, 'Recent hands', 'Replay your last rounds'],
     ['climb', SM_IC.mtn, 'The climb', 'Every unlock'], ['rewards', SM_IC.gift, 'Rewards', 'Borders, titles, plates'], ['cash', DD_IC.chip, 'Cashier', 'Chips, cash, allowance'],
     ['atm', SM_IC.bank, 'Bank', 'Vault and Altitude Card'], ['stats', IC.stats, 'Stats', 'Every game'], ['promos', SM_IC.flame, 'Promotions', 'Jackpot and bonuses'],
     ['saves', DD_IC.save, 'Saves', 'Switch or edit'], ['opts', IC.set, 'Settings', 'Sound, speed, cards']];
@@ -6270,11 +6292,11 @@ function openMenu(anchor) {
   m.innerHTML = `<div class="dd-me">${avatarHTML(me.avatar, 'big', cos)}<div class="dd-who"><b>${esc(me.name)}</b>${ttl ? `<small class="dd-ttl">${esc(ttl)}</small>` : ''}
       <span class="dd-lv">Level ${lv}<i class="xpb"><i style="width:${pct}%"></i></i><em>${I.max ? 'Top level' : `${pct}%`}</em></span></div>
       <button class="dd-code" id="ddcode" title="Copy your friend code"><small>Friend code</small><b>${Friends.code()}</b></button></div>
-    <div class="dd-grid">${items.map(([k, ic, l, s]) => `<button role="menuitem" class="dd-t" data-dd="${k}"${k === 'atm' ? ' id="atm"' : k === 'ach' ? ' id="lach"' : k === 'stats' ? ' id="lstats"' : k === 'opts' ? ' id="lopts"' : ''}><i>${ic}${k === 'friends' ? '<em class="frn hidden"></em>' : ''}</i><span><b>${l}</b><small>${s}</small></span></button>`).join('')}</div>
+    <div class="dd-grid">${items.map(([k, ic, l, s]) => `<button role="menuitem" class="dd-t" data-dd="${k}"${k === 'atm' ? ' id="atm"' : k === 'ach' ? ' id="lach"' : k === 'stats' ? ' id="lstats"' : k === 'opts' ? ' id="lopts"' : ''}><i>${ic}${k === 'friends' ? '<em class="frn hidden"></em>' : k === 'ach' ? '<em class="achn hidden"></em>' : ''}</i><span><b>${l}</b><small>${s}</small></span></button>`).join('')}</div>
     ${DESKTOP ? `<div class="dd-foot"><button data-dd="launch">${DD_IC.grid}<span>Launcher</span></button><button data-dd="full">${IC.full}<span>Full screen</span></button><button data-dd="quit" id="lquit">${DD_IC.quit}<span>Quit</span></button></div>` : ''}`;
   document.body.appendChild(m);
   const r = anchor && anchor.getBoundingClientRect(); if (r && innerWidth > 860) { const lz = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lz')) || 1; /* the menu is zoomed on big screens: place it in its own units */ m.style.top = Math.round((r.bottom + 10) / lz) + 'px'; m.style.right = Math.max(10, Math.round((innerWidth - r.right) / lz)) + 'px'; } else if (r && r.top > innerHeight / 2) m.classList.add('fb');
-  if (anchor) anchor.classList.add('on'); requestAnimationFrame(() => m.classList.add('in')); frBadges();
+  if (anchor) anchor.classList.add('on'); requestAnimationFrame(() => m.classList.add('in')); frBadges(); achBadges();
   const go = { chal: () => openChallenges(), login: openLogin, tro: () => { openProfile(1); setTimeout(() => { const t = document.querySelector('#rw-tr'); if (t) t.scrollIntoView({ block: 'start' }); }, 80); }, hist: () => openHistory(), prof: () => openProfile(0), friends: openFriends, ach: () => openAchievements(), climb: openUnlocks, rewards: () => openProfile(1), cash: () => openCashier(0), atm: () => openBank(),
     stats: () => openStats('bj'), promos: () => openModal('Promotions', [{ name: 'Promos', html: promosHTML }]), saves: () => openSaves(), opts: () => openOptions(), launch: () => toLauncher(), full: () => toggleFull(), quit: () => quitApp() };
   m.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { const k = b.dataset.dd; closeMenu(); go[k](); });
@@ -6372,7 +6394,7 @@ function renderLobby() {
   L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = L.scrollTop; renderLobby(); L.scrollTop = y; });
   L.querySelectorAll('[data-host]').forEach(b => b.onclick = () => { settings.lastGame = b.dataset.host; save(); openSetup({ game: b.dataset.host, mode: 'host' }); });
   L.querySelector('#lme').onclick = e => openMenu(e.currentTarget); L.querySelector('#lmenu').onclick = e => openMenu(L.querySelector('#lmenu')); L.querySelector('#lfr').onclick = () => openFriends();
-  if (Friends.data().list.length || Friends.reqCount()) Friends.ensure(); frBadges(); wireChalMini(); Rw.snap();
+  if (Friends.data().list.length || Friends.reqCount()) Friends.ensure(); frBadges(); achBadges(); wireChalMini(); Rw.snap();
   { const lg = L.querySelector('#llogin'); if (lg) lg.onclick = openLogin; }
   if (Login.due() && Login.auto !== dayNum()) { Login.auto = dayNum(); setTimeout(loginCard, 1200); }
   L.querySelector('#cashier').onclick = () => openCashier(0); wireLvlChip(); setTimeout(() => Ach.show(), 400);

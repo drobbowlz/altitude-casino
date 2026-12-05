@@ -1859,3 +1859,17 @@ body.attable .frt.lgcard{display:none}
 .lob.sum,.frtoasts,#toast,#testbtn{zoom:var(--lz,1)}
 @media (min-width:861px){#ddmenu{max-height:calc(100vh / var(--lz,1) - 100px)}}
 .sv-brand{display:flex;flex-direction:column;align-items:center;gap:10px;margin:-4px 0 14px}.sv-brand img{width:112px;height:112px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.55))}.sv-brand .sv-wm{width:auto;height:30px}
+/* Achievement rewards (Dec 5): claim buttons, what's waiting, the next step's reward, badges */
+.achrw{flex-wrap:wrap}.achrw i.c{background:rgba(120,220,150,.12);color:#9fe8b4;border-color:rgba(120,220,150,.32)}.achrw i.cl{background:#f2c565;color:#2a1a04;border-color:#f2c565}
+.achc.claimable{border-color:rgba(242,197,101,.75);box-shadow:0 0 0 1px rgba(242,197,101,.25),0 10px 26px rgba(242,197,101,.12)}
+.achc .achb{flex:1;min-width:0}
+.achclaim{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:9px;padding:8px 12px;border:0;border-radius:11px;cursor:pointer;
+  background:linear-gradient(180deg,#ffd77d,#e2a33b);color:#2a1a04;font:700 13px Outfit,sans-serif;box-shadow:0 6px 16px rgba(226,163,59,.28),inset 0 1px 0 rgba(255,255,255,.5)}
+.achclaim b{font-size:14px;letter-spacing:.02em}.achclaim span{font-weight:600;opacity:.85}.achclaim:hover{filter:brightness(1.07)}.achclaim:active{transform:translateY(1px)}
+.achnext{display:block;margin-top:7px;font-size:11.5px;color:#9fb0cf;font-weight:500}
+.achall{display:flex;align-items:center;gap:14px;margin-bottom:12px;padding:12px 14px;border-radius:14px;background:linear-gradient(90deg,rgba(242,197,101,.16),rgba(242,197,101,.04));border:1px solid rgba(242,197,101,.45)}
+.achall>div{flex:1;display:flex;flex-direction:column;gap:1px}.achall b{font:700 18px Outfit,sans-serif;color:#ffe3a3}.achall small{color:#cdbb92;font-size:12.5px}.achall .btn-g{flex:none;padding:10px 20px}
+.achn{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#f2c565;color:#2a1a04;font:800 11.5px/20px Outfit,sans-serif;font-style:normal;text-align:center}
+.achn.hidden{display:none}.dd-t i{position:relative}
+.dotted{position:relative}.dotted::after{content:'';position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:#f2c565;box-shadow:0 0 0 2px rgba(10,16,32,.9),0 0 10px rgba(242,197,101,.7)}
+.sm-tabbar .dotted::after{top:2px;right:calc(50% - 22px)}

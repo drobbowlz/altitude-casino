@@ -1912,7 +1912,7 @@ function sideRef(r) { return r.max >= NO_MAX ? r.min * 10 : r.max; } // side bet
 const LEVEL_COST = [250,275,303,333,366,403,443,487,536,589,648,713,784,862,948,1043,1147,1261,1387,1526,1678,1846,2030,2232,2455,2700,2970,3266,3592,3951,4345,4779,5256,5781,6358,6992,7690,8457,9300,10228,11248,12370,13604,14962,16454,18094,19898,21882,24064,26463,29097,31992,35176,38677,42526,46758,51411,56528,62154,68339,75141,82621,90845,99887,109830,120762,132783,146000,160533,176512,194074,213383,234612,257955,283619,311837,342863,376975,414481,455719,501050,550890,605688,665937,732179,805010,885085,973126,1069924,1176351,1293676,1422703,1564599,1720646,1892258,2080985,2288536,2516786,2767802];
 const PROG = {
   base: 25, perDouble: 100, ref: 100, // XP = (base + perDouble × log2(1 + profit / ref)) × the stakes multiplier
-  achXp: 5,                            // each achievement point pays 5 XP (Bronze +25, Platinum +250): a small bonus, not a way to level
+  achXp: 0,                            // (before Dec 5 each point paid 5 XP at once; achievements now pay XP and cash when claimed: ACH_REWARD)
   slotFactor: 0.6,                     // slots spin fast: at 0.6 a slot hour earns about what a table hour does (test/progress.js)
   tiers: [
     { k: 'normal', name: 'Normal', min: 5, max: 2500, mult: 1, level: 1, look: 'main' },
@@ -2077,6 +2077,16 @@ function achProgress(a, T) {
   return { n: v, step, next: a.steps[step + 1], of: a.steps.length, done: step === a.steps.length - 1 };
 }
 const achPts = (a, step) => a.steps.length === 1 ? (a.pts || 25) : ACH_PTS[step] || 0;
+// Claimed rewards (Dec 5, Danny: "give xp and money when you claim them, and scale with each tier"). Each step pays when you claim it,
+// at the level you had when you earned it (so saving claims for later doesn't pay more): XP as a share of that level's cost, and cash in
+// allowances (the challenges' unit; dailies pay 1-2.6, weeklies 5-12). Feats pay by their points (25 or 50).
+const ACH_REWARD = { lvl: [.25, .5, 1, 2], cash: [1, 3, 8, 20], feat: { 25: [.5, 4], 50: [1, 8] } };
+function achReward(a, step, lvl) {
+  lvl = Math.max(1, Math.min(LEVEL_MAX, lvl | 0) || 1);
+  const [lk, ck] = a.steps.length === 1 ? (ACH_REWARD.feat[a.pts || 25] || ACH_REWARD.feat[25]) : [ACH_REWARD.lvl[step], ACH_REWARD.cash[step]];
+  const cost = xpToReach(Math.min(LEVEL_MAX, lvl + 1)) - xpToReach(lvl) || xpToReach(LEVEL_MAX) - xpToReach(LEVEL_MAX - 1); // a level's XP (the top level uses the one before)
+  return { xp: Math.round(cost * (lk || 0)), cash: tidy(allowance(lvl) * (ck || 0)) };
+}
 
 // ---- Cosmetics (2.0, roadmap phase 3): things you earn and show off, never an advantage ----
 // how: { lvl } a level, { ach, step } an achievement step (0 Bronze .. 3 Platinum, 0 for a one-time feat), { pts } achievement points.
@@ -2305,7 +2315,7 @@ function challengeSwap(list, i, pid, kind, period, lvl, nth) {
 const chSweep = (kind, lvl) => tidy(allowance(lvl) * (kind === 'w' ? 10 : 2)); // a bonus for finishing all three
 
 const Engine = {
-  achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts,
+  achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts, ACH_REWARD, achReward,
   allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
   COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,

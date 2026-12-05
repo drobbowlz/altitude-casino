@@ -56,11 +56,11 @@ async def run(p, name, W, H, touch):
         feats = ['line', 'hs', 'fg'] + (['burst', 'gold'] if m == 'fire' else [])
         for f in feats:
             cash0 = await pg.evaluate("window.__casino.money().cash"); spins0 = await pg.evaluate("(window.__casino.stats().slots || {spins: 0}).spins")
-            await pg.evaluate("window.__paid = []"); await pg.evaluate(FORCE, f)
+            await pg.evaluate("window.__paid = []"); bonus0 = await pg.evaluate("window.__casino.econ().bonusIn || 0"); await pg.evaluate(FORCE, f)  # rewards paid meanwhile (a challenge this spin finishes) are counted apart
             sp = pg.locator('.sbtn.spin'); await (sp.tap() if touch else sp.click()); await pg.wait_for_timeout(200)
             done = await until_idle(pg)
             paid = await pg.evaluate("window.__paid"); cash1 = await pg.evaluate("window.__casino.money().cash"); shown = await pg.evaluate("document.querySelector('#slcash').textContent")
-            exp = round(cash0 - sum(p[0] for p in paid) + sum(p[1] for p in paid), 2)
+            exp = round(cash0 - sum(p[0] for p in paid) + sum(p[1] for p in paid) + (await pg.evaluate('window.__casino.econ().bonusIn || 0')) - bonus0, 2)
             ok(done and len(paid) == 1 and abs(cash1 - exp) < 0.005, f'{label} {f}: cash {cash0} → {cash1} (bet {paid[0][0] if paid else "?"}, won {paid[0][1] if paid else "?"})')
             ok(await pg.evaluate("window.__casino.game.shownCash") == cash1, f'{label} {f}: the cash meter shows the result ({shown})')
             ok(await pg.evaluate("window.__casino.stats().slots.spins") == spins0 + 1, f'{label} {f}: counted in your stats')

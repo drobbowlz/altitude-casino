@@ -1260,7 +1260,9 @@ function avatarHTML(av, cls = '', cos) { av = av || {}; const A = AVATARS[av.i |
 const avatarOf = i => ({ i, c: (AVATARS[i] || AVATARS[0]).c });
 function escrow() { return store.get('escrow', null); }
 function setEscrow(amount, where) { store.set('escrow', amount > 0 ? { amount: m2(amount), where, at: Date.now() } : null); if (DESKTOP) pushSave(true); } // chips at a table are written to disk at once
-function creditWallet(n, msg) { if (n > 0) { wallet = m2(wallet + n); save(); if (msg) toast(msg, true); } }
+function creditWallet(n, msg) { if (n > 0) { wallet = m2(wallet + n); econ.bonusIn = m2((econ.bonusIn || 0) + n); save(); // bonusIn: every reward paid in cash (tests subtract it)
+  const g = S.game; if (g && g.sess && g.shownCash != null && typeof g.renderCash === 'function') { g.sess.start = m2(g.sess.start + n); g.shownCash = m2(g.shownCash + n); g.renderCash(); } // a bonus during a slot session shows at once, and isn't slot profit
+  if (msg) toast(msg, true); } }
 function creditChips(n, msg) { if (n > 0) { addChips(chips, colorUp(n)); chips = cleanChips(chips); save(); if (msg) toast(msg, true); } }
 
 class LocalConn {

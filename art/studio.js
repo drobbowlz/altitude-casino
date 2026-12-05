@@ -1233,7 +1233,10 @@ Object.assign(SCENES, {
     const im = iconMesh(icon, myth ? 1.1 : 1.18, .26, imM, .055); im.position.z = 0; grp.add(im);
     scene.add(grp);
     const k = (nf ? fr / nf : 0) * TAU, cam = new THREE.PerspectiveCamera(13, w / h, .1, 100); cam.position.set(0, 0, 10.4); cam.lookAt(0, 0, 0);
-    softbox(scene, cam, 6, 5, 7, [Math.sin(k) * 3 - 6.5, 5.5 + Math.cos(k) * 1.5, -2]); softbox(scene, cam, 2.5, 9, 5, [7 * Math.cos(k + 2), -1.5, -3], '#dfe9ff');
+    // animated loops: the coin tilts gently so gems and rim catch the light, the key light drifts a little, the fill stays put
+    // (lights swinging through the middle reflect straight off the glossy face and flash it white); frame 0 is the still
+    if (nf) grp.rotation.set(0, (1 - Math.cos(k)) * .07, Math.sin(k) * .05); // turns away from the key light and back, with a slight roll
+    softbox(scene, cam, 6, 5, 7, [-6.5 - (1 - Math.cos(k)) * .8, 7 + Math.sin(k) * .4, -2]); softbox(scene, cam, 2.5, 9, 5, [7 * Math.cos(2), -1.5, -3], '#dfe9ff');
     return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 5, tb: 6 });
   },
   // Trophies, studio 2.0: a glass or metal cup with sculpted handles on veined marble, an engraved plaque

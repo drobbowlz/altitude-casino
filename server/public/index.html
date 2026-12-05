@@ -1402,6 +1402,145 @@ body:has(#tableWrap:not(.hidden)) .testbtn{display:none}
 .modal .su-foot{background:rgba(14,22,42,.94);backdrop-filter:blur(16px);border-top:1px solid rgba(190,215,255,.14)}
 @media (max-width:700px){.modal .su-foot .note{font-size:13.5px;line-height:1.35}}
 @media (max-width:860px){.sm-info{top:14px;right:14px;bottom:auto;background:rgba(10,16,30,.6);backdrop-filter:blur(6px)}}
+/* ===== The climb: unlock track ===== */
+.climb{position:fixed;inset:0;z-index:140;display:flex;flex-direction:column;font-family:Outfit,Barlow,sans-serif;color:#eef3ff;opacity:0;transition:opacity .26s ease}
+.climb.in{opacity:1}
+.cl-bg{position:absolute;inset:0;background:var(--art-menu-alpine) center 40%/cover;z-index:-1}
+.cl-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,8,18,.82),rgba(4,8,18,.55) 40%,rgba(4,8,18,.92))}
+.cl-h{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:28px max(3vw,18px) 8px}
+.cl-h h2{font:800 clamp(32px,3.6vw,52px)/1 Outfit;letter-spacing:-.02em;margin:8px 0}.cl-h h2 em{font-style:normal;color:#ffbf5e}
+.cl-h p{margin:0;font:400 16px Outfit;color:#c9d6ef}.cl-h p b{color:#fff}
+.cl-nav{display:flex;gap:8px}
+.cl-nav button{width:48px;height:48px;border-radius:15px;border:1px solid rgba(190,215,255,.2);background:rgba(16,26,48,.6);backdrop-filter:blur(12px);color:#eef3ff;font:600 26px Outfit;cursor:pointer;display:grid;place-items:center;line-height:1}
+.cl-nav .cl-x{font-size:18px}
+.cl-track{flex:1;display:flex;align-items:center;gap:0;overflow-x:auto;overflow-y:hidden;padding:18px max(3vw,18px) 26px;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:rgba(207,226,255,.3) transparent;cursor:grab;outline:0;overscroll-behavior-x:contain}
+.cl-step{display:flex;flex-direction:column;justify-content:center;scroll-snap-align:start;padding-right:16px;flex:none}
+.cl-cards{display:flex;gap:12px;align-items:flex-end;margin-bottom:22px}
+.cl-c{width:clamp(210px,19vw,290px);border-radius:22px;overflow:hidden;background:rgba(16,26,48,.62);border:1px solid rgba(190,215,255,.16);backdrop-filter:blur(14px);box-shadow:0 22px 44px rgba(0,0,0,.45);transition:transform .2s cubic-bezier(.2,.8,.2,1),border-color .2s;transform:translateZ(0)}
+.cl-c:hover{transform:translateY(-6px)}
+.cl-im{position:relative;display:block;height:clamp(200px,40vh,420px);overflow:hidden;background:radial-gradient(70% 70% at 50% 40%,#1b2d52,#070c18)}
+.cl-im .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.12)}
+.cl-im .ov{position:absolute;left:50%;top:50%;width:62%;transform:translate(-50%,-50%);filter:drop-shadow(0 14px 24px rgba(0,0,0,.6))}
+.cl-c.cl-cc .cl-im .ov{width:86%;transform:translate(-50%,-50%) rotate(-8deg)}
+.cl-c.cl-tier .cl-im .ov{width:48%}
+.cl-c.cl-slot .cl-im .ov{width:66%}
+.cl-c.cl-pk .cl-im .bg{filter:brightness(.55) saturate(.8)}.cl-c.cl-pk .cl-im .ov{width:54%}
+.cl-im::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(6,10,22,.85),rgba(6,10,22,0) 45%)}
+.cl-tag{position:absolute;z-index:1;left:12px;right:12px;bottom:14px;font:800 26px/1.05 Outfit;letter-spacing:-.01em;text-shadow:0 2px 14px rgba(0,0,0,.8)}
+.cl-st{position:absolute;z-index:2;top:12px;right:12px;font:700 12px Outfit;letter-spacing:.06em;padding:6px 10px;border-radius:10px;display:flex;align-items:center;gap:5px}
+.cl-st.ok{background:rgba(94,240,176,.18);color:#5ef0b0;border:1px solid rgba(94,240,176,.4)}
+.cl-st.nx{background:#ffbf5e;color:#2a1300}
+.cl-st.lk{background:rgba(6,10,22,.7);color:#cfe2ff;padding:7px}.cl-st.lk .lk{width:16px;height:16px;fill:none;stroke:currentColor}
+.cl-tx{display:block;padding:14px 16px 16px}
+.cl-tx small{display:block;font:600 11.5px Outfit;letter-spacing:.2em;text-transform:uppercase;color:#9fb0cf}
+.cl-tx b{display:block;font:700 18px/1.2 Outfit;margin:5px 0 4px}
+.cl-tx span{font:400 13.5px/1.35 Outfit;color:#b8c6e0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cl-c.is-lock .cl-im .bg{filter:saturate(.45) brightness(.6)}.cl-c.is-lock.cl-pk .cl-im .bg{filter:saturate(.35) brightness(.4)}.cl-c.is-lock .cl-im .ov{filter:saturate(.5) brightness(.75) drop-shadow(0 14px 24px rgba(0,0,0,.6))}
+.cl-c.is-lock{opacity:.85}
+.cl-c.is-next{border-color:#ffbf5e;box-shadow:0 0 0 2px rgba(255,191,94,.35),0 0 50px rgba(255,191,94,.18),0 22px 44px rgba(0,0,0,.45)}
+.cl-c.is-open .cl-tx b{color:#fff}
+.cl-node{position:relative;display:flex;align-items:center;gap:10px;height:44px;font:700 15px Outfit;color:#9fb0cf}.cl-node b{padding:3px 10px;border-radius:9px;background:rgba(6,10,22,.85)}
+.cl-line{position:absolute;left:0;right:-16px;top:50%;height:4px;margin-top:-2px;border-radius:4px;background:rgba(207,226,255,.15);z-index:-1}
+.cl-step.is-open .cl-line{background:linear-gradient(90deg,#ffd58a,#ff9e3d)}
+.cl-step.is-open .cl-node b{color:#ffbf5e}
+.cl-step.is-next .cl-node b{color:#fff}
+.lvb.node{width:44px;height:44px}.lvb.node b{font-size:15px}
+.cl-step:not(.is-open) .lvb.node{filter:grayscale(.8) brightness(.7)}
+.cl-node .xpb{width:120px;height:6px}
+.cl-end{flex:none;width:30vw}
+.unl-open{display:flex;flex-direction:column;align-items:flex-start;gap:12px}.unl-open .smc-go{width:100%;max-width:420px}
+@media (max-width:700px){.cl-h{flex-direction:column;align-items:flex-start;padding-top:18px}.cl-nav{position:absolute;top:14px;right:14px}.cl-nav .cl-arr{display:none}.cl-c{width:72vw}.cl-im{height:38vh}}
+
+/* Speed: no frosted-glass blur while a table, slot machine or poker is open (a blur over a moving felt made clicks
+   show up late), and the full-screen dimmer behind menus is a plain shade */
+body.attable *,body.attable *::before,body.attable *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.modal{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(4,8,18,.74)}
+
+/* slots on wide screens (2.0): a normal cabinet. Jackpots in a row on top, the button panel along the bottom. */
+.slotroom.cabl{padding-bottom:calc(160px * var(--dkz,1) + 4vh + env(safe-area-inset-bottom))}.slotroom.cabl .sdeck{zoom:var(--dkz,1);margin-bottom:calc(4vh / var(--dkz,1))}.slotroom.cabl .cab{margin:auto 0}  /* centred between the top bar and the button panel */
+.slotroom.cabl .jps{position:static;transform:none;width:calc(var(--c)*5.2);grid-template-columns:1.35fr 1.15fr 1fr 1fr;gap:calc(var(--c)*.06)}
+.slotroom.cabl .jpl,.slotroom.cabl .jpl.j-grand,.slotroom.cabl .jpl.j-major{grid-column:auto;height:calc(var(--c)*.62);min-height:0;padding:0 calc(var(--c)*.14);flex-direction:column;align-items:center;justify-content:center;gap:0}
+.slotroom.cabl .jpl span{font-size:calc(var(--c)*.13)}.slotroom.cabl .jpl b{font-size:calc(var(--c)*.22)}.slotroom.cabl .jpl.j-grand b{font-size:calc(var(--c)*.27)}.slotroom.cabl .jpl.j-major b{font-size:calc(var(--c)*.24)}
+.slotroom.cabl .sdeck{left:50%;right:auto;top:auto;bottom:calc(34px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(940px,calc(100% - 24px));height:auto;
+  grid-template-columns:1fr 168px 84px 124px 84px 168px 1fr;grid-template-areas:"win bet max spin auto opt .";align-items:center;justify-items:center;gap:10px 22px;padding:14px 26px;border-radius:26px}
+.slotroom.cabl .sdeck .winbox{grid-area:win;justify-self:center}.slotroom.cabl .sdeck .betbox{grid-area:bet}.slotroom.cabl .sdeck [data-k="max"]{grid-area:max;justify-self:center}
+.slotroom.cabl .sdeck [data-k="speed"]{grid-area:opt;margin:0;justify-self:center}.slotroom.cabl .sdeck [data-k="auto"]{grid-area:auto;margin:0;justify-self:center}
+.slotroom.cabl .sbtn.spin{width:104px;height:104px;margin:-40px 0 -6px}
+.slotroom.cabl .slogo{display:none}
+.slotroom.cabl .jpl{container-type:inline-size;overflow:hidden}.slotroom.cabl .jpl b{font-size:min(calc(var(--c)*.22),15cqw)!important;white-space:nowrap}.slotroom.cabl .jpl.j-grand b{font-size:min(calc(var(--c)*.27),15cqw)!important}.slotroom.cabl .jpl.j-major b{font-size:min(calc(var(--c)*.24),15cqw)!important}
+
+/* Hold & Spin (2.0): each spot is a little reel window; prizes fall in and bounce */
+.hsg,.fbg{overflow:clip;overflow-clip-margin:14px}.fbg{position:relative}
+.hcell.falling{z-index:3;background:rgba(0,0,0,.55)!important;border-color:rgba(255,215,120,.16)!important;box-shadow:none!important}
+.hdrop{position:absolute;inset:0;display:grid;place-items:center;will-change:transform}
+.hdrop>img{width:92%;height:92%;object-fit:contain;filter:drop-shadow(0 3px 4px rgba(0,0,0,.55))}
+.hwin{position:absolute;inset:0;overflow:hidden}
+.hstrip{position:absolute;left:0;right:0;top:0;height:600%;display:flex;flex-direction:column;will-change:transform}
+.hstrip i{flex:1;display:grid;place-items:center}.hstrip img{width:82%;height:82%;object-fit:contain;opacity:.42;filter:blur(1.2px) saturate(.7)}
+.hcell.spinning{background:linear-gradient(rgba(0,0,0,.75),rgba(0,0,0,.4) 30%,rgba(0,0,0,.4) 70%,rgba(0,0,0,.75))}
+.hcell::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 60%,rgba(255,236,170,.75),transparent 65%)}
+.hcell.land::after{animation:hland .55s ease-out}@keyframes hland{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+.slotroom.cabl .sdeck{background:linear-gradient(rgba(34,22,12,.93),rgba(12,8,5,.96));border:1px solid rgba(231,198,107,.38);box-shadow:0 14px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,220,160,.1)}
+
+/* ---- Cosmetics (2.0): avatar borders, titles, nameplates, profile card, Rewards tab ---- */
+.av.bd{position:relative;overflow:visible}
+.av.bd::after{content:"";position:absolute;inset:-3px;border-radius:50%;padding:3px;background:var(--ring);pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;box-shadow:0 0 6px var(--glow,transparent)}
+.av.bd.big::after{inset:-4px;padding:4px}.av.bd.huge::after{inset:-7px;padding:7px}
+.bd-bronze{--ring:conic-gradient(from 30deg,#f6c28e,#8a4b20,#e2a06a,#5e2e10,#f6c28e)}
+.bd-silver{--ring:conic-gradient(from 30deg,#ffffff,#8d96a3,#e4e9ef,#5f6873,#ffffff)}
+.bd-gold{--ring:conic-gradient(from 30deg,#fff3b0,#c9922a,#ffe27a,#7d5208,#fff3b0);--glow:rgba(255,210,90,.45)}
+.bd-plat{--ring:conic-gradient(from 30deg,#f2fdff,#93c9d9,#ffffff,#5d93a6,#f2fdff);--glow:rgba(190,240,255,.5)}
+.bd-diamond{--ring:conic-gradient(from 0deg,#ffffff,#9be7ff,#f6c3ff,#a0b8ff,#fff6b5,#9be7ff,#ffffff);--glow:rgba(200,235,255,.8)}
+.bd-emerald{--ring:conic-gradient(from 30deg,#a8f7c9,#0f7a44,#5fe39a,#063d22,#a8f7c9);--glow:rgba(90,230,150,.4)}
+.bd-ruby{--ring:conic-gradient(from 30deg,#ffb0bb,#a3112a,#ff5470,#4a0410,#ffb0bb);--glow:rgba(255,80,110,.45)}
+.bd-royal{--ring:conic-gradient(from 30deg,#ffe58a,#5b22a8,#ffe58a,#2e0c63,#ffe58a);--glow:rgba(170,110,255,.5)}
+.bd-fire{--ring:conic-gradient(from 0deg,#fff1a0,#ff7a1f,#ffcf3a,#c4210c,#ff9a2e,#fff1a0);--glow:rgba(255,120,40,.6)}
+.bd-jade{--ring:conic-gradient(from 30deg,#c9f8dc,#1f8a5a,#eedb94,#0b4a30,#c9f8dc);--glow:rgba(120,230,170,.45)}
+/* titles under the name */
+.plate .pnw{display:flex;flex-direction:column;min-width:0;line-height:1}
+.plate .pnw .pn{max-width:96px}
+.ptl{font:600 10.5px/1.15 "Barlow Condensed",sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#f3d27a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+.pinfo .ptl{font-size:12px;margin:1px 0}
+/* nameplates (table plates and poker plates) */
+.plate.np,.pplate.np{background:var(--npbg);border-color:var(--npbd)}
+.np-felt{--npbg:linear-gradient(#1f6a3c,#0b3a1f);--npbd:#6fcf93}
+.np-walnut{--npbg:linear-gradient(#6b4123,#2f1a0b);--npbd:#c9965d}
+.np-marble{--npbg:linear-gradient(135deg,#f4f1ea,#cfc9bd 40%,#efece4 60%,#bdb6a8);--npbd:#ffffff}
+.plate.np-marble,.pplate.np-marble,.plate.np-marble .pn,.pplate.np-marble .pn{color:#1b1712;text-shadow:none}.plate.np-marble .pc,.pplate.np-marble .ps{color:#4a3a10}.plate.np-marble .ptl,.pplate.np-marble .ptl{color:#8a6410}
+.np-gold{--npbg:linear-gradient(#f8dc85,#b68322 55%,#e9c05a);--npbd:#fff2b8}
+.plate.np-gold,.pplate.np-gold,.plate.np-gold .pn,.pplate.np-gold .pn{color:#2a1a02;text-shadow:none}.plate.np-gold .pc,.pplate.np-gold .ps{color:#3b2603}.plate.np-gold .ptl,.pplate.np-gold .ptl{color:#5a3a00}
+.np-onyx{--npbg:linear-gradient(#26262c,#060608);--npbd:#c9e9ff}
+.plate.np-onyx,.pplate.np-onyx{box-shadow:0 0 0 1px rgba(201,233,255,.4),0 0 14px rgba(150,210,255,.35)}
+.np-neon{--npbg:linear-gradient(#1a0b2e,#0a0414);--npbd:#ff4fd8}
+.plate.np-neon,.pplate.np-neon{box-shadow:0 0 0 1px #ff4fd8,0 0 12px rgba(255,79,216,.55),inset 0 0 10px rgba(80,220,255,.25)}.plate.np-neon .ptl,.pplate.np-neon .ptl{color:#7ff0ff}
+.np-lucky{--npbg:linear-gradient(#c41f2f,#5e0612);--npbd:#ffcf5a}
+.np-jade{--npbg:linear-gradient(#1f8a5a,#08321f);--npbd:#eedb94}
+/* your card (profile) */
+.pcard{position:relative;border-radius:18px;overflow:hidden;margin:0 0 16px;background:#111 var(--bg) center/cover;min-height:150px;border:1px solid rgba(231,198,107,.3)}
+.pcard::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,6,10,.78),rgba(5,6,10,.25) 55%,rgba(5,6,10,0))}
+.pcin{position:relative;display:flex;align-items:center;gap:22px;padding:22px 26px}
+.pcw{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pcn{font:700 28px/1.1 Cinzel,serif;color:#fbe6a6;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.pct{font:600 14px "Barlow Condensed",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#f3d27a}
+.pcplate{display:flex;align-items:center;gap:10px;margin-top:8px}.pcplate em{font:400 12px Outfit,sans-serif;color:rgba(255,255,255,.6);font-style:normal}
+.plate.demo{position:relative!important;transform:none!important;translate:none!important;left:auto!important;top:auto!important;display:inline-flex}
+/* Rewards tab */
+.rwsum{margin:-4px 0 6px}
+.rwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:8px}
+.rw{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 10px 10px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;cursor:pointer;text-align:center;font:inherit;min-width:0}
+.rw:hover{border-color:rgba(231,198,107,.6)}
+.rw.on{border-color:var(--gold,#e7c66b);background:rgba(231,198,107,.12);box-shadow:0 0 0 1px var(--gold,#e7c66b)}
+.rw b{font-size:14px}.rw small{font-size:11.5px;color:rgba(255,255,255,.6);line-height:1.25}
+.rw.on small{color:#f3d27a}
+.rw.lock{cursor:default}.rw.lock .rwp{filter:grayscale(1) brightness(.6);opacity:.7}.rw.lock b{color:rgba(255,255,255,.65)}
+.rw .xpb{width:80%}
+.rwp{height:62px;display:grid;place-items:center;width:100%}
+.rwt{font:600 15px "Barlow Condensed",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#f3d27a}
+.rwbg{display:block;width:100%;height:58px;border-radius:9px;background:center/cover}
+.sm-tbme .av{width:22px;height:22px}
+@media(max-width:600px){.pcin{gap:14px;padding:16px}.pcard .av.huge{width:72px;height:72px}.pcn{font-size:22px}.rwgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.plate.mini .ptl{display:none}
 
 </style>
 </head>
@@ -3508,8 +3647,98 @@ function achProgress(a, T) {
 }
 const achPts = (a, step) => a.steps.length === 1 ? (a.pts || 25) : ACH_PTS[step] || 0;
 
+// ---- Cosmetics (2.0, roadmap phase 3): things you earn and show off, never an advantage ----
+// how: { lvl } a level, { ach, step } an achievement step (0 Bronze .. 3 Platinum, 0 for a one-time feat), { pts } achievement points.
+// Items without `how` are owned from the start. Ids are short because they travel with every seat ({b, t, n, g}).
+const COS_TYPES = { b: 'Avatar borders', t: 'Titles', n: 'Nameplates', g: 'Profile backgrounds' };
+const COS = {
+  b: [
+    { id: 'none', name: 'No border' },
+    { id: 'bronze', name: 'Bronze ring', how: { lvl: 5 } },
+    { id: 'silver', name: 'Silver ring', how: { lvl: 15 } },
+    { id: 'gold', name: 'Gold ring', how: { lvl: 35 } },
+    { id: 'plat', name: 'Platinum ring', how: { lvl: 65 } },
+    { id: 'diamond', name: 'Diamond ring', how: { lvl: 100 } },
+    { id: 'emerald', name: 'Emerald ring', how: { pts: 250 } },
+    { id: 'ruby', name: 'Ruby ring', how: { pts: 1000 } },
+    { id: 'royal', name: 'Royal ring', how: { ach: 'uth-royal', step: 0 } },
+    { id: 'fire', name: 'Fire ring', how: { ach: 'craps-fire', step: 2 } },
+    { id: 'jade', name: 'Jade dragon ring', how: { ach: 'bac-d7', step: 2 } },
+  ],
+  t: [
+    { id: 'none', name: 'No title' },
+    { id: 'new', name: 'Newcomer' },
+    { id: 'reg', name: 'Regular', how: { lvl: 10 } },
+    { id: 'high', name: 'High Roller', how: { lvl: 15 } },
+    { id: 'mega', name: 'Mega Millionaire', how: { lvl: 35 } },
+    { id: 'pres', name: 'The President', how: { lvl: 65 } },
+    { id: 'legend', name: 'Living Legend', how: { lvl: 100 } },
+    { id: 'night', name: 'Dealer’s Nightmare', how: { ach: 'bj-wins', step: 1 } },
+    { id: 'split', name: 'Split Personality', how: { ach: 'bj-split4', step: 0 } },
+    { id: 'six', name: 'Six-Card Wonder', how: { ach: 'bj-six', step: 0 } },
+    { id: 'mad', name: 'Mad Doubler', how: { ach: 'bj-ddm', step: 0 } },
+    { id: 'river', name: 'River Rat', how: { ach: 'uth-river', step: 1 } },
+    { id: 'royalty', name: 'Royalty', how: { ach: 'uth-royal', step: 0 } },
+    { id: 'mini', name: 'Mini Royal', how: { ach: 'tcp-mini', step: 0 } },
+    { id: 'shooter', name: 'Straight Shooter', how: { ach: 'rou-straight', step: 1 } },
+    { id: 'zero', name: 'Double Zero Hero', how: { ach: 'rou-00', step: 0 } },
+    { id: 'tamer', name: 'Dragon Tamer', how: { ach: 'bac-d7', step: 1 } },
+    { id: 'hard', name: 'Hardway Hero', how: { ach: 'craps-hard', step: 1 } },
+    { id: 'hot', name: 'Hot Hand', how: { ach: 'craps-hand', step: 1 } },
+    { id: 'coll', name: 'Collector', how: { pts: 1500 } },
+    { id: 'fame', name: 'Hall of Famer', how: { pts: 3000 } },
+  ],
+  n: [
+    { id: 'classic', name: 'Classic' },
+    { id: 'felt', name: 'Green felt', how: { lvl: 8 } },
+    { id: 'walnut', name: 'Walnut', how: { lvl: 20 } },
+    { id: 'marble', name: 'Marble', how: { lvl: 40 } },
+    { id: 'gold', name: 'Gold leaf', how: { lvl: 65 } },
+    { id: 'onyx', name: 'Black diamond', how: { lvl: 100 } },
+    { id: 'neon', name: 'Neon', how: { pts: 500 } },
+    { id: 'lucky', name: 'Lucky red', how: { ach: 'rou-hot', step: 1 } },
+    { id: 'jade', name: 'Jade', how: { ach: 'bac-p8', step: 1 } },
+  ],
+  g: [
+    { id: 'summit', name: 'Summit' },
+    { id: 'main', name: 'Main floor', how: { lvl: 3 } },
+    { id: 'high', name: 'High Roller room', how: { lvl: 15 } },
+    { id: 'salon', name: 'Mega salon', how: { lvl: 35 } },
+    { id: 'pres', name: 'Presidential Suite', how: { lvl: 65 } },
+    { id: 'dragon', name: 'Jade Dragon', how: { lvl: 4 } },
+    { id: 'fire', name: 'Firecracker Festival', how: { lvl: 10 } },
+    { id: 'goal', name: 'Turbo Strikers', how: { lvl: 13 } },
+    { id: 'poker', name: 'Poker room', how: { lvl: 14 } },
+  ],
+};
+const COS_DEFAULT = { b: 'none', t: 'new', n: 'classic', g: 'summit' };
+const cosItem = (type, id) => (COS[type] || []).find(x => x.id === id) || null;
+// own = { level, got (achievement id -> step reached), pts }
+function cosOwned(it, own) {
+  const h = it && it.how; if (!it) return false; if (!h) return true; own = own || {};
+  if (h.lvl) return (own.level || 1) >= h.lvl;
+  if (h.pts) return (own.pts || 0) >= h.pts;
+  if (h.ach) { const g = own.got && own.got[h.ach]; return g != null && g >= (h.step || 0); }
+  return false;
+}
+// What a seat may show: known ids only, and nothing above the level the player reports (achievement items are trusted
+// like the level itself until accounts exist). Bots and anyone without a choice get the defaults.
+function cleanCos(c, lvl) {
+  const out = {}; c = c && typeof c === 'object' ? c : {};
+  for (const k of Object.keys(COS)) { const it = cosItem(k, String(c[k] || '')); out[k] = it && !(it.how && it.how.lvl > (lvl || 1)) ? it.id : COS_DEFAULT[k]; }
+  return out;
+}
+// The best level rewards for a level (bots dress by their level)
+function cosForLevel(lvl) {
+  const out = {}; for (const k of Object.keys(COS)) { let best = COS_DEFAULT[k], bl = 0; for (const it of COS[k]) if (it.how && it.how.lvl && it.how.lvl <= lvl && it.how.lvl > bl && k !== 'g') { best = it.id; bl = it.how.lvl; } out[k] = best; }
+  return out;
+}
+// Cosmetic rewards that open exactly at a level (for the level-up banner and the climb)
+const cosAt = lvl => { const o = []; for (const k of Object.keys(COS)) for (const it of COS[k]) if (it.how && it.how.lvl === lvl) o.push({ type: k, id: it.id, name: it.name }); return o; };
+
 const Engine = {
   achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts,
+  COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,
@@ -4062,7 +4291,7 @@ class Table {
       players: [...this.players.values()].map(p => p.name).slice(0, SEATS) };
   }
   inRound() { return !['idle', 'betting'].includes(this.phase); }
-  playerView(p) { return { pid: p.pid, name: p.name, avatar: p.avatar, lvl: p.lvl || 1, chips: money(p.chips), connected: p.connected }; }
+  playerView(p) { return { pid: p.pid, name: p.name, avatar: p.avatar, lvl: p.lvl || 1, cos: p.cos || E.COS_DEFAULT, chips: money(p.chips), connected: p.connected }; }
   pendingOf(pid) {
     let t = 0;
     this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) t += this.game === 'bj' ? b : LAYOUT_GAMES.includes(this.game) ? Object.values(b).reduce((x, y) => x + y, 0) : this.game === 'tcp' ? (b.ante || 0) * 2 + (b.pp || 0) + (b.six || 0) : b.ante * 2 + (b.trips || 0); });
@@ -4127,7 +4356,7 @@ class Table {
     buyIn = money(+buyIn || 0);
     if (!(buyIn >= 0) || buyIn > 1e9) return { err: 'Bad buy-in amount.' }; // you may sit with no chips and buy in at the table
     const free = this.freeSeat(); if (free < 0) return { err: 'That table is full.' };
-    const p = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), chips: buyIn, connected: true, leaving: false, discoAt: 0 };
+    const p = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), cos: E.cleanCos(info.cos, cleanLvl(info.lvl)), chips: buyIn, connected: true, leaving: false, discoAt: 0 };
     this.players.set(pid, p); this.seats[free] = pid; this.emptySince = 0;
     this.broadcast([{ t: 'player', p: this.playerView(p) }, { t: 'seat', seat: free, pid }]);
     return { ok: true, snap: this.snapshot(pid) };
@@ -4639,7 +4868,7 @@ class PokerTable {
   }
   inRound() { return !!(this.hand && !this.hand.done); }
   stackOf(i) { const s = this.seats[i]; if (!s) return 0; const hp = this.hand && !this.hand.done && this.hand.p[i] && this.hand.p[i].id === s.pid ? this.hand.p[i] : null; return hp ? hp.stack : s.stack; }
-  seatView(i) { const s = this.seats[i]; return s && { seat: i, pid: s.pid, name: s.name, avatar: s.avatar, lvl: s.bot ? Math.min(E.LEVEL_MAX, botLvl(s.bot, this.tierIdx)) : s.lvl || 1, stack: dl(this.stackOf(i)), bot: !!s.bot, connected: s.connected, sitout: !!s.sitout, post: !!s.mustPost, rebuy: dl(s.pendingRebuy || 0) }; }
+  seatView(i) { const s = this.seats[i]; return s && { seat: i, pid: s.pid, name: s.name, avatar: s.avatar, lvl: s.bot ? Math.min(E.LEVEL_MAX, botLvl(s.bot, this.tierIdx)) : s.lvl || 1, cos: s.bot ? E.cosForLevel(Math.min(E.LEVEL_MAX, botLvl(s.bot, this.tierIdx))) : s.cos || E.COS_DEFAULT, stack: dl(this.stackOf(i)), bot: !!s.bot, connected: s.connected, sitout: !!s.sitout, post: !!s.mustPost, rebuy: dl(s.pendingRebuy || 0) }; }
   handView(pid) {
     const H = this.hand; if (!H) return null; const mine = this.seats.findIndex(s => s && s.pid === pid);
     const bets = H.p.map(p => p ? dl(p.bet) : 0), total = H.p.reduce((a, p) => a + (p ? p.total : 0), 0), cur = H.p.reduce((a, p) => a + (p ? p.bet : 0), 0);
@@ -4668,7 +4897,7 @@ class PokerTable {
     if (!(buyIn === 0 || (buyIn >= T.min - 1e-9 && buyIn <= T.max + 1e-9))) return { err: `The buy-in at this table is $${T.min.toLocaleString('en-US')} to $${T.max.toLocaleString('en-US')}.` }; // 0: sit first, buy in at the table
     const free = this.freeSeats(); if (!free.length) return { err: 'That table is full.' };
     const want = info.seat != null && free.includes(info.seat) ? info.seat : free[this.rnd(free.length)];
-    const s = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), bot: null, stack: ct(buyIn), seat: want, connected: true, sitout: !buyIn, mustPost: this.handN > 0, timeouts: 0, sitHands: 0, pendingRebuy: 0, discoAt: 0 };
+    const s = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), cos: E.cleanCos(info.cos, cleanLvl(info.lvl)), bot: null, stack: ct(buyIn), seat: want, connected: true, sitout: !buyIn, mustPost: this.handN > 0, timeouts: 0, sitHands: 0, pendingRebuy: 0, discoAt: 0 };
     this.seats[want] = s; this.players.set(pid, s); this.emptySince = 0;
     this.broadcast([{ t: 'seat', seat: want, p: this.seatView(want) }]);
     if (!this.started) { this.started = true; this.fill(true); } else this.fill(false);
@@ -4892,7 +5121,7 @@ class Lobby {
     if (known && known !== secret) return { err: 'That player id belongs to someone else.' };
     this.secrets.set(pid, secret);
     const prev = this.conns.get(pid); if (prev && prev.send !== send) prev.send({ t: 'kicked', msg: 'You connected from another window.' });
-    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl) });
+    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl), cos: E.cleanCos(m.cos, cleanLvl(m.lvl)) });
     const refund = this.refunds.get(pid) || 0; this.refunds.delete(pid);
     const tid = this.where.get(pid); const t = tid && this.tables.get(tid);
     send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, jp: this.jpView(), hot: this.hot }); send(this.slView());
@@ -4938,8 +5167,9 @@ class Lobby {
         return reply({ t: 'adminAuth', ok });
       }
       case 'adm': if (!c.admin) return err('Not allowed.'); return reply(Object.assign({ t: 'adm', re: m.op }, this.adminCmd(pid, m)));
-      case 'profile': { c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); if (m.lvl != null) c.lvl = cleanLvl(m.lvl);
-        const p = cur && cur.players.get(pid); if (p && m.lvl != null && p.lvl !== c.lvl) { p.lvl = c.lvl; cur.broadcast(cur.game === 'poker' ? [{ t: 'seat', seat: p.seat, p: cur.seatView(p.seat) }] : [{ t: 'player', p: cur.playerView(p) }]); }
+      case 'profile': { c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); if (m.lvl != null) c.lvl = cleanLvl(m.lvl); if (m.cos) c.cos = E.cleanCos(m.cos, c.lvl);
+        const p = cur && cur.players.get(pid), cosNew = p && m.cos && JSON.stringify(p.cos) !== JSON.stringify(c.cos);
+        if (p && ((m.lvl != null && p.lvl !== c.lvl) || cosNew)) { p.lvl = c.lvl; if (m.cos) p.cos = c.cos; cur.broadcast(cur.game === 'poker' ? [{ t: 'seat', seat: p.seat, p: cur.seatView(p.seat) }] : [{ t: 'player', p: cur.playerView(p) }]); }
         return; }
       case 'create': case 'join': {
         if (cur) return err('Leave your current table first.');
@@ -4955,7 +5185,7 @@ class Lobby {
           if (!t || t.solo || (!t.isPublic && !m.code)) return err(m.code ? 'No table has that code.' : 'That table has closed.');
           const lk = t.players.has(pid) ? null : E.lockOf(c.lvl, t.game, t.rules && t.rules.variant, t.game === 'poker' ? t.tierIdx : t.limitIdx); if (lk) return err(`Reach level ${lk.level} to join this table.`);
         }
-        const r = t.join({ pid, name: c.name, avatar: c.avatar, lvl: c.lvl, seat: m.seat == null ? null : m.seat | 0 }, m.buyIn);
+        const r = t.join({ pid, name: c.name, avatar: c.avatar, lvl: c.lvl, cos: c.cos, seat: m.seat == null ? null : m.seat | 0 }, m.buyIn);
         if (r.err) { if (!t.players.size && m.t === 'create') this.drop(t); return err(r.err); }
         this.where.set(pid, t.id); return reply({ t: 'joined', snap: r.snap });
       }
@@ -5236,7 +5466,7 @@ const Prog = {
     if (after > before) { this.sendLvl(); Card.checkUpgrade(true); for (let l = before + 1; l <= after; l++) LevelUp.q.push(l); LevelUp.next(); }
   },
   set(xp) { econ.xp = Math.max(0, Math.round(xp)); save(); Card.checkUpgrade(true); this.sendLvl(); renderXP(); },
-  sendLvl() { if (!SLOT) return; const p = profile(), m = { t: 'profile', name: p.name, avatar: p.avatar, lvl: this.level() }; for (const c of new Set([Net.conn, Net.view && Net.view.conn])) if (c && !c.closed) try { c.send(m); } catch (e) { /* closed */ } },
+  sendLvl() { if (!SLOT) return; const p = profile(), m = { t: 'profile', name: p.name, avatar: p.avatar, lvl: this.level(), cos: Cos.mine() }; for (const c of new Set([Net.conn, Net.view && Net.view.conn])) if (c && !c.closed) try { c.send(m); } catch (e) { /* closed */ } },
 };
 // The level badge: a rendered medallion per stakes band, the number on top.
 const lvBadge = (lv, cls = '') => { lv = lv || 1; const b = Prog.bandOf(lv); return `<span class="lvb b-${b} ${cls}" style="--m:url(${ART['medal-' + b]})" title="Level ${lv}"><b>${lv}</b></span>`; };
@@ -5249,23 +5479,27 @@ function lvlChipHTML() {
   const I = Prog.info(), pct = I.max ? 100 : Math.floor(I.into / I.need * 100);
   return `<button class="lvlchip" id="llvl" title="Your level and unlocks">${lvBadge(I.level, 'big')}<span><b>Level ${I.level}</b><i class="xpb"><i style="width:${pct}%"></i></i><small>${I.max ? 'Top level' : `${I.into.toLocaleString('en-US')} / ${I.need.toLocaleString('en-US')} XP`}</small></span></button>`;
 }
-function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => openProfile(); }
+function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => b.classList.contains('sm-climb') ? openUnlocks() : openProfile(); }
 // "+125 XP" rising from the middle of the table when a winning round settles
 function xpFloat(xp) {
   const el = h('div', 'xpfloat', `<b>+${xp.toLocaleString('en-US')}</b> XP`); document.body.appendChild(el); Snd.tone && Snd.tone(880, .08, .05);
   setTimeout(() => el.remove(), 1900);
 }
 // Level up: a banner per level, with what it opens
+// XP and achievements are counted when the table reaches them in its playback (after the win is shown), never on arrival.
+function creditRewards(evs) { for (const e of evs) { if (e && e.t === 'xp') Prog.award(e); if (e && e.t === 'ach') Ach.onEvent(e); } }
 const LevelUp = {
   q: [], busy: false,
+  held() { const v = Net.view; return !!(v && !v.dead && (v.pumping || (v.q && v.q.length) || v.busy)); },
   next() {
-    if (this.busy || !this.q.length) return; this.busy = true; const lvs = this.q.splice(0), lv = lvs[lvs.length - 1], opens = lvs.flatMap(l => E.unlocksAt(l)); // several levels at once: one banner
+    if (this.busy || !this.q.length) return; if (this.held()) { clearTimeout(this._t); this._t = setTimeout(() => this.next(), 250); return; } this.busy = true; const lvs = this.q.splice(0), lv = lvs[lvs.length - 1], opens = lvs.flatMap(l => E.unlocksAt(l).concat(E.cosAt(l).map(c => ({ kind: 'cos', ...c })))); // several levels at once: one banner
     const el = h('div', 'lvup'); el.innerHTML = `<div class="lvin">${lvBadge(lv, 'huge')}<span class="eyebrow">Level up</span><h2>Level ${lv}</h2>${opens.length ? `<ul>${opens.map(o => `<li>${unlockName(o)}</li>`).join('')}</ul>` : '<p>Keep climbing.</p>'}<button class="btn-g" id="lvok">${opens.length ? 'Nice' : 'Continue'}</button></div>`;
     document.body.appendChild(el); Snd.win && Snd.win(); const done = () => { el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); };
     el.querySelector('#lvok').onclick = done; setTimeout(() => { if (el.isConnected) done(); }, opens.length ? 9000 : 3500);
   },
 };
 function unlockName(o) {
+  if (o.kind === 'cos') return `New ${E.COS_TYPES[o.type].toLowerCase().replace(/s$/, '')}: <b>${esc(o.name)}</b>`;
   if (o.kind === 'tier') return `<b>${PROG.tiers[o.tier].name}</b> tables (${money(PROG.tiers[o.tier].min)} minimum, ${PROG.tiers[o.tier].mult}× XP)`;
   if (o.kind === 'poker') { const T = Poker.PK_TIERS[o.table]; return `Poker: <b>$${T.sb.toLocaleString('en-US')}/$${T.bb.toLocaleString('en-US')}</b>`; }
   if (o.kind === 'card') return `The <b>${PROG.card.cards[o.card].name} card</b> (credit line ${money(PROG.card.cards[o.card].line)}), once your balance is under half your line`;
@@ -5294,6 +5528,7 @@ const Ach = {
       if (p.step > had) { let pts = 0; for (let s = had + 1; s <= p.step; s++) pts += E.achPts(a, s); T.pts += pts; T.got[a.id] = p.step; if (!quiet) this.q.push({ a, step: p.step, pts });
         xp += pts * (PROG.achXp || 0); } }
     if (xp > 0) Prog.add(xp, { game: 'ach', bonus: true });
+    Cos.scan(quiet);
   },
   medal(a, step) { return a.cat + '-' + (a.steps.length === 1 ? (step >= 0 ? 'feat' : 'locked') : step >= 0 ? ['bronze', 'silver', 'gold', 'platinum'][step] : 'locked'); },
   stepName(a, step) { return a.steps.length === 1 ? 'Feat' : ACH_STEP[step]; },
@@ -5306,6 +5541,25 @@ const Ach = {
     setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); this.busy = false; this.show(); }, 400); }, 4200);
   },
   pin(id) { const T = this.T(), i = T.pins.indexOf(id); if (i >= 0) T.pins.splice(i, 1); else { if (T.pins.length >= 3) T.pins.shift(); T.pins.push(id); } save(); },
+};
+// Cosmetics you've earned (roadmap phase 3): worked out from your level and achievements, so nothing can be lost.
+// What you wear lives in your profile (profile().cos) and goes with you to every table, where other players see it.
+const Cos = {
+  own() { const T = Ach.T(); return { level: Prog.level(), got: T.got, pts: T.pts }; },
+  has(type, id) { return E.cosOwned(E.cosItem(type, id), this.own()); },
+  mine() { const p = store.get('profile', null) || {}, c = Object.assign({}, E.COS_DEFAULT, p.cos || {}); for (const k in E.COS_DEFAULT) if (!this.has(k, c[k])) c[k] = E.COS_DEFAULT[k]; return c; },
+  equip(type, id) { if (!this.has(type, id)) return false; const p = profile(); p.cos = Object.assign({}, p.cos || {}, { [type]: id }); store.set('profile', p); save(); Prog.sendLvl(); renderLobbyIfOpen(); return true; },
+  title(c) { const it = c && E.cosItem('t', c.t); return it && it.id !== 'none' ? it.name : ''; },
+  how(it) { const h = it.how; if (!h) return 'Yours from the start';
+    if (h.lvl) return `Reach level ${h.lvl}`; if (h.pts) return `Earn ${h.pts.toLocaleString('en-US')} achievement points`;
+    const a = E.ACH.find(x => x.id === h.ach); return a ? `${a.steps.length > 1 ? ACH_STEP[h.step] + ' in ' : ''}“${a.name}”: ${a.desc}` : ''; },
+  progress(it) { const h = it.how, o = this.own(); if (!h) return 1; if (h.lvl) return Math.min(1, (o.level || 1) / h.lvl); if (h.pts) return Math.min(1, (o.pts || 0) / h.pts);
+    const a = E.ACH.find(x => x.id === h.ach); if (!a) return 0; const p = E.achProgress(a, Ach.T()); return Math.min(1, p.n / a.steps[h.step]); },
+  // newly earned items: the level-up banner names level rewards; anything else gets a toast once
+  scan(quiet) { const seen = econ.cosSeen || (econ.cosSeen = []), first = !seen.length, fresh = [];
+    for (const k in E.COS) for (const it of E.COS[k]) { const key = k + ':' + it.id; if (!seen.includes(key) && this.has(k, it.id)) { seen.push(key); if (it.how && !it.how.lvl) fresh.push({ k, it }); } }
+    if (!quiet && !first) for (const { k, it } of fresh) toast(`New reward: ${it.name} (${E.COS_TYPES[k].toLowerCase().replace(/s$/, '')}). Wear it from Profile → Rewards.`, 6000);
+    if (fresh.length) save(); },
 };
 function achCard(a) {
   const T = Ach.T(), p = E.achProgress(a, T), med = Ach.medal(a, p.step), pinned = T.pins.includes(a.id);
@@ -5336,13 +5590,85 @@ function openProfile(tab = 0) {
   rows.sort((a, b) => a.l - b.l);
   const GN = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card', craps: 'Craps', poker: 'Poker', slot: 'Slots', ach: 'Achievement' };
   openModal('Your profile', [
-    { name: 'Overview', html: () => `<div class="prof">${lvBadge(lv, 'huge')}<div><span class="eyebrow">${esc(curSave().name)}</span><h2>Level ${lv}</h2><i class="xpb big"><i style="width:${pct}%"></i></i>
+    { name: 'Overview', html: () => `${profCard()}<div class="prof">${lvBadge(lv, 'huge')}<div><span class="eyebrow">Your level</span><h2>Level ${lv}</h2><i class="xpb big"><i style="width:${pct}%"></i></i>
         <p class="note">${I.max ? 'You reached the top level.' : `${I.into.toLocaleString('en-US')} of ${I.need.toLocaleString('en-US')} XP to level ${lv + 1}`}</p></div></div>
       <div class="tiles">${tile((econ.xp || 0).toLocaleString('en-US'), 'Lifetime XP')}${tile((econ.wins || 0).toLocaleString('en-US'), 'Winning rounds')}${tile(money(econ.bigWin || 0), 'Biggest win (profit)')}${tile(Card.info().name, 'Altitude Card')}${tile((Ach.T().pts || 0).toLocaleString('en-US'), 'Achievement points')}</div>${Ach.T().pins.length ? `<h4>Pinned achievements</h4><div class="pinrow">${Ach.T().pins.map(id => { const a = E.ACH.find(x => x.id === id); return a ? `<span class="pinb"><img src="${ART['ach-' + Ach.medal(a, Ach.T().got[a.id])]}" alt=""><b>${esc(a.name)}</b><small>${Ach.stepName(a, Ach.T().got[a.id])}</small></span>` : ''; }).join('')}</div>` : ''}<div class="row"><button class="btn-o" id="pf-ach">All achievements</button></div>
       <h4>How XP works</h4><p class="note">Win a round, finish it with more money than you started, and you earn XP: 25 for the win plus about 100 more every time your profit doubles. Higher stakes multiply it: ${PROG.tiers.map(t => `${t.name} ${t.mult}×`).join(', ')}. Losses, pushes and ties earn nothing.</p>
       ${(econ.xplog || []).length ? `<h4>Recent XP</h4><div class="scroll"><table class="t">${econ.xplog.slice(0, 12).map(x => `<tr><td>${GN[x.game] || x.game}</td><td>${x.bonus ? '' : signed$(x.profit || 0)}</td><td class="pos">+${x.xp.toLocaleString('en-US')} XP</td></tr>`).join('')}</table></div>` : ''}`, after: el => { const b = el.querySelector('#pf-ach'); if (b) b.onclick = () => openAchievements(); } },
-    { name: 'Unlocks', html: () => `<div class="unl">${rows.map(r => `<div class="ur${lv >= r.l ? ' open' : ''}">${lvBadge(r.l, 'mini')}<span>${r.name}</span><em>${lv >= r.l ? 'Open' : `${IC_LOCK}${(E.xpToReach(r.l) - (econ.xp || 0)).toLocaleString('en-US')} XP to go`}</em></div>`).join('')}</div>` },
+    { name: 'Rewards', html: () => rewardsHTML(), after: wireRewards },
+    { name: 'Unlocks', html: () => `<div class="unl-open"><p class="note">Every game, table and card you can open, level by level.</p><button class="smc-go" id="pf-climb"><i>${SM_IC.mtn}</i><span>Open the climb</span></button></div>`, after: el => { el.querySelector('#pf-climb').onclick = openUnlocks; } },
   ], tab);
+}
+// Profile backgrounds are the casino's own rendered rooms and machines
+const COS_BG = { summit: 'menu-alpine', main: 'room-main', high: 'room-high', salon: 'room-salon', pres: 'room-pres', dragon: 'sl-bg-dragon', fire: 'sl-bg-fire', goal: 'sl-bg-goal', poker: 'pk-main-L' };
+// Your card as other players see you: background, avatar with its border, name, title and nameplate
+function profCard(c) {
+  c = c || Cos.mine(); const sv = curSave() || {}, tl = Cos.title(c), lv = Prog.level();
+  return `<div class="pcard" style="--bg:url(${ART[COS_BG[c.g] || 'menu-alpine']})"><div class="pcin">${avatarHTML(sv.avatar, 'huge', c)}<div class="pcw">
+    <b class="pcn">${esc(sv.name || 'Player')}</b>${tl ? `<span class="pct">${esc(tl)}</span>` : ''}
+    <span class="pcplate"><span class="plate demo${c.n !== 'classic' ? ' np np-' + c.n : ''}"><span class="avw">${avatarHTML(sv.avatar, '', c)}${lvBadge(lv, 'corner')}</span><span class="pnw"><span class="pn">${esc(sv.name || 'Player')}</span>${tl ? `<small class="ptl">${esc(tl)}</small>` : ''}</span><span class="pc">$1,250</span></span><em>Your seat at the tables</em></span>
+  </div></div></div>`;
+}
+function rewardsHTML() {
+  const c = Cos.mine(), own = Cos.own(); let got = 0, all = 0;
+  for (const k in E.COS) for (const it of E.COS[k]) { all++; if (E.cosOwned(it, own)) got++; }
+  const sample = (k, it) => { const d = Object.assign({}, c, { [k]: it.id }), av = (curSave() || {}).avatar;
+    if (k === 'b') return avatarHTML(av, 'big', d);
+    if (k === 't') return `<span class="rwt">${it.id === 'none' ? '—' : esc(it.name)}</span>`;
+    if (k === 'n') return `<span class="plate demo${it.id !== 'classic' ? ' np np-' + it.id : ''}"><span class="pn">${esc((curSave() || {}).name || 'Player')}</span></span>`;
+    return `<span class="rwbg" style="background-image:url(${ART[COS_BG[it.id]]})"></span>`; };
+  return profCard(c) + `<p class="note rwsum">${got} of ${all} rewards earned. Rewards are only for show: they never change the games. Click one you own to wear it.</p>` +
+    Object.keys(E.COS).map(k => `<h4>${E.COS_TYPES[k]}</h4><div class="rwgrid">${E.COS[k].map(it => { const has = E.cosOwned(it, own), on = c[k] === it.id, pr = has ? 1 : Cos.progress(it);
+      return `<button class="rw${has ? '' : ' lock'}${on ? ' on' : ''} rw-${k}" data-rw="${k}:${it.id}" ${has ? '' : 'aria-disabled="true"'} title="${esc(Cos.how(it))}">
+        <span class="rwp">${sample(k, it)}</span><b>${esc(it.name)}</b><small>${on ? 'Wearing' : has ? 'Owned' : esc(Cos.how(it))}</small>${has ? '' : `<i class="xpb"><i style="width:${Math.floor(pr * 100)}%"></i></i>`}</button>`; }).join('')}</div>`).join('');
+}
+function wireRewards(el) {
+  el.querySelectorAll('[data-rw]').forEach(b => b.onclick = () => { const [k, id] = b.dataset.rw.split(':');
+    if (!Cos.equip(k, id)) { toast(Cos.how(E.cosItem(k, id)) + ' to earn this.'); return; } Snd.click ? Snd.click() : Snd.chip && Snd.chip(1);
+    const pane = b.closest('.tb'); pane.innerHTML = rewardsHTML(); wireRewards(pane); });
+}
+// The climb: every unlock on one left-to-right track with a picture for each, like a game's level track.
+function unlockCard(o) {
+  const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', bac: 'Baccarat', craps: 'Craps', tcp: 'Three Card Poker', rou: 'Roulette', poker: 'Texas Hold’em poker' };
+  if (o.kind === 'game' && o.game === 'slot') { const M = E.SLOT_MACHINES[o.variant]; return { kind: 'Slot machine', title: M.name, sub: `${M.fgName} · Hold & Spin`, img: ART['sl-bg-' + o.variant], over: ART[`sl-${o.variant}-W`], cls: 'cl-slot' }; }
+  if (o.kind === 'game' && o.game === 'bj' && o.variant && o.variant !== 'std') { const V = E.BJ_VARIANTS[o.variant], B = (typeof BJ_GAMES !== 'undefined' ? BJ_GAMES : []).find(x => x.v === o.variant); return { kind: 'Blackjack game', title: V.name, sub: B ? B.blurb : 'A new way to play blackjack', img: ART['cover-bj'], tag: V.name.replace(' Blackjack', ''), cls: 'cl-var' }; }
+  if (o.kind === 'game') return { kind: o.game === 'poker' ? 'New room' : 'New game', title: GNAME[o.game] || o.game, sub: SM_SUB[o.game] || '', img: ART['cover-' + o.game] };
+  if (o.kind === 'tier') { const t = PROG.tiers[o.tier], b = BANDS[o.tier]; return { kind: 'Stakes', title: `${t.name} tables`, sub: `${money(t.min)} minimum · ${t.mult}× XP`, img: ART['room-' + ({ normal: 'main', high: 'high', mega: 'salon', pres: 'pres' })[b]], over: ART['medal-' + b], cls: 'cl-tier' }; }
+  if (o.kind === 'poker') { const T = Poker.PK_TIERS[o.table]; return { kind: 'Poker table', title: `$${T.bb >= 1000 ? (T.sb / 1000).toLocaleString('en-US') + 'K' : T.sb}/$${T.bb >= 1000 ? (T.bb / 1000).toLocaleString('en-US') + 'K' : T.bb} · ${T.name}`, sub: `Buy in ${money(T.min)}–${money(T.max)}`, img: ART['cover-poker'], over: ART['chip-' + (DENOMS.find(d => d.v <= T.bb && ART['chip-' + d.v]) || { v: 1 }).v], cls: 'cl-pk' }; }
+  if (o.kind === 'card') { const C = PROG.card.cards[o.card]; return { kind: 'Altitude Card', title: `${C.name} card`, sub: `${money(C.line)} credit line`, img: null, over: ART['card-' + C.name.toLowerCase()], cls: 'cl-cc' }; }
+  return { kind: '', title: '', sub: '' };
+}
+function openUnlocks() {
+  closeModal(); const old = $('#climb'); if (old) old.remove();
+  const I = Prog.info(), lv = I.level, xp = econ.xp || 0, steps = [];
+  for (let l = 1; l <= 100; l++) { const o = E.unlocksAt(l); if (o.length) steps.push({ l, items: o.map(unlockCard) }); }
+  steps.push({ l: 100, apex: true, items: [{ kind: 'The top', title: 'Apex', sub: 'Level 100: every table in the casino', img: ART['room-pres'], over: ART['medal-pres'], cls: 'cl-tier cl-apex' }] });
+  const next = steps.find(st => st.l > lv);
+  const el = h('div', 'climb'); el.id = 'climb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'The climb: unlocks by level');
+  const card = (st, it) => { const open = lv >= st.l, nx = next && st === next;
+    return `<article class="cl-c ${it.cls || ''}${open ? ' is-open' : ''}${nx ? ' is-next' : ''}${!open && !nx ? ' is-lock' : ''}">
+      <div class="cl-im">${it.img ? `<img class="bg" src="${it.img}" alt="" draggable="false">` : ''}${it.over ? `<img class="ov" src="${it.over}" alt="" draggable="false">` : ''}${it.tag ? `<span class="cl-tag">${esc(it.tag)}</span>` : ''}
+        ${open ? '<span class="cl-st ok">✓ Unlocked</span>' : nx ? '<span class="cl-st nx">Next</span>' : `<span class="cl-st lk">${IC_LOCK}</span>`}</div>
+      <div class="cl-tx"><small>${esc(it.kind)}</small><b>${esc(it.title)}</b><span>${esc(it.sub)}</span></div></article>`; };
+  el.innerHTML = `<div class="cl-bg"></div><header class="cl-h"><div><small class="sm-eyb">The climb</small><h2>Level ${lv} <em>· ${(lv * 100).toLocaleString('en-US')} m</em></h2>
+      <p>${next ? `Next unlock at level ${next.l}: <b>${esc(next.items[0].title)}</b> · ${(E.xpToReach(next.l) - xp).toLocaleString('en-US')} XP to go` : 'Everything is unlocked.'}</p></div>
+      <div class="cl-nav"><button class="cl-arr" data-d="-1" aria-label="Scroll left">‹</button><button class="cl-arr" data-d="1" aria-label="Scroll right">›</button><button class="cl-x" aria-label="Close">✕</button></div></header>
+    <div class="cl-track" tabindex="0">${steps.map(st => `<section class="cl-step${lv >= st.l ? ' is-open' : ''}${next && st === next ? ' is-next' : ''}" data-l="${st.l}">
+        <div class="cl-cards">${st.items.map(it => card(st, it)).join('')}</div>
+        <div class="cl-node"><span class="cl-line"></span>${lvBadge(st.l, 'node')}<b>Level ${st.l}</b>${next && st === next && !I.max ? `<i class="xpb"><i style="width:${Math.floor(Math.max(0, Math.min(1, (xp - E.xpToReach(lv)) / Math.max(1, E.xpToReach(st.l) - E.xpToReach(lv)))) * 100)}%"></i></i>` : ''}</div></section>`).join('')}
+      <div class="cl-end"></div></div>`;
+  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('in'));
+  const tr = el.querySelector('.cl-track'), close = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 260); document.removeEventListener('keydown', key); };
+  const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { tr.scrollBy({ left: (e.key === 'ArrowRight' ? 1 : -1) * tr.clientWidth * .6, behavior: 'smooth' }); e.preventDefault(); } };
+  document.addEventListener('keydown', key); el.querySelector('.cl-x').onclick = close;
+  el.querySelectorAll('.cl-arr').forEach(b => b.onclick = () => tr.scrollBy({ left: +b.dataset.d * tr.clientWidth * .7, behavior: 'smooth' }));
+  tr.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { tr.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  let drag = null; // drag to scroll with a mouse; touch scrolls natively
+  tr.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; drag = { x: e.clientX, s: tr.scrollLeft, moved: false }; });
+  addEventListener('pointermove', e => { if (!drag) return; const d = e.clientX - drag.x; if (Math.abs(d) > 4) drag.moved = true; tr.scrollLeft = drag.s - d; });
+  addEventListener('pointerup', () => { drag = null; });
+  const opens = el.querySelectorAll('.cl-step.is-open'), focus = el.querySelector('.cl-step.is-next') || opens[opens.length - 1];
+  if (focus) tr.scrollLeft = Math.max(0, focus.offsetLeft - tr.clientWidth * (innerWidth < 700 ? .06 : .3));
 }
 const signed$ = n => (n >= 0 ? '+' : '−') + money(Math.abs(n));
 // The 1.18 welcome: shown once per save after the fresh start.
@@ -5443,7 +5769,7 @@ class TestConn {
   on(h) { this.handlers.add(h); return this; }
   emit(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => { for (const h of this.handlers) h(c); }, 0); }
   open() { const p = profile(); this.pid = p.pid; if (!TEST_LOBBY) TEST_LOBBY = new Host.Lobby(Host.realClock, {}); this.lobby = TEST_LOBBY;
-    setTimeout(() => { this.status = 'online'; for (const h of this.handlers) h({ t: '_status', status: 'online' }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level() }, p), m => { if (!this.closed) this.emit(m); }); }, 30); return this; }
+    setTimeout(() => { this.status = 'online'; for (const h of this.handlers) h({ t: '_status', status: 'online' }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level() }, p, { cos: Cos.mine() }), m => { if (!this.closed) this.emit(m); }); }, 30); return this; }
   send(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => this.lobby && !this.closed && this.lobby.handle(this.pid, c), 0); }
   close() { this.closed = true; this.status = 'offline'; }
 }
@@ -5826,7 +6152,7 @@ const AVATARS = [
   { n: 'Whale', a: ['#16a5a5', '#03383f'], c: 5, s: `<path d="M18 58c0-15 18-22 36-18 12 3 18 10 26 4l7-6-2 18c-6 14-24 19-40 17-15-1-27-6-27-15z" fill="${W_}"/><circle cx="32" cy="55" r="2.6" fill="#03383f"/><path d="M28 65c6 3 14 3 20 0" fill="none" stroke="#03383f" stroke-width="2" stroke-linecap="round"/><path d="M42 36V24M42 26c-4-4-8-4-11-2M42 26c4-4 8-4 11-2" fill="none" stroke="${G_}" stroke-width="3" stroke-linecap="round"/>` },
   { n: 'Poker face', a: ['#f0a63a', '#7a3e00'], c: 4, s: `<circle cx="50" cy="52" r="30" fill="#ffd88a"/><path d="M22 44h56v4c0 10-8 14-15 12-6-2-8-8-9-11h-8c-1 3-3 9-9 11-7 2-15-2-15-12z" fill="#111"/><path d="M28 48l6-3M60 48l6-3" stroke="#fff" stroke-width="2" opacity=".6"/><path d="M40 70h20" stroke="#6a3a00" stroke-width="3.5" stroke-linecap="round"/>` },
 ];
-function avatarHTML(av, cls = '') { av = av || {}; const A = AVATARS[av.i | 0] || AVATARS[0]; return `<span class="av ${cls}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg></span>`; }
+function avatarHTML(av, cls = '', cos) { av = av || {}; const A = AVATARS[av.i | 0] || AVATARS[0], bd = cos && cos.b && cos.b !== 'none' ? ' bd bd-' + cos.b : ''; return `<span class="av ${cls}${bd}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg></span>`; }
 const avatarOf = i => ({ i, c: (AVATARS[i] || AVATARS[0]).c });
 function escrow() { return store.get('escrow', null); }
 function setEscrow(amount, where) { store.set('escrow', amount > 0 ? { amount: m2(amount), where, at: Date.now() } : null); if (DESKTOP) pushSave(true); } // chips at a table are written to disk at once
@@ -5838,7 +6164,7 @@ class LocalConn {
   on(h) { this.handlers.add(h); return this; }
   // Copy every message, exactly like the network does, so the page never shares objects with the host it's talking to.
   emit(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => { for (const h of this.handlers) h(c); }, 0); }
-  open() { const p = profile(); this.pid = p.pid; this.lobby = new Host.Lobby(Host.realClock, { allowSolo: true }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level() }, p), m => this.emit(m)); return this; }
+  open() { const p = profile(); this.pid = p.pid; this.lobby = new Host.Lobby(Host.realClock, { allowSolo: true }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level() }, p, { cos: Cos.mine() }), m => this.emit(m)); return this; }
   send(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => this.lobby && this.lobby.handle(this.pid, c), 0); }
   close() { if (this.lobby) this.lobby.disconnect(this.pid); this.lobby = null; this.closed = true; }
 }
@@ -5854,7 +6180,7 @@ class NetConn {
     this.wakeT = setTimeout(() => { if (this.status === 'connecting' || this.status === 'reconnecting') this.setStatus('waking'); }, 4000);
     ws.onopen = () => {
       clearTimeout(this.wakeT); this.tries = 0; const p = profile();
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, pid: p.pid, secret: p.secret, name: p.name, avatar: p.avatar, lvl: Prog.level() }));
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, pid: p.pid, secret: p.secret, name: p.name, avatar: p.avatar, lvl: Prog.level(), cos: Cos.mine() }));
       this.setStatus('online'); for (const m of this.q.splice(0)) ws.send(JSON.stringify(m));
       clearInterval(this.pingT); this.pingT = setInterval(() => this.send({ t: 'ping' }), 20000);
     };
@@ -5881,7 +6207,7 @@ const Net = {
   },
   onMsg(m, conn) {
     const mine = this.view && this.view.conn === conn;
-    const xevs = m && m.t === 'ev' ? m.evs : Array.isArray(m) ? m : null; if (xevs) for (const e of xevs) { if (e && e.t === 'xp') Prog.award(e); if (e && e.t === 'ach') Ach.onEvent(e); }
+    const xevs = m && m.t === 'ev' ? m.evs : Array.isArray(m) ? m : null; if (xevs && !(mine && !this.view.dead)) creditRewards(xevs); // a table credits them when it shows that moment
     switch (m.t) {
       case '_status': if (conn === this.conn) { this.status = m.status; renderOnline(); } if (mine) this.view.netStatus(m.status); return;
       case 'welcome': return this.onWelcome(m, conn);
@@ -5974,7 +6300,7 @@ const Net = {
     const c = this.online(); this.seat({ set: Object.assign({}, chips), cash: 0 }, c, { t: 'join', code: o.code, id: o.id }); toast('Finding the table…', true);
   },
 };
-function hideTable() { const w = $('#tableWrap'); w.classList.add('hidden'); w.innerHTML = ''; $('#chat') && $('#chat').remove(); S.game = null; document.title = 'Altitude Casino'; }
+function hideTable() { const w = $('#tableWrap'); w.classList.add('hidden'); w.innerHTML = ''; $('#chat') && $('#chat').remove(); S.game = null; document.body.classList.remove('attable'); document.title = 'Altitude Casino'; }
 
 /* =====================================================================
    Table view: draws whatever the table host reports. It never decides an outcome.
@@ -6021,7 +6347,7 @@ class TableView {
     this.shoe = snap.shoe; this.snap = snap;
   }
   mount() {
-    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'room-' + this.tier;
+    S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'room-' + this.tier;
     S.el = h('div', 'tier-' + this.tier); S.el.id = 'stage'; wrap.appendChild(S.el); S.el.dataset.o = ''; S.orient = S.orient || 'L';
     S.ui = h('div', 'ui tier-' + this.tier); wrap.appendChild(S.ui);
     this.build(); if (!this.solo) this.buildChat();
@@ -6030,7 +6356,7 @@ class TableView {
     this.loop = setInterval(() => this.tick(), 250);
     if (this.snap.fresh && this.game === 'bj') this.say('New shoe — place your bets', 2200); else this.say(this.solo ? 'Place your bets' : `Welcome to ${this.t.name}`, 2000);
   }
-  destroy() { clearInterval(this.loop); clearTimeout(this._leaveT); this.dead = true; const c = $('#chat'); if (c) c.remove(); if (this._offMenu) document.removeEventListener('pointerdown', this._offMenu); }
+  destroy() { clearInterval(this.loop); clearTimeout(this._leaveT); if (!this.dead) creditRewards(this.q || []); this.dead = true; const c = $('#chat'); if (c) c.remove(); if (this._offMenu) document.removeEventListener('pointerdown', this._offMenu); }
   send(m) { this.conn.send(m); }
   act(a, extra) { const m = Object.assign({ t: 'act', a }, extra || {}); if (!this.solo) { const lk = JSON.stringify(this.lookNow()); if (lk !== this.lookSent) { m.look = JSON.parse(lk); this.lookSent = lk; } } this.send(m); }
   // ---------- chip colors everyone sees ----------
@@ -6117,8 +6443,8 @@ class TableView {
   async on(e) {
     // balances: your bets come off as you place them; from the deal until the round settles, winnings wait
     if (e.t === 'round') { this.jpStart(e); this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(e.chips && p.pid in e.chips ? e.chips[p.pid] : p.chips); this.roundLooks = JSON.parse(JSON.stringify(this.looks)); }
-    if (e.t === 'xp') { const a = e.awards && e.awards[this.me]; if (a) xpFloat(a.xp); return; }
-    if (e.t === 'ach') { setTimeout(() => Ach.show(), 700); return; }
+    if (e.t === 'xp') { Prog.award(e); const a = e.awards && e.awards[this.me]; if (a) xpFloat(a.xp); return; }
+    if (e.t === 'ach') { Ach.onEvent(e); setTimeout(() => Ach.show(), 700); return; }
     if (e.t === 'side' || e.t === 'settle') this.sessSide(e);
     if (e.t === 'end' && e.wageredBy && e.wageredBy[this.me] > 0 && this.sess) this.sess.hands++;
     switch (e.t) {
@@ -6157,7 +6483,7 @@ class TableView {
       <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
       <div class="hmw"><button class="hb" data-k="menu" aria-haspopup="true" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
         <div class="hmenu hidden" role="menu">${items.map(([k, ic, l]) => `<button role="menuitem" data-k="${k}" class="${k === 'count' && settings.count ? 'on' : ''}">${ic}<span>${l}</span>${k === 'count' ? '<i class="tg"></i>' : ''}</button>`).join('')}</div></div>
-      <div class="mecard">${avatarHTML(me.avatar, 'big')}<div><b class="mn">${esc(me.name)}</b><span class="bank"><b id="bankv"></b><em>chips</em></span><span class="cashv">Cash <b id="cashv"></b></span></div></div>`;
+      <div class="mecard">${avatarHTML(me.avatar, 'big', Cos.mine())}<div><b class="mn">${esc(me.name)}</b><span class="bank"><b id="bankv"></b><em>chips</em></span><span class="cashv">Cash <b id="cashv"></b></span></div></div>`;
     hud.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k !== 'menu') this.menu(false); this.hudClick(b.dataset.k, b); });
     this.hudEl = hud; this._offMenu = e => { if (!e.target.closest('.hmw')) this.menu(false); }; document.addEventListener('pointerdown', this._offMenu);
     return hud;
@@ -6393,8 +6719,8 @@ class TableView {
     if (!this._relaying) this.seatCountChanged();
     for (let i = 0; i < this.plates.length; i++) {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
-      el.className = 'plate' + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
-      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `<span class="avw">${avatarHTML(p && p.avatar)}${p && p.lvl ? lvBadge(p.lvl, 'corner') : ''}</span><span class="pn">${esc(p ? p.name : '…')}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
+      const pc = p && p.cos; el.className = 'plate' + (pc && pc.n && pc.n !== 'classic' ? ' np np-' + pc.n : '') + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
+      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `<span class="avw">${avatarHTML(p && p.avatar, '', pc)}${p && p.lvl ? lvBadge(p.lvl, 'corner') : ''}</span><span class="pnw"><span class="pn">${esc(p ? p.name : '…')}</span>${Cos.title(pc) ? `<small class="ptl">${esc(Cos.title(pc))}</small>` : ''}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
       el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : '';
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
       // Only seats with someone in them are drawn; open seats appear only while you're standing, so you can sit.
@@ -9488,7 +9814,7 @@ function bankDeposit(amount) {
 function updateSave(id, name, ai) {
   const m = saves.list.find(x => x.id === id); if (!m) return;
   m.name = Host.cleanName(name); m.avatar = avatarOf(ai); raw.set('saves', saves);
-  if (id === SLOT) { const p = profile(); if (Net.conn && Net.status === 'online') Net.conn.send({ t: 'profile', name: p.name, avatar: p.avatar }); }
+  if (id === SLOT) { const p = profile(); if (Net.conn && Net.status === 'online') Net.conn.send({ t: 'profile', name: p.name, avatar: p.avatar, lvl: Prog.level(), cos: Cos.mine() }); }
 }
 function wipeSave(id, what) { // 'stats', 'money' or 'all'
   if (what !== 'money') raw.set(`s.${id}.stats`, freshStats());
@@ -9791,7 +10117,7 @@ class SlotView {
   myChips() { return 0; }
   updBank() { this.shownCash = wallet; this.renderCash(); }
   mount() {
-    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'slotwrap';
+    S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'slotwrap';
     const M = this.M, el = h('div', 'slotroom sm-' + this.m); el.style.setProperty('--bg', `url(${ART['sl-bg-' + this.m]})`); this.el = el; S.el = el; wrap.appendChild(el);
     el.innerHTML = `<div class="sbar">
         <button class="hb" data-k="lobby" aria-label="Back to the lobby">${IC.back}<span class="t">Lobby</span></button>
@@ -9824,11 +10150,16 @@ class SlotView {
   randomGrid() { const R = E.slotReels(this.M).base, g = []; for (let r = 0; r < 5; r++) { const s = R[r], p = Math.floor(Math.random() * s.length); for (let y = 0; y < 3; y++) g.push(s[(p + y) % s.length] === 'O' ? 'P4' : s[(p + y) % s.length]); } return g; }
   // ---------- layout: the cabinet grows to fit the screen; phones held sideways get side panels ----------
   fit() {
-    const vw = innerWidth, vh = innerHeight, wide = vw / vh > 1.25, el = this.el; if (!el) return;
-    el.classList.toggle('wide', wide); const rows = this.rows || 3, pots = this.M.pots ? 1 : 0; el.style.setProperty('--rows', rows);
+    const vw = innerWidth, vh = innerHeight, land = vw / vh > 1.25, el = this.el; if (!el) return;
+    // a computer screen: a real cabinet (jackpots across the top, controls along the bottom); a phone on its side has
+    // no height to spare, so its jackpots and controls go to the sides
+    const cabl = land && vh >= 600, wide = land && !cabl;
+    el.classList.toggle('wide', wide); el.classList.toggle('cabl', cabl); const rows = this.rows || 3, pots = this.M.pots ? 1 : 0; el.style.setProperty('--rows', rows);
     const side = wide ? Math.max(150, Math.min(270, vw * .2)) : 0;
     let c, ch;
-    if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
+    const dkz = cabl ? Math.max(1, Math.min(1.45, vh / 960, vw / 1500)) : 1; el.style.setProperty('--dkz', dkz.toFixed(3));
+    if (cabl) { c = Math.min((vw - 80) / 5.2, (vh - 66 - 210 * dkz - vh * .04) / (rows + 1.45 + pots)); c = Math.max(40, Math.min(c, 210)); ch = c; }
+    else if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
     else { // upright: the reels take the width; symbols grow taller into the spare height
       c = Math.max(40, Math.min((vw - 14) / 5.2, 150)); const over = c * (.62 + .5 + .5 + .3 + .5 + pots) + 52 + 128 + 30;
       ch = Math.max(c, Math.min(c * 1.32, (vh - over) / rows));
@@ -9998,19 +10329,18 @@ class SlotView {
     Snd.jackpot(false); await this.banner('HOLD & SPIN', H.mods && Object.keys(H.mods).length ? Object.keys(H.mods).map(k => SL_MOD[k][0]).join(' · ') : `${H.respins} respins · every new ${this.orbWord()} resets them`, 'hs', 1700);
     const rows = H.rows, g = this.hsEl; this.rows = rows; this.fit();
     g.style.setProperty('--rows', rows); g.classList.remove('hidden'); this.reelsEl.classList.add('dim'); this.el.classList.add('inhs');
-    const cells = H.init.slice(); const put = (k, o, fresh) => { const c = g.children[k]; c.className = 'hcell full' + (fresh ? ' pop' : '') + (o.j ? ' jpc j-' + o.j : '') + (o.burst ? ' goldc' : ''); c.innerHTML = this.orbInner(o); };
+    const cells = H.init.slice(); const put = (k, o, fall) => { const c = g.children[k]; c.className = 'hcell full' + (o.j ? ' jpc j-' + o.j : '') + (o.burst ? ' goldc' : ''); c.innerHTML = `<div class="hdrop">${this.orbInner(o)}</div>`; if (fall) this.drop(c); };
     g.innerHTML = Array.from({ length: 5 * rows }, () => '<div class="hcell"></div>').join('');
     // in the grid, cells run reel by reel (column-major): place them with CSS grid order
     [...g.children].forEach((c, k) => { c.style.gridColumn = (Math.floor(k / rows) + 1); c.style.gridRow = (k % rows + 1); });
-    cells.forEach((o, k) => o && put(k, o));
+    // the fireballs that started it drop into their spots one after another, reel by reel
+    for (let k = 0; k < cells.length; k++) if (cells[k]) { put(k, cells[k], true); await this.wait(110); }
     const lamps = n => this.msg('Respins left', '●'.repeat(n) + '○'.repeat(Math.max(0, H.respins - n)));
-    lamps(H.respins); await this.wait(500);
+    lamps(H.respins); await this.wait(650);
+    const decoy = SL_ART(this.m, this.m === 'fire' ? 'Or' : 'O');
     for (const st of H.steps) {
-      [...g.children].forEach(c => { if (!c.classList.contains('full')) c.classList.add('roll'); }); Snd.burst(0, { f0: 900, f1: 1600, q: 1, dur: .3, gain: .03 });
-      await this.wait(650);
-      [...g.children].forEach(c => c.classList.remove('roll'));
-      for (const [k, o] of st.land) { put(k, o, true); this.orbSound(); if (o.j) { this.flashJp(o.j); } await this.wait(220); if (o.burst) await this.burst(o, k); }
-      lamps(st.left); if (st.land.length) await this.wait(300);
+      await this.respin(g, st.land, put, decoy, async (k, o) => { if (o.j) this.flashJp(o.j); if (o.burst) await this.burst(o, k); });
+      lamps(st.left); await this.wait(st.land.length ? 420 : 260);
     }
     await this.wait(400);
     if (H.full) { this.flashJp('grand'); Snd.jackpot(true); await this.banner(this.m === 'goal' ? 'GOAL!!!' : 'GRAND!', `Every spot filled · ${money(this.hitAmount(H))}`, 'grand', 2600); }
@@ -10027,6 +10357,34 @@ class SlotView {
     g.classList.add('hidden'); g.innerHTML = ''; this.reelsEl.classList.remove('dim'); this.el.classList.remove('inhs'); this.rows = 3; this.fit();
     this.msg('Hold & Spin win', money(H.mult * this.bet)); await this.wait(900);
   }
+  // A respin: every empty spot spins like its own little reel (symbols falling past), the spots stop one at a time,
+  // reel by reel, and a prize that lands drops into its spot under gravity, squashes on impact and settles.
+  async respin(g, land, put, decoy, after) {
+    const L = new Map(land), empty = [...g.children].map((c, k) => [c, k]).filter(([c]) => !c.classList.contains('full'));
+    const strip = Array.from({ length: 6 }, (_, i) => `<i>${i % 3 === 1 ? `<img src="${decoy}" alt="" draggable="false">` : ''}</i>`).join('');
+    for (const [c] of empty) { c.classList.add('spinning'); c.innerHTML = `<div class="hwin"><div class="hstrip">${strip}</div></div>`;
+      const st = c.querySelector('.hstrip'); st._a = st.animate([{ transform: 'translateY(-50%)' }, { transform: 'translateY(0)' }], { duration: 230 + Math.random() * 50, iterations: Infinity }); }
+    Snd.burst(0, { f0: 900, f1: 1600, q: 1, dur: .3, gain: .03 });
+    await this.wait(480);
+    for (const [c, k] of empty) {
+      const st = c.querySelector('.hstrip'); if (st && st._a) st._a.cancel(); c.classList.remove('spinning'); const o = L.get(k);
+      if (o) { put(k, o, true); await this.wait(150); if (after) await after(k, o); }
+      else { c.innerHTML = ''; c.animate([{ transform: 'translateY(-3%)' }, { transform: 'none' }], { duration: 120, easing: 'cubic-bezier(.2,.8,.3,1)' }); await this.wait(55); }
+    }
+  }
+  // The ball comes in from above the window and falls down its reel, past the spots above, to land in its own spot.
+  drop(c) {
+    const d = c.querySelector('.hdrop'); if (!d) return;
+    const h = c.offsetHeight || 80, fall = c.offsetTop + h + 8, rowsFell = fall / h;          // distance in spots
+    const T = Math.max(220, (250 + 120 * Math.sqrt(rowsFell)) * this.pace * (this.hurry ? .4 : 1)), hit = .62;
+    c.classList.add('falling');
+    d.animate([
+      { transform: `translateY(${-fall}px)`, easing: 'cubic-bezier(.5,0,1,.6)' },                     // gravity: slow start, speeding up
+      { transform: 'translateY(0) scale(1.08,.86)', offset: hit, easing: 'cubic-bezier(0,.6,.4,1)' },   // hits the bottom of its spot and squashes
+      { transform: `translateY(${-h * .1}px) scale(.97,1.04)`, offset: .82, easing: 'cubic-bezier(.6,0,1,.6)' }, // a small bounce
+      { transform: 'translateY(0) scale(1)' }], { duration: T });
+    setTimeout(() => { if (this.dead) return; c.classList.remove('falling', 'land'); this.orbSound(); void c.offsetWidth; c.classList.add('land'); }, T * hit);
+  }
   hitAmount(H) { return (H.grandMult || 0) * this.bet; }
   orbWord() { return { dragon: 'fireball', fire: 'firecracker', goal: 'boost orb' }[this.m]; }
   flashJp(j) { const p = this.el.querySelector('.jpl.j-' + j); if (p) { p.classList.remove('flash'); void p.offsetWidth; p.classList.add('flash'); } }
@@ -10034,9 +10392,9 @@ class SlotView {
   async burst(o, k) {
     const B = o.burst; Snd.jackpot(true); await this.banner('FORTUNE BURST', 'A golden firecracker!', 'gold', 1500);
     const ov = h('div', 'fburst'); ov.innerHTML = `<div class="fbh">FORTUNE BURST</div><div class="fbg">${Array.from({ length: 9 }, () => '<div class="hcell"></div>').join('')}</div><div class="fbm"></div>`; this.fxEl.appendChild(ov);
-    const gg = ov.querySelector('.fbg'), put = (i, x, fresh) => { const c = gg.children[i]; c.className = 'hcell full' + (fresh ? ' pop' : '') + (x.j ? ' jpc j-' + x.j : ''); c.innerHTML = `<img src="${SL_ART('fire', 'Oy')}" alt="">${this.orbLabel(x)}`; };
-    for (const [i, x] of B.first) { put(i, x, true); this.orbSound(); await this.wait(250); }
-    for (const st of B.steps) { [...gg.children].forEach(c => { if (!c.classList.contains('full')) c.classList.add('roll'); }); await this.wait(600); [...gg.children].forEach(c => c.classList.remove('roll')); for (const [i, x] of st.land) { put(i, x, true); this.orbSound(); await this.wait(220); } ov.querySelector('.fbm').textContent = 'Respins left ' + '●'.repeat(st.left); }
+    const gg = ov.querySelector('.fbg'), put = (i, x, fall) => { const c = gg.children[i]; c.className = 'hcell full' + (x.j ? ' jpc j-' + x.j : ''); c.innerHTML = `<div class="hdrop"><img src="${SL_ART('fire', 'Oy')}" alt="">${this.orbLabel(x)}</div>`; if (fall) this.drop(c); };
+    for (const [i, x] of B.first) { put(i, x, true); await this.wait(150); }
+    for (const st of B.steps) { await this.respin(gg, st.land, put, SL_ART('fire', 'Oy')); ov.querySelector('.fbm').textContent = 'Respins left ' + '●'.repeat(st.left); }
     if (B.full) { this.flashJp('major'); await this.banner('MAJOR!', 'Fortune Burst filled', 'jp j-major', 1800); }
     ov.querySelector('.fbm').textContent = 'Fortune Burst: ' + money(B.mult * this.bet); Snd.win(); await this.wait(1400);
     ov.classList.add('out'); setTimeout(() => ov.remove(), 400);
@@ -10144,7 +10502,7 @@ class PokerView {
   holeXY(i) { const L = this.L(), v = this.slot(i), p = this.seatXY(i); if (v === 0) return { x: p.x, y: p.y - (L.pos ? 215 : 172) }; if (L.pos) return { x: p.x, y: p.y + (v === 4 ? 112 : -118) }; return v === 4 ? { x: p.x - 160, y: p.y + 6 } : { x: p.x + (v < 4 ? 46 : -46), y: p.y - 54 }; }
   // ---------- building the room ----------
   mount() {
-    S.game = this; const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'pkwrap room-' + (this.look === 'salon' ? 'salon' : this.look);
+    S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'pkwrap room-' + (this.look === 'salon' ? 'salon' : this.look);
     const el = h('div', 'pkroom look-' + this.look); this.el = el; S.el = el; wrap.appendChild(el);
     const R = this.r;
     el.innerHTML = `<div class="pkbar">
@@ -10171,7 +10529,7 @@ class PokerView {
     if (!(this.myChips() > 0)) setTimeout(() => this.addChips(true), 600);
     this.trackEscrow();
   }
-  destroy() { this.dead = true; clearInterval(this.tick); clearTimeout(this._leaveT); const c = $('#chat'); if (c) c.remove(); }
+  destroy() { if (!this.dead) creditRewards(this.q || []); this.dead = true; clearInterval(this.tick); clearTimeout(this._leaveT); const c = $('#chat'); if (c) c.remove(); }
   fit() {
     if (!this.el) return; const vw = innerWidth, vh = innerHeight, o = vw / vh < .9 ? 'P' : 'L';
     if (o !== this.o) { this.o = o; this.el.dataset.o = o; if (this.layer) this.drawAll(); }
@@ -10199,9 +10557,9 @@ class PokerView {
   seatHTML(i) {
     const s = this.seats[i];
     if (!s) return this.inHand() || this.mySeat() < 0 ? '<div class="pempty dim"></div>' : '<div class="pempty"><span>Open seat</span></div>';
-    const me = s.pid === this.me, av = avatarHTML(s.avatar, 'big');
-    return `<div class="pplate${me ? ' me' : ''}"><div class="pav">${av}<svg class="pring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/></svg></div>
-      <div class="pinfo"><b class="pn">${s.lvl ? lvBadge(s.lvl, 'mini') : ''}${esc(s.name)}</b><span class="ps">${s.sitout ? (s.stack > 0 ? 'Sitting out' : 'Busted') : money(s.stack)}</span></div>${s.bot ? '<i class="ptag" title="One of the casino\'s regulars (a computer player)">AI</i>' : ''}${!s.connected ? '<i class="ptag off">away</i>' : ''}</div>
+    const me = s.pid === this.me, av = avatarHTML(s.avatar, 'big', s.cos), np = s.cos && s.cos.n && s.cos.n !== 'classic' ? ' np np-' + s.cos.n : '', tl = Cos.title(s.cos);
+    return `<div class="pplate${me ? ' me' : ''}${np}"><div class="pav">${av}<svg class="pring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/></svg></div>
+      <div class="pinfo"><b class="pn">${s.lvl ? lvBadge(s.lvl, 'mini') : ''}${esc(s.name)}</b>${tl ? `<small class="ptl">${esc(tl)}</small>` : ''}<span class="ps">${s.sitout ? (s.stack > 0 ? 'Sitting out' : 'Busted') : money(s.stack)}</span></div>${s.bot ? '<i class="ptag" title="One of the casino\'s regulars (a computer player)">AI</i>' : ''}${!s.connected ? '<i class="ptag off">away</i>' : ''}</div>
       <div class="pact"></div><div class="pbub"></div><div class="pdesc"></div>`;
   }
   renderSeats() {
@@ -10363,7 +10721,7 @@ class PokerView {
         setTimeout(() => { if (this.hand === H) { this.board.querySelectorAll('.bslot').forEach(s => s.classList.remove('best')); } }, 2500);
         return 200;
       }
-      case 'xp': { const a = e.awards && e.awards[this.conn.pid || profile().pid]; if (a) xpFloat(a.xp); return 0; }
+      case 'xp': { Prog.award(e); const a = e.awards && e.awards[this.conn.pid || profile().pid]; if (a) xpFloat(a.xp); return 0; }
       case 'hist': this.hist.unshift(e.rec); this.hist.length = Math.min(this.hist.length, 30); return 0;
       default: return 0;
     }
@@ -10660,13 +11018,13 @@ function renderLobby() {
   L.innerHTML = `<div class="lob sum">
     <header class="sm-nav sm-glass">
       <div class="sm-brand"><i>${SM_IC.mtn}</i><span>ALTITUDE</span></div>
-      <nav class="sm-links"><button class="on" data-go="top">Home</button><button data-go="floor">Tables</button><button data-go="slots">Slots</button><button data-go="poker">Poker</button><button data-go="live">Live<i class="sm-ld"></i></button><button id="lach">Rewards</button><button id="atm">Bank</button></nav>
+      <nav class="sm-links"><button class="on" data-go="top">Home</button><button data-go="floor">Tables</button><button data-go="slots">Slots</button><button data-go="poker">Poker</button><button data-go="live">Live<i class="sm-ld"></i></button><button id="lach">Achievements</button><button data-go="prof">Profile</button><button id="atm">Bank</button></nav>
       <div class="sm-sp"></div>
       ${escrow() ? `<div class="sm-cur esc" title="Chips you left at a table"><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}
       <button class="sm-cur" id="cashier" title="Cashier: buy chips, cash out, daily bonus"><img src="${ART['chip-1000']}" alt=""><span><small>Cash</small><b>${money(wallet)}</b></span><i>${SM_IC.plus}</i></button>
       <button class="sm-cur c2" id="cashier2" title="Your chips"><img src="${ART['chip-25']}" alt=""><span><small>Chips</small><b>${money(chipsTotal(chips))}</b></span></button>
       <div class="sm-ib"><button class="hb" id="lstats" title="Stats" aria-label="Stats">${IC.stats}</button><button class="hb" id="lopts" title="Options" aria-label="Options">${IC.set}</button>${DESKTOP ? `<button class="hb" id="llaunch" title="Back to the Altitude Launcher" aria-label="Launcher"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button class="hb" id="lfull" title="Full screen (F11)" aria-label="Full screen">${IC.full}</button><button class="hb" id="lquit" title="Quit" aria-label="Quit">✕</button>` : ''}</div>
-      <button class="sm-me" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big')}${lvBadge(lv, 'corner')}</button>
+      <button class="sm-me" id="lme" title="Switch or edit saves">${avatarHTML(me.avatar, 'big', Cos.mine())}${lvBadge(lv, 'corner')}</button>
     </header>
     ${DESKTOP ? '<div id="upd" class="upd hidden" role="status" aria-live="polite"></div>' : ''}
     <section class="sm-main">
@@ -10691,7 +11049,7 @@ function renderLobby() {
     <section class="sm-tray sm-glass" aria-label="Your chips"><div class="mt-h"><b>Your chips</b><span>${chipCount(chips) ? `${chipCount(chips)} chips · ${money(chipsTotal(chips))}` : ''}</span></div>
       ${chipCount(chips) ? trayHTML(chips) : `<p class="note">No chips yet. Bring cash to a table and the dealer changes it, or visit the <button class="linkbtn" id="tcash">Cashier</button>.</p>`}</section>
     <p class="foot">${DESKTOP && APP.version ? `Altitude Casino ${APP.version} · <button class="linkbtn" id="lcheck">Check for updates</button><br>` : ''}${DESKTOP ? 'F11 full screen · Esc closes panels · progress saves automatically. ' : ''}Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel, tables and the mountain rendered in-house. For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).</p>
-    <nav class="sm-tabbar sm-glass"><button class="on" data-go="top">${SM_IC.home}<span>Home</span></button><button data-go="floor">${SM_IC.cards}<span>Games</span></button><button data-go="live">${SM_IC.live}<span>Live</span></button><button data-go="ach">${SM_IC.trophy}<span>Rewards</span></button><button data-go="bank">${SM_IC.bank}<span>Bank</span></button></nav>
+    <nav class="sm-tabbar sm-glass"><button class="on" data-go="top">${SM_IC.home}<span>Home</span></button><button data-go="floor">${SM_IC.cards}<span>Games</span></button><button data-go="live">${SM_IC.live}<span>Live</span></button><button data-go="ach">${SM_IC.trophy}<span>Achievements</span></button><button data-go="bank">${SM_IC.bank}<span>Bank</span></button><button data-go="prof" class="sm-tbme">${avatarHTML(me.avatar, '', Cos.mine())}<span>Profile</span></button></nav>
   </div>`;
   const play = k => { settings.lastGame = k; save(); return k === 'slots' ? openSlots() : k === 'poker' ? openPoker() : openSetup({ game: k, mode: mode === 'multi' ? 'host' : 'solo' }); };
   L.querySelector('#lcont').onclick = () => play(last.k);
@@ -10700,7 +11058,7 @@ function renderLobby() {
   const ln = L.querySelector('#lnear'); if (ln) ln.onclick = () => openAchievements(near.a.cat);
   L.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const g = b.dataset.go;
     if (g === 'top') L.scrollTo({ top: 0, behavior: 'smooth' }); else if (g === 'floor') $('#floor').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    else if (g === 'slots') play('slots'); else if (g === 'poker') play('poker'); else if (g === 'ach') openAchievements(); else if (g === 'bank') openBank();
+    else if (g === 'slots') play('slots'); else if (g === 'poker') play('poker'); else if (g === 'ach') openAchievements(); else if (g === 'bank') openBank(); else if (g === 'prof') openProfile();
     else if (g === 'live') { settings.mode = 'multi'; save(); renderLobby(); setTimeout(() => { const o = $('.sm-online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); } });
   L.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; save(); renderLobby(); if (settings.mode === 'multi') setTimeout(() => { const o = $('.sm-online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); });
   L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = L.scrollTop; renderLobby(); L.scrollTop = y; });

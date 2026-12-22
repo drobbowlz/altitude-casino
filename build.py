@@ -64,7 +64,24 @@ head=('<meta name="theme-color" content="#120c08"><meta name="apple-mobile-web-a
       '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Altitude">'
       '<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">'
       '<script>window.__WEB=true;window.__VERSION=%s;</script>') % _j.dumps(ver)
-phone=web.replace('<title>Altitude Casino</title>', '<title>Altitude Casino</title>\n'+head, 1)
+# The web page LINKS its pictures instead of carrying them (the desktop page and test.html still carry them, to work
+# offline): each picture is its own file named after its content (server/public/art/<name>.<hash>.webp), so browsers
+# keep it for a year and a changed picture gets a new name. The page drops from ~9 MB to ~1.5 MB: it opens
+# several times faster, an update re-downloads only the page, and pictures stream in as they're needed.
+import hashlib as _hl
+_ad=pub/'art'; _ad.mkdir(parents=True, exist_ok=True); _names={}
+for f in sorted((s/'img').glob('*.webp')):
+    _bb=f.read_bytes(); _fn=f'{f.stem}.{_hl.sha1(_bb).hexdigest()[:10]}.webp'; _names[f.stem]=_fn
+    if not (_ad/_fn).exists(): (_ad/_fn).write_bytes(_bb)
+for f in _ad.glob('*.webp'):
+    if f.name not in _names.values(): f.unlink()
+ART_JS_WEB=('const ART=(()=>{const b='+_j.dumps(_names,separators=(',',':'))+',o={};for(const k in b)o[k]=new URL("/art/"+b[k],location.href).href;return o})();\n'
+  'const ART4K='+_j.dumps(sorted(_art4k))+';\nconst CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
+# the first screen's pictures start downloading with the page itself
+_pre=''.join(f'<link rel="preload" as="image" href="/art/{_names[k]}"{m}>' for k, m in [('logo',''),('wordmark',''),('menu-alpine',' media="(orientation: landscape)"'),('menu-alpine-p',' media="(orientation: portrait)"')] if k in _names)
+head=head+_pre
+assert web.count(ART_JS)==1
+phone=web.replace(ART_JS, ART_JS_WEB, 1).replace('<title>Altitude Casino</title>', '<title>Altitude Casino</title>\n'+head, 1)
 phone=phone.replace('content="width=device-width, initial-scale=1, maximum-scale=1"', 'content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"', 1)
 assert '__WEB' in phone
 (pub/'index.html').write_text(phone)

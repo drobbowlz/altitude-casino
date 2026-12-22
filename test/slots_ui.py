@@ -3,7 +3,9 @@ forced once, money checked to the cent against what the engine paid, the layout 
 covered, auto play, running out of cash, a reload, and leaving.   python3 test/slots_ui.py [machine ...]"""
 import asyncio, pathlib, sys, json
 from playwright.async_api import async_playwright
-ROOT = pathlib.Path(__file__).resolve().parents[1]; URL = (ROOT / 'dist/index.html').as_uri()
+ROOT = pathlib.Path(__file__).resolve().parents[1]; PORT = 8817; URL = f'http://localhost:{PORT}/index.html'
+# dist/index.html over http, not file://: headless Chrome sometimes loses a file:// page's saved data on reload (it
+# has no real origin), which looked like the game forgetting the save
 MACHINES = [a for a in sys.argv[1:] if a in ('dragon', 'fire', 'goal')] or ['dragon', 'fire', 'goal']
 fails = 0
 def ok(c, msg):
@@ -86,9 +88,13 @@ async def run(p, name, W, H, touch):
     ok(not errs, f'{name}: no page errors {errs[:3]}')
     await b.close()
 async def main():
-    async with async_playwright() as p:
+    import subprocess, time
+    srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--directory', str(ROOT / 'dist')], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT); time.sleep(.8)
+    try:
+      async with async_playwright() as p:
         await run(p, 'phone upright', 390, 844, True)
         await run(p, 'phone sideways', 844, 390, True)
         await run(p, 'desktop', 1440, 900, False)
+    finally: srv.terminate()
     print('ALL PASSED' if not fails else f'{fails} FAILED'); sys.exit(1 if fails else 0)
 asyncio.run(main())

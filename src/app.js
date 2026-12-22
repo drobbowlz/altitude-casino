@@ -55,6 +55,20 @@ let saves = raw.get('saves', null);
   }
   raw.set('saves', saves);
 })();
+// The playtest website keeps its Test tools for Danny only: opening it once as …/#tools=<code> turns them on in that
+// browser, …/#tools=off turns them off. Only the code's SHA-256 fingerprint is in the page.
+const TOOLS_HASH = '6c0362fdeb5c28fd9d832035860bcd6055be0dfd61cddfb4103164b37d54feba';
+let toolsOn = TEST || (WEB && !!window.__PLAYTEST && raw.get('tools', false) === true);
+function addTestBtn() { if (!toolsOn || $('#testbtn')) return; const t = h('button', 'testbtn', TEST ? 'TEST BUILD · tools' : 'Test tools'); t.id = 'testbtn'; t.onclick = openTestTools; document.body.appendChild(t); }
+function toolsLink() {
+  if (!(WEB && window.__PLAYTEST && /[#&]tools=/.test(location.hash))) return;
+  const code = decodeURIComponent(location.hash.match(/[#&]tools=([^&]*)/)[1]); history.replaceState(null, '', location.pathname + location.search);
+  if (code === 'off') { raw.del('tools'); toolsOn = false; setTimeout(() => { const b = $('#testbtn'); if (b) b.remove(); }, 0); }
+  else if (crypto.subtle) crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)).then(d => {
+    if ([...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('') !== TOOLS_HASH) return;
+    raw.set('tools', true); toolsOn = true; addTestBtn(); toast('Test tools are on in this browser.', true); });
+}
+toolsLink(); addEventListener('hashchange', toolsLink); // the link also works pasted into a tab that already has the casino open
 const settings = Object.assign({ sound: true, volume: 0.6, speed: 1, coach: false, count: false, fourColor: false }, raw.get('settings', {}));
 settings.bj = Object.assign({}, E.BJ_DEFAULT, settings.bj || {});
 settings.uth = Object.assign({}, E.UTH_DEFAULT, settings.uth || {});
@@ -328,7 +342,9 @@ const Login = {
 };
 // a card in the corner when today's login reward is waiting: it never blocks the screen
 function loginCard() {
-  if (!Login.due() || S.game) return; let box = $('#frtoasts'); if (!box) { box = h('div', 'frtoasts'); box.id = 'frtoasts'; document.body.appendChild(box); }
+  if (!Login.due() || S.game || welcomedNow) return;
+  if (!$('#modal').classList.contains('hidden')) { setTimeout(loginCard, 2000); return; } /* wait until the dialog is closed */
+  let box = $('#frtoasts'); if (!box) { box = h('div', 'frtoasts'); box.id = 'frtoasts'; document.body.appendChild(box); }
   const s = Login.next(), el = h('div', 'frt lgcard'); el.innerHTML = `<span class="lgmini">${SM_IC.flame}<b>${s}</b></span><span><small>Daily login · day ${s}</small><b>${money(E.loginReward(s, Prog.level()))} is waiting</b></span><button class="btn-g sm" data-c>Claim</button><button class="btn-o sm" data-l>Later</button>`;
   box.appendChild(el); requestAnimationFrame(() => el.classList.add('in')); const bye = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 300); };
   el.querySelector('[data-c]').onclick = () => { bye(); openLogin(); }; el.querySelector('[data-l]').onclick = bye; setTimeout(bye, 15000);
@@ -339,7 +355,7 @@ function openLogin() {
     return `<div class="lgd ${st}${i === 6 ? ' big' : ''}"><small>Day ${n}</small><b>${E.loginReward(n, lv) >= 1e5 ? short$(E.loginReward(n, lv)) : money(E.loginReward(n, lv))}</b>${st === 'got' ? '<i>✓</i>' : i === 6 ? '<em>Jackpot day</em>' : ''}</div>`; }).join('');
   const own = Cos.own(), soon = [...rwAll()].filter(x => x.it.how && x.it.how.streak && !E.howOK(x.it.how, own)).sort((a, b) => a.it.how.streak - b.it.how.streak).slice(0, 4);
   openModal('Daily login', [{ name: 'Login streak', html: () => `<div class="lghead"><div class="lgflame">${SM_IC.flame}<b>${s}</b></div><div><span class="eyebrow">Login streak</span><h2>${s === 1 ? 'Day 1' : `${s} days in a row`}</h2>
-      <p class="note">Come back every day: each day pays more, and day 7 pays the most. Miss a day and the streak starts again. Best streak: ${Math.max(L.best || 0, s)} days.</p></div></div>
+      <p class="note">Come back every day: each day pays more, and day 7 pays the most. Miss a day and the streak starts again. Best streak: ${Math.max(L.best || 0, s)} ${Math.max(L.best || 0, s) === 1 ? 'day' : 'days'}.</p></div></div>
       <div class="lgtrack">${days}</div>
       ${soon.length ? `<h4>Streak rewards</h4><div class="lgsoon">${soon.map(x => `<div class="lgs r-${rarK(x.it)}">${rwPreview(x.k, x.it, true)}<span><b>${esc(x.it.name)}</b><small>${x.it.how.streak - Math.max(L.best || 0, s)} more days · ${RAR[x.it.r || 0].name}</small></span></div>`).join('')}</div>` : ''}
       <div class="row end"><button class="btn-g big" id="lg-go" ${claimed ? 'disabled' : ''}>${claimed ? 'Claimed today · back tomorrow' : `Claim ${money(E.loginReward(s, lv))}`}</button></div>`,
@@ -782,10 +798,11 @@ function openUnlocks() {
 }
 const signed$ = n => (n >= 0 ? '+' : '−') + money(Math.abs(n));
 // The 1.18 welcome: shown once per save after the fresh start.
+let welcomedNow = false; // the welcome was just shown: corner cards wait for the next visit
 function openWelcome() {
-  econ.welcomed = true; econ.fresh = false; save();
-  openModal('Welcome to the new Altitude', [{ name: 'Start', html: () => `<div class="prof">${lvBadge(1, 'huge')}<div><span class="eyebrow">Fresh start</span><h2>Level 1 · ${money(START_CASH)}</h2></div></div>
-    <p>Everyone starts over in this update. Win rounds to earn XP, level up, and open new games, bigger tables and better credit.</p>
+  const reset = !!econ.fresh; econ.welcomed = true; econ.fresh = false; save(); welcomedNow = true;
+  openModal(reset ? 'Welcome to the new Altitude' : 'How the climb works', [{ name: 'Start', html: () => `<div class="prof">${lvBadge(1, 'huge')}<div><span class="eyebrow">${reset ? 'Fresh start' : 'Base camp'}</span><h2>Level 1 · ${money(START_CASH)}</h2></div></div>
+    <p>${reset ? 'Everyone starts over in this update. ' : ''}Win rounds to earn XP, level up, and open new games, bigger tables and better credit.</p>
     <ul class="welc"><li><b>XP comes from profit.</b> A round counts when you finish it ahead. High Roller tables pay 2× XP, Mega 5×, the Presidential Suite 10×.</li>
       <li><b>Games open as you climb.</b> Blackjack first; slots at level 4, Hold’em at 6, poker at 14, roulette at 18.</li>
       <li><b>The Bank has your Altitude Card.</b> Borrow when you need to, ${money(CARD.cards[0].line)} to start, and pay it back to grow your line.</li>
@@ -794,7 +811,7 @@ function openWelcome() {
 }
 // Test build only: jump around the climb without playing it.
 function openTestTools() {
-  openModal('Test tools', [{ name: 'Test build', html: () => `<p class="note">These only exist in the test build. Saves here are separate from your real game.</p>
+  openModal('Test tools', [{ name: 'Test build', html: () => `<p class="note">${TEST ? 'These only exist in the test build. Saves here are separate from your real game.' : 'Only browsers opened with your secret tools link see these. They change this save for real.'}</p>
     <h4>Level</h4><div class="row"><input id="tt-lv" type="number" min="1" max="100" value="${Prog.level()}" class="fld"><button class="btn-g" id="tt-set">Set level</button>${[5, 15, 35, 65, 100].map(l => `<button class="btn-o sm" data-lv="${l}">${l}</button>`).join('')}<button class="btn-o sm" id="tt-xp">+5,000 XP</button></div>
     <h4>Money</h4><div class="row">${[10000, 1000000, 100000000].map(v => `<button class="btn-o sm" data-cash="${v}">+${money(v)} cash</button>`).join('')}</div>
     <h4>Altitude Card</h4><div class="row"><button class="btn-o sm" id="tt-wait">Skip the 5-minute wait</button><button class="btn-o sm" id="tt-late">Make open draws late</button><button class="btn-o sm" id="tt-clear">Clear the balance</button></div>
@@ -1014,6 +1031,12 @@ const flipUp = (el, up = true) => {
   d.insertAdjacentHTML('beforeend', pat('txFelt', 'felt', 300) + pat('txLeather', 'leather', 220) + pat('txWood', 'wood', 420, ' patternTransform="scale(1 .5)"')
     + '<radialGradient id="lampPool" cx=".5" cy=".32" r=".75"><stop offset="0" stop-color="#fff2d6" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>');
   for (const k in ART) document.documentElement.style.setProperty('--art-' + k, `url(${ART[k]})`);
+  // The web page links its pictures (build.py): once the menu is up, fetch the rest quietly, four at a time, so tables
+  // open without pictures popping in. Skipped when the browser asks to save data.
+  if (WEB && !(navigator.connection && navigator.connection.saveData)) setTimeout(() => {
+    const q = Object.values(ART).filter(u => !/^(blob|data):/.test(u)); let i = 0;
+    const next = () => { if (i >= q.length) return; const im = new Image(); im.fetchPriority = 'low'; im.onload = im.onerror = next; im.src = q[i++]; };
+    for (let k = 0; k < 4; k++) next(); }, 2500);
   // 4K pictures: the desktop game and the test file carry them; the web page fetches them only on big screens
   if (WEB && typeof ART4K !== 'undefined' && ART4K.length && Math.max(screen.width, screen.height) * (devicePixelRatio || 1) >= 2400 && Math.min(screen.width, screen.height) >= 700) // big screens only: a sharp phone would download 4K it can't show
     for (const k of ART4K) fetch('/img4k/' + k + '.webp').then(r => r.ok ? r.blob() : null).then(b => { if (!b) return; const old = ART[k]; ART[k] = URL.createObjectURL(b); document.documentElement.style.setProperty('--art-' + k, `url(${ART[k]})`); for (const im of document.querySelectorAll('img')) if (im.src === old) im.src = ART[k]; /* pictures already on screen sharpen in place */ }).catch(() => { /* keep HD */ });
@@ -4429,7 +4452,8 @@ function showUpdateBar(v) {
 function homeScreenTip() {
   if (!WEB || raw.get('a2hs', false)) return; const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   if (standalone || !(ios || /Android/.test(navigator.userAgent))) return; raw.set('a2hs', true);
-  setTimeout(() => toast(ios ? 'Tip: tap Share, then “Add to Home Screen”, to keep Altitude Casino like an app. Your saves stay on this phone.' : 'Tip: open the browser menu and choose “Add to Home screen” (or Install app) to keep Altitude Casino like an app.', true), 2500);
+  const tip = () => { if (!$('#modal').classList.contains('hidden') || S.game) return setTimeout(tip, 3000); toast(ios ? 'Tip: tap Share, then “Add to Home Screen”, to keep Altitude Casino like an app. Your saves stay on this phone.' : 'Tip: open the browser menu and choose “Add to Home screen” (or Install app) to keep Altitude Casino like an app.', true); };
+  setTimeout(tip, 2500);
 }
 const jpMoney = () => money(Math.floor(Promos.jackpot())); // the meter climbs by cents; it's shown in whole dollars
 function updJackpot() { document.querySelectorAll('.jpv').forEach(el => { el.textContent = jpMoney(); }); }
@@ -4990,7 +5014,7 @@ function openSaveEditor(o = {}) {
   const sum = m ? saveSummary(m.id) : null, idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   openModal(m ? 'Edit save' : first ? 'Welcome to Altitude Casino' : 'New save', [{ name: 'Save', html: () => `
     ${first && ART.logo ? `<div class="sv-brand"><img src="${ART.logo}" alt="">${ART.wordmark ? `<img class="sv-wm" src="${ART.wordmark}" alt="Altitude">` : ''}</div>` : ''}
-    ${m ? '' : `<p class="lead">Pick the name other players see at your table, a profile picture, and how much cash to take out of the bank to start.</p>`}
+    ${m ? '' : `<p class="lead">Pick the name other players see at your table and a profile picture.</p>`}
     <div class="sv-top"><span id="sv-prev">${avatarHTML(avatarOf(ai), 'huge')}</span><label class="fld grow">Table name<input id="sv-name" maxlength="18" value="${m ? esc(m.name) : ''}" placeholder="${idea}" spellcheck="false"></label></div>
     <h4>Profile picture</h4>${avGrid(ai)}
     ${m ? '' : `<p class="note">Every save starts at level 1 with ${money(START_CASH)} in cash.</p>`}
@@ -6327,7 +6351,7 @@ function smNear() { // the achievement closest to its next step
 }
 function renderLobby() {
   const L = $('#lobby');
-  if (!SLOT) { L.classList.remove('summit'); L.innerHTML = `<div class="lob"><header class="nav">${LOGO}</header><section class="hero2"><div class="hero-c"><span class="eyebrow">Welcome</span><h1 class="brand">Altitude Casino</h1><p>Real casino rules and real odds. Play money only.</p></div></section></div>`; if ($('#modal').classList.contains('hidden')) openSaveEditor({}); return; }
+  if (!SLOT) { L.classList.add('summit'); L.innerHTML = '<div class="lob sum"></div>'; if ($('#modal').classList.contains('hidden')) openSaveEditor({}); return; }
   L.classList.add('summit');
   const me = curSave(), mode = settings.mode === 'multi' ? 'multi' : 'solo', cat = CATS.some(c => c.k === settings.cat) ? settings.cat : 'all';
   const I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100), nx = smNext(lv), near = smNear();
@@ -6357,7 +6381,7 @@ function renderLobby() {
     ${DESKTOP ? '<div id="upd" class="upd hidden" role="status" aria-live="polite"></div>' : ''}
     <section class="sm-main">
       <div class="sm-hi"><small class="sm-eyb">${smGreeting()}</small><h1>${esc(me.name)}, the summit<br>is waiting.</h1>
-        <p>${nx ? `${nx.l - lv === 1 ? 'One level' : `${nx.l - lv} levels`} to ${unlockName(nx.o)}. Pick up where you left off, or find a seat online.` : 'You’ve reached the top. Every table in the casino is yours.'}</p>
+        <p>${nx ? `${nx.l - lv === 1 ? 'One level' : `${nx.l - lv} levels`} to ${unlockName(nx.o)}. ${econ.xp ? 'Pick up where you left off' : 'Start with a hand of blackjack'}, or find a seat online.` : 'You’ve reached the top. Every table in the casino is yours.'}</p>
         <button class="sm-climb sm-glass" id="llvl" title="Your level and unlocks"><span class="sm-ct"><b>Level ${lv} · <em>${(lv * 100).toLocaleString('en-US')} m</em></b><span>${I.max ? 'Top level' : `${I.into.toLocaleString('en-US')} / ${I.need.toLocaleString('en-US')} XP to level ${lv + 1}`}</span></span><span class="sm-path">${smClimb(lv)}</span></button>
         <div class="sm-cta"><button class="sm-b1" id="lcont"><i>${SM_IC.play}</i><span>${mode === 'multi' ? 'Host' : 'Play'} · ${SM_SHORT[last.k] || last.name}<small>${lastL ? `${money(lastL[0][0])} – ${money(lastL[lastL.length - 1][1])}` : last.k === 'slots' ? 'Jade Dragon, Firecracker, Turbo Strikers' : 'The poker room'}</small></span></button>
           <div class="sm-modes sm-glass" role="tablist">${['solo', 'multi'].map(m => `<button class="mode${mode === m ? ' on' : ''}" data-mode="${m}" aria-pressed="${mode === m}">${m === 'solo' ? 'Single player' : `<i class="sm-ld"></i>Online`}</button>`).join('')}</div></div></div>
@@ -6398,7 +6422,7 @@ function renderLobby() {
   { const lg = L.querySelector('#llogin'); if (lg) lg.onclick = openLogin; }
   if (Login.due() && Login.auto !== dayNum()) { Login.auto = dayNum(); setTimeout(loginCard, 1200); }
   L.querySelector('#cashier').onclick = () => openCashier(0); wireLvlChip(); setTimeout(() => Ach.show(), 400);
-  if ((TEST || (WEB && window.__PLAYTEST)) && !$('#testbtn')) { const t = h('button', 'testbtn', 'TEST BUILD · tools'); t.id = 'testbtn'; t.onclick = openTestTools; document.body.appendChild(t); }
+  addTestBtn();
   if (SLOT && econ.welcomed === false || SLOT && econ.fresh) setTimeout(() => { if ($('#modal').classList.contains('hidden') && !S.game) openWelcome(); }, 300);
   L.querySelectorAll('[data-locked]').forEach(b => b.onclick = () => { Snd.no && Snd.no(); toast(`Reach level ${b.dataset.locked} to play this. You're level ${Prog.level()}: win rounds to earn XP.`); });
   const be = L.querySelector('#lesc'); if (be) be.onclick = () => { // the server still can't be reached: take the chips back now

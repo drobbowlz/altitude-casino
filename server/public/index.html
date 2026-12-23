@@ -1988,6 +1988,21 @@ body.attable .frt.lgcard{display:none}
 .cmp .pkme{flex:none}.cmp .pkbar .ttl{flex:1 1 0;margin-right:0}
 .ui.port .hmenu{right:-108px}.pkroom[data-o="P"] .hmenu{right:-96px}
 .cmp .pplate[class*="np"]{background:none!important;border:0;box-shadow:none;animation:none;position:absolute}
+/* bigger betting circles and names (2.1). Five seats fit an upright phone 118 units apart, so plates stay under 114. */
+.spot:not(.side):not(.ub){width:108px;height:108px;margin:-54px 0 0 -54px}
+.plate{font-size:17px;max-width:200px}.plate .pn,.plate .pnw .pn{max-width:112px}.plate.me{font-size:19px}
+.plate:not(.me):not(.empty){transform:translate(-50%,0) scale(.95)}
+.port .plate:not(.empty){box-sizing:border-box;max-width:114px;padding:2px 9px 2px 3px;gap:5px;font-size:16px;line-height:1.02;border-radius:14px;opacity:1;transform:translate(-50%,0);flex-wrap:nowrap}
+.port .plate .av,.port .plate.me .av{width:32px;height:32px;flex:none}
+.port .plate .pn,.port .plate .pnw .pn,.port .plate.me .pn,.port .plate.mini .pn,.port .plate.me.mini .pn{display:block;max-width:66px;font-size:16px}
+.port .plate:not(.empty){display:grid;grid-template:auto auto/32px auto;column-gap:6px;row-gap:0;justify-items:start;align-content:center}
+.port .plate .avw{grid-row:1/3}.port .plate .pc{font-size:15.5px}
+/* roulette and craps: the plates sit closer together round the layout */
+.snug .plate{font-size:15px;max-width:190px}.snug .plate .pn,.snug .plate .pnw .pn{max-width:88px}.snug .plate.me{font-size:17px}.snug .plate:not(.me):not(.empty){transform:translate(-50%,0) scale(.88)}
+.port .snug .plate.mini:not(.empty){display:flex;max-width:none;padding:3px 9px 3px 3px;font-size:14px;border-radius:999px}.port .snug .plate.mini .pn,.port .snug .plate.me.mini .pn{display:none}.port .snug .plate.mini .av{width:24px;height:24px}
+.plate:not(.demo){width:max-content}.port .plate .pnw,.port .plate .pc{min-width:0;max-width:68px;overflow:hidden}
+.stackp .plate:not(.mini):not(.empty){display:grid;grid-template:auto auto/auto auto;column-gap:6px;justify-items:start;line-height:1.02;border-radius:16px;padding:4px 10px 4px 4px;font-size:16px}
+.stackp .plate:not(.mini) .avw{grid-row:1/3}.stackp .plate:not(.mini) .pnw .pn{max-width:84px}.stackp .plate:not(.mini) .ptl{display:none}.stackp .plate:not(.mini) .pc{max-width:88px;overflow:hidden}
 
 </style>
 </head>
@@ -7473,6 +7488,8 @@ function btnGlyph(k, label) {
   return BTN_ICON[key] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${BTN_ICON[key]}</svg>` : `<em class="sm">${esc(label.slice(0, 1))}</em>`;
 }
 const LAYOUT_LOOK = new Set(["rou", "bac", "craps"]); // layout games redraw every chip when a look arrives
+// Chips on a name plate: big amounts are shortened on upright phones so they fit under the name.
+function plateMoney(v) { if (S.orient !== 'P' || v < 100000) return money(v >= 100000 ? Math.floor(v) : v); const m = v >= 1e9 ? [1e9, 'B'] : v >= 1e6 ? [1e6, 'M'] : [1e3, 'K'], x = v / m[0]; return '$' + (Math.floor(x * 100) / 100).toFixed(x >= 100 ? 0 : x >= 10 ? 1 : 2) + m[1]; }
 class TableView {
   constructor(conn, snap) {
     this.conn = conn; this.solo = conn.kind === 'solo'; this.sel = store.get('chip', 25);
@@ -7711,9 +7728,20 @@ class TableView {
   ownerPt(pid) { if (pid === this.me) return this.homePt(); const i = this.seats.indexOf(pid); return i >= 0 && this.plates[i] ? S.pt(this.plates[i]) : this.trayPt(); }
   trayPt() { return S.pt(this.trayEl); }
   // Upright phone: a lone player gets big betting circles and cards; they shrink as the table fills.
-  seatK(L) { if (S.orient !== 'P') return L.k; const n = this.seats.filter(Boolean).length; return n <= 1 ? L.k * 1.7 : n === 2 ? L.k * 1.3 : L.k; }
+  // How big a seat is drawn (Hold'em, Three Card Poker): on an upright phone, as big as the nearest taken seat allows.
+  seatK(L) {
+    if (S.orient !== 'P') return L.k; const xs = L.seats.filter((q, i) => this.seats[i]).map(q => q[0]).sort((a, b) => a - b);
+    const D = Math.min(1000, ...xs.slice(1).map((x, i) => x - xs[i])); return D < 200 ? L.k : 1.25;
+  }
+  neighbours() { return S.orient === 'P' && this.seats.some((p, i) => p && this.seats[i + 1]); } // two players side by side on an upright phone
+  seatX(L, x, k) { return S.orient === 'P' ? Math.max(68 * k + 4, Math.min(L.W - 68 * k - 4, x)) : x; } // a big seat at the edge moves in a little
+  // Held upright, the seats slide up when the browser leaves little height; the printed pay tables make room (they are in the rules too).
+  adaptSeats(ratio) {
+    const v = Math.round(Math.max(-170, Math.min(70, ratio * 600 - 990)) / 5) * 5; if (v === this._shift) return false; this._shift = v;
+    this.LAY.P.seats.forEach((q, i) => { q[1] = [876, 902, 910, 902, 876][i] + v; }); this.LAY.P.felt[3] = 790 + v; return true;
+  }
   seatCountChanged() { const n = this.seats.filter(Boolean).length; if (n === this._nSeated) return; const was = this._nSeated; this._nSeated = n; if (was != null && S.orient === 'P' && !this._relaying) { this._relaying = true; try { this.relayout(); this.renderAll && this.renderAll(); } finally { this._relaying = false; } } }
-  setBank(v) { this.dispBank = v; (this.plates || []).forEach((pl, i) => { if (this.seats[i] === this.me) { const c = pl.querySelector('.pc'); if (c) c.textContent = money(v); } }); const el = $('#bankv'); if (el) el.textContent = money(v); const c = $('#cashv'); if (c) c.textContent = money(wallet); this.renderRack(); }
+  setBank(v) { this.dispBank = v; (this.plates || []).forEach((pl, i) => { if (this.seats[i] === this.me) { const c = pl.querySelector('.pc'); if (c) c.textContent = plateMoney(v); } }); const el = $('#bankv'); if (el) el.textContent = money(v); const c = $('#cashv'); if (c) c.textContent = money(wallet); this.renderRack(); }
   say(msg, ms) { const s = this.sayEl; if (!s) return; if (!msg) { s.classList.remove('show'); return; } s.textContent = msg; s.classList.add('show'); clearTimeout(s._t); if (ms) s._t = setTimeout(() => s.classList.remove('show'), ms * settings.speed); }
   // Online, nothing is dealt until every seated player is ready. Your Ready button shows who you're waiting for,
   // and with no bets down you can sit the hand out instead.
@@ -7884,7 +7912,7 @@ class TableView {
     for (let i = 0; i < this.plates.length; i++) {
       const pid = this.seats[i], p = pid && this.players.get(pid), el = this.plates[i];
       const pc = p && p.cos; el.className = 'plate' + (pc && pc.n && pc.n !== 'classic' ? ' np np-' + pc.n : '') + (!pid ? ' empty' : '') + (pid === this.me ? ' me' : '') + (p && !p.connected ? ' away' : '') + (el.classList.contains('mini') ? ' mini' : '') + (pid && !this.solo && !this.inRound() && (this.readySet || []).includes(pid) ? ' rdy' : '');
-      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `<span class="avw">${avatarHTML(p && p.avatar, '', pc)}${p && p.lvl ? lvBadge(p.lvl, 'corner') : ''}</span><span class="pnw"><span class="pn">${esc(p ? p.name : '…')}</span>${Cos.title(pc) ? `<small class="ptl">${esc(Cos.title(pc))}</small>` : ''}</span><span class="pc">${p ? money(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
+      el.innerHTML = !pid ? '<span class="sitnow">Sit here</span>' : `<span class="avw">${avatarHTML(p && p.avatar, '', pc)}${p && p.lvl ? lvBadge(p.lvl, 'corner') : ''}</span><span class="pnw"><span class="pn">${esc(p ? p.name : '…')}</span>${Cos.title(pc) ? `<small class="ptl">${esc(Cos.title(pc))}</small>` : ''}</span><span class="pc">${p ? plateMoney(this.shown(pid)) : ''}</span><i class="tbar"></i>`;
       el.title = !pid ? 'Click to take this seat' : pid === this.me ? 'Your seat. Right-click the circle to remove your bet or stand up.' : 'See their profile';
       if (pid) el.dataset.pid = pid; else delete el.dataset.pid;
       if (this.spotEls[i]) this.spotEls[i].classList.toggle('mine', pid === this.me), this.spotEls[i].classList.toggle('open', !pid);
@@ -7981,23 +8009,23 @@ class BJView extends TableView {
     super(conn, snap); this.game = 'bj'; this.backCol = '#9b1c22'; this.rc = 0; this.hands = [[], [], [], [], []]; this.dealerCards = [];
     this.shoeRem = this.shoe ? this.shoe.rem : this.r.decks * 52;
     this.LAY = {
-      L: { W: 1280, H: 860, felt: [40, 66, 1240, 300, 440], shoe: [1130, 138], disc: [150, 138], tray: [640, 92, 300], dealer: [640, 128], arc: [640, -250, 567, 594, 612, 646, 380], spots: [[1080, 472], [860, 567], [640, 596], [420, 567], [200, 472]], plaque: [180, 248], count: [112, 330], say: [915, 196], sayW: 250, sc: 1, plateDy: 58 },
-      P: { W: 600, H: 1180, felt: [16, 66, 584, 540, 420], shoe: [488, 138], disc: [92, 138], tray: [300, 92, 190], dealer: [300, 128], arc: [300, -300, 600, 627, 645, 679, 270], spots: [[510, 740], [405, 790], [300, 805], [195, 790], [90, 740]], plaque: [300, 452], count: [34, 214], say: [300, 262], sc: 0.62, plateDy: 44 },
+      L: { W: 1280, H: 860, felt: [40, 66, 1240, 300, 440], shoe: [1130, 138], disc: [150, 138], tray: [640, 92, 300], dealer: [640, 128], arc: [640, -250, 567, 594, 612, 646, 380], spots: [[1080, 484], [860, 577], [640, 606], [420, 577], [200, 484]], plaque: [392, 140], count: [112, 330], say: [915, 196], sayW: 250, sc: 1.15, plateDy: 60, r: 54 },
+      P: { W: 600, H: 1180, felt: [16, 66, 584, 540, 420], shoe: [488, 138], disc: [92, 138], tray: [300, 92, 190], dealer: [300, 128], arc: [300, -300, 600, 627, 645, 679, 270], spots: [[534, 740], [417, 784], [300, 799], [183, 784], [66, 740]], plaque: [300, 452], count: [34, 214], say: [300, 262], sc: 0.62, plateDy: 58, r: 54 },
     };
   }
   // Held upright, the betting spots slide down (or up) so the felt fills whatever height the phone's browser leaves.
   adapt(ratio) {
-    const base = this.sideKeys().length ? 930 : 862, v = Math.round(Math.max(-110, Math.min(125, ratio * 600 - base)) / 5) * 5; if (v === this._shift) return false; this._shift = v;
-    const P = this.LAY.P, y = [740, 790, 805, 790, 740]; P.spots.forEach((q, i) => { q[1] = y[i] + v; }); P.felt[3] = 540 + v; P.plaque[1] = 452 + Math.round(v * .55); return true;
+    const base = this.sideKeys().length ? 958 : 884, v = Math.round(Math.max(-150, Math.min(125, ratio * 600 - base)) / 5) * 5; if (v === this._shift) return false; this._shift = v;
+    const P = this.LAY.P, y = [740, 784, 799, 784, 740]; P.spots.forEach((q, i) => { q[1] = y[i] + v; }); P.felt[3] = 620 + v; P.plaque[1] = 452 + Math.round(v * .55); return true;
   }
   get variant() { return E.bjVariant(this.r); }
   sideKeys() { return E.BJ_VARIANTS[this.variant].sides; }
   // Where each side-bet circle sits around a betting spot.
-  sideTight() { return S.orient === 'P' && this.seats.filter(Boolean).length >= 3; } // a full table on an upright phone: small side circles
+  sideTight() { return this.neighbours(); } // a full table on an upright phone: small side circles
   sidePos(i, k) {
     // Side bets sit in a row under the player's name plate: clear of the cards above and of the seats either side.
     const ks = this.sideKeys(), j = ks.indexOf(k), n = ks.length, P = S.orient === 'P', L = this.L(), [x, y] = L.spots[i], tight = this.sideTight();
-    const gap = P ? (tight ? 34 : 60) : 58, dy = L.plateDy + (P ? (tight ? 44 : 60) + (i % 2 ? 22 : 0) : 66);
+    const gap = P ? (tight ? 34 : 60) : 58, dy = L.plateDy + (P ? (tight ? 62 : 72) : 72);
     return { x: x + (j - (n - 1) / 2) * gap, y: y + dy };
   }
   build() {
@@ -8085,13 +8113,13 @@ class BJView extends TableView {
     const L = this.L(), [sx, sy] = L.spots[s], P = S.orient === 'P';
     if (n > 1 && this.focus === s) {
       // clear of the dealer's cards above: upright the cards fan up a little, sideways they fan to the right
-      const dx = P ? 16 : 20, dy = P ? 13 : 4, wide = CW + (P ? 2 : 4) * dx, sc = Math.min(P ? (this._shift < -40 ? 0.84 : 0.95) : 0.84, ((L.W - 70) / n - 14) / wide), step = wide * sc + 14, bot = P ? L.spots[0][1] - 214 : 392, x = L.W / 2 + (i - (n - 1) / 2) * step;
+      const dx = P ? 16 : 20, dy = P ? 13 : 4, wide = CW + (P ? 2 : 4) * dx, sc = Math.min(P ? (this._shift < -40 ? 0.84 : 0.95) : 0.84, ((L.W - 70) / n - 14) / wide), step = wide * sc + 14, bot = P ? Math.max(396, L.spots[0][1] - 246) : 392, x = L.W / 2 + (i - (n - 1) / 2) * step;
       return { x, sy: bot + 26, sc, dx, dy, left: P ? x - (CW + dx) * sc / 2 : x - wide * sc / 2, top: bot - CH * sc, focus: true };
     }
     const occ = this.seats.map((p, k) => p && k !== s ? k : -1).filter(k => k >= 0);
     const D = occ.length ? Math.min(...occ.map(k => Math.abs(L.spots[k][0] - sx))) : 1000;
-    const tight = P && D < 200, dx = tight ? 10 : D < 300 ? 16 : 22, dy = tight ? 22 : 17;
-    const base = Math.max(0.42, Math.min(P ? 0.98 : L.sc, (D - 10) / (CW + 5 * dx)));
+    const tight = P && D < 200, dx = tight ? 4 : D < 300 ? 9 : 22, dy = tight ? 25 : D < 300 ? 22 : 17; // a full phone table: cards fan upwards, so they can be nearly as wide as the seat
+    const base = Math.max(0.42, Math.min(P ? 1.12 : L.sc, (D - 8) / (CW + 5 * dx)));
     let sc = base, step = 0;
     if (n > 1) {
       sc = Math.min(base * 0.86, (D / n - 14) / (CW + 2 * dx)); step = (CW + 2 * dx) * sc + 6;
@@ -8099,7 +8127,7 @@ class BJView extends TableView {
       if (sc < 0.5) { sc = Math.max(0.4, Math.min(0.5, base * 0.86, (D - 12) / (CW + 2 * dx + (n - 1) * 26))); step = Math.min(step < 0 ? 1e9 : (CW + 2 * dx) * sc + 6, (D - 12 - (CW + 2 * dx) * sc) / (n - 1)); }
     }
     const x = sx + (i - (n - 1) / 2) * step, w = (CW + dx) * sc;
-    return { x, sy, sc, dx, dy, left: x - w / 2, top: sy - (P ? 44 : 62) - CH * sc };
+    return { x, sy, sc, dx, dy, left: x - w / 2, top: sy - L.r - CH * sc, low: tight && n === 1 }; // low: the total sits on the bottom edge of the cards, clear of the neighbours
   }
   focusSeat() {
     this.focus = -1; const small = s => this.hands[s].length > 1 && this.handGeom(s, 0, this.hands[s].length).sc * CW * S.scale < 56, t = this.phase === 'turn' && this.turn ? this.turn.seat : -1;
@@ -8118,14 +8146,14 @@ class BJView extends TableView {
     if (!only) this.refocus();
     const hs = this.hands[s], n = hs.length;
     hs.forEach((hd, i) => {
-      const g = this.handGeom(s, i, n); hd.sc = g.sc; hd.fan = [g.dx, g.dy];
+      const g = this.handGeom(s, i, n); hd.sc = g.sc; hd.fan = [g.dx, g.dy]; hd.low = !!g.low;
       pos(hd.el, g.left, g.top); hd.el.style.transform = `scale(${g.sc})`;
       hd.cards.forEach((c, k) => this.placeCard(hd, c, k));
       const by = g.sy; pos(hd.betSt, g.x, by); pos(hd.dblSt, g.x + 34 * g.sc, by + 18 * g.sc); pos(hd.paySt, g.focus ? g.x + 44 : n > 1 ? g.x : g.x + 56 * g.sc, g.focus ? by : n > 1 ? by + 46 * g.sc : by - 4); hd.el.classList.toggle('infocus', !!g.focus);
       pos(hd.badge, g.x, g.top + CH * g.sc / 2);
     });
   }
-  placeCard(hd, el, k) { const side = el._side, [dx, dy] = hd.fan || [22, 17]; pos(el, k * dx + (side ? 18 : 0), -k * dy + (side ? 10 : 0)); el.style.transform = side ? 'rotate(90deg)' : ''; pos(hd.tot, -6, CH - 16); }
+  placeCard(hd, el, k) { const side = el._side, [dx, dy] = hd.fan || [22, 17]; pos(el, k * dx + (side ? 18 : 0), -k * dy + (side ? 10 : 0)); el.style.transform = side ? 'rotate(90deg)' : ''; pos(hd.tot, -6, CH - 16);  if (hd.low) pos(hd.tot, (CW + dx) / 2, CH + 4); hd.tot.style.transform = hd.low ? 'translate(-50%,-50%)' : ''; }
   layoutDealer() {
     const L = this.L(), n = Math.max(2, this.dealerCards.length), step = CW * 0.62, w = CW + (n - 1) * step;
     pos(this.dealerEl, L.dealer[0] - w / 2, L.dealer[1]); this.dealerCards.forEach((c, k) => pos(c, k * step, 0)); pos(this.dealerTot, -6, CH - 16);
@@ -8481,10 +8509,10 @@ class UTHView extends TableView {
     super(conn, snap); this.game = 'uth'; this.backCol = '#1f3f8f';
     this.us = Array(Host.SEATS).fill(null); this.board = []; this.dealer = [];
     this.LAY = {
-      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], board: [640, 300], gap: 112, title: [640, 398, 28], rule: [640, 422], pt1: [175, 272, 232, 178], pt2: [1105, 272, 232, 178], say: [640, 398],
-        seats: [[1040, 560], [840, 612], [640, 640], [440, 612], [240, 560]], k: 1 },
+      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], board: [640, 300], gap: 112, title: [640, 398, 28], rule: [640, 422], pt1: [170, 262, 226, 168], pt2: [1110, 262, 226, 168], say: [640, 398],
+        seats: [[1044, 604], [842, 640], [640, 660], [438, 640], [236, 604]], k: 1.14 },
       P: { W: 600, H: 1300, felt: [16, 66, 584, 760, 300], shoe: [488, 120], disc: [92, 120], tray: [300, 92, 190], dealer: [300, 180], board: [300, 300], gap: 108, title: [300, 392, 22], rule: null, pt1: [152, 500, 256, 150], pt2: [448, 500, 256, 150], say: [300, 392],
-        seats: [[500, 860], [400, 895], [300, 905], [200, 895], [100, 860]], k: 0.72 },
+        seats: [[536, 876], [418, 902], [300, 910], [182, 902], [64, 876]], k: 0.87 },
     };
   }
   build() {
@@ -8509,8 +8537,9 @@ class UTHView extends TableView {
     S.fx = h('div', 'fx');
     S.el.append(this.sayEl, S.fx, this.hud(this.solo ? "Ultimate Texas Hold'em" : this.t.name), this.panel());
   }
+  adapt(ratio) { return this.adaptSeats(ratio); }
   geo(i) {
-    const L = this.L(), [x, y] = L.seats[i], k = this.seatK(L);
+    const L = this.L(), k = this.seatK(L), y = L.seats[i][1], x = this.seatX(L, L.seats[i][0], k);
     return { x, y, k, trips: [x, y - 78 * k], ante: [x - 34 * k, y - 22 * k], blind: [x + 34 * k, y - 22 * k], play: [x, y + 38 * k], hole: [[x - 28 * k, y - 170 * k], [x + 28 * k, y - 170 * k]], plate: [x, y + 72 * k] };
   }
   seatEls(i) { const c = this.cl[i]; return [...Object.values(c.el), c.eq, this.plates[i]]; }
@@ -8520,8 +8549,8 @@ class UTHView extends TableView {
     if (to === 'board') return { x: L.board[0] + (i - 2) * L.gap, y: L.board[1], sc: 1 };
     if (to === 'dealer') return { x: L.dealer[0] + (i - 0.5) * 108, y: L.dealer[1], sc: 1 };
     const g = this.geo(seat), mine = this.seats[seat] === this.me; const [x, y] = g.hole[i];
-    const full = S.orient === 'P' && this.seats.filter(Boolean).length >= 3; // a full table on an upright phone: your cards keep to your seat's width
-    return mine ? { x: g.x + (i ? 34 : -34) * g.k * (full ? 0.85 : 1), y: y - 8 * g.k, sc: (full ? 0.68 : 0.8) * g.k } : { x, y, sc: 0.62 * g.k };
+    const full = S.orient === 'P' && this.neighbours(); // someone right beside you on an upright phone: your cards keep to your seat's width
+    return mine ? { x: g.x + (i ? 34 : -34) * g.k * (full ? 0.85 : 1), y: y - 8 * g.k, sc: (full ? 0.74 : 0.9) * g.k } : { x, y, sc: 0.72 * g.k };
   }
   relayout() {
     const L = this.L(), r = this.r, T = E.TRIPS_TABLES[r.trips].pays, P = S.orient === 'P';
@@ -8537,7 +8566,7 @@ class UTHView extends TableView {
     let outlines = ''; for (let i = 0; i < 5; i++) { const p = this.cardXY('board', i); outlines += `<rect x="${p.x - CW / 2 - 3}" y="${p.y - CH / 2 - 3}" width="${CW + 6}" height="${CH + 6}" rx="9" fill="none" stroke="${GOLD}" stroke-opacity=".35" stroke-width="1.5"/>`; }
     const print = `${outlines}<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">ULTIMATE TEXAS HOLD’EM</text>
       ${L.rule ? `<text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="15" fill="rgba(255,248,225,.8)">Dealer needs a pair or better to qualify · Ante pushes if the dealer does not qualify</text>` : ''}
-      ${table(L.pt1, 'BLIND PAYS', blindRows)}${table(L.pt2, 'TRIPS PAYS', tripRows)}`;
+      ${P && this._shift < -20 ? '' : table(L.pt1, 'BLIND PAYS', blindRows) + table(L.pt2, 'TRIPS PAYS', tripRows)}`;
     this.clothHost.innerHTML = clothSVG('uth', L, print, this.tier); this.placeFurniture(L);
     this.cl.forEach((c, i) => {
       const g = this.geo(i);
@@ -8821,7 +8850,7 @@ class RouView extends TableView {
     super(conn, snap); this.game = 'rou'; this.spotEls = []; this.hist = []; this.history = (snap.history || []).slice();
     this.wAng = Math.random() * 360; this.ballAt = null; this.spinA = null; this.roundBets = null; this.dolly = null;
     this.LAY = {
-      L: { W: 1280, H: 975, wheel: [254, 332, 206], board: [54, 566, 400, 250], tray: [860, 130, 300], say: [254, 332], track: [482, 578, 740, 176], plates: [1130, 990, 850, 710, 570].map(x => [x, 790]) },
+      L: { W: 1280, H: 975, wheel: [254, 332, 206], board: [54, 566, 400, 250], tray: [860, 130, 300], say: [254, 332], track: [482, 578, 740, 176], plates: [1160, 1010, 860, 710, 560].map(x => [x, 790]) },
       P: { W: 600, H: 1300, wheel: [300, 230, 146], board: [24, 392, 552, 50], tray: [470, 96, 130], say: [300, 418], plates: [0, 1, 2, 3, 4].map(i => [530, 120 + i * 52]) },
     };
   }
@@ -8857,7 +8886,7 @@ class RouView extends TableView {
     const [wx, wy, wr] = L.wheel; Object.assign(this.wheelEl.style, { left: wx - wr + 'px', top: wy - wr + 'px', width: wr * 2 + 'px', height: wr * 2 + 'px' });
     pos(this.trayEl, L.tray[0] - L.tray[2] / 2, L.tray[1]); this.trayEl.style.width = L.tray[2] + 'px'; pos(this.sayEl, L.say[0], L.say[1]);
     const [bx, by, bw, bh] = L.board; Object.assign(this.boardEl.style, { left: bx + 'px', top: by + 'px', width: bw + 'px', height: bh + 'px' }); this.boardEl.classList.toggle('strip', P);
-    this.plates.forEach((p, i) => { pos(p, L.plates[i][0], L.plates[i][1]); p.classList.toggle('mini', P); });
+    this.plates[0].parentElement.classList.add('snug', 'stackp'); this.plates.forEach((p, i) => { pos(p, L.plates[i][0], L.plates[i][1]); p.classList.toggle('mini', P); });
     this.drawLayout(); this.renderBoard();
   }
   drawLayout() {
@@ -9133,9 +9162,9 @@ class BacView extends TableView {
     this.hands = { player: [], banker: [] }; this.roundBets = null; this.results = [];
     this.LAY = {
       L: { W: 1280, H: 860, felt: [40, 66, 1240, 300, 440], shoe: [1130, 138], disc: [150, 138], tray: [640, 92, 300], say: [640, 300],
-        player: [551, 214], banker: [729, 214], road: [52, 216, 296, 126], plates: [[1105, 585], [880, 652], [640, 680], [400, 652], [175, 585]], k: 1 },
+        player: [551, 214], banker: [729, 214], road: [52, 216, 288, 126], plates: [[1105, 585], [880, 652], [640, 680], [400, 652], [175, 585]], k: 1, ck: 1.1 },
       P: { W: 600, H: 1180, felt: [16, 66, 584, 540, 420], shoe: [488, 138], disc: [92, 138], tray: [300, 92, 190], say: [300, 300],
-        player: [205, 232], banker: [395, 232], road: [20, 322, 560, 112], plates: [[520, 905], [410, 945], [300, 960], [190, 945], [80, 905]], k: 0.8, ck: 0.95 },
+        player: [205, 232], banker: [395, 232], road: [20, 322, 560, 112], plates: [[536, 905], [418, 935], [300, 945], [182, 935], [64, 905]], k: 0.8, ck: 1.02 },
     };
   }
   get variant() { return this.r.variant === 'ez' ? 'ez' : 'pb'; }
@@ -9191,7 +9220,7 @@ class BacView extends TableView {
       return `<rect x="${x0}" y="${c[1] - 76 * ck}" width="${w}" height="${152 * ck}" rx="14" fill="rgba(0,0,0,.14)" stroke="${GOLD}" stroke-opacity=".55" stroke-width="1.2"/><rect x="${x0 + 5}" y="${c[1] - 71 * ck}" width="${w - 10}" height="${142 * ck}" rx="10" fill="none" stroke="${GOLD}" stroke-opacity=".22" stroke-width=".8"/>
         <text x="${x0 + w / 2}" y="${c[1] + 100 * ck}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${19 * L.k}" letter-spacing="5" fill="${pl ? '#9cc0ff' : '#ff9ea6'}" opacity=".9">${t}</text>`; };
     const sub = this.variant === 'ez' ? 'EZ BACCARAT · NO COMMISSION' : 'BACCARAT · BANKER PAYS 19 TO 20';
-    const print = `${box(L.player, 'PLAYER', true)}${box(L.banker, 'BANKER', false)}${P ? '' : `<text x="${L.W / 2}" y="${326}" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="600" font-size="${P ? 13 : 15}" letter-spacing="3" fill="rgba(255,248,225,.7)">${sub} · ${money(this.r.min)}–${money(this.r.max)}</text>`}`;
+    const print = `${box(L.player, 'PLAYER', true)}${box(L.banker, 'BANKER', false)}${P ? '' : `<text x="${L.W / 2}" y="${341}" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="600" font-size="${P ? 13 : 15}" letter-spacing="3" fill="rgba(255,248,225,.7)">${sub} · ${money(this.r.min)}–${money(this.r.max)}</text>`}`;
     this.clothHost.innerHTML = clothSVG('bac', L, print, this.tier); this.placeFurniture(L);
     this.layHost.innerHTML = `<svg viewBox="0 0 ${L.W} ${L.H}" class="rsvg">${zones}<g class="chips"></g></svg>`;
     this.chipsG = this.layHost.querySelector('.chips'); this.zoneEls = {}; this.layHost.querySelectorAll('.bz').forEach(g => { this.zoneEls[g.dataset.k] = g; });
@@ -9399,10 +9428,10 @@ class TCPView extends TableView {
     super(conn, snap); this.game = 'tcp'; this.backCol = '#6a1b6e';
     this.us = Array(Host.SEATS).fill(null); this.dealer = [];
     this.LAY = {
-      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], gap: 112, title: [640, 378, 28], rule: [640, 402], pt1: [175, 272, 232, 178], pt2: [1105, 272, 232, 178], mid: [640, 296, 300, 100], say: [640, 340],
-        seats: [[1040, 560], [840, 612], [640, 640], [440, 612], [240, 560]], k: 1 },
+      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], gap: 112, title: [640, 378, 28], rule: [640, 402], pt1: [170, 262, 226, 168], pt2: [1110, 262, 226, 168], mid: [640, 296, 300, 100], say: [640, 340],
+        seats: [[1044, 604], [842, 640], [640, 660], [438, 640], [236, 604]], k: 1.14 },
       P: { W: 600, H: 1300, felt: [16, 66, 584, 760, 300], shoe: [488, 120], disc: [92, 120], tray: [300, 92, 190], dealer: [300, 180], gap: 108, title: [300, 392, 22], rule: [300, 414], pt1: [152, 520, 256, 150], pt2: [448, 520, 256, 150], mid: [300, 300, 300, 104], say: [300, 392],
-        seats: [[500, 860], [400, 895], [300, 905], [200, 895], [100, 860]], k: 0.72 },
+        seats: [[536, 876], [418, 902], [300, 910], [182, 902], [64, 876]], k: 0.87 },
     };
   }
   get variant() { return 'six'; }
@@ -9432,9 +9461,10 @@ class TCPView extends TableView {
     S.fx = h('div', 'fx');
     S.el.append(this.sayEl, S.fx, this.hud(this.solo ? E.TCP_VARIANTS[this.variant].name : this.t.name), this.panel());
   }
+  adapt(ratio) { return this.adaptSeats(ratio); }
   geo(i) {
-    const L = this.L(), [x, y] = L.seats[i], k = this.seatK(L), six = this.variant === 'six';
-    return { x, y, k, pp: [x - (six ? 32 : 0) * k, y - 84 * k], six: [x + 32 * k, y - 84 * k], ante: [x, y - 20 * k], play: [x, y + 42 * k], cards: y - 162 * k, plate: [x, y + 76 * k] };
+    const L = this.L(), k = this.seatK(L), y = L.seats[i][1], x = this.seatX(L, L.seats[i][0], k), six = this.variant === 'six';
+    return { x, y, k, pp: [x - (six ? 32 : 0) * k, y - 84 * k], six: [x + 32 * k, y - 84 * k], ante: [x, y - 20 * k], play: [x, y + 42 * k], cards: y - 172 * k, plate: [x, y + 76 * k] };
   }
   seatEls(i) { const c = this.cl[i]; return [...Object.values(c.el), this.plates[i]]; }
   seatXY(i) { const g = this.geo(i); return [g.x, g.y - 20 * g.k]; }
@@ -9442,8 +9472,8 @@ class TCPView extends TableView {
     const L = this.L();
     if (to === 'dealer') return { x: L.dealer[0] + (i - 1) * L.gap, y: L.dealer[1], sc: 1 };
     const g = this.geo(seat), mine = this.seats[seat] === this.me, P = S.orient === 'P';
-    const full = P && this.seats.filter(Boolean).length >= 3;
-    return mine ? { x: g.x + (i - 1) * (full ? 38 : P ? 52 : 62) * g.k, y: g.cards - 6 * g.k, sc: (full ? 0.62 : 0.8) * g.k } : { x: g.x + (i - 1) * (P ? 38 : 44) * g.k, y: g.cards, sc: 0.62 * g.k };
+    const full = this.neighbours();
+    return mine ? { x: g.x + (i - 1) * (full ? 30 : P ? 44 : 52) * g.k, y: g.cards - 6 * g.k, sc: (full ? 0.7 : 0.86) * g.k } : { x: g.x + (i - 1) * (P ? 30 : 42) * g.k, y: g.cards, sc: 0.68 * g.k };
   }
   relayout() {
     const L = this.L(), P = S.orient === 'P', PP = E.PP_TABLES[this.ppT].pays, six = this.variant === 'six';
@@ -9459,7 +9489,7 @@ class TCPView extends TableView {
     let outlines = ''; for (let i = 0; i < 3; i++) { const p = this.cardXY('dealer', i); outlines += `<rect x="${p.x - CW / 2 - 3}" y="${p.y - CH / 2 - 3}" width="${CW + 6}" height="${CH + 6}" rx="9" fill="none" stroke="${GOLD}" stroke-opacity=".35" stroke-width="1.5"/>`; }
     const print = `${outlines}<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">THREE CARD POKER</text>
       <text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="${P ? 12.5 : 15}" fill="rgba(255,248,225,.8)">${P ? 'Dealer plays with Queen high or better' : 'Dealer plays with Queen high or better · If not, the Ante pays 1 to 1 and Play pushes'}</text>
-      ${table(L.pt1, 'PAIR PLUS', ppRows)}${table(L.pt2, six ? '6 CARD BONUS' : 'ANTE BONUS', six ? sixRows : abRows)}${six ? table(L.mid, 'ANTE BONUS', abRows) : ''}`;
+      ${P && this._shift < -20 ? '' : table(L.pt1, 'PAIR PLUS', ppRows) + table(L.pt2, six ? '6 CARD BONUS' : 'ANTE BONUS', six ? sixRows : abRows)}${six ? table(L.mid, 'ANTE BONUS', abRows) : ''}`;
     this.clothHost.innerHTML = clothSVG('tcp', L, print, this.tier); this.placeFurniture(L);
     this.cl.forEach((c, i) => {
       const g = this.geo(i);
@@ -9888,7 +9918,7 @@ class CrapsView extends TableView {
     this.chipsG = this.layHost.querySelector('.chips');
     pos(this.trayEl, G.tray[0] - G.tray[2] / 2, G.tray[1]); this.trayEl.style.width = G.tray[2] + 'px'; pos(this.sayEl, G.say[0], G.say[1]);
     const [hx, hy, hw, hh] = G.hist; Object.assign(this.histEl.style, { left: hx + 'px', top: hy + 'px', width: hw + 'px', height: hh + 'px' }); this.histEl.classList.toggle('strip', P);
-    this.plates.forEach((p, i) => { pos(p, G.plates[i][0], G.plates[i][1]); p.classList.toggle('mini', P); });
+    this.plates[0].parentElement.classList.add('snug'); this.plates.forEach((p, i) => { pos(p, G.plates[i][0], G.plates[i][1]); p.classList.toggle('mini', P); });
     this.diceEl.forEach((d, i) => { if (!d._thrown) pos(d, G.dice[0] + (i - 0.5) * 56, G.dice[1]); });
     this.renderState(); this.renderBets(); this.renderHist();
   }

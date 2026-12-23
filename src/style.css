@@ -1964,3 +1964,18 @@ body.attable .frt.lgcard{display:none}
 .cmp .pkme{flex:none}.cmp .pkbar .ttl{flex:1 1 0;margin-right:0}
 .ui.port .hmenu{right:-108px}.pkroom[data-o="P"] .hmenu{right:-96px}
 .cmp .pplate[class*="np"]{background:none!important;border:0;box-shadow:none;animation:none;position:absolute}
+/* bigger betting circles and names (2.1). Five seats fit an upright phone 118 units apart, so plates stay under 114. */
+.spot:not(.side):not(.ub){width:108px;height:108px;margin:-54px 0 0 -54px}
+.plate{font-size:17px;max-width:200px}.plate .pn,.plate .pnw .pn{max-width:112px}.plate.me{font-size:19px}
+.plate:not(.me):not(.empty){transform:translate(-50%,0) scale(.95)}
+.port .plate:not(.empty){box-sizing:border-box;max-width:114px;padding:2px 9px 2px 3px;gap:5px;font-size:16px;line-height:1.02;border-radius:14px;opacity:1;transform:translate(-50%,0);flex-wrap:nowrap}
+.port .plate .av,.port .plate.me .av{width:32px;height:32px;flex:none}
+.port .plate .pn,.port .plate .pnw .pn,.port .plate.me .pn,.port .plate.mini .pn,.port .plate.me.mini .pn{display:block;max-width:66px;font-size:16px}
+.port .plate:not(.empty){display:grid;grid-template:auto auto/32px auto;column-gap:6px;row-gap:0;justify-items:start;align-content:center}
+.port .plate .avw{grid-row:1/3}.port .plate .pc{font-size:15.5px}
+/* roulette and craps: the plates sit closer together round the layout */
+.snug .plate{font-size:15px;max-width:190px}.snug .plate .pn,.snug .plate .pnw .pn{max-width:88px}.snug .plate.me{font-size:17px}.snug .plate:not(.me):not(.empty){transform:translate(-50%,0) scale(.88)}
+.port .snug .plate.mini:not(.empty){display:flex;max-width:none;padding:3px 9px 3px 3px;font-size:14px;border-radius:999px}.port .snug .plate.mini .pn,.port .snug .plate.me.mini .pn{display:none}.port .snug .plate.mini .av{width:24px;height:24px}
+.plate:not(.demo){width:max-content}.port .plate .pnw,.port .plate .pc{min-width:0;max-width:68px;overflow:hidden}
+.stackp .plate:not(.mini):not(.empty){display:grid;grid-template:auto auto/auto auto;column-gap:6px;justify-items:start;line-height:1.02;border-radius:16px;padding:4px 10px 4px 4px;font-size:16px}
+.stackp .plate:not(.mini) .avw{grid-row:1/3}.stackp .plate:not(.mini) .pnw .pn{max-width:84px}.stackp .plate:not(.mini) .ptl{display:none}.stackp .plate:not(.mini) .pc{max-width:88px;overflow:hidden}

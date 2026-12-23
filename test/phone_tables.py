@@ -47,6 +47,8 @@ SPLIT = r"""(n) => {
   for (const who of ['mine', 'theirs']) { const seat = who === 'mine' ? mine : (mine + 1) % 5; g.turn = { pid: seats[seat], seat, hand: 0, acts: { hit: true, stand: true, double: true, split: true } }; g.controls(); g.refocus();
     const rs = g.hands[seat].map(h => h.cards.map(c => c.getBoundingClientRect())); out[who] = Math.min(...rs.flat().map(r => r.width));
     out[who + 'Clear'] = rs.every((h, i) => !i || h[0].left > rs[i - 1][0].left + 14); out[who + 'On'] = rs.flat().every(r => r.left > -2 && r.right < innerWidth + 2); }
+  const cs = g.hands.map(h => h.flatMap(x => x.cards.map(c => c.getBoundingClientRect())));
+  out.totals = g.hands.every((h, i) => h.length !== 1 || (() => { const r = h[0].tot.getBoundingClientRect(); return r.left > -1 && r.right < innerWidth + 1 && cs.every((o, j) => j === i || g.hands[j].length > 1 || o.every(c => Math.min(c.right, r.right) - Math.max(c.left, r.left) < 3 || Math.min(c.bottom, r.bottom) - Math.max(c.top, r.top) < 3)); })());
   const hud = document.querySelector('.ui .hud').getBoundingClientRect(), pan = document.querySelector('.ui .panel').getBoundingClientRect();
   out.chrome = (hud.width * hud.height + pan.width * pan.height) / (innerWidth * innerHeight); out.off = [...document.querySelectorAll('.ui .panel.playing .act, .ui .hud>.hb')].filter(b => b.offsetParent).filter(b => { const r = b.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; }).length;
   return out; }"""
@@ -71,7 +73,7 @@ async def main():
                 for n in (2, 3, 4):
                     r = await pg.evaluate(SPLIT, n)
                     if SHOTS: await pg.wait_for_timeout(700); await pg.screenshot(path=f'{SHOTS}/{name.replace(" ", "-")}-split{n}.png')
-                    ok(min(r['mine'], r['theirs']) >= 40 and r['mineClear'] and r['theirsClear'] and r['mineOn'] and r['theirsOn'] and not r['off'], f"{name}: a full blackjack table, {n} split hands: yours {r['mine']:.0f} px wide, a neighbour's {r['theirs']:.0f} px ({r})")
+                    ok(min(r['mine'], r['theirs']) >= 40 and r['mineClear'] and r['theirsClear'] and r['mineOn'] and r['theirsOn'] and r['totals'] and not r['off'], f"{name}: a full blackjack table, {n} split hands: yours {r['mine']:.0f} px wide, a neighbour's {r['theirs']:.0f} px ({r})")
                 if w < 1000: ok(r['chrome'] < .36, f"{name}: the bars and buttons take {r['chrome'] * 100:.0f}% of the screen")
                 if w < 1000:
                     await pg.locator('.ui .hud>.hmw>[data-k="menu"]').tap(); await pg.wait_for_timeout(200)

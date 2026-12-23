@@ -13,7 +13,8 @@ def _artjs(a, k4):
       'o[k]=URL.createObjectURL(new Blob([u],{type:"image/webp"}));}return o})();\n'
       'const ART4K='+_j.dumps(k4)+';\nconst CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
 ART_JS=_artjs(_art, sorted(_art4k)); ART_JS4K=_artjs({**_art, **_art4k}, [])
-html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text()).replace('/*ART*/',ART_JS)
+_sm=_j.dumps(_j.loads((s/'summit.json').read_text()),separators=(',',':'))  # where the trail runs in the menu's mountain pictures
+html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text().replace('/*SUMMIT*/{}',_sm)).replace('/*ART*/',ART_JS)
 pathlib.Path('dist').mkdir(exist_ok=True)
 pathlib.Path('dist/index.html').write_text(html)
 print('built', len(html)//1024, 'KB')
@@ -78,7 +79,7 @@ for f in _ad.glob('*.webp'):
 ART_JS_WEB=('const ART=(()=>{const b='+_j.dumps(_names,separators=(',',':'))+',o={};for(const k in b)o[k]=new URL("/art/"+b[k],location.href).href;return o})();\n'
   'const ART4K='+_j.dumps(sorted(_art4k))+';\nconst CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
 # the first screen's pictures start downloading with the page itself
-_pre=''.join(f'<link rel="preload" as="image" href="/art/{_names[k]}"{m}>' for k, m in [('logo',''),('wordmark',''),('menu-alpine',' media="(orientation: landscape)"'),('menu-alpine-p',' media="(orientation: portrait)"')] if k in _names)
+_pre=''.join(f'<link rel="preload" as="image" href="/art/{_names[k]}"{m}>' for k, m in [('logo',''),('wordmark',''),('summit-far-l',' media="(orientation: landscape)"'),('summit-near-l',' media="(orientation: landscape)"'),('summit-far-p',' media="(orientation: portrait)"'),('summit-near-p',' media="(orientation: portrait)"')] if k in _names)
 head=head+_pre
 assert web.count(ART_JS)==1
 phone=web.replace(ART_JS, ART_JS_WEB, 1).replace('<title>Altitude Casino</title>', '<title>Altitude Casino</title>\n'+head, 1)

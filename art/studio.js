@@ -385,6 +385,32 @@ function terrain(size, seg, hfn, snowAt, off, o = {}) { // o: snow = [steep, fla
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, metalness: 0 })); m.castShadow = m.receiveShadow = true; return m;
 }
+// Rock and snow worked out per pixel in world space (no stretched texture on steep faces): layered rock, wind-packed snow on the ledges,
+// both roughened by 3D noise; mist pools at the foot; o.trail = points whose neighbourhood is trodden snow.
+function mountainMat(o) {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .93, metalness: 0 }), T = o.trail || [];
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { uSc: { value: o.scale }, uSn: { value: new THREE.Vector2(...o.snow) }, uMi: { value: new THREE.Vector2(...o.mist) }, uMc: { value: new THREE.Color(o.mistCol) }, uMk: { value: o.mistK }, uTr: { value: T.length ? T : [new THREE.Vector3(1e6, 0, 0)] } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWP; varying vec3 vWN; uniform float uSc, uMk; uniform vec2 uSn, uMi; uniform vec3 uMc; uniform vec3 uTr[${Math.max(1, T.length)}];
+      float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+      float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+      float rk(vec3 p){float s=0.,a=.5;vec3 q=p+vec3(n3(p*.5),n3(p*.5+9.),n3(p*.5+4.))*1.5;for(int i=0;i<5;i++){float n=1.-abs(2.*n3(q)-1.);s+=n*n*a;q=q*2.07+3.1;a*=.44;}return s;}
+      float sf(vec3 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=n3(p)*a;p=p*2.3+1.7;a*=.5;}return s;}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 wn=normalize(vWN),p=vWP*uSc; float e=.045,r0=rk(p); vec3 gr=vec3(rk(p+vec3(e,0,0)),rk(p+vec3(0,e,0)),rk(p+vec3(0,0,e)))-r0; gr/=e;
+        vec3 q=p*.8; float s0=sf(q); vec3 gs=(vec3(sf(q+vec3(e,0,0)),sf(q+vec3(0,e,0)),sf(q+vec3(0,0,e)))-s0)/e;
+        vec3 rn=normalize(wn-.24*(gr-wn*dot(gr,wn))), sn=normalize(wn-.07*(gs-wn*dot(gs,wn)));
+        float snow=smoothstep(uSn.x,uSn.y,rn.y*.42+wn.y*.58+(s0-.45)*.34);
+        float td=1e9; for(int i=0;i<${Math.max(1, T.length)};i++) td=min(td,distance(vWP,uTr[i])); float tr=1.-smoothstep(.35,.95,td+ (s0-.45)*.6);
+        vec3 rock=mix(vec3(.035,.042,.062),vec3(.17,.175,.2),smoothstep(.25,.95,r0))*(.75+.5*n3(vWP*uSc*vec3(.35,1.3,.35)));
+        vec3 white=mix(vec3(.66,.75,.93),vec3(.95,.97,1.),s0);
+        diffuseColor.rgb=mix(mix(rock,white,snow),vec3(.93,.87,.8),tr*.75); vec3 wf=normalize(mix(mix(rn,sn,snow),normalize(wn+vec3(0,.6,.3)),tr*.7)); normal=normalize((viewMatrix*vec4(wf,0.)).xyz); }`)
+      .replace('#include <opaque_fragment>', `float mz=(1.-smoothstep(uMi.x,uMi.y,vWP.y+sf(vWP*.045)*14.-7.))*uMk; outgoingLight=mix(outgoingLight,uMc*.34,mz);
+      #include <opaque_fragment>`); };
+  return m;
+}
 // The Altitude lodge (2.0 art pass): an alpine chalet on the summit. Stone plinth, dark timber planks, a deep snow-laden gable roof
 // with eaves, a glazed gable full of warm light behind mullions, a balcony with railings, a stone chimney, and a lower wing.
 // A craggy boulder: a subdivided icosahedron pushed in and out by noise, stretched, snow wherever it faces up.
@@ -469,22 +495,36 @@ const SCENES = {
     if (portrait) { cam.position.set(-6, top + 2, 0); cam.lookAt(LX - 4, top + 26, LZ - 120); } else { cam.position.set(-10, top + 4, 30); cam.lookAt(LX + 36, top + 15.8, LZ - 138); } // the lodge at about 57% across, 62% down: in the menu's open gap beside the Play button, the aurora still clear
     return finish(r, scene, cam, w, h);
   },
-  // The climb panel on the main menu: one sharp summit, a long pyramid of ridges and snow. The tip sits 13% from the top.
-  async climb(w, h) {
-    rng = 41; const { r, scene } = stage(w, h); r.toneMappingExposure = .8; scene.environmentIntensity = .02;
-    scene.background = tex(nightSky(1400, 2000)); scene.fog = new THREE.FogExp2('#2c4a7e', .0026);
-    const HT = 100, R = 74, sm = THREE.MathUtils.smoothstep;
-    const H = (x, z) => { const wx = x + fbm(x * .03, z * .03, 4) * 9 * sm(Math.hypot(x, z), 2, 30), wz = z + fbm(x * .03 + 40, z * .03, 4) * 9 * sm(Math.hypot(x, z), 2, 30), q = Math.hypot(wx, wz), a = Math.atan2(wz, wx);
-      const ar = Math.pow(Math.abs(Math.cos(a * 2 + .55)), 3) * .5 + Math.pow(Math.abs(Math.cos(a * 3.5 + 2)), 6) * .18, d = q / (R * (.72 + ar)); // sharp arêtes run down from the tip, hollow faces between them
-      const body = HT * Math.pow(Math.max(0, 1 - d), 1.32), k = sm(q, 2, 30);
-      return body + k * (ridged(x * .024 + 5, z * .024 + 2, 5) * 22 - 9) + sm(q, 1, 12) * (ridged(x * .09 + 1, z * .09 + 8, 4) * 2.6 - 1.1); };
-    scene.add(terrain([190, 170], [760, 680], H, 14, [0, 0], { snow: [.44, .66], rock: .03 }));
-    const far = (x, z) => Math.pow(ridged(x * .006 + 3, z * .006 + 7, 7), 1.5) * 62 * sm(-z, 60, 240) - 14; scene.add(terrain([1100, 500], [420, 220], far, 12, [0, -330]));
-    const moon = new THREE.DirectionalLight('#c3d3ff', 3.1); moon.position.set(-170, 85, 40); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096); Object.assign(moon.shadow.camera, { left: -130, right: 130, top: 130, bottom: -60, near: 1, far: 500 }); moon.shadow.bias = -.0008; scene.add(moon);
-    const warm = new THREE.DirectionalLight('#ffb067', .2); warm.position.set(160, 30, 60); scene.add(warm);
-    scene.add(new THREE.HemisphereLight('#2f56ac', '#04060b', .6));
-    const cam = new THREE.PerspectiveCamera(30, w / h, 1, 1600); cam.position.set(0, 62, 250); cam.lookAt(0, 50.5, 0);
-    return finish(r, scene, cam, w, h);
+  // The menu world (3.1): one mountain with the lodge on its summit and a hut at every camp. arg = 'L|P:far|near|path'. Two layers from the
+  // same camera (sky and range; the mountain on a clear background) so the menu can move them apart, and the trail projected to the picture.
+  async summit(w, h, arg) {
+    const [o, layer] = arg.split(':'), port = o === 'P', sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp;
+    rng = 23; const { r, scene } = stage(w, h); r.toneMappingExposure = .82; scene.environmentIntensity = 0;
+    const HT = 100, cam = new THREE.PerspectiveCamera(port ? 55.5 : 47, w / h, 1, 2600); cam.position.set(0, 50, 190); cam.lookAt(0, 50, 0); cam.setViewOffset(w, h, -.1 * w, 0, w, h); // the mountain stands 60% across cam.updateMatrixWorld();
+    const lights = () => { const moon = new THREE.DirectionalLight('#c4d3ff', 2.7); moon.position.set(-150, 135, 95); moon.castShadow = true; moon.shadow.mapSize.set(8192, 8192); Object.assign(moon.shadow.camera, { left: -150, right: 150, top: 130, bottom: -120, near: 1, far: 520 }); moon.shadow.bias = -.0006; moon.shadow.normalBias = .25; scene.add(moon);
+      scene.add(new THREE.HemisphereLight('#3f66bd', '#0a1226', .7)); const rim = new THREE.DirectionalLight('#58e0b0', .35); rim.position.set(120, 90, -120); scene.add(rim); };
+    if (layer === 'far') {
+      scene.background = tex(nightSky(port ? 1500 : 2400, port ? 2600 : 1400)); scene.fog = new THREE.FogExp2('#1f3a6c', .0019);
+      const H = (x, z) => { const d = sm(-z, 180, 520); return Math.pow(ridged(x * .0036 + 3, z * .0036 + 7, 8), 1.45) * (30 + 215 * d) * (.55 + .45 * sm(Math.abs(x), 0, 260)) - 34; };
+      const m = terrain([2600, 1100], [900, 420], H, 0, [0, -700]); m.material = mountainMat({ scale: .055, snow: [.4, .7], mist: [-30, 60], mistCol: '#4f74b8', mistK: .85 }); scene.add(m); lights(); r.render(scene, cam); return r.domElement.toDataURL('image/png'); }
+    const H0 = (x, z) => { const q0 = Math.hypot(x, z), k0 = sm(q0, 3, 40), wx = x + fbm(x * .022, z * .022, 4) * 16 * k0, wz = z + fbm(x * .022 + 40, z * .022, 4) * 16 * k0, q = Math.hypot(wx, wz), a = Math.atan2(wz, wx);
+      const ar = Math.pow(Math.abs(Math.cos(a * 1.5 + .35)), 4) * .42 + Math.pow(Math.abs(Math.cos(a * 2.5 + 1.9)), 8) * .24, d = q / (78 * (.72 + ar)); // arêtes run down from the summit with hollow faces between
+      const body = HT * Math.pow(Math.max(0, 1 - d), 1.22), k = sm(q, 4, 34);
+      return body + k * (ridged(x * .021 + 5, z * .021 + 2, 7) * 25 - 10) + sm(q, 5, 16) * (ridged(x * .075 + 1, z * .075 + 8, 5) * 4.6 - 1.9); };
+    const T0 = 91, H = (x, z) => { const q = Math.hypot(x, z); return q > 15 ? H0(x, z) : lerp(T0, Math.min(H0(x, z), T0), sm(q, 7.5, 15)); };
+    // the trail: switchbacks up the face towards the camera. For a point across and up, the front of the mountain is found by walking in from the camera.
+    const front = (x, y) => { let z = 74; for (; z > -6; z -= .25) if (H(x, z) >= y) break; return z; };
+    const N = 160, trail = []; for (let i = 0; i <= N; i++) { const f = i / N, y = lerp(17, T0 + .4, f), x = Math.sin(f * Math.PI * 3.6 + .25) * lerp(12.5, 4.5, f) * sm(f, -.05, .08) * (1 - sm(f, .93, 1) * .6); trail.push(new THREE.Vector3(x, y, Math.max(front(x, y), 4))); }
+    if (layer === 'path') return JSON.stringify(trail.map(v => { const q = v.clone(); q.y += .5; q.project(cam); return [+((q.x + 1) / 2).toFixed(4), +((1 - q.y) / 2).toFixed(4)]; }));
+    const geo = new THREE.PlaneGeometry(400, 250, 1300, 860); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 25); const P = geo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, H(P.getX(i), P.getZ(i))); geo.computeVertexNormals();
+    const mt = new THREE.Mesh(geo, mountainMat({ scale: .34, snow: [.42, .68], mist: [-6, 26], mistCol: '#3d5fa0', mistK: .85, trail })); mt.castShadow = mt.receiveShadow = true; scene.add(mt); lights();
+    const glowAt = (x, y, z, i, d) => { const l = new THREE.PointLight('#ffb257', i, d, 1.7); l.position.set(x, y, z); scene.add(l); };
+    const lodge = chalet(); lodge.scale.setScalar(1.75); lodge.position.set(0, T0 - .3, -.6); lodge.rotation.y = -.3; scene.add(lodge); glowAt(-2, T0 + 5, 8, 900, 40); glowAt(3, T0 + 1.5, 9, 420, 26);
+    for (let k = 0; k < 16; k++) { const a = k / 16 * TAU + rnd() * .3, q = 8.2 + rnd() * 1.6, sc = .8 + rnd() * .9, b = crag(sc * 1.5, sc * .9, sc * 1.1, 100 + k, .1); const x = Math.cos(a) * q, z = Math.sin(a) * q; b.position.set(x, H(x, z) - sc * .55, z); b.rotation.y = rnd() * TAU; scene.add(b); }
+    for (let c = 0; c < 4; c++) { const t = trail[Math.round(c / 4 * N)], sd = t.x > 0 ? 1 : -1, x = t.x + sd * 4.6, y = t.y - .4, z = Math.max(front(x, y), 4), hut = chalet(); hut.scale.setScalar(.72); hut.position.set(x, y - .3, z + .4); hut.rotation.y = -sd * .35; scene.add(hut);
+      for (let k = 0; k < 6; k++) { const b = crag(1 + rnd() * .8, .8 + rnd() * .5, .9 + rnd() * .5, 40 + c * 9 + k); b.position.set(x - 2.6 + k * 1.05, y - .75 - rnd() * .4, z + 1.2 + rnd() * .8); b.rotation.y = rnd() * TAU; scene.add(b); }
+      glowAt(x, y + 1.6, z + 4, 95, 15); }
+    r.render(scene, cam); return r.domElement.toDataURL('image/png');
   },
   // Lobby and launcher banner: the wheel, a blackjack and chips under a warm lamp.
   async hero(w, h, wide) {
@@ -1295,6 +1335,57 @@ Object.assign(SCENES, {
     const cam = new THREE.PerspectiveCamera(30, w / h, .1, 100); cam.position.set(0, top * .6 + .5, 6.9); cam.lookAt(0, top * .5 - .05, 0);
     softbox(scene, cam, 6, 6, 3.5, [-2, 1.5, 1]);
     return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 6, tb: 10 });
+  },
+});
+// ---- Menu 3.1: small objects for the menu buttons, and a portrait key picture per game ----
+Object.assign(SCENES, {
+  async mico(w, h, id) {
+    await loadSla(); rng = 60 + id.length; const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = .74; scene.environment = await hdri('studio'); scene.environmentIntensity = 1; scene.environmentRotation.set(0, 1.5, 0);
+    const g = new THREE.Group(), gold = M2.gold(), silver = M2.silver(), add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, to = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); to.add(m); return m; };
+    const lac = (c, ro = .22) => new THREE.MeshPhysicalMaterial({ color: c, roughness: ro, clearcoat: 1, clearcoatRoughness: .06 }), cyl = (a, b, hh, n = 96) => new THREE.CylinderGeometry(a, b, hh, n), box = (a, b, c, k = .06) => new RoundedBoxGeometry(a, b, c, 6, k);
+    if (id === 'chal') { // a target with a gold dart in the bull
+      for (const [ra, c, z] of [[1.12, '#c4202c', 0], [.88, '#f4efe2', .05], [.63, '#c4202c', .1], [.38, '#f4efe2', .15]]) add(cyl(ra, ra, .16), lac(c), 0, 0, z, Math.PI / 2); add(cyl(.17, .17, .16), gold, 0, 0, .21, Math.PI / 2); add(new THREE.TorusGeometry(1.14, .07, 24, 120), gold);
+      const d = new THREE.Group(); add(cyl(.045, .045, 1.5, 32), silver, 0, .75, 0, 0, 0, 0, d); add(new THREE.ConeGeometry(.075, .3, 32), gold, 0, .06, 0, Math.PI, 0, 0, d); add(cyl(.085, .085, .5, 32), gold, 0, .72, 0, 0, 0, 0, d);
+      for (let i = 0; i < 3; i++) { const f = new THREE.Shape(); f.moveTo(0, 0); f.lineTo(.34, .2); f.lineTo(.34, .6); f.lineTo(0, .46); add(new THREE.ExtrudeGeometry(f, { depth: .025, bevelEnabled: false }), lac('#1c4fb8'), 0, 1.15, 0, 0, i * TAU / 3, 0, d); }
+      d.position.set(0, 0, .3); d.rotation.set(Math.PI / 2 - .55, 0, -.62, 'YXZ'); g.add(d); g.rotation.set(-.12, -.42, 0);
+    } else if (id === 'rew') { // a lacquered gift box with a gold ribbon
+      const red = lac('#a8142a', .3); add(box(1.75, 1.2, 1.75), red, 0, -.35, 0); add(box(1.95, .38, 1.95), red, 0, .44, 0); add(box(.34, 1.24, 1.8, .02), gold, 0, -.35, 0); add(box(1.8, 1.24, .34, .02), gold, 0, -.35, 0); add(box(.36, .42, 2, .02), gold, 0, .44, 0); add(box(2, .42, .36, .02), gold, 0, .44, 0);
+      for (const sd of [-1, 1]) { const c = new THREE.CatmullRomCurve3([[0, .66, 0], [.35 * sd, 1.12, .04], [.86 * sd, 1.24, .1], [.92 * sd, .88, .12], [.4 * sd, .7, .06], [0, .68, 0]].map(q => new THREE.Vector3(...q))), t = add(new THREE.TubeGeometry(c, 90, .1, 18, false), gold); t.scale.z = 1.7; } add(new THREE.SphereGeometry(.19, 40, 30), gold, 0, .74, 0); g.rotation.set(.42, -.55, 0);
+    } else if (id === 'fr') { // two playing pieces side by side
+      const pawn = (mat, trim, x, z, k) => { const q = new THREE.Group(), pr = [[0, 0], [.62, 0], [.66, .05], [.62, .15], [.5, .2], [.44, .34], [.3, .62], [.22, .95], [.21, 1.12], [.36, 1.18], [.37, 1.25], [.2, 1.3], [0, 1.3]].map(v => new THREE.Vector2(...v)); mat.side = THREE.DoubleSide; add(new THREE.LatheGeometry(pr, 90), mat, 0, 0, 0, 0, 0, 0, q); add(new THREE.SphereGeometry(.4, 60, 40), mat, 0, 1.6, 0, 0, 0, 0, q); add(new THREE.TorusGeometry(.36, .045, 16, 80), trim, 0, 1.215, 0, Math.PI / 2, 0, 0, q); add(new THREE.TorusGeometry(.62, .045, 16, 80), trim, 0, .1, 0, Math.PI / 2, 0, 0, q); q.position.set(x, -1.02, z); q.scale.setScalar(k); g.add(q); };
+      pawn(lac('#1c4fb8', .18), gold, -.5, -.32, 1); pawn(M2.gold(), silver, .52, .36, 1); g.rotation.x = .2;
+    } else if (id === 'cash' || id === 'play') { const a = stack([100, 100, 100, 100, 100, 100], -.62, -.5, .05), b = stack([25, 25, 25, 25], .82, .45, .05), c = chip(500); a.scale.setScalar(.82); b.scale.setScalar(.82); c.scale.setScalar(.82); c.position.set(-.55, .62, 1.12); c.rotation.set(1.05, .5, 0); g.add(a, b, c); g.scale.setScalar(.93); g.position.y = -.8; g.rotation.x = .12;
+    } else if (id === 'bank') { // a vault door
+      const st = new THREE.MeshPhysicalMaterial({ color: '#9aa6b8', metalness: 1, roughness: .3 }), dk = new THREE.MeshPhysicalMaterial({ color: '#39455c', metalness: 1, roughness: .38 }); add(cyl(1.2, 1.2, .34), dk, 0, 0, -.1, Math.PI / 2); add(new THREE.TorusGeometry(1.14, .1, 28, 140), gold, 0, 0, .08); add(cyl(.98, 1.02, .16), st, 0, 0, .12, Math.PI / 2);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; add(new THREE.SphereGeometry(.07, 24, 16), gold, Math.cos(a) * .84, Math.sin(a) * .84, .2); } add(cyl(.62, .66, .1), dk, 0, 0, .22, Math.PI / 2);
+      add(new THREE.TorusGeometry(.5, .055, 20, 100), gold, 0, 0, .52); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + .3; add(cyl(.045, .045, .72, 24), gold, Math.cos(a) * .3, Math.sin(a) * .3, .52, 0, 0, a - Math.PI / 2); add(new THREE.SphereGeometry(.085, 24, 18), gold, Math.cos(a) * .66, Math.sin(a) * .66, .52); } add(cyl(.17, .2, .42, 48), gold, 0, 0, .42, Math.PI / 2); g.rotation.set(-.14, -.5, 0);
+    } else if (id === 'opts') { const sh = new THREE.Shape(), n = 9; for (let i = 0; i < n; i++) { const a = i / n * TAU, st = TAU / n; for (const [k, q] of [[0, .82], [.16, .84], [.24, 1.14], [.5, 1.14], [.58, .84]]) { const t = a + k * st, x = Math.cos(t) * q, y = Math.sin(t) * q; i || k ? sh.lineTo(x, y) : sh.moveTo(x, y); } } const ho = new THREE.Path(); ho.absarc(0, 0, .4, 0, TAU, true); sh.holes.push(ho);
+      const st = new THREE.MeshPhysicalMaterial({ color: '#c3cddd', metalness: 1, roughness: .24 }); add(new THREE.ExtrudeGeometry(sh, { depth: .3, bevelEnabled: true, bevelThickness: .06, bevelSize: .05, bevelSegments: 6, curveSegments: 60 }), st, 0, 0, -.15); add(new THREE.TorusGeometry(.6, .05, 20, 100), gold, 0, 0, .21); add(new THREE.TorusGeometry(.42, .05, 20, 100), gold, 0, 0, .2); g.rotation.set(-.2, -.5, 0);
+    } else if (id === 'save') { // a key with the summit cut into its bow
+      add(new THREE.TorusGeometry(.56, .13, 28, 120), gold, -.7, 0, 0); add(cyl(.5, .5, .08), lac('#0f2f6e'), -.7, 0, 0, Math.PI / 2); const ss = summitShapes(), a = ext(ss.A, .06, .015, gold); a.scale.setScalar(.5); a.position.set(-.7, 0, .05); a.rotation.z = -.75; g.add(a);
+      add(cyl(.1, .1, 1.75, 40), gold, .72, 0, 0, 0, 0, Math.PI / 2); add(cyl(.17, .17, .14, 40), gold, 0, 0, 0, 0, 0, Math.PI / 2); add(cyl(.15, .15, .1, 40), gold, .2, 0, 0, 0, 0, Math.PI / 2); add(box(.2, .46, .14, .03), gold, 1.44, -.24, 0); add(box(.2, .34, .14, .03), gold, 1.1, -.2, 0); g.rotation.set(0, -.32, .75, 'YXZ'); g.scale.setScalar(.92);
+    } scene.add(g);
+    lamp(scene, -4, 7, 6, 0, 0, 90, .55, '#fff1dc'); lamp(scene, 5, 3, 4, 0, 0, 50, .6, '#a9c4ff'); const cam = new THREE.PerspectiveCamera(24, w / h, .1, 100); cam.position.set(0, .35, 6.9); cam.lookAt(0, 0, 0); softbox(scene, cam, 6, 6, 1.7, [-2.4, 2, 1]);
+    return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 6, tb: 6 });
+  },
+  // Key pictures for the Play screen: the game's own objects up close, standing on a dark reflective floor in the game's colour; the lower third is left calm for the name.
+  async keyart(w, h, id) {
+    await loadSla(); rng = 200 + id.length * 3; const { r, scene } = stage(w, h); await studioEnv(r, scene, 'studio', .42); r.toneMappingExposure = .74; const COL = { bj: '#0b6a3a', uth: '#1746a8', tcp: '#5423a0', bac: '#a01528', rou: '#0b6a3a', craps: '#b04a10', poker: '#0f6f72', slots: '#8a1c7a' }[id];
+    const [bc, bg] = cv(512, 512), c0 = new THREE.Color(COL), css = k => c0.clone().multiplyScalar(k).getStyle(), gr = bg.createRadialGradient(256, 200, 10, 256, 230, 330); gr.addColorStop(0, css(1.15)); gr.addColorStop(.45, css(.42)); gr.addColorStop(1, css(.07)); bg.fillStyle = gr; bg.fillRect(0, 0, 512, 512); scene.background = tex(bc);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: .6 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; scene.add(fl);
+    const up = async (id2, x, y, z, rz, ry = 0, k = 1) => { const c = await card(id2), q = new THREE.Group(); c.rotation.set(0, 0, 0); q.add(c); q.position.set(x, y, z); q.rotation.set(-.12, ry, rz); q.scale.setScalar(k); q.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(q); return q; };
+    const st = (v, x, z) => scene.add(stack(v, x, z, .06)), rep = (v, n) => Array(n).fill(v); let look = [0, 2.1, 0], pos = [0, 3.6, 12.5];
+    const fly = (v, x, y, z, a, b, c = 0) => { const q = chip(v); q.position.set(x, y, z); q.rotation.set(a, b, c); scene.add(q); };
+    if (id === 'bj') { await up(C('K', 'h'), .95, 2.75, -.3, -.2, 0, 1.18); await up(C('A', 's'), -.72, 2.7, .1, .15, 0, 1.18); st(rep(100, 5), -2.0, 1.6); st(rep(25, 3), 2.0, 1.7); }
+    else if (id === 'uth') { const hh = [C('T', 'h'), C('J', 'h'), C('Q', 'h'), C('K', 'h'), C('A', 'h')]; for (let i = 0; i < 5; i++) { const a = (i - 2) * .27; await up(hh[i], Math.sin(a) * 2.9, 2.85 + (Math.cos(a) - 1) * 2.8, i * .07, -a, 0, .96); } st(rep(500, 4), -2.0, 2); st(rep(1000, 3), 2.0, 2); }
+    else if (id === 'tcp') { const hh = [C('Q', 's'), C('K', 's'), C('A', 's')]; for (let i = 0; i < 3; i++) { const a = (i - 1) * .33; await up(hh[i], Math.sin(a) * 3.4, 2.8 + (Math.cos(a) - 1) * 3, i * .09, -a, 0, 1.08); } st(rep(500, 3), 2.0, 2.1); st(rep(5, 4), -2.0, 1.9); }
+    else if (id === 'bac') { await up(C('9', 'd'), -1.28, 2.75, 0, .11, .22, 1.18); await up(C('K', 'c'), 1.28, 2.75, 0, -.11, -.22, 1.18); st(rep(5000, 4), 0, 2.2); }
+    else if (id === 'rou') { const wl = wheel(); wl.userData.dropBall(17, .3); wl.position.set(0, 1.9, 0); wl.rotation.x = .62; wl.scale.setScalar(1.18); scene.add(wl); pos = [0, 8.5, 13.5]; look = [0, .9, .4]; }
+    else if (id === 'craps') { for (const [v, x, y, z, a, b, c] of [[6, -1.15, 2.35, 0, .5, .6, .35], [5, 1.2, 3.35, -.4, -.35, -.55, -.3]]) { const d = die(); const k = new THREE.Group(); dieUp(d, v); k.add(d); const bb = new THREE.Box3().setFromObject(d), sz = bb.getSize(new THREE.Vector3()).x; k.scale.setScalar(2 / sz); k.position.set(x, y, z); k.rotation.set(a, b, c); k.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(k); } st(rep(25, 4), 2.0, 1.6); st(rep(100, 3), -2.0, 1.8); }
+    else if (id === 'poker') { await up(C('A', 'h'), .85, 3.1, -.4, -.17, 0, 1.12); await up(C('A', 's'), -.75, 3.05, 0, .13, 0, 1.12); st(rep(1000, 5), -2.0, 1.6); st(rep(100, 4), 2.0, 1.2); st(rep(500, 3), .4, 2.4); }
+    else { const L = [['goal:P1', -1.75, 3.3, -.4], ['fire:P1', 1.75, 3.3, -.4], ['dragon:P1', 0, 3.1, .5]]; for (const [a, x, y, z] of L) { const [m, sy] = a.split(':'), q = slotSymbol(m, sy); const g2 = q.isObject3D ? q : q.group; const bb = new THREE.Box3().setFromObject(g2), sz = bb.getSize(new THREE.Vector3()); g2.scale.multiplyScalar((z > 0 ? 3 : 2.3) / Math.max(sz.x, sz.y)); g2.position.set(x, y, z); scene.add(g2); } for (let i = 0; i < 26; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.36, .36, .08, 48), GOLD()); m.position.set((rnd() - .5) * 6.4, .05 + rnd() * .5, 1 + rnd() * 2); m.rotation.set(rnd() * 1.2 - .6, rnd() * TAU, rnd() * .9 - .45); m.castShadow = true; scene.add(m); } }
+    lamp(scene, -5, 9, 8, 0, 0, 190, .5, '#fff0d8'); lamp(scene, 6, 6, 5, 0, 0, 90, .6, '#ffd9a8'); const back = new THREE.PointLight(COL, 260, 24, 1.6); back.position.set(0, 4.5, -5); scene.add(back);
+    const cam = new THREE.PerspectiveCamera(28, w / h, .1, 200); cam.position.set(...pos); cam.lookAt(...look); return finish(r, scene, cam, w, h);
   },
 });
 // ---- Brand 2.0: the Altitude emblem (an A that is a snow-capped summit), the wordmark and the app icon ----

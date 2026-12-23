@@ -205,7 +205,7 @@ function lvlChipHTML() {
   const I = Prog.info(), pct = I.max ? 100 : Math.floor(I.into / I.need * 100);
   return `<button class="lvlchip" id="llvl" title="Your level and unlocks">${lvBadge(I.level, 'big')}<span><b>Level ${I.level}</b><i class="xpb"><i style="width:${pct}%"></i></i><small>${I.max ? 'Top level' : `${I.into.toLocaleString('en-US')} / ${I.need.toLocaleString('en-US')} XP`}</small></span></button>`;
 }
-function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => b.classList.contains('mh-climb') ? openUnlocks() : openProfile(); }
+function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => b.classList.contains('mh-w') ? openUnlocks() : openProfile(); }
 // "+125 XP" rising from the middle of the table when a winning round settles
 function xpFloat(xp) {
   const el = h('div', 'xpfloat', `<b>+${xp.toLocaleString('en-US')}</b> XP`); document.body.appendChild(el); Snd.tone && Snd.tone(880, .08, .05);
@@ -6412,7 +6412,39 @@ function smNear() { // the achievement closest to its next step
    'title' pick or create a save · 'home' buttons on the left, the climb on the right · 'play' every game on one screen.
    MENU is where you are; leaving a table brings you back to 'play'. Automated tests (navigator.webdriver) start on 'play'. */
 const MENU_IN = navigator.webdriver ? 'play' : 'home'; let MENU = navigator.webdriver ? 'play' : 'title', menuWas = null;
-function goMenu(m) { MENU = m; closeMenu(); renderLobby(); $('#lobby').scrollTop = 0; }
+// The world behind the menu: the rendered mountain in two layers, northern lights, mist and snow. It stays on the page while the screens
+// change, and a camera (World.fit) glides between them. SUMMIT_MAP (src/summit.json) says where the trail runs in the pictures.
+const SUMMIT_MAP = /*SUMMIT*/{};
+const World = {
+  el: null, cam: null, path: null, raf: 0,
+  mount(L) {
+    if (this.el && this.el.parentNode === L) return; const el = this.el = h('div', 'world'); el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = `<div class="wc"><div class="wf"><img class="w-far" alt=""><i class="aur"></i><i class="aur b"></i></div><i class="mist m1"></i><div class="wn"><img class="w-near" alt=""><i class="lodge"></i></div></div><i class="mist m2"></i><canvas class="snow"></canvas><i class="shade"></i>`;
+    L.prepend(el); this.snow(el.querySelector('.snow'));
+    if (matchMedia('(pointer:fine)').matches) addEventListener('pointermove', e => { if ($('#lobby').classList.contains('hidden') || settings.rm) return; const x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5; el.parentNode.style.setProperty('--px', x.toFixed(3)); el.parentNode.style.setProperty('--py', y.toFixed(3)); }, { passive: true });
+  },
+  fit(jump) { // put the trail where this screen wants it: in the open space on the home screen, wide on the save screen, close on the lodge behind the games
+    const el = this.el; if (!el) return; const W = el.clientWidth, H = el.clientHeight, o = H > W ? 'P' : 'L', M = SUMMIT_MAP[o]; if (!W) return;
+    if (el.dataset.o !== o) { el.dataset.o = o; const k = o.toLowerCase(); el.querySelector('.w-far').src = ART['summit-far-' + k]; el.querySelector('.w-near').src = ART['summit-near-' + k]; jump = true; }
+    const ys = M.p.map(q => q[1]), t0 = Math.min(...ys), t1 = Math.max(...ys), mx = M.p.reduce((a, q) => a + q[0], 0) / M.p.length, w = $('#lobby .mh-w'); let cx, top, bot;
+    if (MENU === 'home' && w) { const r = w.getBoundingClientRect(), b = el.getBoundingClientRect(), z = b.width / W || 1, foot = w.querySelector('.mw-card'), fr = foot ? foot.getBoundingClientRect() : r; const low = H <= 520; cx = (r.left + r.width * (low ? .3 : .5) - b.left) / z; top = (r.top - b.top) / z + (H > 520 ? Math.min(74, H * .085) : 12); bot = low ? (r.bottom - b.top) / z - 16 : (fr.top - b.top) / z - (o === "P" ? 46 : 40); }
+    else if (MENU === 'play') { cx = W * .5; top = H * .3; bot = H * 1.5; } else { cx = W * (o === 'P' ? .5 : .7); top = H * (o === 'P' ? .3 : .2); bot = H * .95; }
+    const s = Math.max(W / M.w, H / M.h, (bot - top) / ((t1 - t0) * M.h)), cl = (v, a) => Math.min(0, Math.max(a, v)), x = cl(cx - mx * M.w * s, W - M.w * s), y = cl(top - t0 * M.h * s, H - M.h * s), c = el.querySelector('.wc');
+    c.style.width = M.w + 'px'; c.style.height = M.h + 'px'; if (jump) c.classList.add('jump'); c.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${s.toFixed(4)})`; if (jump) { c.offsetWidth; c.classList.remove('jump'); }
+    const lo = el.querySelector('.lodge'); lo.style.left = M.p[M.p.length - 1][0] * 100 + '%'; lo.style.top = (M.p[M.p.length - 1][1] - .02) * 100 + '%';
+    this.path = M.p.map(q => [q[0] * M.w * s + x, q[1] * M.h * s + y]);
+  },
+  snow(cv) {
+    const g = cv.getContext('2d'); let fl = [], last = 0; const small = innerWidth < 900, N = small ? 46 : 110;
+    const step = t => { requestAnimationFrame(step); if (document.hidden || settings.rm || $('#lobby').classList.contains('hidden') || t - last < 30) return; const dt = Math.min(.06, (t - last) / 1000); last = t;
+      const W = cv.clientWidth, H = cv.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (!W) return; if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); fl = Array.from({ length: N }, () => ({ x: Math.random() * W, y: Math.random() * H, z: .3 + Math.random() ** 2 * 1.2, p: Math.random() * 6.3 })); }
+      g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = '#eaf2ff';
+      for (const f of fl) { f.y += (12 + 26 * f.z) * dt; f.x += (Math.sin(t / 1900 + f.p) * 9 - 11 * f.z) * dt; if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W * 1.1; } if (f.x < -4) f.x = W + 4; g.globalAlpha = .16 + .4 * Math.min(1, f.z); g.beginPath(); g.arc(f.x, f.y, .7 + f.z * 1.1, 0, 6.3); g.fill(); } };
+    requestAnimationFrame(step);
+  },
+};
+addEventListener('resize', () => { if (!$('#lobby').classList.contains('hidden')) { World.fit(true); drawClimb(); } });
+function goMenu(m) { MENU = m; closeMenu(); renderLobby(); $('#lobby').scrollTop = 0; Snd.chip(1); }
 const brandHTML = big => `<div class="sm-brand${big ? ' big' : ''}">${ART.logo ? `<img class="sm-emb" src="${ART.logo}" alt="">` : `<i>${SM_IC.mtn}</i>`}${ART.wordmark ? `<img class="sm-word" src="${ART.wordmark}" alt="Altitude Casino">` : '<span>ALTITUDE</span>'}</div>`;
 const LEGAL = 'For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).';
 const CREDIT = 'Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel, tables and the mountain rendered in-house.';
@@ -6428,38 +6460,50 @@ function renderTitle(L) {
   L.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openSaveEditor({ id: b.dataset.edit }));
   L.querySelector('#tt-new').onclick = () => openSaveEditor({}); addTestBtn();
 }
-// The climb, standing up: a trail to the summit with a camp at each stakes level and you on it. Close camps are kept apart.
-function climbTower(lv) {
-  const CN = ['Base camp', 'Ridge', 'Summit', 'Peak'], camps = PROG.tiers.map((t, i) => ({ l: t.level, n: CN[i] || t.name, t: t.name })).concat([{ l: 100, n: 'Apex', t: 'Level 100' }]);
-  const N = camps.length - 1, seg = l => { let i = 0; while (i < N - 1 && l >= camps[i + 1].l) i++; return (i + (l - camps[i].l) / (camps[i + 1].l - camps[i].l)) / N; };
-  const at = f => [50 + Math.sin(f * Math.PI * 2.6 + .5) * 25 * (1 - f * .86), 95 - f * 88], pts = Array.from({ length: 61 }, (_, i) => i / 60), P = fs => fs.map((f, i) => { const q = at(f); return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ');
-  const me = Math.min(1, seg(lv)), q = at(me), spot = (x, y) => `left:${x.toFixed(1)}%;top:${y.toFixed(1)}%`;
-  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="ctg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff9e3d"/><stop offset="1" stop-color="#ffe0a0"/></linearGradient></defs>
-      <path d="${P(pts)}" fill="none" stroke="rgba(222,235,255,.45)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-      ${me > 0 ? `<path d="${P(pts.filter(f => f < me).concat([me]))}" fill="none" stroke="url(#ctg)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` : ''}</svg>
-    ${camps.map((c, i) => { const [x, y] = at(i / N); return `<span class="ct-c${lv >= c.l ? ' on' : ''}${x > 50 ? ' l' : ''}${Math.abs(me - i / N) < .1 ? ' near' : ''}" style="${spot(x, y)}"><i></i><b>${c.n}<small>${c.l === 1 ? c.t : `Level ${c.l}`}</small></b></span>`; }).join('')}
-    <span class="ct-me" style="${spot(q[0], q[1])}">${avatarHTML(curSave().avatar, '', Cos.mine())}</span>`;
+// Your climb, drawn on the mountain itself: the trail glows up to where you are, lanterns mark the rest, and each camp has its sign
+let climbSeen = -1;
+function drawClimb() {
+  const w = $('#lobby .mh-w'), box = w && w.querySelector('.ct'); if (!box || !World.path) return;
+  const lv = Prog.level(), CN = ['Base camp', 'Ridge', 'Summit', 'Peak'], camps = PROG.tiers.map((t, i) => ({ l: t.level, n: CN[i] || t.name, t: t.name })).concat([{ l: 100, n: 'The lodge', t: 'Level 100' }]), N = camps.length - 1;
+  let sg = 0; while (sg < N - 1 && lv >= camps[sg + 1].l) sg++; const me = Math.min(1, (sg + (lv - camps[sg].l) / (camps[sg + 1].l - camps[sg].l)) / N);
+  const wr = World.el.getBoundingClientRect(), b = box.getBoundingClientRect(), z = b.width / (box.clientWidth || 1), zw = wr.width / (World.el.clientWidth || 1), P = World.path.map(q => [(q[0] * zw + wr.left - b.left) / z, (q[1] * zw + wr.top - b.top) / z]);
+  const at = f => { const k = Math.max(0, Math.min(1, f)) * (P.length - 1), i2 = Math.min(P.length - 2, Math.floor(k)), t = k - i2; return [P[i2][0] + (P[i2 + 1][0] - P[i2][0]) * t, P[i2][1] + (P[i2 + 1][1] - P[i2][1]) * t]; }, d = pts => pts.map((q, i2) => (i2 ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('');
+  let mf = me; { const c = w.querySelector('.mw-card').getBoundingClientRect(), lim = (c.top - b.top) / z - (innerWidth < 900 || innerHeight < 521 ? 25 : 32), inX = f => { const p = at(f); return p[0] > (c.left - b.left) / z - 34 && p[0] < (c.right - b.left) / z + 34; }; while (mf < .14 && inX(mf) && at(mf)[1] > lim) mf += .01; } // at the very start, a step up the trail: clear of the level card
+  const done = P.filter((_, i2) => i2 / (P.length - 1) < mf).concat([at(mf)]), q = at(mf), first = climbSeen !== lv; climbSeen = lv; let dots = ''; for (let f = mf + .035; f < .985; f += .028) { const c = at(f); dots += `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="1.9"/>`; }
+  box.innerHTML = `<svg aria-hidden="true"><g class="ct-dots">${dots}</g>${mf > 0 ? `<path class="ct-glow w" d="${d(done)}" pathLength="1"/><path class="ct-glow" d="${d(done)}" pathLength="1"/><path class="ct-line" d="${d(done)}" pathLength="1"/><path class="ct-run" d="${d(done)}" pathLength="1"/>` : ''}</svg>
+    ${camps.map((c, i2) => { const [x, y] = at(i2 / N), side = x > at((i2 + .12) / N)[0] || i2 === 0 ? 'l' : 'r'; return `<span class="ct-c${lv >= c.l ? ' on' : ''}" data-s="${side}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;--i:${i2}"><i></i><b>${c.n}<small>${c.l === 1 ? c.t : `Level ${c.l}`}</small></b></span>`; }).join('')}
+    <span class="ct-me" style="left:${q[0].toFixed(1)}px;top:${q[1].toFixed(1)}px"><u></u>${avatarHTML(curSave().avatar, '', Cos.mine())}</span>`;
+  // each sign takes the first clear spot beside its camp: never over the buttons, the level card, you or another sign
+  const R = e => { const r = e.getBoundingClientRect(); return [(r.left - b.left) / z, (r.top - b.top) / z, (r.right - b.left) / z, (r.bottom - b.top) / z]; }, av = box.querySelector('.ct-me .av').offsetWidth / 2 + 5, busy = [...document.querySelectorAll('#lobby .mh-l, #lobby .mw-card, #lobby .mh-daily, #lobby .mh-side>*, #lobby .sm-nav>button, #lobby .sm-nav>.esc')].filter(e => e.offsetParent).map(R).concat([[q[0] - av, q[1] - av, q[0] + av, q[1] + av]]);
+  const edge = (wr.right - b.left) / z - 6, end = (wr.bottom - b.top) / z - 6, els = [...box.querySelectorAll('.ct-c')];
+  for (const i2 of [0, 4, 3, 2, 1].filter(k => k < els.length)) { const e = els[i2], t = e.querySelector('b'), tw = t.offsetWidth, th = t.offsetHeight, [x, y] = at(i2 / N), l = e.dataset.s === 'l', opt = [];
+    if (i2 === N) opt.push([-tw / 2, -th - (innerHeight > 520 ? 44 * Math.min(1, innerHeight / 800) : 26)]); for (const dy of [0, -14, 14, -26, 26, -42, 42]) for (const g of [16, 34, 52, 4]) for (const s2 of l ? [-1, 1] : [1, -1]) opt.push([s2 < 0 ? -g - tw : g, dy - th / 2]);
+    const hit = ([dx, dy]) => { const r = [x + dx - 3, y + dy - 3, x + dx + tw + 3, y + dy + th + 3]; return r[2] > edge || r[3] > end || busy.some(o => Math.min(r[2], o[2]) > Math.max(r[0], o[0]) && Math.min(r[3], o[3]) > Math.max(r[1], o[1])); };
+    const p = opt.find(o => !hit(o)); if (!p) { t.style.display = 'none'; continue; } t.style.left = p[0].toFixed(1) + 'px'; t.style.top = p[1].toFixed(1) + 'px'; busy.push([x + p[0], y + p[1], x + p[0] + tw, y + p[1] + th]); }
 }
 function renderHome(L) {
   const me = curSave(), I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100), nx = smNext(lv), cd = Chal.ensure(), ach = Ach.unclaimed().length, day = allowWait() <= 0, login = Login.due();
   const last = GAMES_INFO.find(g => g.k === settings.lastGame && tileLevel(g.k) <= lv) || GAMES_INFO[0], chalN = cd.d.list.filter(x => x.done).length;
-  const items = [['chal', DD_IC.target, 'Challenges', `${chalN} of 3 done today`], ['rewards', SM_IC.gift, 'Rewards', 'Borders, plates, trophies'], ['prof', DD_IC.user, 'Profile', ach ? `${ach} reward${ach > 1 ? 's' : ''} to claim` : 'Stats and achievements', ach],
-    ['friends', SM_IC.users, 'Friends', `${Friends.count()} online`], ['cash', DD_IC.chip, 'Cashier', day ? `${money(ALLOW())} allowance ready` : 'Chips and cash', day ? '!' : ''], ['bank', SM_IC.bank, 'Bank', 'Vault and Altitude Card'], ['opts', IC.set, 'Settings', 'Sound, speed, cards'], ['title', DD_IC.save, 'Saves', 'Switch or start new']];
+  const wk = cd.w.list.filter(x => x.done).length, pips = n => `<em class="pips" aria-label="${n} of 3 done today">${[0, 1, 2].map(k => `<u${k < n ? ' class="on"' : ''}></u>`).join('')}</em>`, on = Friends.count();
+  const rows = [['chal', 'Challenges', `${wk} of 3 weekly done`, pips(chalN)], ['rewards', 'Rewards', 'Borders, plates and trophies', ''], ['prof', 'Profile', ach ? `${ach} achievement${ach > 1 ? 's' : ''} to claim` : 'Stats and achievements', ach ? `<em class="mh-n">${ach}</em>` : ''], ['friends', 'Friends', on ? `${on} online now` : 'See who’s playing', '<em class="frn hidden"></em>']];
+  const tiles = [['cash', 'Cashier', day ? '<em class="mh-n dot" title="Allowance ready"></em>' : ''], ['bank', 'Bank', ''], ['opts', 'Settings', ''], ['title', 'Saves', '']], MI = { chal: 'chal', rewards: 'rew', friends: 'fr', cash: 'cash', bank: 'bank', opts: 'opts', title: 'save' };
+  const ic = k => k === 'prof' ? `<i class="mi av-i">${avatarHTML(me.avatar, 'big', Cos.mine())}</i>` : `<i class="mi"><img src="${ART['mi-' + MI[k]]}" alt="" draggable="false"></i>`;
   L.innerHTML = `<div class="lob sum m3 m-home">${menuNav(false)}
     <div class="mh"><nav class="mh-l" aria-label="Main menu">
-        <div class="mh-play"><button class="mh-b go" data-home="play"><i>${SM_IC.play}</i><span><b>Play</b><small>Tables, slots and poker</small></span></button>
-          <button class="mh-last" id="lcont" title="Back to ${esc(last.name)}" aria-label="Play ${esc(last.name)} again"><img src="${ART['cover-' + last.k]}" alt=""><small>Last played</small></button></div>
-        ${items.map(([k, ic, n, s, bad]) => `<button class="mh-b" data-home="${k}"${k === 'friends' ? ' data-friends' : ''}><i>${ic}</i><span><b>${n}</b><small>${s}</small></span>${k === 'friends' ? '<em class="frn hidden"></em>' : bad ? `<em class="mh-n">${bad}</em>` : ''}</button>`).join('')}</nav>
+        <div class="mh-play"><button class="mh-b go" data-home="play"><span><b>Play</b><small>All eight games</small></span><img class="go-art" src="${ART['mi-play']}" alt="" draggable="false"></button>
+          <button class="mh-last" id="lcont" title="Back to ${esc(last.name)}" aria-label="Play ${esc(last.name)} again"><img src="${ART['key-' + last.k]}" alt=""><small>Play again<b>${SM_SHORT[last.k] || last.name}</b></small></button></div>
+        <div class="mh-rows">${rows.map(([k, n, s2, r]) => `<button class="mh-b" data-home="${k}"${k === 'friends' ? ' data-friends' : ''}>${ic(k)}<span><b>${n}</b><small>${s2}</small></span>${r}</button>`).join('')}</div>
+        <div class="mh-tiles">${tiles.map(([k, n, r]) => `<button class="mh-b mh-t" data-home="${k}">${ic(k)}<b>${n}</b>${r}</button>`).join('')}</div></nav>
       <div class="mh-r">
-        <button class="mh-climb sm-glass" id="llvl" title="Every unlock on the way up"><img class="mc-bg" src="${ART.climb}" alt="" draggable="false"><span class="mc-h"><b>Level ${lv}</b><em>${(lv * 100).toLocaleString('en-US')} m</em></span><span class="ct">${climbTower(lv)}</span>
-          <span class="mc-f"><i class="xpb"><i style="width:${pct}%"></i></i><small>${I.max ? 'You reached the top' : `${(I.need - I.into).toLocaleString('en-US')} XP to level ${lv + 1}`}</small>${nx ? `<small class="nx">Next: <b>${unlockName(nx.o)}</b> at level ${nx.l}</small>` : ''}</span></button>
-        ${login ? `<button class="mh-daily" id="ldaily"><i>${SM_IC.flame}</i><span><b>Day ${Login.next()} reward</b><small>${money(E.loginReward(Login.next(), lv))}</small></span><em>Claim</em></button>` : ''}
-        <div class="mh-side"><div class="sm-jp sm-glass"><small>ALTITUDE JACKPOT</small><b class="jpv">${jpMoney()}</b></div>
+        <button class="mh-w" id="llvl" title="Every unlock on the way up"><span class="ct"></span>
+          <span class="mw-card"><span class="mw-lv"><small>Level</small><b>${lv}</b></span><span class="mw-i"><span class="mw-h"><b>${(lv * 100).toLocaleString('en-US')} m</b><small>${I.max ? 'You reached the top' : `${(I.need - I.into).toLocaleString('en-US')} XP to go`}</small></span><i class="xpb"><i style="width:${pct}%"></i></i>${nx ? `<small class="nx">Next: <b>${unlockName(nx.o)}</b> at level ${nx.l}</small>` : ''}</span></span></button>
+        ${login ? `<button class="mh-daily" id="ldaily"><img src="${ART['mi-rew']}" alt=""><span><b>Day ${Login.next()} reward</b><small>${money(E.loginReward(Login.next(), lv))}</small></span><em>Claim</em></button>` : ''}
+        <div class="mh-side"><div class="sm-jp sm-glass"><small>Altitude Jackpot</small><b class="jpv">${jpMoney()}</b><span>Royal in spades wins it all</span></div>
           <div class="sm-today sm-glass"><h3>Today <button class="linkbtn" id="lpromos">Promotions</button></h3>
-            <div class="sm-row"><i class="sm-ri g">${SM_IC.gift}</i><span><b>Allowance</b><small>${day ? `${money(ALLOW())} ready` : `Back in ${waitTxt(allowWait())}`}</small></span>${day ? '<button class="sm-claim" id="lday">Claim</button>' : '<em class="ok">✓</em>'}</div>
-            <div class="sm-row"><i class="sm-ri r">${SM_IC.flame}</i><span><b>Login streak</b><small>${login ? `Day ${Login.next()} reward is ready` : `${Login.st().streak} day${Login.st().streak === 1 ? '' : 's'}`}</small></span><button class="sm-claim${login ? '' : ' ghost'}" id="llogin">${login ? 'Claim' : 'View'}</button></div>
-            ${chalMiniHTML()}</div></div></div></div>
-    <div class="mh-foot">${DESKTOP && APP.version ? `<button class="linkbtn" id="lcheck">Version ${APP.version} · check for updates</button>` : ''}</div></div>`;
+            <div class="sm-row"><i class="sm-ri"><img src="${ART['mi-cash']}" alt=""></i><span><b>Allowance</b><small>${day ? `${money(ALLOW())} ready` : `Back in ${waitTxt(allowWait())}`}</small></span>${day ? '<button class="sm-claim" id="lday">Claim</button>' : '<em class="ok">✓</em>'}</div>
+            <div class="sm-row"><i class="sm-ri"><img src="${ART['mi-rew']}" alt=""></i><span><b>Login streak</b><small>${login ? `Day ${Login.next()} reward is ready` : `${Login.st().streak} day${Login.st().streak === 1 ? '' : 's'}`}</small></span><button class="sm-claim${login ? '' : ' ghost'}" id="llogin">${login ? 'Claim' : 'View'}</button></div>
+            ${chalMiniHTML().replace(/<i class="sm-ri b">.*?<\/i>/, `<i class="sm-ri"><img src="${ART['mi-chal']}" alt=""></i>`)}</div></div></div></div>
+    ${DESKTOP && APP.version ? `<div class="mh-foot"><button class="linkbtn" id="lcheck">Version ${APP.version} · check for updates</button></div>` : ''}</div>`;
   const go = { play: () => goMenu('play'), title: () => goMenu('title'), chal: () => openChallenges(), rewards: () => openProfile(1), prof: () => ach ? openAchievements() : openProfile(0), friends: () => openFriends(), cash: () => openCashier(day ? 2 : 0), bank: () => openBank(), opts: () => openOptions() };
   L.querySelectorAll('[data-home]').forEach(b => b.onclick = () => go[b.dataset.home](b));
   L.querySelector('#lcont').onclick = () => { MENU = 'play'; renderLobby(); playGame(last.k); };
@@ -6486,7 +6530,7 @@ function renderPlay(L) {
   const tile = g => {
     const need = tileLevel(g.k), locked = lv < need, host = mode === 'multi' && g.k !== 'slots' && g.k !== 'poker', sub = g.k === 'rou' ? `Hot number ${R_.label(hot)}` : SM_SUB[g.k];
     return `<article class="tile sm-g g-${g.k}${locked ? ' locked' : ''}${settings.lastGame === g.k ? ' last' : ''}">${locked ? `<button class="sm-gb" data-locked="${need}">` : host ? `<button class="sm-gb" data-host="${g.k}">` : `<button class="sm-gb" data-play="${g.k}">`}
-      <span class="sm-im"><img src="${ART['cover-' + g.k]}" alt="" draggable="false">${locked ? `<em class="sm-lk">${IC_LOCK}Level ${need}</em>` : g.k === 'poker' ? '<em class="sm-bd live"><i></i>Players</em>' : ''}</span>
+      <span class="sm-im"><img src="${ART['key-' + g.k]}" alt="" draggable="false">${locked ? `<em class="sm-lk">${IC_LOCK}Level ${need}</em>` : g.k === 'poker' ? '<em class="sm-bd live"><i></i>Players</em>' : ''}</span>
       <span class="sm-tx"><b>${SM_SHORT[g.k] || g.name}</b><small>${locked ? `Opens at level ${need}` : host ? 'Host a table' : sub}</small></span></button>
       <button class="sm-info" data-odds="${g.k}" title="How to play" aria-label="How to play">${SM_IC.info}</button></article>`;
   };
@@ -6506,11 +6550,11 @@ function renderPlay(L) {
   L.querySelectorAll('[data-odds]').forEach(b => b.onclick = () => openModal(`${GNAME[b.dataset.odds] || (b.dataset.odds === 'poker' ? "Texas Hold'em" : 'Slots')}: how to play`, howTo[b.dataset.odds]()));
 }
 function renderLobby() {
-  const L = $('#lobby'); L.classList.add('summit');
-  if (!SLOT) { MENU = 'title'; L.dataset.menu = MENU; renderTitle(L); if ($('#modal').classList.contains('hidden')) openSaveEditor({}); MENU = MENU_IN; return; } // the first save goes straight on to the menu
-  const moved = menuWas !== MENU; menuWas = MENU; L.dataset.menu = MENU; L.classList.toggle('mv', moved); if (moved) setTimeout(() => L.classList.remove('mv'), 700);
-  if (MENU === 'title') return renderTitle(L);
-  (MENU === 'home' ? renderHome : renderPlay)(L);
+  const LB = $('#lobby'); LB.classList.add('summit'); let L = LB.querySelector(':scope > .mscr'); if (!L) { LB.innerHTML = ''; L = h('div', 'mscr'); LB.appendChild(L); } World.mount(LB);
+  if (!SLOT) { MENU = 'title'; LB.dataset.menu = MENU; renderTitle(L); World.fit(true); if ($('#modal').classList.contains('hidden')) openSaveEditor({}); MENU = MENU_IN; return; } // the first save goes straight on to the menu
+  const moved = menuWas !== MENU, jump = !menuWas; menuWas = MENU; LB.dataset.menu = MENU; LB.classList.remove('mv'); /* measured standing still, then the entrance plays */ if (moved) { climbSeen = -1; clearTimeout(renderLobby.t); renderLobby.t = setTimeout(() => LB.classList.remove('mv'), 1900); }
+  if (MENU === 'title') { renderTitle(L); World.fit(jump); if (moved) LB.classList.add('mv'); return; }
+  (MENU === 'home' ? renderHome : renderPlay)(L); World.fit(jump); drawClimb(); if (moved) LB.classList.add('mv');
   const me = curSave();
   L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#cashier2').onclick = () => openCashier(1);
   L.querySelector('#lme').onclick = e => openMenu(e.currentTarget); L.querySelector('#lmenu').onclick = e => openMenu(e.currentTarget); L.querySelector('#lfr').onclick = () => openFriends(); { const f = L.querySelector('#lfull'); if (f) f.onclick = toggleFull; }
@@ -6637,7 +6681,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash) || null;

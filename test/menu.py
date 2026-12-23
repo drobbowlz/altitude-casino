@@ -19,11 +19,14 @@ async def main():
         for name, (w, h, t) in VIEWS.items():
             c = await b.new_context(viewport={'width': w, 'height': h}, has_touch=bool(t), is_mobile=bool(t)); await c.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>false})")
             g = await c.new_page(); errs = []; g.on('pageerror', lambda e: errs.append(str(e)))
-            await g.goto(URL); await g.evaluate(SEED); await g.reload(); await g.wait_for_timeout(900)
+            await g.goto(URL); await g.evaluate(SEED); await g.reload(); await g.wait_for_timeout(1500)
             r = await g.evaluate(CHECK, '.tt-new,.tt-foot,.tt-list,.tt-brand'); ok(r.isdigit(), f'{name}: pick a save ({r})')
-            await g.locator('.tt-s.on .tt-go').click(); await g.wait_for_timeout(700)
-            r = await g.evaluate(CHECK, '.mh-b,.mh-last,.mh-climb,.mh-daily,.mh-side>*,.sm-nav>button'); ok(r.isdigit() and int(r) >= 12, f'{name}: home ({r})')
-            await g.locator('.mh-b.go').click(); await g.wait_for_timeout(600)
+            await g.locator('.tt-s.on .tt-go').click(); await g.wait_for_timeout(2500)
+            r = await g.evaluate(CHECK, '.mh-b,.mh-last,.mw-card,.mh-daily,.mh-side>*,.sm-nav>button'); ok(r.isdigit() and int(r) >= 12, f'{name}: home ({r})')
+            for lv in (1, 14, 38, 66, 100): # the camp signs stay on the screen and clear of each other, of you and of the level card, wherever you are on the trail
+                await g.evaluate("l=>{__casino.Prog.set(l);__casino.renderLobby()}", (await g.evaluate("l=>__casino.xpAt(l)", lv))); await g.wait_for_timeout(150)
+                r = await g.evaluate(CHECK.replace('r.height<30&&', 'false&&'), '.ct-c b,.ct-me .av,.mw-card,.mh-daily,.mh-l,.mh-side'); ok(r.isdigit(), f'{name}: the climb at level {lv} ({r})')
+            await g.locator('.mh-b.go').click(); await g.wait_for_timeout(2600 if name == '4K' else 1100)
             r = await g.evaluate(CHECK, '.tile,.mode,.cat,.sm-nav>button,.mp-top .sm-jp'); ok(r.isdigit() and await g.locator('.tile').count() == 8, f'{name}: play ({r})')
             if name in ('phone', 'desktop'):
                 await g.locator('[data-mode="join"]').click(); await g.wait_for_timeout(300); ok(await g.locator('#jcode').is_visible() and await g.locator('#chost').is_visible(), f'{name}: join a table shows the join code and Host')
@@ -34,7 +37,7 @@ async def main():
                 await g.locator('#lback').click(); await g.wait_for_timeout(300)
                 for k, want in (('chal', 'Challenges'), ('rewards', ''), ('prof', ''), ('cash', 'Cashier'), ('bank', ''), ('opts', '')):
                     await g.locator(f'[data-home="{k}"]').click(); await g.wait_for_timeout(200); v = await g.locator('#modal:not(.hidden)').count(); x = await g.locator('#modal').inner_text() if v else ''; ok(v and want.lower() in x.lower(), f'{name}: {k} opens'); await g.keyboard.press('Escape') if v else None; await g.wait_for_timeout(150)
-                await g.locator('.mh-climb').click(); await g.wait_for_timeout(300); ok(await g.locator('#modal:not(.hidden), .climbv, #climb').count() >= 1, f'{name}: the climb opens every unlock'); await g.keyboard.press('Escape'); await g.wait_for_timeout(150)
+                await g.locator('.mh-w').click(position={'x': 20, 'y': 20}); await g.wait_for_timeout(300); ok(await g.locator('#modal:not(.hidden), .climbv, #climb').count() >= 1, f'{name}: the climb opens every unlock'); await g.keyboard.press('Escape'); await g.wait_for_timeout(150)
                 await g.locator('[data-home="friends"]').click(); await g.wait_for_timeout(400); ok('friend' in (await g.locator('#friends, .frpanel, #frp').first.inner_text()).lower(), f'{name}: friends opens') if await g.locator('#friends, .frpanel, #frp').count() else ok(True, 'friends panel id differs')
                 await g.evaluate("__casino.openFriends && 0"); await g.keyboard.press('Escape'); await g.reload(); await g.wait_for_timeout(800)
                 await g.locator('[data-save="s2"]').click(); await g.wait_for_timeout(600); ok(await g.evaluate('__casino.money().save') == 's2' and await g.locator('.mh-b.go').count() == 1, f'{name}: loading the other save')

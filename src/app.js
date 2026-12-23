@@ -496,7 +496,7 @@ async function openPlayerCard(pid, view) {
   const c = d.card, own = cardOwn(d), cos = Object.assign({}, E.COS_DEFAULT, d.cos || {}), tl = Cos.title(cos), ti = E.cosItem('t', cos.t);
   const trophies = c ? E.TROPHIES.filter(t => E.howOK(t.how, own)) : [], fr = !self && !d.bot && (d.friend || Friends.isFriend(pid));
   const canGift = !self && !d.bot && view && view.openGift && !view.solo && view.seats && view.seats.includes && view.seats.includes(me) && view.seats.includes(pid);
-  const head = `<div class="pcard pcbig bgfx-${cos.g}" style="--bg:url(${ART[COS_BG[cos.g] || 'menu-alpine']})"><i class="bgo"></i><div class="pcin">${avatarHTML(d.avatar, 'huge', cos)}<div class="pcw">
+  const head = `<div class="profcard pcbig bgfx-${cos.g}" style="--bg:url(${ART[COS_BG[cos.g] || 'menu-alpine']})"><i class="bgo"></i><div class="pcin">${avatarHTML(d.avatar, 'huge', cos)}<div class="pcw">
     <b class="pcn">${esc(d.name)}</b>${tl ? `<span class="pct t-${rarK(ti)}">${esc(tl)}</span>` : ''}<span class="pclv">${lvBadge(d.lvl || 1)} Level ${d.lvl || 1}${d.bot ? ' · Casino regular' : ''}</span>
     <span class="pcplate"><span class="plate demo${cos.n !== 'classic' ? ' np np-' + cos.n : ''}"><span class="avw">${avatarHTML(d.avatar, '', cos)}</span><span class="pnw"><span class="pn">${esc(d.name)}</span>${tl ? `<small class="ptl t-${rarK(ti)}">${esc(tl)}</small>` : ''}</span></span></span>
     ${d.code && !d.bot ? `<span class="pccode">Friend code <b>${frFmt(d.code)}</b></span>` : ''}</div></div></div>`;
@@ -729,7 +729,7 @@ const COS_BG = { summit: 'menu-alpine', main: 'room-main', high: 'room-high', sa
 function profCard(c) {
   c = c || Cos.mine(); const sv = curSave() || {}, tl = Cos.title(c), lv = Prog.level();
   const ti = E.cosItem('t', c.t);
-  return `<div class="pcard bgfx-${c.g}" style="--bg:url(${ART[COS_BG[c.g] || 'menu-alpine']})"><i class="bgo"></i><div class="pcin">${avatarHTML(sv.avatar, 'huge', c)}<div class="pcw">
+  return `<div class="profcard bgfx-${c.g}" style="--bg:url(${ART[COS_BG[c.g] || 'menu-alpine']})"><i class="bgo"></i><div class="pcin">${avatarHTML(sv.avatar, 'huge', c)}<div class="pcw">
     <b class="pcn">${esc(sv.name || 'Player')}</b>${tl ? `<span class="pct t-${rarK(ti)}">${esc(tl)}</span>` : ''}
     <span class="pcplate"><span class="plate demo${c.n !== 'classic' ? ' np np-' + c.n : ''}"><span class="avw">${avatarHTML(sv.avatar, '', c)}${lvBadge(lv, 'corner')}</span><span class="pnw"><span class="pn">${esc(sv.name || 'Player')}</span>${tl ? `<small class="ptl">${esc(tl)}</small>` : ''}</span><span class="pc">$1,250</span></span><em>Your seat at the tables</em></span>
   </div></div></div>`;
@@ -1097,9 +1097,9 @@ const S = {
     const vw = innerWidth, vh = innerHeight, ui = this.ui;
     // a phone on its side: a slim deck and top bar so the felt gets the height
     ui.classList.toggle('short', vh < 560 && vw > vh);
-    if (vh < 560 && vw > vh && matchMedia('(pointer: coarse)').matches && !S.rotHinted) { S.rotHinted = true; setTimeout(() => toast('Tip: hold your phone upright for bigger cards and betting spots.'), 900); }
-    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o) * (1 + ((settings.textScale || 1) - 1) * .75)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: pan ? pan.getBoundingClientRect().height : 0 }; };
-    const scaleFor = o => { const L = g.L(o), c = measure(o), bx = this.box(o); return { s: Math.min(vw / L.W, Math.max(80, vh - c.top - c.bot) / (bx.bot - bx.top)), c, bx }; };
+    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o) * (1 + ((settings.textScale || 1) - 1) * .75)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: !pan || ui.classList.contains('short') ? 0 : pan.getBoundingClientRect().height, side: pan && ui.classList.contains('short') ? pan.getBoundingClientRect().width : 0 }; };
+    if (g.adapt) { const c = measure('P'); if (g.adapt(Math.max(80, vh - c.top - c.bot) / vw)) g._box = {}; }
+    const scaleFor = o => { const L = g.L(o), c = measure(o), bx = this.box(o); return { s: Math.min((vw - c.side) / L.W, Math.max(80, vh - c.top - c.bot) / (bx.bot - bx.top)), c, bx }; };
     if (!this.el.dataset.o) { this.el.dataset.o = this.orient; g.relayout(); }
     const cur = this.orient, other = cur === 'L' ? 'P' : 'L';
     // measure the other orientation too (its layout has to be drawn once to be measured)
@@ -1111,7 +1111,7 @@ const S = {
     const f = o === 'P' ? fP : fL, L = g.L(); measure(o); this.scale = f.s;
     const avail = vh - f.c.top - f.c.bot, used = (f.bx.bot - f.bx.top) * f.s;
     this.el.style.width = L.W + 'px'; this.el.style.height = L.H + 'px';
-    this.el.style.transform = `translate(${(vw - L.W * f.s) / 2}px,${f.c.top + Math.max(0, (avail - used) / 2) - f.bx.top * f.s}px) scale(${f.s})`;
+    this.el.style.transform = `translate(${(vw - f.c.side - L.W * f.s) / 2}px,${f.c.top + Math.max(0, (avail - used) / 2) - f.bx.top * f.s}px) scale(${f.s})`;
     if (g.sessEl && settings.sessOpen) g.renderSess();
   },
   pt(el) { const r = el.getBoundingClientRect(), s = this.el.getBoundingClientRect(); return { x: (r.left + r.width / 2 - s.left) / this.scale, y: (r.top + r.height / 2 - s.top) / this.scale }; },
@@ -1609,7 +1609,7 @@ class TableView {
       case 'bets': return this.onBets(e);
       case 'gift': this.onGift(e); return;
       case 'look': if (e.pid !== this.me) { this.looks[e.pid] = e.look || {}; if (!this.inRound() || LAYOUT_LOOK.has(this.game)) this.renderBets(); } return;
-      case 'phase': this.phase = e.phase; this.deadline = e.deadline; this.off = e.now - Date.now(); this.turn = e.turn || null; this.phaseExtra = e; this.readySet = e.ready || []; if (e.note) toast(e.note); this.markTurn(); this.markReady(); if (!this.inRound()) { this.trackEscrow(); this.renderBets(); this.reconcile(); } return;
+      case 'phase': this.phase = e.phase; this.deadline = e.deadline; this.off = e.now - Date.now(); this.turn = e.turn || null; this.phaseExtra = e; this.readySet = e.ready || []; if (e.note) toast(e.note); this.markTurn(); if (this.refocus) this.refocus(); this.markReady(); if (!this.inRound()) { this.trackEscrow(); this.renderBets(); this.reconcile(); } return;
       case 'chips': for (const pid in e.chips) { const p = this.players.get(pid); if (p) p.chips = e.chips[pid]; } if (e.shoe) this.shoe = e.shoe; this.frozen = null; this.renderSeats(); this.reconcile(); this.owed = []; this.syncLook(); this.jpEnd(); this.sessEnd(); return;
       case 'insDecided': return;
       case 'auto': { const p = this.players.get(this.seats[e.seat]); this.say(`${p ? p.name : 'Player'} ran out of time and ${e.act === 'stand' ? 'stands' : e.act === 'hit' ? 'takes a card' : e.act === 'fold' ? 'folds' : 'checks'}`, 1500); return; }
@@ -1630,15 +1630,19 @@ class TableView {
   hud(title, menuExtra = []) {
     const hud = h('div', 'hud' + (this.solo ? '' : ' online')), me = this.players.get(this.me) || profile();
     const code = this.solo ? '' : `<button class="hb code" data-k="code" title="Copy the join code">${this.t.isPublic ? 'Public' : 'Private'} · <b>${esc(this.t.code)}</b></button>`;
-    const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ['hands', DD_IC.hist, 'Recent hands'], ...menuExtra, ...(this.solo ? [] : [['friends', SM_IC.users, 'Friends & invites']]), ['settings', IC.set, 'Options']].concat(DESKTOP ? [['full', IC.full, 'Full screen (F11)']] : []);
+    const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ['hands', DD_IC.hist, 'Recent hands'], ...menuExtra, ...(this.solo ? [] : [['friends', SM_IC.users, 'Friends & invites']]), ['settings', IC.set, 'Options']].concat(FullS.can() ? [['full', IC.full, DESKTOP ? 'Full screen (F11)' : 'Full screen']] : []);
+    // phones keep only Leave, chat, full screen, the menu and your chips on the bar; these move into the menu
+    const phone = [['promos', IC.trophy, `Jackpot <b class="jpv">${jpMoney()}</b>`], ['sess', IC.stats, 'This session'], ['emote', DD_IC.smile, 'Emotes'], ['coach', IC.coach, 'Coach'], ['sound', IC.snd, 'Sound'], ...(this.solo ? [] : [['code', SM_IC.users, `Join code <b>${esc(this.t.code)}</b>`]])];
+    const onNow = k => (k === 'count' && settings.count) || (k === 'coach' && settings.coach) || (k === 'sound' && settings.sound), tog = new Set(['count', 'coach', 'sound']);
     hud.innerHTML = `<button class="hb" data-k="lobby" aria-label="Leave the table">${IC.back}<span class="t">Leave</span></button>
       <div class="ttl">${esc(title)}<small>${money(this.r.min)}–${money(this.r.max)}</small>${TIERS[this.tier].plaque ? `<span class="tierbadge t-${this.tier}">${TIERS[this.tier].plaque}</span>` : ''}</div>${xpPill()}<button class="hb jp" data-k="promos" title="Altitude Jackpot and promotions"><span>Jackpot</span><b class="jpv">${jpMoney()}</b></button>${code}
       ${this.solo ? '' : `<button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>`}
       <button class="hb" data-k="emote" aria-label="Emotes">${DD_IC.smile}<span class="t">Emote</span></button>
       <button class="hb${settings.coach ? ' on' : ''}" data-k="coach" aria-pressed="${settings.coach}" title="Coach highlights the best play">${IC.coach}<span class="t">Coach</span></button>
       <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
+      ${WEB && FullS.can() ? `<button class="hb" data-k="full" aria-label="Full screen" title="Full screen">${IC.full}</button>` : ''}
       <div class="hmw"><button class="hb" data-k="menu" aria-haspopup="true" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-        <div class="hmenu hidden" role="menu">${items.map(([k, ic, l]) => `<button role="menuitem" data-k="${k}" class="${k === 'count' && settings.count ? 'on' : ''}">${ic}<span>${l}</span>${k === 'count' ? '<i class="tg"></i>' : ''}</button>`).join('')}</div></div>
+        <div class="hmenu hidden" role="menu">${phone.map(x => [...x, 'phm']).concat(items).map(([k, ic, l, c]) => `<button role="menuitem" data-k="${k}" class="${c || ''}${onNow(k) ? ' on' : ''}">${ic}<span>${l}</span>${tog.has(k) ? '<i class="tg"></i>' : ''}</button>`).join('')}</div></div>
       <div class="mecard">${avatarHTML(me.avatar, 'big', Cos.mine())}<div><b class="mn">${esc(me.name)}</b><span class="bank"><b id="bankv"></b><em>chips</em></span><span class="cashv">Cash <b id="cashv"></b></span></div></div>`;
     hud.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k !== 'menu') this.menu(false); this.hudClick(b.dataset.k, b); });
     this.hudEl = hud; this._offMenu = e => { if (!e.target.closest('.hmw')) this.menu(false); }; document.addEventListener('pointerdown', this._offMenu);
@@ -1650,16 +1654,17 @@ class TableView {
     if (k === 'menu') return this.menu();
     if (k === 'code') { try { navigator.clipboard.writeText(this.t.code).then(() => toast(`Join code ${this.t.code} copied.`, true), () => toast(`Join code: ${this.t.code}`, true)); } catch (e) { toast(`Join code: ${this.t.code}`, true); } return; }
     if (k === 'chat') return this.toggleChat();
-    if (k === 'coach') { settings.coach = !settings.coach; b.classList.toggle('on', settings.coach); save(); this.controls(); toast(settings.coach ? 'Coach on: the best play is highlighted.' : 'Coach off.', true); return; }
+    if (k === 'coach') { settings.coach = !settings.coach; this.hudEl.querySelectorAll('[data-k="coach"]').forEach(x => x.classList.toggle('on', settings.coach)); save(); this.controls(); toast(settings.coach ? 'Coach on: the best play is highlighted.' : 'Coach off.', true); return; }
     if (k === 'count') { settings.count = !settings.count; b.classList.toggle('on', settings.count); save(); this.updCount && this.updCount(); return; }
-    if (k === 'sound') { settings.sound = !settings.sound; b.innerHTML = settings.sound ? IC.snd : IC.mute; save(); Snd.chip(); return; }
+    if (k === 'sound') { settings.sound = !settings.sound; this.hudEl.querySelector('.hb[data-k="sound"]').innerHTML = settings.sound ? IC.snd : IC.mute; this.hudEl.querySelector('.hmenu [data-k="sound"]').classList.toggle('on', settings.sound); save(); Snd.chip(); return; }
+    if (k === 'sess') { const x = this.hudEl.querySelector('.sessb'); if (x) x.click(); return; }
     if (k === 'full') return toggleFull();
     if (k === 'stats') return openStats(this.game);
     if (k === 'promos') return openModal('Promotions', [{ name: 'Promos', html: promosHTML }]);
     if (k === 'odds') return this.openOdds();
     if (k === 'settings') return openOptions(this);
     if (k === 'friends') return openFriends();
-    if (k === 'emote') return openEmotes(b);
+    if (k === 'emote') return openEmotes(b.closest('.hmenu') ? this.hudEl.querySelector('.hb[data-k="menu"]') : b);
     if (k === 'hands') return openHistory();
   }
   leave() {
@@ -1730,6 +1735,7 @@ class TableView {
       if (dk) { dk.label = this.iAmReady() ? 'Ready ✓' : 'Ready'; if (this.iAmReady()) { dk.off = true; dk.sub = wait.length ? 'waiting for ' + wait.join(', ') : 'dealing…'; } }
       if (!this.iAmReady() && !this.myPending() && this.phase === 'betting') list.push({ k: '_sitout', label: 'Sit out', cls: 'a-clear', sub: 'this hand' });
     }
+    if (this.panelEl) this.panelEl.classList.toggle('playing', this.inRound() && ['bj', 'uth', 'tcp'].includes(this.game));
     this.actsEl.innerHTML = ''; this.btns = {};
     const util = new Set(['clear', 'rebet', 'min', 'max', 'x2', '_sitout', 'noins', 'odds', 'undo']);
     for (const a of list) {
@@ -1988,6 +1994,11 @@ class BJView extends TableView {
       P: { W: 600, H: 1180, felt: [16, 66, 584, 540, 420], shoe: [488, 138], disc: [92, 138], tray: [300, 92, 190], dealer: [300, 128], arc: [300, -300, 600, 627, 645, 679, 270], spots: [[510, 740], [405, 790], [300, 805], [195, 790], [90, 740]], plaque: [300, 452], count: [34, 214], say: [300, 262], sc: 0.62, plateDy: 44 },
     };
   }
+  // Held upright, the betting spots slide down (or up) so the felt fills whatever height the phone's browser leaves.
+  adapt(ratio) {
+    const base = this.sideKeys().length ? 930 : 862, v = Math.round(Math.max(-110, Math.min(125, ratio * 600 - base)) / 5) * 5; if (v === this._shift) return false; this._shift = v;
+    const P = this.LAY.P, y = [740, 790, 805, 790, 740]; P.spots.forEach((q, i) => { q[1] = y[i] + v; }); P.felt[3] = 540 + v; P.plaque[1] = 452 + Math.round(v * .55); return true;
+  }
   get variant() { return E.bjVariant(this.r); }
   sideKeys() { return E.BJ_VARIANTS[this.variant].sides; }
   // Where each side-bet circle sits around a betting spot.
@@ -2032,6 +2043,7 @@ class BJView extends TableView {
     this.makeSeats(this.spotLayer); this.spotEls = this._spots;
     this.dealerEl = h('div', 'hand'); this.dealerTot = h('div', 'tot'); this.dealerEl.appendChild(this.dealerTot); this.dealerTot.style.display = 'none';
     this.cardLayer.appendChild(this.dealerEl);
+    this.focusEl = h('div', 'splitfocus', '<span></span>'); this.focus = -1; this.cardLayer.prepend(this.focusEl);
     S.fx = h('div', 'fx');
     S.el.append(this.sayEl, S.fx, this.hud(this.solo ? E.BJ_VARIANTS[this.variant].name : this.t.name, [['count', IC.count, 'Card count']]), this.panel());
   }
@@ -2076,24 +2088,49 @@ class BJView extends TableView {
   // Where a seat's hand(s) go. Each hand fans up and to the right (dx, dy per card). The fan and the card size are worked
   // out from the room to the nearest other player, so even six-card hands and split hands never reach a neighbour's
   // cards or bets (test/layout.py checks every game, a full table and a lone player, on a desktop and a phone).
+  // Split hands squeezed between neighbours can get too small to read (a full table on a phone: 6 px wide before 2.1).
+  // Then they open across the middle of the felt instead (focusSeat), whoever's turn it is, otherwise yours.
   handGeom(s, i, n) {
     const L = this.L(), [sx, sy] = L.spots[s], P = S.orient === 'P';
+    if (n > 1 && this.focus === s) {
+      // clear of the dealer's cards above: upright the cards fan up a little, sideways they fan to the right
+      const dx = P ? 16 : 20, dy = P ? 13 : 4, wide = CW + (P ? 2 : 4) * dx, sc = Math.min(P ? (this._shift < -40 ? 0.84 : 0.95) : 0.84, ((L.W - 70) / n - 14) / wide), step = wide * sc + 14, bot = P ? L.spots[0][1] - 214 : 392, x = L.W / 2 + (i - (n - 1) / 2) * step;
+      return { x, sy: bot + 26, sc, dx, dy, left: P ? x - (CW + dx) * sc / 2 : x - wide * sc / 2, top: bot - CH * sc, focus: true };
+    }
     const occ = this.seats.map((p, k) => p && k !== s ? k : -1).filter(k => k >= 0);
     const D = occ.length ? Math.min(...occ.map(k => Math.abs(L.spots[k][0] - sx))) : 1000;
     const tight = P && D < 200, dx = tight ? 10 : D < 300 ? 16 : 22, dy = tight ? 22 : 17;
     const base = Math.max(0.42, Math.min(P ? 0.98 : L.sc, (D - 10) / (CW + 5 * dx)));
     let sc = base, step = 0;
-    if (n > 1) { sc = Math.min(base * 0.86, (D / n - 14) / (CW + 2 * dx)); step = (CW + 2 * dx) * sc + 6; }
+    if (n > 1) {
+      sc = Math.min(base * 0.86, (D / n - 14) / (CW + 2 * dx)); step = (CW + 2 * dx) * sc + 6;
+      // no room side by side: overlap them like a held hand, each one's corner still showing, never smaller than this
+      if (sc < 0.5) { sc = Math.max(0.4, Math.min(0.5, base * 0.86, (D - 12) / (CW + 2 * dx + (n - 1) * 26))); step = Math.min(step < 0 ? 1e9 : (CW + 2 * dx) * sc + 6, (D - 12 - (CW + 2 * dx) * sc) / (n - 1)); }
+    }
     const x = sx + (i - (n - 1) / 2) * step, w = (CW + dx) * sc;
     return { x, sy, sc, dx, dy, left: x - w / 2, top: sy - (P ? 44 : 62) - CH * sc };
   }
-  layoutSpot(s) {
+  focusSeat() {
+    this.focus = -1; const small = s => this.hands[s].length > 1 && this.handGeom(s, 0, this.hands[s].length).sc * CW * S.scale < 56, t = this.phase === 'turn' && this.turn ? this.turn.seat : -1;
+    if (t >= 0 && this.hands[t].length > 1) return small(t) ? t : -1;
+    const c = [0, 1, 2, 3, 4].filter(small); if (!c.length) return -1; const m = c.find(s => this.seats[s] === this.me); return m !== undefined ? m : c[0];
+  }
+  refocus() {
+    const was = this.focus, now = this.focusSeat(); this.focus = now;
+    if (was !== now) [was, now].forEach(s => { if (s >= 0) this.layoutSpot(s, true); });
+    const el = this.focusEl; if (!el) return; el.classList.toggle('show', now >= 0); this.plaque.classList.toggle('hid', S.orient === 'P' && (now >= 0 || this._shift < -40)); // no room for the sign on a short screen
+    if (now >= 0) { const n = this.hands[now].length, a = this.handGeom(now, 0, n), z = this.handGeom(now, n - 1, n), w = (CW + (S.orient === 'P' ? 2 : 4) * a.dx) * a.sc, top = a.top - 2.2 * a.dy * a.sc - 26;
+      el.style.left = a.x - w / 2 - 14 + 'px'; el.style.width = z.x - a.x + w + 28 + 'px'; el.style.top = top + 'px'; el.style.height = a.sy + 24 - top + 'px';
+      el.firstChild.textContent = this.seats[now] === this.me ? 'Your split hands' : `${this.name(this.seats[now])}’s split hands`; }
+  }
+  layoutSpot(s, only) {
+    if (!only) this.refocus();
     const hs = this.hands[s], n = hs.length;
     hs.forEach((hd, i) => {
       const g = this.handGeom(s, i, n); hd.sc = g.sc; hd.fan = [g.dx, g.dy];
       pos(hd.el, g.left, g.top); hd.el.style.transform = `scale(${g.sc})`;
       hd.cards.forEach((c, k) => this.placeCard(hd, c, k));
-      const by = g.sy; pos(hd.betSt, g.x, by); pos(hd.dblSt, g.x + 34 * g.sc, by + 18 * g.sc); pos(hd.paySt, n > 1 ? g.x : g.x + 56 * g.sc, n > 1 ? by + 46 * g.sc : by - 4);
+      const by = g.sy; pos(hd.betSt, g.x, by); pos(hd.dblSt, g.x + 34 * g.sc, by + 18 * g.sc); pos(hd.paySt, g.focus ? g.x + 44 : n > 1 ? g.x : g.x + 56 * g.sc, g.focus ? by : n > 1 ? by + 46 * g.sc : by - 4); hd.el.classList.toggle('infocus', !!g.focus);
       pos(hd.badge, g.x, g.top + CH * g.sc / 2);
     });
   }
@@ -2119,7 +2156,7 @@ class BJView extends TableView {
   renderAll() {
     this.renderSeats(); this.renderBets(); this.updBank(); this.updShoe(); this.updCount();
     const R = this.snap.round;
-    if (R && this.inRound()) {
+    if (R && this.inRound() && !this.dealerCards.length && !this.hands.some(h => h.length)) { // only an empty table is dealt from the snapshot
       R.spots.forEach((sp, s) => {
         if (!sp) return;
         sp.hands.forEach((hd, i) => {
@@ -2340,7 +2377,7 @@ class BJView extends TableView {
       }
       case 'turn': {
         this.hands.forEach(hs => hs.forEach(hd => hd.el.classList.remove('active')));
-        const hd = this.hands[e.spot][e.hand]; if (hd) hd.el.classList.add('active'); return;
+        const hd = this.hands[e.spot][e.hand]; if (hd) hd.el.classList.add('active'); this.refocus(); return;
       }
       case 'split': {
         const hd = this.hands[e.spot][e.hand]; const nh = this.newHand(e.spot, e.amount); nh.split = hd.split = true; nh.base = e.amount;
@@ -3971,7 +4008,7 @@ class CrapsView extends TableView {
       const hint = hk ? `${E.crapsName(hk)}${pays ? ` pays ${payStr(pays)}` : ''}${hk.startsWith('h') ? ' · loses on a 7 or the easy way' : ''}${this.openFor(hk) ? '' : ' · not open now'}` : '';
       const phase = this.cs.point == null ? 'Come-out roll' : `The point is ${this.cs.point}`;
       this.infoEl.innerHTML = seat < 0 ? '<b>Take a place</b>Click a seat to join the table'
-        : `<b>${phase}${tot ? ` · new bets ${money(tot)}` : ''}${onLay ? ` · on the layout ${money(onLay)}` : ''}${cd}</b>${pr.length ? `<span class="warn">Table rule: ${pr[0]}</span>` : hint || (sh ? 'Your roll' : `${esc(shooterName)} has the dice`) + ' · right-click a bet to take it down'}`;
+        : `<b>${phase}${tot ? ` · new bets ${money(tot)}` : ''}${onLay ? ` · on the layout ${money(onLay)}` : ''}${cd}</b>${pr.length ? `<span class="warn">Table rule: ${pr[0]}</span>` : hint || (sh ? 'Your roll' : `${esc(shooterName)} has the dice`) + ` · ${COARSE ? 'hold' : 'right-click'} a bet to take it down`}`;
       this.tip(this.cs.point == null && !onLay && !tot ? null : null); this.markRack(); return;
     }
     this.setActs([]); this.infoEl.innerHTML = this.inRound() ? '<b>Dice are rolling</b>No more bets' : this.waitingInfo(); this.tip(null); this.markRack();
@@ -5653,9 +5690,20 @@ function slotStatsHTML() {
 const PKSUIT = { 0: '♠', 1: '♥', 2: '♦', 3: '♣' }, cardTxt = c => (r => r === 'T' ? '10' : r)(E.cardStr(c)[0]) + PKSUIT[(c / 13) | 0];
 const PK_LAY = { // stage size, the table's centre, where the seats sit (on the rail) and the board
   L: { W: 1500, H: 940, cx: 750, cy: 452, rx: 640, ry: 392, card: 1.04, mine: 1.22, other: .58, gap: 114, boardY: 478, potY: 330 },
-  P: { W: 940, H: 1500, cx: 470, cy: 740, rx: 330, ry: 615, card: 1.12, mine: 1.45, other: .78, gap: 114, boardY: 520, potY: 655,
-    pos: [[470, 1385], [192, 1200], [128, 790], [192, 322], [470, 132], [748, 322], [812, 790], [748, 1200]] }, // upright: nobody sits beside the board
+  // Phones (2.1): every seat, its cards, its bet and the dealer button have their own reserved spot (PK_SPOT), so nothing
+  // lands on anything else. P = held upright (the stage grows or shrinks to fit the screen, see fit), S = on its side.
+  P: { phone: true, W: 940, H: 1300, cx: 470, cy: 600, card: 1.04, mine: 1.5, other: .62, gap: 114, ps: 1.55 },
+  S: { phone: true, W: 1500, H: 940, cx: 750, cy: 480, card: 1.25, mine: 1.62, other: .74, gap: 134, ps: 1.9 },
 };
+// Phone spots by visual slot v (0 = you, then clockwise). side: which way the seat's cards and bet label point.
+function pkSpot(o, H) {
+  if (o === 'P') { const y1 = H * .715, y2 = H * .515, y3 = H * .215, m = (x, y, bx, by, r) => ({ x: r ? 940 - x : x, y, side: r ? 'r' : 'l', bx: r ? 940 - bx : bx, by });
+    return { boardY: H * .365, potY: H * .365 + 140, hole: { x: 470, y: H - 196 },
+      s: [{ x: 470, y: H - 50, side: 'c', bx: 425, by: (y1 + y2) / 2 + 14, db: [662, H - 62] }, m(97, y1, 274, y1 - 52), m(97, y2, 274, y2 + 80), m(97, y3, 274, y3 + 52), { x: 470, y: 92, side: 'l', bx: 430, by: 222 }, m(97, y3, 274, y3 + 52, 1), m(97, y2, 274, y2 + 80, 1), m(97, y1, 274, y1 - 52, 1)] }; }
+  const m = (x, y, bx, by, lab, r) => ({ x: r ? 1500 - x : x, y, side: r ? 'r' : 'l', lab: r ? (lab === 'l' ? 'r' : 'l') : lab, bx: r ? 1500 - bx : bx, by });
+  return { boardY: 392, potY: 550, hole: { x: 750, y: 738 },
+    s: [{ x: 750, y: 888, side: 'c', lab: 'l', bx: 560, by: 866, db: [1010, 880] }, m(270, 800, 500, 690, 'l'), m(118, 455, 316, 592, 'r'), m(372, 106, 470, 272, 'r'), { x: 750, y: 106, side: 'l', lab: 'r', bx: 715, by: 272 }, m(372, 106, 470, 272, 'r', 1), m(118, 455, 316, 592, 'r', 1), m(270, 800, 500, 690, 'l', 1)] };
+}
 const PK_DESC = { fold: 'Fold', check: 'Check', call: 'Call', bet: 'Bet', raise: 'Raise' };
 function pkPick(amount) { // pay a buy-in from your tray chips first (biggest that fit), then cash
   const set = {}; let left = m2(amount);
@@ -5680,10 +5728,15 @@ class PokerView {
   send(m) { this.conn.send(m); }
   act(a, extra) { this.send(Object.assign({ t: 'act', a }, extra || {})); }
   L() { return PK_LAY[this.o || 'L']; }
+  spots() { const L = this.L(); return L.phone ? pkSpot(this.o, L.H) : null; }
   // seat i drawn at visual slot v: you at the bottom, then clockwise
   slot(i) { const me = this.mySeat(); return ((i - (me >= 0 ? me : 0)) % 8 + 8) % 8; }
-  seatXY(i, t = 0) { const L = this.L(), v = this.slot(i), a = (90 + 45 * v) * Math.PI / 180; let x = L.cx + L.rx * Math.cos(a), y = L.cy + L.ry * Math.sin(a); if (L.pos) [x, y] = L.pos[v]; const cy = L.pos ? (L.boardY + L.potY) / 2 : L.cy; return { x: x + (L.cx - x) * t, y: y + (cy - y) * t }; }
-  holeXY(i) { const L = this.L(), v = this.slot(i), p = this.seatXY(i); if (v === 0) return { x: p.x, y: p.y - (L.pos ? 215 : 172) }; if (L.pos) return { x: p.x, y: p.y + (v === 4 ? 112 : -118) }; return v === 4 ? { x: p.x - 160, y: p.y + 6 } : { x: p.x + (v < 4 ? 46 : -46), y: p.y - 54 }; }
+  seatXY(i, t = 0) { const L = this.L(), v = this.slot(i), P = this.spots(); if (P) return { x: P.s[v].x, y: P.s[v].y }; const a = (90 + 45 * v) * Math.PI / 180, x = L.cx + L.rx * Math.cos(a), y = L.cy + L.ry * Math.sin(a); return { x: x + (L.cx - x) * t, y: y + (L.cy - y) * t }; }
+  holeXY(i) { const L = this.L(), v = this.slot(i), p = this.seatXY(i), P = this.spots();
+    if (P) return v === 0 ? P.hole : { x: p.x + (P.s[v].side === 'r' ? -48 : 48) * L.ps, y: p.y - 26 * L.ps };
+    if (v === 0) return { x: p.x, y: p.y - 172 }; return v === 4 ? { x: p.x - 160, y: p.y + 6 } : { x: p.x + (v < 4 ? 46 : -46), y: p.y - 54 }; }
+  betXY(i) { const L = this.L(), v = this.slot(i), P = this.spots(); if (P) return { x: P.s[v].bx, y: P.s[v].by };
+    if (v === 0) { const q = this.holeXY(i); return { x: q.x - 98 * L.mine * 1.95, y: q.y + 24 }; } return this.seatXY(i, v === 2 || v === 6 ? .42 : .4); }
   // ---------- building the room ----------
   mount() {
     S.game = this; document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'pkwrap room-' + (this.look === 'salon' ? 'salon' : this.look);
@@ -5692,13 +5745,16 @@ class PokerView {
     el.innerHTML = `<div class="pkbar">
         <button class="hb" data-k="leave" aria-label="Leave the table">${IC.back}<span class="t">Leave</span></button>
         <div class="ttl">${esc(this.t.name)}<small>${R.tierName} · $${R.sb.toLocaleString()}/$${R.bb.toLocaleString()} No-Limit Hold'em${this.t.isPublic ? '' : ` · code <b>${esc(this.t.code)}</b>`}</small></div>${xpPill()}
-        <button class="hb" data-k="hist" aria-label="Hand history"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="t">Hands</span></button>
+        <button class="hb pkx" data-k="hist" aria-label="Hand history"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="t">Hands</span></button>
         <button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>
-        <button class="hb" data-k="add" aria-label="Add chips"><b class="plus">+</b><span class="t">Chips</span></button>
-        <button class="hb" data-k="emote" aria-label="Emotes">${DD_IC.smile}<span class="t">Emote</span></button>
-        <button class="hb" data-k="friends" data-friends aria-label="Friends">${SM_IC.users}<span class="t">Friends</span><i class="frn badge-n hidden"></i></button>
-        <button class="hb" data-k="rules" aria-label="Rules">${IC.odds}</button>
-        <button class="hb" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
+        <button class="hb pkx" data-k="add" aria-label="Add chips"><b class="plus">+</b><span class="t">Chips</span></button>
+        <button class="hb pkx" data-k="emote" aria-label="Emotes">${DD_IC.smile}<span class="t">Emote</span></button>
+        <button class="hb pkx" data-k="friends" data-friends aria-label="Friends">${SM_IC.users}<span class="t">Friends</span><i class="frn badge-n hidden"></i></button>
+        <button class="hb pkx" data-k="rules" aria-label="Rules">${IC.odds}</button>
+        <button class="hb pkx" data-k="sound" aria-label="Sound">${settings.sound ? IC.snd : IC.mute}</button>
+        ${FullS.can() ? `<button class="hb" data-k="full" aria-label="Full screen" title="Full screen">${IC.full}</button>` : ''}
+        <div class="hmw pkmore"><button class="hb" data-k="menu" aria-haspopup="true" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+          <div class="hmenu hidden" role="menu">${[['hist', DD_IC.hist, 'Recent hands'], ['add', '<b class="plus">+</b>', 'Add chips'], ['emote', DD_IC.smile, 'Emotes'], ['friends', SM_IC.users, 'Friends'], ['rules', IC.odds, 'Rules'], ['sound', IC.snd, 'Sound']].map(([k, ic, l]) => `<button role="menuitem" data-k="${k}"${k === 'sound' && settings.sound ? ' class="on"' : ''}>${ic}<span>${l}</span>${k === 'sound' ? '<i class="tg"></i>' : ''}</button>`).join('')}</div></div>
         <div class="pkme"><span>Stack</span><b id="pkstack"></b><em>Cash ${money(wallet)}</em></div></div>
       <div class="pkstage"><div class="pkfelt"></div><div class="pklayer"></div></div>
       <div class="pkdeck"><div class="pkrackw"><div class="rack pkrack" aria-label="Your chips"></div><span class="pkrl">Your chips · tap one to add it to your bet</span></div>
@@ -5709,34 +5765,39 @@ class PokerView {
     this.deck.addEventListener('click', e => { const b = e.target.closest('button'); if (b) this.deckClick(b.dataset.k, b); });
     this.deck.addEventListener('input', e => { if (e.target.matches('.pkslider')) this.setRaise(this.sliderValue(+e.target.value)); if (e.target.matches('.pkamt')) this.setRaise(+e.target.value || 0, true); });
     this.stage.addEventListener('click', e => { const s = e.target.closest('.pseat.open'); if (s) this.moveSeat(+s.dataset.seat); });
+    this._offMenu = e => { if (!e.target.closest('.hmw')) { const M = el.querySelector('.hmenu'); if (M) M.classList.add('hidden'); } }; document.addEventListener('pointerdown', this._offMenu);
     this.buildChat(); this.fit(); this.drawAll(); this.renderBar(); this.controls();
     this.tick = setInterval(() => this.timers(), 200);
     document.title = `Poker · Altitude Casino`;
     if (!(this.myChips() > 0)) setTimeout(() => this.addChips(true), 600);
     this.trackEscrow();
   }
-  destroy() { if (!this.dead) creditRewards(this.q || []); this.dead = true; clearInterval(this.tick); clearTimeout(this._leaveT); const c = $('#chat'); if (c) c.remove(); }
+  destroy() { if (!this.dead) creditRewards(this.q || []); this.dead = true; clearInterval(this.tick); document.removeEventListener('pointerdown', this._offMenu); clearTimeout(this._leaveT); const c = $('#chat'); if (c) c.remove(); }
   fit() {
-    if (!this.el) return; const vw = innerWidth, vh = innerHeight, o = vw / vh < .9 ? 'P' : 'L';
-    if (o !== this.o) { this.o = o; this.el.dataset.o = o; if (this.layer) this.drawAll(); }
-    const L = this.L(), bar = 52, deck = this.el.querySelector('.pkdeck').getBoundingClientRect().height || 120;
-    const s = Math.min((vw - 8) / L.W, (vh - bar - deck - 6) / L.H);
+    if (!this.el) return; const vw = innerWidth, vh = innerHeight, o = vw / vh < .9 ? 'P' : vh < 560 ? 'S' : 'L', was = this.o;
+    this.o = o; this.el.dataset.o = o; this.el.classList.toggle('cmp', !!PK_LAY[o].phone);
+    const L = this.L(), dr = this.el.querySelector('.pkdeck').getBoundingClientRect(), bar = this.el.querySelector('.pkbar').getBoundingClientRect().height;
+    const side = o === 'S' ? dr.width : 0, deck = o === 'S' ? 0 : dr.height || 120, aw = vw - side, ah = vh - bar - deck; // sideways, the buttons are a column on the right
+    let H0 = L.H; if (o === 'P') L.H = Math.round(Math.max(1120, Math.min(1560, ah / aw * L.W)));
+    if (this.layer && (o !== was || H0 !== L.H)) this.drawAll();
+    const s = Math.min((aw - (L.phone ? 0 : 8)) / L.W, (ah - (L.phone ? 0 : 6)) / L.H);
     const st = this.stage; st.style.width = L.W + 'px'; st.style.height = L.H + 'px';
-    st.style.transform = `translate(${(vw - L.W * s) / 2}px, ${bar + Math.max(0, (vh - bar - deck - L.H * s) / 2)}px) scale(${s})`;
-    st.querySelector('.pkfelt').style.backgroundImage = `url(${ART['pk-' + this.look + '-' + o]})`; this.scale = s;
+    st.style.transform = `translate(${(aw - L.W * s) / 2}px, ${bar + Math.max(0, (ah - L.H * s) / 2)}px) scale(${s})`;
+    st.querySelector('.pkfelt').style.backgroundImage = `url(${ART['pk-' + this.look + '-' + (o === 'P' ? 'P' : 'L')]})`; this.scale = s;
   }
   // ---------- drawing ----------
   drawAll() {
-    const L = this.L(), ly = this.layer; ly.innerHTML = ''; this.seatEl = []; this.betEl = []; this.cardEl = [];
+    const L = this.L(), P = this.spots(), ly = this.layer; this.el.style.setProperty('--ps', L.ps || 1); ly.innerHTML = ''; this.seatEl = []; this.betEl = []; this.cardEl = [];
     for (let i = 0; i < 8; i++) {
       const p = this.seatXY(i), s = h('div', 'pseat'); s.dataset.seat = i; s.style.left = p.x + 'px'; s.style.top = p.y + 'px'; s.dataset.v = this.slot(i); ly.appendChild(s); this.seatEl[i] = s;
-      const vv = this.slot(i), b = h('div', 'pbet'), bp = vv === 0 && !L.pos ? (q => ({ x: q.x - 98 * L.mine * 1.95, y: q.y + 24 }))(this.holeXY(i)) : this.seatXY(i, L.pos ? (vv === 0 ? .52 : .3) : vv === 2 || vv === 6 ? .42 : .4); b.style.left = bp.x + 'px'; b.style.top = bp.y + 'px'; b.innerHTML = '<div class="stack"></div><span></span>'; ly.appendChild(b); this.betEl[i] = b; // your bet sits beside your cards, never on them
-      const c = h('div', 'phole'), cp = this.holeXY(i); c.style.left = cp.x + 'px'; c.style.top = cp.y + 'px'; c.style.setProperty('--k', this.slot(i) === 0 ? L.mine : L.other); ly.appendChild(c); this.cardEl[i] = c;
+      const vv = this.slot(i), sp = P && P.s[vv], b = h('div', 'pbet'), bp = this.betXY(i); if (sp) { s.dataset.side = sp.side; b.dataset.lab = sp.lab || (sp.side === 'r' ? 'l' : 'r'); }
+      b.style.left = bp.x + 'px'; b.style.top = bp.y + 'px'; b.innerHTML = '<div class="stack"></div><span></span>'; ly.appendChild(b); this.betEl[i] = b;
+      const c = h('div', 'phole'), cp = this.holeXY(i); c.style.left = cp.x + 'px'; c.style.top = cp.y + 'px'; c.style.setProperty('--k', this.slot(i) === 0 ? L.mine : L.other); ly.appendChild(c); this.cardEl[i] = c; if (sp) c.style.setProperty('--sx', (sp.side === 'r' ? 48 : -48) * L.ps + 'px'); else if (vv === 4) c.style.setProperty('--sx', '-34px');
       if (this.slot(i) === 0) c.classList.add('mine');
     }
-    this.board = h('div', 'pboard'); this.board.style.left = L.cx + 'px'; this.board.style.top = L.boardY + 'px'; this.board.style.setProperty('--k', L.card); this.board.style.setProperty('--gap', L.gap + 'px');
+    this.board = h('div', 'pboard'); this.board.style.left = L.cx + 'px'; this.board.style.top = (P || L).boardY + 'px'; this.board.style.setProperty('--k', L.card); this.board.style.setProperty('--gap', L.gap + 'px');
     this.board.innerHTML = Array.from({ length: 5 }, () => '<div class="bslot"></div>').join(''); ly.appendChild(this.board);
-    this.potEl = h('div', 'ppot', '<div class="stack"></div><b></b><div class="sides"></div>'); this.potEl.style.left = L.cx + 'px'; this.potEl.style.top = L.potY + 'px'; ly.appendChild(this.potEl);
+    this.potEl = h('div', 'ppot', '<div class="stack"></div><b></b><div class="sides"></div>'); this.potEl.style.left = L.cx + 'px'; this.potEl.style.top = (P || L).potY + 'px'; ly.appendChild(this.potEl);
     this.dbtn = h('div', 'pdb', 'D'); ly.appendChild(this.dbtn);
     this.renderSeats(); this.renderHand();
   }
@@ -5745,8 +5806,8 @@ class PokerView {
     if (!s) return this.inHand() || this.mySeat() < 0 ? '<div class="pempty dim"></div>' : '<div class="pempty"><span>Open seat</span></div>';
     const me = s.pid === this.me, av = avatarHTML(s.avatar, 'big', s.cos), np = s.cos && s.cos.n && s.cos.n !== 'classic' ? ' np np-' + s.cos.n : '', tl = Cos.title(s.cos);
     return `<div class="pplate${me ? ' me' : ''}${np}" data-pid="${esc(s.pid)}" title="See their profile"><div class="pav">${av}<svg class="pring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/></svg></div>
-      <div class="pinfo"><b class="pn">${s.lvl ? lvBadge(s.lvl, 'mini') : ''}${esc(s.name)}</b>${tl ? `<small class="ptl">${esc(tl)}</small>` : ''}<span class="ps">${s.sitout ? (s.stack > 0 ? 'Sitting out' : 'Busted') : money(s.stack)}</span></div>${s.bot ? '<i class="ptag" title="One of the casino\'s regulars (a computer player)">AI</i>' : ''}${!s.connected ? '<i class="ptag off">away</i>' : ''}</div>
-      <div class="pact"></div><div class="pbub"></div><div class="pdesc"></div>`;
+      <div class="pinfo"><b class="pn">${s.lvl ? lvBadge(s.lvl, 'mini') : ''}${esc(s.name)}</b>${tl ? `<small class="ptl">${esc(tl)}</small>` : ''}<span class="ps">${s.sitout ? (s.stack > 0 ? 'Sitting out' : 'Busted') : money(s.stack)}</span><div class="pact"></div></div>${s.bot ? '<i class="ptag" title="One of the casino\'s regulars (a computer player)">AI</i>' : ''}${!s.connected ? '<i class="ptag off">away</i>' : ''}</div>
+      <div class="pbub"></div><div class="pdesc"></div>`;
   }
   renderSeats() {
     for (let i = 0; i < 8; i++) {
@@ -5763,7 +5824,7 @@ class PokerView {
       el.classList.toggle('turn', !!(H && !H.done && H.cur === i)); el.classList.toggle('idle', !!(H && !H.dealt[i] && this.seats[i]));
     }
     if (H && H.button >= 0) { // on the felt beside the button's bet, clear of anyone's cards
-      const v = this.slot(H.button), L = this.L(); if (v === 0) { const c = this.holeXY(H.button); this.dbtn.style.left = (c.x + 98 * L.mine * 1.5) + 'px'; this.dbtn.style.top = (c.y + 30) + 'px'; this.dbtn.classList.remove('hidden'); return; } const q = this.seatXY(H.button, L.pos ? (v === 0 ? .5 : .3) : v === 0 ? .62 : .4), s = this.seatXY(H.button), dx = q.x - s.x, dy = q.y - s.y, n = Math.hypot(dx, dy) || 1, off = L.pos ? 120 : 96;
+      const v = this.slot(H.button), L = this.L(), P = this.spots(); if (P) { const q = P.s[v], d = q.db || [q.x + (v === 4 ? -77 : (q.side === 'r' ? -76 : 76) * (this.o === 'S' && (v === 1 || v === 7) ? -1 : 1)) * L.ps, q.y + (v === 4 ? 26 : 32) * L.ps]; this.dbtn.style.left = d[0] + 'px'; this.dbtn.style.top = d[1] + 'px'; this.dbtn.classList.remove('hidden'); return; } if (v === 0) { const c = this.holeXY(H.button); this.dbtn.style.left = (c.x + 98 * L.mine * 1.5) + 'px'; this.dbtn.style.top = (c.y + 30) + 'px'; this.dbtn.classList.remove('hidden'); return; } const q = this.seatXY(H.button, .4), s = this.seatXY(H.button), dx = q.x - s.x, dy = q.y - s.y, n = Math.hypot(dx, dy) || 1, off = v === 1 ? -96 : 96;
       this.dbtn.style.left = (q.x - dy / n * off) + 'px'; this.dbtn.style.top = (q.y + dx / n * off) + 'px'; this.dbtn.classList.remove('hidden'); }
     else this.dbtn.classList.add('hidden');
   }
@@ -5781,8 +5842,10 @@ class PokerView {
   }
   setBet(i, amt) { const b = this.betEl[i]; if (!b) return; renderStack(b.querySelector('.stack'), amt > 0 ? amt : 0); b.querySelector(':scope>span').textContent = amt > 0 ? money(amt) : ''; b.classList.toggle('on', amt > 0); }
   setPot(amt, sides) {
-    renderStack(this.potEl.querySelector('.stack'), amt > 0 ? amt : 0); this.potEl.querySelector('b').textContent = amt > 0 ? `Pot ${money(amt)}` : ''; this.potAmt = amt;
-    this.potEl.querySelector('.sides').innerHTML = sides && sides.length > 1 ? sides.map((p, k) => `<span>${k ? 'Side pot' : 'Main pot'} ${money(p.amt)}</span>`).join('') : '';
+    renderStack(this.potEl.querySelector('.stack'), amt > 0 ? amt : 0); this.potAmt = amt;
+    const two = sides && sides.length > 1 && amt > 0, phone = this.L().phone; // phones: one line, so side pots never run into the bets
+    this.potEl.querySelector('b').textContent = !(amt > 0) ? '' : two && phone ? `Main ${money(sides[0].amt)} · Side ${money(m2(sides.slice(1).reduce((a, p) => a + p.amt, 0)))}` : `Pot ${money(amt)}`;
+    this.potEl.querySelector('.sides').innerHTML = two && !phone ? sides.map((p, k) => `<span>${k ? 'Side pot' : 'Main pot'} ${money(p.amt)}</span>`).join('') : '';
   }
   renderStrength() {
     const H = this.hand, el = this.el.querySelector('.pkhand'); if (!el) return;
@@ -5889,7 +5952,7 @@ class PokerView {
         // light up the winning five cards
         if (!e.uncontested && this.lastBest) for (const w of ws) { const best = this.lastBest[w] || []; this.board.querySelectorAll('.bslot').forEach((s, j) => { if (best.includes(H.board[j])) s.classList.add('best'); });
           this.cardEl[w].querySelectorAll('.pcard').forEach((c, j) => { const cc = (H.shown[w] || H.hole || [])[j]; if (best.includes(cc)) c.classList.add('best'); }); }
-        for (const w of ws) { this.seatEl[w].classList.add('win'); this.bubble(w, `Wins ${money(pay[w])}${e.side ? ' (side pot)' : ''}`, 'win'); }
+        for (const w of ws) { this.seatEl[w].classList.add('win'); this.bubble(w, `Wins ${money(pay[w])}`, 'win'); }
         await Promise.all(ws.map(w => this.flyChips(pay[w], this.potEl, this.seatEl[w], 650 * k)));
         if (ws.includes(me)) Snd.win(); else Snd.chip(2);
         for (const w of ws) { const st = this.seats[w], fx = st && st.cos && st.cos.w; if (fx && fx !== 'none' && pay[w] >= this.r.bb * 15) winFx(this.seatEl[w], fx, pay[w] >= this.r.bb * 60); }
@@ -5973,7 +6036,7 @@ class PokerView {
       html = `<div class="pkmain"><button class="pkb fold" data-k="fold">Fold</button>
         <button class="pkb call" data-k="${call ? 'call' : 'check'}">${call ? (allinCall ? 'All in' : 'Call') : 'Check'}${call ? `<b>${money(call)}</b>` : ''}</button>
         ${can ? `<button class="pkb raise" data-k="raise">${T.high ? 'Raise to' : 'Bet'}<b>${money(this.raiseTo || T.minTo)}</b></button>` : ''}</div>
-        ${can ? `<div class="pksize"><button class="pks" data-k="s-min">Min</button><button class="pks" data-k="s-.5">½ pot</button><button class="pks" data-k="s-.75">¾ pot</button><button class="pks" data-k="s-1">Pot</button><button class="pks" data-k="s-all">All in</button>
+        ${can ? `<div class="pksize"><button class="pks pkmin" data-k="s-min">Min</button><button class="pks" data-k="s-.5">½ pot</button><button class="pks" data-k="s-.75">¾ pot</button><button class="pks" data-k="s-1">Pot</button><button class="pks" data-k="s-all">All in</button>
           <input class="pkslider" type="range" min="0" max="1000" value="${this.sliderPos(this.raiseTo || T.minTo)}" aria-label="Raise amount"><input class="pkamt" type="number" inputmode="decimal" min="${T.minTo}" max="${T.maxTo}" step="any" value="${this.raiseTo || T.minTo}" aria-label="Raise to"></div>` : ''}`;
       if (msg) msg.textContent = call ? `${money(call)} to call · pot ${money(T.pot)}` : `Your move · pot ${money(T.pot)}`;
     } else if (this.inHand() && H.allin[me]) {
@@ -6004,14 +6067,16 @@ class PokerView {
     if (k === 'add') return this.addChips(false);
   }
   barClick(k, b) {
+    const M = this.el.querySelector('.pkbar .hmenu'); if (k === 'menu') { M.classList.toggle('hidden'); return; } M.classList.add('hidden');
+    if (k === 'full') return toggleFull();
     if (k === 'leave') return this.leave();
     if (k === 'hist') return this.openHist();
     if (k === 'chat') return this.toggleChat();
     if (k === 'add') return this.addChips(false);
     if (k === 'rules') return openModal("Texas Hold'em", pokerRulesTabs(this.r));
     if (k === 'friends') return openFriends();
-    if (k === 'emote') return openEmotes(this.el.querySelector('[data-k="emote"]'));
-    if (k === 'sound') { settings.sound = !settings.sound; save(); b.innerHTML = settings.sound ? IC.snd : IC.mute; }
+    if (k === 'emote') return openEmotes(this.el.querySelector(this.L().phone ? '[data-k="menu"]' : '[data-k="emote"]'));
+    if (k === 'sound') { settings.sound = !settings.sound; save(); this.el.querySelector('.pkx[data-k="sound"]').innerHTML = settings.sound ? IC.snd : IC.mute; M.querySelector('[data-k="sound"]').classList.toggle('on', settings.sound); }
   }
   moveSeat(i) { if (this.inHand()) return toast('Wait for this hand to finish to change seats.'); this.act('seat', { seat: i }); }
   leave() {
@@ -6374,6 +6439,7 @@ function renderLobby() {
       ${escrow() ? `<div class="sm-cur esc" title="Chips you left at a table"><span>At a table</span><b>${money(escrow().amount)}</b>${escrow().where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}
       <button class="sm-cur" id="cashier" title="Cashier: buy chips, cash out, daily bonus"><img src="${ART['chip-1000']}" alt=""><span><small>Cash</small><b>${money(wallet)}</b></span><i>${SM_IC.plus}</i></button>
       <button class="sm-cur c2" id="cashier2" title="Your chips"><img src="${ART['chip-25']}" alt=""><span><small>Chips</small><b>${money(chipsTotal(chips))}</b></span></button>
+      ${WEB && FullS.can() ? `<button class="sm-ic" id="lfull" title="Full screen" aria-label="Full screen">${IC.full}</button>` : ''}
       <button class="sm-ic" id="lfr" data-friends title="Friends" aria-label="Friends">${SM_IC.users}<em class="frn hidden"></em></button>
       <button class="sm-ic sm-mn" id="lmenu" data-menu title="Menu" aria-label="Menu" aria-haspopup="true">${DD_IC.menu}</button>
       <button class="sm-me" id="lme" data-menu title="Menu" aria-haspopup="true">${avatarHTML(me.avatar, 'big', Cos.mine())}${lvBadge(lv, 'corner')}</button>
@@ -6417,7 +6483,7 @@ function renderLobby() {
   L.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; save(); renderLobby(); if (settings.mode === 'multi') setTimeout(() => { const o = $('.sm-online'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); });
   L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); const y = L.scrollTop; renderLobby(); L.scrollTop = y; });
   L.querySelectorAll('[data-host]').forEach(b => b.onclick = () => { settings.lastGame = b.dataset.host; save(); openSetup({ game: b.dataset.host, mode: 'host' }); });
-  L.querySelector('#lme').onclick = e => openMenu(e.currentTarget); L.querySelector('#lmenu').onclick = e => openMenu(L.querySelector('#lmenu')); L.querySelector('#lfr').onclick = () => openFriends();
+  L.querySelector('#lme').onclick = e => openMenu(e.currentTarget); L.querySelector('#lmenu').onclick = e => openMenu(L.querySelector('#lmenu')); L.querySelector('#lfr').onclick = () => openFriends(); { const f = L.querySelector('#lfull'); if (f) f.onclick = toggleFull; }
   if (Friends.data().list.length || Friends.reqCount()) Friends.ensure(); frBadges(); achBadges(); wireChalMini(); Rw.snap();
   { const lg = L.querySelector('#llogin'); if (lg) lg.onclick = openLogin; }
   if (Login.due() && Login.auto !== dayNum()) { Login.auto = dayNum(); setTimeout(loginCard, 1200); }
@@ -6480,8 +6546,33 @@ const Upd = {
   },
 };
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const COARSE = matchMedia('(pointer: coarse)').matches;
+// iPhones never send the "right-click" that a long press sends on Android, so make one (it takes a bet back down).
+if (COARSE && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+  let t = null; const off = () => { clearTimeout(t); t = null; };
+  document.addEventListener('touchstart', e => { off(); const p = e.touches[0], el = e.target; if (e.touches.length > 1 || !S.el || !S.el.contains(el) || el.closest('.spot:not(.side)')) return;
+    t = setTimeout(() => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: p.clientX, clientY: p.clientY, button: 2 })), 520); }, { passive: true });
+  for (const k of ['touchmove', 'touchend', 'touchcancel']) document.addEventListener(k, off, { passive: true });
+}
+// Full screen: a real button wherever the browser allows it. iPhones don't let web pages go full screen, so there the
+// button explains the way that works: adding the casino to the Home Screen, which opens it with no browser bars.
+const FullS = {
+  el: () => document.fullscreenElement || document.webkitFullscreenElement,
+  ok: () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled),
+  app: () => !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches || (matchMedia('(display-mode: fullscreen)').matches && !FullS.el())),
+  ios: () => /iPhone|iPod/.test(navigator.userAgent),
+  can() { return DESKTOP || (!this.app() && (this.ok() || this.ios())); },
+};
 function toggleFull() {
-  try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => toast('Full screen is not available here.')); } catch (e) { /* ignore */ }
+  const d = document.documentElement;
+  if (!FullS.ok()) {
+    if (FullS.ios()) return openModal('Play full screen', [{ name: 'iPhone', html: () => `<p class="lead">iPhones only show a website full screen when it’s opened from the Home Screen. It takes ten seconds, once:</p><ol class="fsteps"><li>Tap the <b>Share</b> button in your browser (the square with an arrow pointing up).</li><li>Scroll down and choose <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open <b>Altitude Casino</b> from its new icon.</li></ol><p class="note">The Home Screen version keeps its own save, separate from this browser. Leave the table before you switch.</p>` }]);
+    return toast('Full screen is not available in this browser.');
+  }
+  try {
+    if (FullS.el()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else { const r = (d.requestFullscreen || d.webkitRequestFullscreen).call(d, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => toast('Full screen is not available here.')); }
+  } catch (e) { toast('Full screen is not available here.'); }
 }
 function toLauncher() {
   if (S.game) { toast('Leave the table first: your chips go back to your chip tray.'); return; }
@@ -6516,7 +6607,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { CW, CH, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash) || null;

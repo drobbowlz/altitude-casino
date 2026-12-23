@@ -35,7 +35,7 @@ async def main(shots):
             await pg.click('[data-cat="table"]'); await pg.wait_for_timeout(300)
             ok(await pg.locator('.tile [data-play]').count() == 2, 'the Wheel & dice tab shows roulette and craps')
             await pg.click('[data-cat="all"]'); await pg.click('[data-mode="multi"]'); await pg.wait_for_timeout(500)
-            n1, n2 = await pg.locator('section.online').count(), await pg.locator('.tile [data-host]').count()
+            n2 = await pg.locator('.tile [data-host]').count(); await pg.click('[data-mode="join"]'); await pg.wait_for_timeout(300); n1 = await pg.locator('section.online').count(); await pg.click('[data-mode="multi"]'); await pg.wait_for_timeout(300)
             ok(n1 == 1 and n2 == 6, f'multiplayer shows live tables and Host buttons ({n1}, {n2})')
             if shots: await pg.screenshot(path='/tmp/rd-multi.png')
             # host a High Roller blackjack table: public by default

@@ -18,7 +18,7 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     **{f'sl-fire-{y}': ('slsym', 220, 220, f'fire:{y}', 86) for y in ('Or', 'Og', 'Ob', 'Oy')},
     **{f'sl-pot-{c}': ('slpot', 260, 260, c, 86) for c in 'rgb'}, **{f'sl-bg-{m}': ('slbg', 1600, 1000, m, 72) for m in ('dragon', 'fire', 'goal')}, 'cover-slots': ('slcover', 1600, 900, None, 80),
     'cover-poker': ('pkcover', 1600, 900, None, 80),
-    'menu-alpine': ('alpine', 2400, 1350, 'L', 80), 'menu-alpine-p': ('alpine', 1170, 2532, 'P', 80),
+    'climb': ('climb', 900, 1260, None, 82), 'menu-alpine': ('alpine', 2400, 1350, 'L', 80), 'menu-alpine-p': ('alpine', 1170, 2532, 'P', 80),
     **{f'pk-{t}-{o}': ('pktable', 1500 if o == 'L' else 940, 940 if o == 'L' else 1500, f'{t}:{o}', 74) for t in ('low', 'main', 'high', 'salon', 'pres') for o in 'LP'},
     **{f'card-{k}': ('ccard', 1200, 800, k, 88) for k in ('silver', 'gold', 'platinum', 'black')}, **{f'medal-{b}': ('medal', 192, 192, b, 90) for b in ('normal', 'high', 'mega', 'pres')}, **{f'ach-{b}': ('medal', 160, 160, b, 90) for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')}, **{f'ach-{c}-{b}': ('medal', 160, 160, f'{b}:{c}', 90) for c in ('bj', 'uth', 'tcp', 'rou', 'bac', 'craps') for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')},
     **{f'pfp-{k}': ('pfp', 256, 256, k, 88) for k in ('ace', 'dice', 'chest', 'bandit', 'crown', 'lion', 'wolf', 'shark', 'eagle', 'rocket', 'royal', 'dragon', 'diamond', 'whale', 'skull', 'pegasus', 'galaxy', 'unicorn', 'griffin', 'jewels')},

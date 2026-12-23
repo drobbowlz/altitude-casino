@@ -23,7 +23,7 @@ async def main():
         pages = []
         for i, (name, w, hgt) in enumerate([('Danny', 1440, 900), ('Maya', 1440, 900), ('Theo', 430, 900)]):
             ctx = await b.new_context(viewport={'width': w, 'height': hgt})
-            await ctx.add_init_script(f"if (!localStorage.getItem('altcasino.saves')) {{ localStorage.setItem('altcasino.settings', JSON.stringify({{server:'ws://127.0.0.1:8799/ws', speed:0.6, mode:'multi'}})); localStorage.setItem('altcasino.wallet', '5000'); localStorage.setItem('altcasino.profile', JSON.stringify({{pid:'p{name.lower()}0000000000', secret:'{name}-secret-secret-secret', name:'{name}', avatar:{{c:{i+1}, i:{i*2}}}}})); }}")
+            await ctx.add_init_script(f"if (!localStorage.getItem('altcasino.saves')) {{ localStorage.setItem('altcasino.settings', JSON.stringify({{server:'ws://127.0.0.1:8799/ws', speed:0.6, mode:'join'}})); localStorage.setItem('altcasino.wallet', '5000'); localStorage.setItem('altcasino.profile', JSON.stringify({{pid:'p{name.lower()}0000000000', secret:'{name}-secret-secret-secret', name:'{name}', avatar:{{c:{i+1}, i:{i*2}}}}})); }}")
             pg = await ctx.new_page(); pg.on('pageerror', lambda e, n=name: errs.append(f'{n}: {e}'))
             await pg.goto(URL); await pg.wait_for_timeout(1500)
             pages.append((name, ctx, pg))

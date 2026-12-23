@@ -469,6 +469,23 @@ const SCENES = {
     if (portrait) { cam.position.set(-6, top + 2, 0); cam.lookAt(LX - 4, top + 26, LZ - 120); } else { cam.position.set(-10, top + 4, 30); cam.lookAt(LX + 36, top + 15.8, LZ - 138); } // the lodge at about 57% across, 62% down: in the menu's open gap beside the Play button, the aurora still clear
     return finish(r, scene, cam, w, h);
   },
+  // The climb panel on the main menu: one sharp summit, a long pyramid of ridges and snow. The tip sits 13% from the top.
+  async climb(w, h) {
+    rng = 41; const { r, scene } = stage(w, h); r.toneMappingExposure = .8; scene.environmentIntensity = .02;
+    scene.background = tex(nightSky(1400, 2000)); scene.fog = new THREE.FogExp2('#2c4a7e', .0026);
+    const HT = 100, R = 74, sm = THREE.MathUtils.smoothstep;
+    const H = (x, z) => { const wx = x + fbm(x * .03, z * .03, 4) * 9 * sm(Math.hypot(x, z), 2, 30), wz = z + fbm(x * .03 + 40, z * .03, 4) * 9 * sm(Math.hypot(x, z), 2, 30), q = Math.hypot(wx, wz), a = Math.atan2(wz, wx);
+      const ar = Math.pow(Math.abs(Math.cos(a * 2 + .55)), 3) * .5 + Math.pow(Math.abs(Math.cos(a * 3.5 + 2)), 6) * .18, d = q / (R * (.72 + ar)); // sharp arêtes run down from the tip, hollow faces between them
+      const body = HT * Math.pow(Math.max(0, 1 - d), 1.32), k = sm(q, 2, 30);
+      return body + k * (ridged(x * .024 + 5, z * .024 + 2, 5) * 22 - 9) + sm(q, 1, 12) * (ridged(x * .09 + 1, z * .09 + 8, 4) * 2.6 - 1.1); };
+    scene.add(terrain([190, 170], [760, 680], H, 14, [0, 0], { snow: [.44, .66], rock: .03 }));
+    const far = (x, z) => Math.pow(ridged(x * .006 + 3, z * .006 + 7, 7), 1.5) * 62 * sm(-z, 60, 240) - 14; scene.add(terrain([1100, 500], [420, 220], far, 12, [0, -330]));
+    const moon = new THREE.DirectionalLight('#c3d3ff', 3.1); moon.position.set(-170, 85, 40); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096); Object.assign(moon.shadow.camera, { left: -130, right: 130, top: 130, bottom: -60, near: 1, far: 500 }); moon.shadow.bias = -.0008; scene.add(moon);
+    const warm = new THREE.DirectionalLight('#ffb067', .2); warm.position.set(160, 30, 60); scene.add(warm);
+    scene.add(new THREE.HemisphereLight('#2f56ac', '#04060b', .6));
+    const cam = new THREE.PerspectiveCamera(30, w / h, 1, 1600); cam.position.set(0, 62, 250); cam.lookAt(0, 50.5, 0);
+    return finish(r, scene, cam, w, h);
+  },
   // Lobby and launcher banner: the wheel, a blackjack and chips under a warm lamp.
   async hero(w, h, wide) {
     rng = 7; const { r, scene } = stage(w, h);

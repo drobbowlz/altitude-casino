@@ -63,6 +63,7 @@ async def main():
                 await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(1500); return pg
             for name, (w, h) in VIEWS.items():
                 pg = await page(w, h)
+                await pg.evaluate(POKER, 'betting0'); await pg.wait_for_timeout(400)  # let the first draw settle
                 for mode in ['betting' + str(i) for i in range(8)] + ['showdown']:
                     r = await pg.evaluate(POKER, mode); await pg.wait_for_timeout(150)
                     if SHOTS and mode in ('betting2', 'showdown'): await pg.screenshot(path=f'{SHOTS}/{name.replace(" ", "-")}-{mode}.png')

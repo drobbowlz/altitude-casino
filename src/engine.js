@@ -2105,27 +2105,27 @@ const SLOT_MACHINES = {
     jp: [['mini', 1500], ['minor', 420], ['major', 34], ['grand', 3]],
     scale: 0.44, seed: 404,
   },
-  // Big Bad Blowdown (2.4): the three little pigs, built like the house-building slots Danny likes. 6 hammers start 6 building spins: every
-  // hammer that lands puts a straw house frame on its spot, the next one there makes it brick, the third a mansion (a hammer on a finished
-  // mansion upgrades another house). 3 hammers in one spin give an extra spin. Then the wolf blows every house open for its prize.
-  // 3 windmills spin the wheel: a jackpot, or building spins with a head start (Twister, Big Hammer, Mansions). A golden windmill opens the
+  // Big Bad Blowdown (2.4): the three little pigs, built like the house-building slots Danny likes. 6 saws start 6 building spins: every
+  // saw that lands puts a straw house frame on its spot, the next one there makes it brick, the third a mansion (a saw on a finished
+  // mansion upgrades another house). 3 saws in one spin give an extra spin. Then the wolf blows every house open for its prize.
+  // 3 windmills spin the wheel: a jackpot, or building spins with a head start (Twister, Big Saw, Mansions). A golden windmill opens the
   // golden wheel, whose features play on six rows.
   blow: {
     name: 'Big Bad Blowdown', short: 'Blowdown', fg: 6, fgName: 'Building Spins', build: true,
-    blurb: 'Hammers build houses: straw, then brick, then a mansion. The wolf huffs, puffs and blows them open for prizes and jackpots.',
+    blurb: 'Saws build houses: straw, then brick, then a mansion. The wolf huffs, puffs and blows them open for prizes and jackpots.',
     pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
     base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [2, 2, 3, 2, 2], orb: [9, 9, 10, 9, 9] },
     free: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [0, 0, 0, 0, 0], orb: [4, 4, 4, 4, 4] },
     goldS: 14, // of every 1,000 windmills, how many are golden
     wheel: [['twister', 330], ['hammer', 330], ['mansion', 60], ['mini', 195], ['minor', 65], ['up', 18], ['major', 8], ['grand', 1]],
     gwheel: [['twister', 380], ['hammer', 330], ['mansion', 200], ['minor', 60], ['major', 25], ['grand', 5]],
-    big: [['2x2', 40], ['2x2+2x2', 28], ['3x3', 24], ['3x5', 8]], // the big hammer: what it covers
+    big: [['2x2', 40], ['2x2+2x2', 28], ['3x3', 24], ['3x5', 8]], // the big saw ('hammer' in the code): what it covers
     house: [null, // what the houses hold (× the bet), or a jackpot
       [[0.5, 52], [1, 30], [1.5, 12], [2, 6]],
       [[2, 430], [2.5, 220], [3, 155], [4, 95], [5, 55], [8, 25], ['mini', 14], ['mini2', 4], ['minor', 2]],
       [[10, 480], [12, 195], [15, 130], [20, 72], [25, 40], [30, 21], [50, 13], [100, 5], [250, 1], ['mini', 30], ['mini2', 9], ['minor', 8], ['major', 1], ['grand', 0.1]]],
-    orbM: [2, 2, 2, 2, 2], // hammers are rarer when every one of them builds a mansion
-    over: 10, wayK: 0.12, // a hammer with nothing left to build pays this; what a way pays on the six-row screen
+    orbM: [2, 2, 2, 2, 2], // saws are rarer when every one of them builds a mansion
+    over: 10, wayK: 0.12, // a saw with nothing left to build pays this; what a way pays on the six-row screen
     hscale: 1, scale: 0.735, seed: 505,
   },
   // Black Gold Gusher (2.6): three royalty checks and the boss writes you one on the spot; three derricks and the crew drills the field. Every
@@ -2353,8 +2353,8 @@ function strikersSpin(key, B, st, meters) {
   return res;
 }
 // ---- Big Bad Blowdown ----
-// One set of building spins, decided in full. kind: 'free' (6 hammers), 'twister', 'hammer', 'mansion'; gold: six rows. from: the spots the
-// hammers or windmills were on (three-row numbering: reel × 3 + row). Frames: 0 none, 1 straw, 2 brick, 3 mansion. Every hammer writes down
+// One set of building spins, decided in full. kind: 'free' (6 saws), 'twister', 'hammer' (the big saw), 'mansion'; gold: six rows. from: the spots the
+// saws or windmills were on (three-row numbering: reel × 3 + row). Frames: 0 none, 1 straw, 2 brick, 3 mansion. Every saw writes down
 // what it did: [the spot it landed on, the spot that changed, its new level] (level 0: nothing left to build, it pays the overtime prize).
 function blowFeature(M, kind, gold, from, ctx) {
   const rows = gold ? 6 : 3, N = 5 * rows, fr = Array(N).fill(0), at = k => { const r = Math.floor(k / 3), y = k % 3; return gold ? [r * 6 + y + 3, r * 6 + y] : [k]; }, F = { kind, gold, rows, from: from.slice(), spins: [], over: 0, line: 0 };

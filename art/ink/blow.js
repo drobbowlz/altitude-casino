@@ -97,16 +97,37 @@ X.P4 = art(20, (K, t) => {
   K.on('over', () => { for (let i = 0; i < 4; i++) { const u = (t + i / 4) % 1, x = 110 + i * 26 + 10 * Math.sin(TAU * (u + i * .3)); K.stroke(curve([[x, 108 - u * 70], [x + 9, 94 - u * 70], [x, 80 - u * 70], [x + 9, 66 - u * 70]], false), '#e8ffd8', 7, .5 * Math.sin(Math.PI * u)); } });
 });
 
-// ---------- the hammer: it knocks on the sign ----------
-X.O = art(16, (K, t) => {
-  const h = pulse(t, .3, .16), h2 = pulse(t, .62, .16), hit = Math.max(h, h2), a = lerp(-30, 6, hit), im = Math.max(pulse(t, .33, .1), pulse(t, .65, .1)); K.on('under', () => K.soft(oval(150, 156, 116), '#ffb52a', 16, .3 + .3 * im));
-  K.zoom(1 - .03 * im, 1 - .03 * im, 150, 160, () => { const D = oval(150, 162, 104); K.form(oval(150, 162, 116), GOLD, { sh: [-5, -8, '#7a3c08', .5], rim: [4, 5, '#fffbe0', .8] }); K.form(D, WOOD, { w: 4.5, sh: [0, 8, '#4a2210', .45], inside: () => { planks(K, [46, 58, 208, 208], '#5a2c14', 5, .75); [[84, 100, 9], [206, 210, 11], [96, 226, 7]].forEach(q => { K.stroke(oval(q[0], q[1], q[2], q[2] * .6), '#5a2c14', 2.6, .6); }); } }); for (let i = 0; i < 8; i++) { const g = i / 8 * TAU + .39; K.fill(oval(150 + Math.cos(g) * 110, 162 + Math.sin(g) * 110, 3.4), '#8a4508'); } });
-  K.turn(a, 222, 250, () => {
-    K.form(curve([[210, 262, .4], [128, 118, .3], [146, 106, .3], [236, 246, .4], [228, 262]]), ['#ff8a6a', '#d8303c', '#8c1230'], { w: 5, sh: [-6, 3, '#5a0820', .5], rim: [4, -2, '#ffc0a8', .7] }); K.brush([[222, 252], [194, 206]], 25, '#33204a', { a: .9, b: .9, p: .2 }); [0, 1, 2].forEach(i => K.brush([[204 + i * 9 - 10, 226 + i * 13 - 4], [218 + i * 9 - 4, 212 + i * 13]], 4, '#7a5aa0', { a: .7, b: .7 }));
-    K.turn(-32, 136, 108, () => { K.form(curve([[74, 78, .2], [92, 74, .2], [98, 86, .3], [168, 84, .3], [186, 70], [210, 58, 0], [206, 86], [186, 114], [168, 122, .3], [98, 124, .3], [92, 136, .2], [74, 132, .2]]), ['#ffffff', '#c2cbe8', '#6d779f'], { w: 5.5, sh: [0, -10, '#3a4272', .5], rim: [0, 6, '#fff', .9] }); K.fill(brush([[104, 94], [134, 92], [164, 92]], 8), '#fff', .95); });
-  });
-  if (im > .1) K.on('over', () => { for (let i = 0; i < 9; i++) { const g = i / 9 * TAU + .2; K.brush([[104 + Math.cos(g) * 24, 136 + Math.sin(g) * 24], [104 + Math.cos(g) * (24 + 34 * im), 136 + Math.sin(g) * (24 + 34 * im)]], 9, i % 2 ? '#fff3b0' : '#ffc23a', { a: 0, b: .25, op: im }); } });
-}, { fps: 14 });
+// ---------- the saw: it cuts through a plank ----------
+// a round blade with hooked, gold-tipped teeth, turned by `a` (the light on the steel stays where it is). It turns clockwise.
+function blade(K, cx, cy, R, a, { w = 5.5, n = 12, blur = 0 } = {}) {
+  const p = TAU / n, P = (g, r) => [cx + Math.cos(g) * r * R, cy + Math.sin(g) * r * R], k = R / 118, out = [], ring = (r, g0, g1, m = 8) => { const L = []; for (let i = 0; i <= m; i++) L.push(P(lerp(g0, g1, i / m), r)); return L; };
+  for (let i = 0; i < n; i++) { const g = a + i * p; out.push([...P(g + .02 * p, .775), .9], [...P(g + .4 * p, .85), .7], [...P(g + .92 * p, 1), 0], [...P(g + .83 * p, .85), .3]); }
+  K.form(curve(out), K.lin(['#f4f7ff', '#b4bfe2', '#66719c']), { w, sh: [[-7 * k, -10 * k, '#2c3464', .45]], rim: [4 * k, 6 * k, '#fff', .95], inside: () => {
+    K.stroke(oval(cx, cy, R * .73), '#8d99c4', 2.6 * k, .8); K.stroke(oval(cx, cy, R * .58), '#8d99c4', 2 * k, .55);
+    // the slots that let the steel breathe
+    for (let i = 0; i < 4; i++) { const g = a + i * TAU / 4 + .5, L = [P(g, .5), P(g + .13, .58), P(g + .16, .68)]; K.brush(L, 9 * k, '#39406c', { a: .8, b: .8 }); K.fill(oval(...P(g + .16, .685), 6.4 * k), '#39406c'); }
+    // light on the steel
+    [[-2.5, .34, .8], [.62, .3, .5]].forEach(([g, v, op]) => K.fill(poly([[cx, cy], P(g - v, 1.1), P(g - v * .25, 1.1)]), '#fff', op * .75)); K.fill(poly([[cx, cy], P(-1.98, 1.1), P(-1.9, 1.1)]), '#fff', .6);
+  } });
+  K.clip(curve(out), () => { for (let i = 0; i < n; i++) { const g = a + i * p; K.fill(poly([P(g + .5 * p, .93), P(g + .95 * p, 1.03), P(g + .9 * p, .885), P(g + .62 * p, .885)]), '#f5a623'); K.fill(poly([P(g + .5 * p, .955), P(g + .95 * p, 1.03), P(g + .87 * p, .945), P(g + .6 * p, .915)]), '#ffe680'); } });
+  // it turns so fast that the light smears
+  if (blur) K.clip(curve(out), () => { for (let i = 0; i < 6; i++) { const g = a * 2 + i * TAU / 6; K.brush(ring(.86 - (i % 3) * .11, g, g + .8, 10), 9 * k, '#fff', { a: 0, b: .8, op: .55 * blur }); } });
+  // the painted middle: two arrows show which way it turns
+  K.form(oval(cx, cy, R * .4), GOLD, { w: w * .85, sh: [-3 * k, -4 * k, '#7a3c08', .5] }); K.form(oval(cx, cy, R * .335), ['#ff8a6a', '#dc2f3c', '#8c1230'], { w: w * .6, sh: [-5 * k, -7 * k, '#5a0820', .45], inside: () => { for (let i = 0; i < 2; i++) { const g = a + i * TAU / 2; K.brush(ring(.255, g + .35, g + 2.05), 8 * k, '#fff0d8', { a: .5, b: 1 }); K.fill(poly([P(g + 2.02, .19), P(g + 2.02, .32), P(g + 2.66, .255)]), '#fff0d8'); } } });
+  K.form(poly([0, 1, 2, 3, 4, 5].map(i => P(a + i * TAU / 6, .15))), GOLD, { w: w * .75, sh: [-2.5 * k, -3.5 * k, '#7a3c08', .55], rim: [2 * k, 3 * k, '#fffbe0', .9] }); K.form(oval(cx, cy, R * .07), ['#8a94bc', '#3a4272'], { w: w * .5 });
+}
+const saw = win => (K, t) => {
+  const j = 1.3 * wave(t, 6), cx = 150 + j * .5, cy = 132 + j - (win ? 7 * ease(Math.sin(Math.PI * t)) : 0), R = 119; K.on('under', () => K.soft(oval(150, 150, 118), '#ffb52a', 16, win ? .5 : .32));
+  // the plank: its back edge, the blade, then the rest of it in front
+  const G = K.lin(WOOD, 0, 200, 0, 268, true), top = ['#ffdca0', '#eeb870']; K.form(poly([[14, 214], [38, 190], [268, 184], [288, 206]]), top, { w: 5 });
+  blade(K, cx, cy, R, t * Math.PI, { blur: win ? 1 : .55 });
+  K.fill(curve([[60, 206, .4], [92, 199], [150, 196], [208, 197], [240, 203, .4], [150, 210]]), INK, .9);
+  K.form(poly([[12, 214], [48, 210], [150, 206], [252, 203], [288, 206], [289, 254], [12, 262]]), G, { w: 5.5, sh: [0, -9, '#4a2210', .5], inside: () => { K.fill(poly([[10, 212], [150, 204], [290, 204], [290, 213], [150, 217], [10, 223]]), '#ffdca0'); [[232, 0], [246, 1]].forEach(([y, q]) => K.brush([[8, y + 4], [90, y + (q ? -1 : 3)], [180, y + (q ? 2 : -3)], [294, y - 5]], 3.6, '#5a2c14', { a: .7, b: .6, op: .75 })); [[74, 238, 11], [226, 230, 9]].forEach(q => { K.stroke(oval(q[0], q[1], q[2], q[2] * .55), '#5a2c14', 2.8, .8); K.fill(oval(q[0], q[1], q[2] * .4, q[2] * .22), '#5a2c14', .8); }); } });
+  // sawdust: heaps by the cut, and chips thrown up where the teeth come out of the wood
+  K.puffs([[34, 213, 7], [46, 209, 9], [58, 204, 11], [71, 201, 12], [84, 205, 9], [95, 209, 7], [214, 206, 7], [225, 202, 9], [237, 201, 10], [249, 204, 8], [259, 207, 6]], ['#fff0b8', '#f0b850'], { w: 4, line: INK, sh: '#b4660f' });
+  K.on('over', () => { const Q = rnd(7), C = ['#fff6c8', '#ffd45e', '#ffb03a', '#e8b06a'], N = win ? 44 : 30; for (let i = 0; i < N; i++) { const left = i % 4 !== 3, ph = Q(), sp = .7 + Q() * .6, an = left ? -Math.PI * (.62 + Q() * .3) : -Math.PI * (.12 + Q() * .26), u = (t * 2 + ph) % 1, d = 8 + u * (left ? 128 : 80) * sp * (win ? 1.15 : 1), x = (left ? 74 : 230) + Math.cos(an) * d, y = 202 + Math.sin(an) * d + 74 * u * u, r = (5 + Q() * 5) * (1 - u * .55), op = Math.min(1, (1 - u) * 2.4); K.turn(u * 420 + ph * 360, x, y, () => K.fill(i % 3 ? box(x - r, y - r * .42, r * 2, r * .84, 1.5) : oval(x, y, r * .62), C[i % 4], op)); } if (win) K.glint(94, 62, 18 * pulse(t, .3, .16)); K.glint(win ? 206 : 98, win ? 84 : 58, 16 * pulse(t, .75, .14)); });
+};
+X.O = art(18, saw(0), { win: saw(1), fps: 16 });
 
 // ---------- the windmills ----------
 const mill = gold => (K, t) => {
@@ -129,4 +150,4 @@ X.S = art(20, mill(false), { fps: 14 }); X.Sg = art(20, mill(true), { fps: 14 })
     if (kind === 1) { for (let y = b[1] + 6, r = 0; y < b[1] + b[3] + 30; y += 34, r++) { K.fill(box(b[0] - 20, y, b[2] + 40, 4.4), '#4a2210', .9); K.brush([[b[0] - 8, y + 14], [b[0] + b[2] * .5, y + 18 + (r % 2) * 5], [b[0] + b[2] + 8, y + 13]], 3, '#6d3a1c', { a: .3, b: .3 }); K.brush([[b[0] + b[2] * .2, y + 26], [b[0] + b[2] * .8, y + 25]], 2.4, '#6d3a1c', { a: .1, b: .1 }); } }
     if (kind === 2) { const Q = rnd(3 + i); for (let j = 0; j < 60; j++) { const x = b[0] + Q() * b[2], y = b[1] + Q() * b[3], a = -.35 + Q() * .7; K.brush([[x - 22 * Math.sin(a), y - 22], [x + 22 * Math.sin(a), y + 22]], 3.8, j % 3 ? '#a8660f' : '#fffbe0', { a: .1, b: .1, op: .6 }); } }
   } })); });
-Object.defineProperty(X, 'kit', { value: { pig, wolf, WOOD, GOLD, INK } }); // shared with props.js
+Object.defineProperty(X, 'kit', { value: { pig, wolf, blade, WOOD, GOLD, INK } }); // shared with props.js

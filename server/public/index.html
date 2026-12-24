@@ -1499,17 +1499,7 @@ body.attable *,body.attable *::before,body.attable *::after{backdrop-filter:none
 .modal{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(4,8,18,.74)}
 
 /* slots on wide screens (2.0): a normal cabinet. Jackpots in a row on top, the button panel along the bottom. */
-.slotroom.cabl{padding-bottom:calc(160px * var(--dkz,1) + 4vh + env(safe-area-inset-bottom))}.slotroom.cabl .sdeck{zoom:var(--dkz,1);margin-bottom:calc(4vh / var(--dkz,1))}.slotroom.cabl .cab{margin:auto 0}  /* centred between the top bar and the button panel */
-.slotroom.cabl .jps{position:static;transform:none;width:calc(var(--c)*5.2);grid-template-columns:1.35fr 1.15fr 1fr 1fr;gap:calc(var(--c)*.06)}
-.slotroom.cabl .jpl,.slotroom.cabl .jpl.j-grand,.slotroom.cabl .jpl.j-major{grid-column:auto;height:calc(var(--c)*.62);min-height:0;padding:0 calc(var(--c)*.14);flex-direction:column;align-items:center;justify-content:center;gap:0}
-.slotroom.cabl .jpl span{font-size:calc(var(--c)*.13)}.slotroom.cabl .jpl b{font-size:calc(var(--c)*.22)}.slotroom.cabl .jpl.j-grand b{font-size:calc(var(--c)*.27)}.slotroom.cabl .jpl.j-major b{font-size:calc(var(--c)*.24)}
-.slotroom.cabl .sdeck{left:50%;right:auto;top:auto;bottom:calc(34px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(940px,calc(100% - 24px));height:auto;
-  grid-template-columns:1fr 168px 84px 124px 84px 168px 1fr;grid-template-areas:"win bet max spin auto opt .";align-items:center;justify-items:center;gap:10px 22px;padding:14px 26px;border-radius:26px}
-.slotroom.cabl .sdeck .winbox{grid-area:win;justify-self:center}.slotroom.cabl .sdeck .betbox{grid-area:bet}.slotroom.cabl .sdeck [data-k="max"]{grid-area:max;justify-self:center}
-.slotroom.cabl .sdeck [data-k="speed"]{grid-area:opt;margin:0;justify-self:center}.slotroom.cabl .sdeck [data-k="auto"]{grid-area:auto;margin:0;justify-self:center}
-.slotroom.cabl .sbtn.spin{width:104px;height:104px;margin:-40px 0 -6px}
 .slotroom.cabl .slogo{display:none}
-.slotroom.cabl .jpl{container-type:inline-size;overflow:hidden}.slotroom.cabl .jpl b{font-size:min(calc(var(--c)*.22),15cqw)!important;white-space:nowrap}.slotroom.cabl .jpl.j-grand b{font-size:min(calc(var(--c)*.27),15cqw)!important}.slotroom.cabl .jpl.j-major b{font-size:min(calc(var(--c)*.24),15cqw)!important}
 
 /* Hold & Spin (2.0): each spot is a little reel window; prizes fall in and bounce */
 .hsg,.fbg{overflow:clip;overflow-clip-margin:14px}.fbg{position:relative}
@@ -1915,7 +1905,7 @@ body.attable .frt.lgcard{display:none}
 
 /* big screens: --lz (1 up to 1080p, then the screen's size over 1080p) scales the menus like the tables' controls */
 .lob.sum,.frtoasts,#toast,#testbtn{zoom:var(--lz,1)}
-@media (min-width:861px){#ddmenu{max-height:calc(100vh / var(--lz,1) - 100px)}}
+@media (min-width:861px){#ddmenu{max-height:calc(var(--mh,900px) / var(--ts,1) - 100px)}#modal .sheet{max-height:min(900px,calc(var(--mh,900px) / var(--ts,1) - 48px))}}
 .sv-brand{display:flex;flex-direction:column;align-items:center;gap:10px;margin:-4px 0 14px}.sv-brand img{width:112px;height:112px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.55))}.sv-brand .sv-wm{width:auto;height:30px}
 /* Achievement rewards (Dec 5): claim buttons, what's waiting, the next step's reward, badges */
 .achrw{flex-wrap:wrap}.achrw i.c{background:rgba(120,220,150,.12);color:#9fe8b4;border-color:rgba(120,220,150,.32)}.achrw i.cl{background:#f2c565;color:#2a1a04;border-color:#f2c565}
@@ -2242,10 +2232,8 @@ html:not(.touch) .m-play .tile:hover,.m-play .tile:focus-within{transform:transl
 .sm-peak .smsg{color:#fff;text-shadow:0 1px 2px #06142f,0 0 10px #06142f,0 0 18px #06142f}.slotroom.sm-peak.wide .slogo,.slotroom.sm-peak.cabl .slogo{display:none}
 .pk-how{list-style:none;margin:0;padding:0;display:grid;gap:12px}.pk-how li{display:flex;gap:14px;align-items:center}.pk-how .psym{width:64px;height:64px;flex:none;object-fit:contain}ul.pk-how{margin:8px 0 14px;padding:0}.pk-l{display:flex;align-items:center;gap:8px;margin-top:3px}.pk-l .st3 svg{width:15px;height:15px;fill:#4a5f86}.pk-l .st3 svg.on{fill:#ffb63a}.pk-j{padding:11px 14px;border-radius:14px;background:rgba(120,165,235,.09);border-left:4px solid var(--jc)}.pk-j b{font:900 17px "Cinzel",serif;color:var(--jc)}.pk-j strong{float:right;font:800 20px "Barlow Condensed",sans-serif;color:#fff}.pk-j div{flex:1}.pk-j.j-grand{--jc:#ff7a6a}.pk-j.j-major{--jc:#d79aff}.pk-j.j-minor{--jc:#6fc0ff}.pk-j.j-mini{--jc:#6fe896}
 .slotroom.sm-peak.cabl .cab,.slotroom.sm-peak.wide .cab{position:relative}
-.slotroom.sm-peak.cabl .resort,.slotroom.sm-peak.wide .resort{position:absolute;right:calc(100% + var(--c)*.2);top:0;margin:0;grid-template-columns:1fr;grid-template-rows:repeat(3,1fr);gap:calc(var(--c)*.08);height:calc(var(--c)*3.29);width:calc(var(--c)*2.3)}.slotroom.sm-peak.cabl .resort::before,.slotroom.sm-peak.wide .resort::before{display:none}
+.slotroom.sm-peak.wide .resort{position:absolute;right:calc(100% + var(--c)*.2);top:0;margin:0;grid-template-columns:1fr;grid-template-rows:repeat(3,1fr);gap:calc(var(--c)*.08);height:calc(var(--c)*3.29);width:calc(var(--c)*2.3)}.slotroom.sm-peak.cabl .resort::before,.slotroom.sm-peak.wide .resort::before{display:none}
 .slotroom.sm-peak.cabl .bld::before,.slotroom.sm-peak.wide .bld::before{content:"";position:absolute;left:0;right:0;bottom:0;height:66%;border-radius:calc(var(--c)*.12);background:linear-gradient(rgba(240,247,255,.96),rgba(206,224,246,.95));box-shadow:0 0 0 1px rgba(255,255,255,.7),0 6px 16px rgba(3,10,28,.45),inset 0 -8px 14px rgba(90,130,190,.28)}
-.slotroom.sm-peak.cabl .bld{align-items:flex-start;padding:0 calc(var(--c)*.12) calc(var(--c)*.12) calc(var(--c)*1.3)}.slotroom.sm-peak.cabl .bld::before{height:78%}.slotroom.sm-peak.cabl .bim{left:calc(var(--c)*.65);width:calc(var(--c)*1.36);bottom:calc(var(--c)*-.13)}.slotroom.sm-peak.cabl .bnm{font-size:calc(var(--c)*.165);white-space:normal;text-align:left}.slotroom.sm-peak.cabl .brw{flex-direction:column;align-items:stretch;height:auto;width:100%;gap:calc(var(--c)*.05);margin-top:calc(var(--c)*.04)}.slotroom.sm-peak.cabl .bbar{flex:none;height:calc(var(--c)*.09)}.slotroom.sm-peak.cabl .st3 svg{width:calc(var(--c)*.2);height:calc(var(--c)*.2)}
-.slotroom.sm-peak.cabl .jps{position:absolute;left:calc(100% + var(--c)*.2);top:0;width:calc(var(--c)*2.3);grid-template-columns:1fr;gap:calc(var(--c)*.09);height:calc(var(--c)*3.29);align-content:space-between}.slotroom.sm-peak.cabl .jpl,.slotroom.sm-peak.cabl .jpl.j-grand,.slotroom.sm-peak.cabl .jpl.j-major{height:auto;padding:0 calc(var(--c)*.1)}.slotroom.sm-peak.cabl .jps{grid-template-rows:1.35fr 1.1fr 1fr 1fr}.slotroom.sm-peak.cabl .jpl b{font-size:min(calc(var(--c)*.3),17cqw)!important}.slotroom.sm-peak.cabl .jpl.j-grand b{font-size:min(calc(var(--c)*.42),19cqw)!important}.slotroom.sm-peak.cabl .jpl.j-major b{font-size:min(calc(var(--c)*.35),18cqw)!important}.slotroom.sm-peak.cabl .jpl span{font-size:calc(var(--c)*.15)}
 .slotroom.sm-peak.wide .cab{margin-left:calc(var(--c)*1.5)}.slotroom.sm-peak.wide .resort{width:calc(var(--c)*1.4);right:calc(100% + 8px)}.slotroom.sm-peak.wide .jps{right:calc(100% + var(--c)*1.4 + 18px)}.slotroom.sm-peak.wide .bim{width:calc(var(--c)*1.12);bottom:calc(var(--c)*.36)}.slotroom.sm-peak.wide .bnm{font-size:max(9.5px,calc(var(--c)*.13))}
 .slotroom.sm-peak.cabl .bld .btag,.slotroom.sm-peak.wide .bld .btag{left:50%;right:auto;bottom:auto;top:-6%;transform:translateX(-50%);animation-name:pktag}
 .trip.low.top .t-msg{left:16px;bottom:44px;max-width:27vw;transform:none;animation-name:msgin2}@keyframes msgin2{from{transform:translateY(14px) scale(.86);opacity:0}}.trip.low.top .t-msg b{flex-wrap:wrap;justify-content:center}
@@ -2365,6 +2353,43 @@ html.rm .slbgm i,html.rm .sopen *{animation:none!important}
 .sm-goal .slbgm::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(2,8,24,.72),rgba(2,8,24,.35) 30%,rgba(2,8,24,.55))}
 .tsr b{white-space:normal;overflow-wrap:normal}.slotroom.sm-goal:not(.wide):not(.cabl) .tsm{flex:1.62}.slotroom.sm-goal:not(.wide):not(.cabl) .tsr b{font-size:max(10px,calc(var(--c)*.155))}.m-bg{filter:blur(3px) brightness(.8);inset:-8px}
 .tsr>span{flex:1}.tsm{flex:1.55}
+
+/* ===== Computer screens (Dec 24, Danny: fill a normal 16:9 screen) ===== */
+.ui:not(.port):not(.short)>.hud{zoom:calc(var(--z,1)*var(--hudz,1))}
+.pkroom[data-o="L"] .pkbar{zoom:var(--pkh,1)}.pkroom[data-o="L"] .pkdeck{zoom:var(--pkz,1)}
+/* slots: top bar, reels with a column on either side, one bar of buttons */
+.slotroom.cabl{padding-bottom:var(--bot,118px)}.slotroom.cabl .sbar{zoom:var(--hz,1);height:52px;padding:0 14px}.slotroom.cabl .sbar .ttl{font-size:21px}.slotroom.cabl .slroom{font-size:11.5px}.slotroom.cabl .scash b{font-size:22px}
+.slotroom.cabl .cab{position:relative;width:calc(var(--c)*5.2);margin:auto 0;gap:calc(var(--c)*.03)}.slotroom.cabl .slogo{display:none}.slotroom.cabl .smsg{height:calc(var(--ch)*.36);align-items:center;font-size:calc(var(--ch)*.19)}
+.slotroom.cabl .cell img{width:auto;max-width:96%}
+.slotroom.cabl .jps,.slotroom.cabl .pots,.slotroom.cabl .resort,.slotroom.cabl .tsbar,.slotroom.cabl .sinfo{--sh:calc(var(--ch)*var(--rows,3) + var(--c)*.2);position:absolute;top:0;transform:none;box-sizing:border-box;width:var(--pw);height:var(--sh);margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:calc(var(--ch)*.075);transition:height .3s}
+.slotroom.cabl .jps{left:calc(100% + var(--pg));grid-template-rows:1.4fr 1.12fr 1fr 1fr}.slotroom.cabl .pots,.slotroom.cabl .resort,.slotroom.cabl .tsbar,.slotroom.cabl .sinfo{right:calc(100% + var(--pg));grid-template-rows:repeat(3,minmax(0,1fr))}
+.slotroom.cabl .jpl,.slotroom.cabl .jpl.j-grand,.slotroom.cabl .jpl.j-major{grid-column:auto;height:auto;min-height:0;padding:0 8px;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--ch)*.02);border-radius:calc(var(--ch)*.12);container-type:inline-size;overflow:hidden}
+.slotroom.cabl .jpl span{font-size:calc(var(--ch)*.145)!important;letter-spacing:.06em}.slotroom.cabl .jpl b{white-space:nowrap;line-height:1.05;font-size:min(calc(var(--ch)*.3),calc(176cqw/var(--len,8)))!important}.slotroom.cabl .jpl.j-major b{font-size:min(calc(var(--ch)*.35),calc(176cqw/var(--len,8)))!important}.slotroom.cabl .jpl.j-grand b{font-size:min(calc(var(--ch)*.42),calc(176cqw/var(--len,8)))!important}.slotroom.cabl .jpl.j-grand span{font-size:calc(var(--ch)*.18)!important}
+/* the feature panel */
+.sinfo{display:none}.slotroom.cabl .sinfo>div,.slotroom.cabl .pot{position:relative;width:auto;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--ch)*.015);border-radius:calc(var(--ch)*.12);background:linear-gradient(rgba(43,21,23,.93),rgba(15,7,8,.95));border:2px solid #c99a3e;box-shadow:inset 0 0 14px rgba(0,0,0,.6),0 3px 10px rgba(0,0,0,.55),0 0 0 1px #4a2f0f;text-align:center}
+.sm-dragon.cabl .sinfo>div{background:linear-gradient(rgba(20,54,40,.93),rgba(6,20,14,.95))}.sinfo img{height:56%;width:auto;filter:drop-shadow(0 5px 7px rgba(0,0,0,.55))}.sinfo b{font:700 calc(var(--ch)*.15)/1.1 "Barlow Condensed",sans-serif;color:#ffe9b8;letter-spacing:.03em}.sinfo span{font:600 calc(var(--ch)*.12)/1.1 "Barlow Condensed",sans-serif;color:#cbbd9c}
+.slotroom.cabl .pot img{height:58%;width:auto}.slotroom.cabl .pot::before{top:6%;height:62%}.slotroom.cabl .pot .fill{width:78%;height:calc(var(--ch)*.075)}.slotroom.cabl .pot span{font-size:calc(var(--ch)*.145)}
+.slotroom.cabl .tsbar{grid-template-rows:1.3fr 1fr}.slotroom.cabl .tsbar button{min-height:0;border-radius:calc(var(--ch)*.12)}.slotroom.cabl .tsm{flex-direction:column;justify-content:center;gap:calc(var(--ch)*.05);padding:0 9%!important}.slotroom.cabl .tsm img{height:44%;margin:0}.slotroom.cabl .tsm>span{flex:none;width:100%;gap:calc(var(--ch)*.05);text-align:center}.slotroom.cabl .tsm em{font-size:calc(var(--ch)*.2)}.slotroom.cabl .tt{height:calc(var(--ch)*.17)}.slotroom.cabl .tsm>b{min-width:0;text-align:center;font-size:calc(var(--ch)*.34)}
+.slotroom.cabl .tsr{flex-direction:column;justify-content:center;gap:calc(var(--ch)*.04)}.slotroom.cabl .tsr img{height:58%;margin:0}.slotroom.cabl .tsr>span{flex:none;align-items:center;gap:calc(var(--ch)*.05)}.slotroom.cabl .tsr b{font-size:calc(var(--ch)*.16);text-align:center}.slotroom.cabl .tsd u{width:calc(var(--ch)*.15);height:calc(var(--ch)*.06)}
+.slotroom.sm-peak.cabl .bld{align-items:center;justify-content:flex-end;padding:0 8% calc(var(--ch)*.09)}.slotroom.sm-peak.cabl .bld::before{height:68%}.slotroom.sm-peak.cabl .bim{left:50%;bottom:calc(var(--ch)*.31);width:min(calc(var(--ch)*.78),84%)}.slotroom.sm-peak.cabl .bnm{font-size:calc(var(--ch)*.15)}.slotroom.sm-peak.cabl .brw{width:100%;height:auto;margin-top:calc(var(--ch)*.03)}.slotroom.sm-peak.cabl .bbar{height:calc(var(--ch)*.075)}
+/* the buttons: WIN and BET left of SPIN, the switches right of it, SPIN exactly in the middle */
+.slotroom.cabl .sdeck{zoom:var(--dkz,1);left:50%;right:auto;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));margin:0;transform:translateX(-50%);width:min(1120px,calc(100% - 24px));height:78px;box-sizing:border-box;display:grid;grid-template-columns:1fr 1.3fr 142px .77fr .77fr .76fr;grid-template-areas:"win bet spin max auto opt";align-items:center;justify-items:center;gap:0 10px;padding:0 30px;border-radius:26px}
+.slotroom.cabl .sdeck .winbox{grid-area:win}.slotroom.cabl .sdeck .betbox{grid-area:bet;gap:12px}.slotroom.cabl .sdeck [data-k="max"]{grid-area:max}.slotroom.cabl .sdeck [data-k="speed"]{grid-area:opt;margin:0}.slotroom.cabl .sdeck [data-k="auto"]{grid-area:auto;margin:0}.slotroom.cabl .sdeck .spin{grid-area:spin}
+.slotroom.cabl .sbtn.mini{height:50px;min-width:92px;font-size:20px;border-radius:25px}.slotroom.cabl .betbox .sbtn.mini{min-width:50px;width:50px;font-size:27px}.slotroom.cabl .betbox div{min-width:96px}.slotroom.cabl .betbox b,.slotroom.cabl .winbox b{font-size:29px}.slotroom.cabl .betbox span,.slotroom.cabl .winbox span{font-size:13px}.slotroom.cabl .sbtn.spin{width:116px;height:116px;margin:-34px 0 -14px}
+/* bonus screens on a big screen */
+.slotroom.cabl .m-top,.slotroom.cabl .m-pick,.slotroom.cabl .smatch .t-fast,.slotroom.cabl .m-card,.slotroom.cabl .trip .t-top,.slotroom.cabl .trip .t-foot,.slotroom.cabl .trip .t-fast,.slotroom.cabl .trip .t-msg{zoom:var(--hz,1)}.slotroom.cabl .sopen b{font-size:clamp(34px,calc(var(--c)*.72),210px)}
+/* the main menu: the name above the buttons, everything a size up */
+.mh-brand{display:none}
+@media (min-width:1241px) and (min-height:721px){
+  .lob.sum.m3{padding-left:44px;padding-right:44px;max-width:1680px}.mh{grid-template-columns:minmax(400px,470px) minmax(0,1fr);gap:44px}.mh-r{grid-template-columns:minmax(0,1fr) 340px}
+  .mh-l{gap:14px;justify-content:flex-start}.mh-brand{flex:1 1 0;min-height:0;align-items:center;justify-content:flex-start;padding:0 4px}.mh-brand .sm-brand.big{gap:16px}.mh-brand .sm-brand.big .sm-emb{width:104px;height:104px}.mh-brand .sm-brand.big .sm-word{height:47px}
+  .mh-play{flex:0 1 144px;gap:12px}.mh-b.go b{font-size:58px}.mh-b.go small{font-size:16px}.mh-last{width:138px}.mh-last small{font-size:13px}.mh-rows{flex:0 1 336px}.mh-rows b{font-size:23px}.mh-rows small{font-size:15.5px}.mi{width:60px;height:60px}.mi .av.big{width:52px;height:52px}.mh-rows .mh-b+.mh-b::before{left:88px}.mh-tiles{flex:0 1 112px}.mh-t b{font-size:16px}.mh-t .mi{width:54px;height:54px}
+  .m3 .sm-cur,.m3 .sm-ic,.mn-back{height:52px}.m3 .sm-nav .sm-ic{width:52px}.mw-card{width:min(500px,100%)}
+}
+@media (min-width:1241px) and (min-height:850px){.mh-brand{display:flex}}
+.ui:not(.port):not(.short)>.hud .ttl{font-size:21px;line-height:1.08}.ui:not(.port):not(.short)>.hud .ttl small{display:block;margin:2px 0 0;font-size:14.5px;line-height:1.1}
+.slotroom.cabl .scash{padding:2px 12px;line-height:1}.slotroom.cabl .scash span{font-size:10.5px}.slotroom.cabl .scash b{font-size:21px;line-height:.98}.slotroom.cabl .scash em{line-height:1}
+.ui:not(.port):not(.short)>.hud .ttl{font-size:19.5px}.ui:not(.port):not(.short)>.hud .xppill{margin:0 2px 0 0}.ui:not(.port):not(.short)>.hud .xppill .xpb{width:52px}
 
 </style>
 </head>
@@ -7587,6 +7612,7 @@ const S = {
   wrap: null, el: null, ui: null, fx: null, scale: 1, orient: 'L', game: null,
   // The felt is drawn at its layout size and scaled to the window; the top bar and the button deck (S.ui) stay at
   // screen size (scaled by uiZoom), so buttons and text stay big on a phone. The felt fills the space between them.
+  hudZoom(vw, vh, z) { return vw > vh && vh >= 700 ? Math.max(1, Math.min(1.24, 1.08 + (vh - 700) / 1500, vw / (z * 1150))) : 1; }, // on a computer the top bar grows a little more than the buttons
   uiZoom(vw, vh, o) { if (vh < 560 && vw > vh) return Math.max(0.7, Math.min(0.9, vh / 470)); const z = o === 'P' ? Math.min(vw / 470, vh / 900) : Math.min(vw / 1240, vh / 780); return Math.max(0.74, Math.min(Math.max(1.3, vh / 830), z * 1.08)); },
   box(o) { // the part of the layout with things on it (seats, cards, bets): measured once per orientation
     const g = this.game, L = g.L(o), key = o + ':' + L.W + 'x' + L.H; g._box = g._box || {}; if (g._box[key]) return g._box[key];
@@ -7602,7 +7628,7 @@ const S = {
     const vw = innerWidth, vh = innerHeight, ui = this.ui;
     // a phone on its side: a slim deck and top bar so the felt gets the height
     ui.classList.toggle('short', vh < 560 && vw > vh);
-    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o) * (1 + ((settings.textScale || 1) - 1) * .75)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: !pan || ui.classList.contains('short') ? 0 : pan.getBoundingClientRect().height, side: pan && ui.classList.contains('short') ? pan.getBoundingClientRect().width : 0 }; };
+    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o) * (1 + ((settings.textScale || 1) - 1) * .75)); ui.style.setProperty('--hudz', o === 'P' ? 1 : this.hudZoom(vw, vh, parseFloat(ui.style.getPropertyValue("--z"))).toFixed(3)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: !pan || ui.classList.contains('short') ? 0 : pan.getBoundingClientRect().height, side: pan && ui.classList.contains('short') ? pan.getBoundingClientRect().width : 0 }; };
     if (g.adapt) { const c = measure('P'); if (g.adapt(Math.max(80, vh - c.top - c.bot) / vw)) g._box = {}; }
     const scaleFor = o => { const L = g.L(o), c = measure(o), bx = this.box(o); return { s: Math.min((vw - c.side) / L.W, Math.max(80, vh - c.top - c.bot) / (bx.bot - bx.top)), c, bx }; };
     if (!this.el.dataset.o) { this.el.dataset.o = this.orient; g.relayout(); }
@@ -11926,19 +11952,23 @@ class SlotView {
     const fx = new PeakFX(o.querySelector('canvas')), C = { dragon: ['#ffd66e', '#5effb0'], fire: ['#ffd24a', '#ff5a3a'], goal: ['#8fe9ff', '#ffb26a'], peak: ['#ffffff', '#ffd66e'] }[this.m], go = () => { const W = o.clientWidth, H = o.clientHeight; fx.sparks(W / 2, H * .42, 90, C, Math.max(W, H) * .9, 1.3); };
     requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(() => { if (!this.dead) go(); }, 650 * this.pace); await this.wait(ms); o.classList.add('out'); setTimeout(() => { fx.stop(); o.remove(); }, 450);
   }
-  extraHTML() { return ''; }
+  // The panel beside the reels on a computer. Machines with a feature of their own show it there; this one says what to look out for.
+  extraHTML() { return this.m === 'dragon' ? `<div class="sinfo" aria-hidden="true">${[['O', '6 fireballs', 'Hold &amp; Spin'], ['S', '3 gongs', `${this.M.fg} free games`], ['W', 'Dragon wilds', 'Reels 2, 3 and 4']].map(([k, a, b]) => `<div><img src="${SL_ART(this.m, k)}" alt=""><b>${a}</b><span>${b}</span></div>`).join('')}</div>` : ''; }
   randomGrid() { const R = E.slotReels(this.M).base, g = []; for (let r = 0; r < 5; r++) { const s = R[r], p = Math.floor(Math.random() * s.length); for (let y = 0; y < 3; y++) g.push(s[(p + y) % s.length] === 'O' ? 'P4' : s[(p + y) % s.length]); } return g; }
   // ---------- layout: the cabinet grows to fit the screen; phones held sideways get side panels ----------
   fit() {
     const vw = innerWidth, vh = innerHeight, land = vw / vh > 1.25, el = this.el; if (!el) return;
-    // a computer screen: a real cabinet (jackpots across the top, controls along the bottom); a phone on its side has
-    // no height to spare, so its jackpots and controls go to the sides
+    // A computer screen: the reels take the full height between the top bar and the buttons, with a column on either side: the machine's
+    // feature on the left, the jackpots on the right (Dec 24, designed for 16:9). A phone on its side has its own side panels.
     const cabl = land && vh >= 600, wide = land && !cabl;
     el.classList.toggle('wide', wide); el.classList.toggle('cabl', cabl); const rows = this.rows || 3, pots = this.M.pots ? 1 : this.M.trail ? 1.5 : this.M.match ? .82 : 0; el.style.setProperty('--rows', rows);
-    const side = wide ? Math.max(150, Math.min(270, vw * .2)) : 0;
+    const side = wide ? Math.max(150, Math.min(270, vw * .2)) : 0, set = (k, v) => el.style.setProperty(k, v);
     let c, ch;
-    const dkz = cabl ? Math.max(1, Math.min(1.45, vh / 960, vw / 1500)) : 1; el.style.setProperty('--dkz', dkz.toFixed(3));
-    if (cabl) { c = Math.min((vw - 80) / 5.2, (vh - 66 - 210 * dkz - vh * .04) / (rows + 1.45 + pots)); c = Math.max(40, Math.min(c, 210)); ch = c; }
+    const dkz = cabl ? Math.max(1, Math.min(vh / 830, vw / 1440)) : 1, hz = cabl ? Math.max(1, Math.min(vh / 800, vw / 1420)) : 1; set('--dkz', dkz.toFixed(3)); set('--hz', hz.toFixed(3));
+    if (cabl) {
+      const top = 52 * hz, bot = 118 * dkz, gap = Math.max(10, vw * .0105), least = Math.max(168, vw * .125); ch = (vh - top - bot - 12) / (rows + .62); c = Math.min(ch * 1.12, (vw - 2 * least - 5 * gap) / 5.2); ch = Math.min(ch, c * 1.1);
+      set('--bot', bot.toFixed(0) + 'px'); set('--pg', gap.toFixed(0) + 'px'); set('--pw', Math.min(c * 1.75, (vw - c * 5.2) / 2 - gap * 2.2).toFixed(0) + 'px');
+    }
     else if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
     else { // upright: the reels take the width; symbols grow taller into the spare height
       c = Math.max(40, Math.min((vw - 14) / 5.2, 150)); const over = c * (.62 + .5 + .5 + .3 + .5 + pots - (this.M.trail ? .75 : this.M.match ? .55 : 0)) + 52 + 128 + 30;
@@ -11965,7 +11995,7 @@ class SlotView {
   onMeters() {
     if (!this.el) return; const mt = SlotMeters.get(this.m), B = this.bet;
     const val = { grand: mt.grand * B, major: mt.major * B, minor: E.SLOT_FIXED.minor * B, mini: E.SLOT_FIXED.mini * B };
-    for (const j of E.SLOT_JPS) { const b = this.el.querySelector(`.jpl.j-${j} b`); if (b) b.textContent = money(val[j]); }
+    for (const j of E.SLOT_JPS) { const b = this.el.querySelector(`.jpl.j-${j} b`); if (b) { b.textContent = money(val[j]); b.style.setProperty('--len', Math.max(6, b.textContent.length)); } }
   }
   // Meters above the reels (the pots, the resort's buildings, the boost gauge) are only for show, by Danny's call: they start part-full at
   // random whenever you sit down, creep up with every symbol, stay put when the bet changes, and pop when the engine starts the bonus.
@@ -12282,8 +12312,8 @@ class PeakView extends SlotView {
   // On a phone's side and on a computer the resort stands beside the reels, so the reels get all of the height.
   fit() {
     super.fit(); const el = this.el; if (!el) return; const vw = innerWidth, vh = innerHeight, set = (c, side) => { el.style.setProperty('--c', c.toFixed(1) + 'px'); el.style.setProperty('--ch', c.toFixed(1) + 'px'); if (side) el.style.setProperty('--side', side + 'px'); };
-    if (el.classList.contains('cabl')) { const z = Math.max(1, Math.min(1.45, vh / 960, vw / 1500)); set(Math.max(40, Math.min((vw - 60) / 10.5, (vh - 66 - 210 * z - vh * .04) / 3.72, 230))); }
-    else if (el.classList.contains('wide')) { const side = Math.max(138, Math.min(230, vw * .168)); set(Math.max(40, Math.min((vw - 2 * side - 58) / 6.75, (vh - 78) / 3.5, 200)), side); }
+    if (el.classList.contains('cabl')) return; // a computer: the shared cabinet, with the resort in the panel on the left
+    if (el.classList.contains('wide')) { const side = Math.max(138, Math.min(230, vw * .168)); set(Math.max(40, Math.min((vw - 2 * side - 58) / 6.75, (vh - 78) / 3.5, 200)), side); }
     else { // upright: everything between the top bar and the buttons, with the name left out on very short screens
       const short = vh < 620, k = short ? 3.4 : 3.83, c = Math.max(40, Math.min((vw - 14) / 5.2, 150, (vh - 162) / (k + 2.85))); el.classList.toggle('short', short); set(c); el.style.setProperty('--ch', Math.max(c * .95, Math.min(c * 1.32, (vh - 162 - k * c) / 3)).toFixed(1) + 'px'); }
   }
@@ -12379,7 +12409,7 @@ class PeakTrip {
   get k() { return this.V.pace * (this.V.hurry ? .22 : 1); }
   wait(ms) { return new Promise(r => setTimeout(r, ms * this.k)); }
   // ---------- camera: x, y are places in the picture (0-1), z a zoom ----------
-  fit() { const W = this.V.el.clientWidth, H = this.V.el.clientHeight, land = W > H; this.W = W; this.H = H; this.s = land ? Math.max(W / 2000, H / 1000) : Math.max(W / 930, H / 2100); this.bw = 2000 * this.s; this.bh = 3200 * this.s; this.camEl.style.width = this.bw + 'px'; this.camEl.style.height = this.bh + 'px'; this.el.style.setProperty('--u', (this.s * 100).toFixed(2) + 'px'); this.fy = land ? .56 : .55; this.foot = land && H < 560 ? 70 : 108; this.el.classList.toggle('land', land); this.el.classList.toggle('low', land && H < 560); this.apply(); }
+  fit() { const W = this.V.el.clientWidth, H = this.V.el.clientHeight, land = W > H; this.W = W; this.H = H; this.s = land ? Math.max(W / 2000, H / 1000) : Math.max(W / 930, H / 2100); this.bw = 2000 * this.s; this.bh = 3200 * this.s; this.camEl.style.width = this.bw + 'px'; this.camEl.style.height = this.bh + 'px'; this.el.style.setProperty('--u', (this.s * 100).toFixed(2) + 'px'); this.fy = land ? .56 : .55; this.foot = land && H < 560 ? 70 : 108 * (parseFloat(this.V.el.style.getPropertyValue('--hz')) || 1); this.el.classList.toggle('land', land); this.el.classList.toggle('low', land && H < 560); this.apply(); }
   apply() { const c = this.cam, z = Math.max(c.z, this.W / this.bw), W = this.W, H = this.H, w = this.bw * z, hh = this.bh * z; let tx = W / 2 - c.x * w, ty = H * this.fy - c.y * hh; tx = Math.min(0, Math.max(W - w, tx)); if (w < W) tx = (W - w) / 2; ty = Math.max(H - hh - this.foot, ty); this.tx = tx + (this.sx || 0); this.ty = ty + (this.sy || 0); this.camEl.style.transform = `translate3d(${this.tx.toFixed(2)}px,${this.ty.toFixed(2)}px,0) scale(${z.toFixed(4)})`; }
   scr(x, y) { const z = Math.max(this.cam.z, this.W / this.bw); return [this.tx + x * this.bw * z, this.ty + y * this.bh * z]; }
   tick(dt) { if (this.dead) return; if (this.follow) { const [x, y] = this.at(this.i), f = 1 - Math.pow(.02, dt), c = this.cam, oy = c.y; c.x += (.5 + (x - .5) * .8 - c.x) * f; c.y += (y - .012 - c.y) * f; c.z += (1 - c.z) * f; this.fx.camDy = (c.y - oy) * this.bh / Math.max(dt, .001) * .5; } if (this.shake > 0) { this.shake -= dt; const a = Math.min(1, this.shake) * 9; this.sx = (Math.random() - .5) * a; this.sy = (Math.random() - .5) * a; } else this.sx = this.sy = 0; this.apply(); }
@@ -12795,7 +12825,7 @@ class PokerView {
   destroy() { if (!this.dead) creditRewards(this.q || []); this.dead = true; clearInterval(this.tick); document.removeEventListener('pointerdown', this._offMenu); clearTimeout(this._leaveT); const c = $('#chat'); if (c) c.remove(); }
   fit() {
     if (!this.el) return; const vw = innerWidth, vh = innerHeight, o = vw / vh < .9 ? 'P' : vh < 560 ? 'S' : 'L', was = this.o;
-    this.o = o; this.el.dataset.o = o; this.el.classList.toggle('cmp', !!PK_LAY[o].phone);
+    this.o = o; this.el.dataset.o = o; this.el.classList.toggle('cmp', !!PK_LAY[o].phone); const pz = o === 'L' ? Math.max(1, Math.min(vh / 800, vw / 1400)) : 1; this.el.style.setProperty('--pkz', pz.toFixed(3)); this.el.style.setProperty('--pkh', (o === 'L' ? Math.max(1, pz * 1.08) : 1).toFixed(3));
     const L = this.L(), dr = this.el.querySelector('.pkdeck').getBoundingClientRect(), bar = this.el.querySelector('.pkbar').getBoundingClientRect().height;
     const side = o === 'S' ? dr.width : 0, deck = o === 'S' ? 0 : dr.height || 120, aw = vw - side, ah = vh - bar - deck; // sideways, the buttons are a column on the right
     let H0 = L.H; if (o === 'P') L.H = Math.round(Math.max(1120, Math.min(1560, ah / aw * L.W)));
@@ -13461,7 +13491,7 @@ const World = {
     requestAnimationFrame(step);
   },
 };
-addEventListener('resize', () => { if (!$('#lobby').classList.contains('hidden')) { World.fit(true); drawClimb(); } });
+addEventListener('resize', () => { menuZoom(); if (!$('#lobby').classList.contains('hidden')) { World.fit(true); drawClimb(); } });
 function goMenu(m) { MENU = m; closeMenu(); renderLobby(); $('#lobby').scrollTop = 0; Snd.chip(1); }
 const brandHTML = big => `<div class="sm-brand${big ? ' big' : ''}">${ART.logo ? `<img class="sm-emb" src="${ART.logo}" alt="">` : `<i>${SM_IC.mtn}</i>`}${ART.wordmark ? `<img class="sm-word" src="${ART.wordmark}" alt="Altitude Casino">` : '<span>ALTITUDE</span>'}</div>`;
 const LEGAL = 'For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).';
@@ -13507,7 +13537,7 @@ function renderHome(L) {
   const tiles = [['cash', 'Cashier', day ? '<em class="mh-n dot" title="Allowance ready"></em>' : ''], ['bank', 'Bank', ''], ['opts', 'Settings', ''], ['title', 'Saves', '']], MI = { chal: 'chal', rewards: 'rew', friends: 'fr', cash: 'cash', bank: 'bank', opts: 'opts', title: 'save' };
   const ic = k => k === 'prof' ? `<i class="mi av-i">${avatarHTML(me.avatar, 'big', Cos.mine())}</i>` : `<i class="mi"><img src="${ART['mi-' + MI[k]]}" alt="" draggable="false"></i>`;
   L.innerHTML = `<div class="lob sum m3 m-home">${menuNav(false)}
-    <div class="mh"><nav class="mh-l" aria-label="Main menu">
+    <div class="mh"><nav class="mh-l" aria-label="Main menu"><div class="mh-brand">${brandHTML(true)}</div>
         <div class="mh-play"><button class="mh-b go" data-home="play"><span><b>Play</b><small>${GAMES_INFO.length} games</small></span><img class="go-art" src="${ART['mi-play']}" alt="" draggable="false"></button>
           <button class="mh-last" id="lcont" title="Back to ${esc(last.name)}" aria-label="Play ${esc(last.name)} again"><i style="--gc:${last.col}"></i><img src="${ART['gp-' + last.art]}" alt=""><small>Play again<b>${last.name}</b></small></button></div>
         <div class="mh-rows">${rows.map(([k, n, s2, r]) => `<button class="mh-b" data-home="${k}"${k === 'friends' ? ' data-friends' : ''}>${ic(k)}<span><b>${n}</b><small>${s2}</small></span>${r}</button>`).join('')}</div>
@@ -13691,7 +13721,8 @@ if (DESKTOP) {
   Upd.start();
 }
 // big screens (1440p, 4K): menus, dialogs and panels grow with the screen beyond 1080p, so they keep the size they have on a 1080p screen
-function menuZoom() { const z = Math.max(1, Math.min(innerWidth / 1920, innerHeight / 1080)); document.documentElement.style.setProperty('--lz', z.toFixed(3)); }
+// Menus are designed on a 1600 × 880 page and grow with the screen, so a 16:9 monitor is filled edge to edge at any size (Dec 24).
+function menuZoom() { const z = Math.max(1, Math.min(innerWidth / 1600, innerHeight / 880)); const R = document.documentElement.style; R.setProperty('--lz', z.toFixed(3)); R.setProperty('--mh', (innerHeight / z).toFixed(0) + 'px'); } // --mh: the window's height in the menus' own units
 menuZoom();
 addEventListener('resize', () => { menuZoom(); S.fit(); });
 addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key === 'Escape') closeModal(); });

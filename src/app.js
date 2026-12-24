@@ -1083,6 +1083,7 @@ const S = {
   wrap: null, el: null, ui: null, fx: null, scale: 1, orient: 'L', game: null,
   // The felt is drawn at its layout size and scaled to the window; the top bar and the button deck (S.ui) stay at
   // screen size (scaled by uiZoom), so buttons and text stay big on a phone. The felt fills the space between them.
+  hudZoom(vw, vh, z) { return vw > vh && vh >= 700 ? Math.max(1, Math.min(1.24, 1.08 + (vh - 700) / 1500, vw / (z * 1150))) : 1; }, // on a computer the top bar grows a little more than the buttons
   uiZoom(vw, vh, o) { if (vh < 560 && vw > vh) return Math.max(0.7, Math.min(0.9, vh / 470)); const z = o === 'P' ? Math.min(vw / 470, vh / 900) : Math.min(vw / 1240, vh / 780); return Math.max(0.74, Math.min(Math.max(1.3, vh / 830), z * 1.08)); },
   box(o) { // the part of the layout with things on it (seats, cards, bets): measured once per orientation
     const g = this.game, L = g.L(o), key = o + ':' + L.W + 'x' + L.H; g._box = g._box || {}; if (g._box[key]) return g._box[key];
@@ -1098,7 +1099,7 @@ const S = {
     const vw = innerWidth, vh = innerHeight, ui = this.ui;
     // a phone on its side: a slim deck and top bar so the felt gets the height
     ui.classList.toggle('short', vh < 560 && vw > vh);
-    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o) * (1 + ((settings.textScale || 1) - 1) * .75)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: !pan || ui.classList.contains('short') ? 0 : pan.getBoundingClientRect().height, side: pan && ui.classList.contains('short') ? pan.getBoundingClientRect().width : 0 }; };
+    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o) * (1 + ((settings.textScale || 1) - 1) * .75)); ui.style.setProperty('--hudz', o === 'P' ? 1 : this.hudZoom(vw, vh, parseFloat(ui.style.getPropertyValue("--z"))).toFixed(3)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: !pan || ui.classList.contains('short') ? 0 : pan.getBoundingClientRect().height, side: pan && ui.classList.contains('short') ? pan.getBoundingClientRect().width : 0 }; };
     if (g.adapt) { const c = measure('P'); if (g.adapt(Math.max(80, vh - c.top - c.bot) / vw)) g._box = {}; }
     const scaleFor = o => { const L = g.L(o), c = measure(o), bx = this.box(o); return { s: Math.min((vw - c.side) / L.W, Math.max(80, vh - c.top - c.bot) / (bx.bot - bx.top)), c, bx }; };
     if (!this.el.dataset.o) { this.el.dataset.o = this.orient; g.relayout(); }
@@ -5422,19 +5423,23 @@ class SlotView {
     const fx = new PeakFX(o.querySelector('canvas')), C = { dragon: ['#ffd66e', '#5effb0'], fire: ['#ffd24a', '#ff5a3a'], goal: ['#8fe9ff', '#ffb26a'], peak: ['#ffffff', '#ffd66e'] }[this.m], go = () => { const W = o.clientWidth, H = o.clientHeight; fx.sparks(W / 2, H * .42, 90, C, Math.max(W, H) * .9, 1.3); };
     requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(() => { if (!this.dead) go(); }, 650 * this.pace); await this.wait(ms); o.classList.add('out'); setTimeout(() => { fx.stop(); o.remove(); }, 450);
   }
-  extraHTML() { return ''; }
+  // The panel beside the reels on a computer. Machines with a feature of their own show it there; this one says what to look out for.
+  extraHTML() { return this.m === 'dragon' ? `<div class="sinfo" aria-hidden="true">${[['O', '6 fireballs', 'Hold &amp; Spin'], ['S', '3 gongs', `${this.M.fg} free games`], ['W', 'Dragon wilds', 'Reels 2, 3 and 4']].map(([k, a, b]) => `<div><img src="${SL_ART(this.m, k)}" alt=""><b>${a}</b><span>${b}</span></div>`).join('')}</div>` : ''; }
   randomGrid() { const R = E.slotReels(this.M).base, g = []; for (let r = 0; r < 5; r++) { const s = R[r], p = Math.floor(Math.random() * s.length); for (let y = 0; y < 3; y++) g.push(s[(p + y) % s.length] === 'O' ? 'P4' : s[(p + y) % s.length]); } return g; }
   // ---------- layout: the cabinet grows to fit the screen; phones held sideways get side panels ----------
   fit() {
     const vw = innerWidth, vh = innerHeight, land = vw / vh > 1.25, el = this.el; if (!el) return;
-    // a computer screen: a real cabinet (jackpots across the top, controls along the bottom); a phone on its side has
-    // no height to spare, so its jackpots and controls go to the sides
+    // A computer screen: the reels take the full height between the top bar and the buttons, with a column on either side: the machine's
+    // feature on the left, the jackpots on the right (Dec 24, designed for 16:9). A phone on its side has its own side panels.
     const cabl = land && vh >= 600, wide = land && !cabl;
     el.classList.toggle('wide', wide); el.classList.toggle('cabl', cabl); const rows = this.rows || 3, pots = this.M.pots ? 1 : this.M.trail ? 1.5 : this.M.match ? .82 : 0; el.style.setProperty('--rows', rows);
-    const side = wide ? Math.max(150, Math.min(270, vw * .2)) : 0;
+    const side = wide ? Math.max(150, Math.min(270, vw * .2)) : 0, set = (k, v) => el.style.setProperty(k, v);
     let c, ch;
-    const dkz = cabl ? Math.max(1, Math.min(1.45, vh / 960, vw / 1500)) : 1; el.style.setProperty('--dkz', dkz.toFixed(3));
-    if (cabl) { c = Math.min((vw - 80) / 5.2, (vh - 66 - 210 * dkz - vh * .04) / (rows + 1.45 + pots)); c = Math.max(40, Math.min(c, 210)); ch = c; }
+    const dkz = cabl ? Math.max(1, Math.min(vh / 830, vw / 1440)) : 1, hz = cabl ? Math.max(1, Math.min(vh / 800, vw / 1420)) : 1; set('--dkz', dkz.toFixed(3)); set('--hz', hz.toFixed(3));
+    if (cabl) {
+      const top = 52 * hz, bot = 118 * dkz, gap = Math.max(10, vw * .0105), least = Math.max(168, vw * .125); ch = (vh - top - bot - 12) / (rows + .62); c = Math.min(ch * 1.12, (vw - 2 * least - 5 * gap) / 5.2); ch = Math.min(ch, c * 1.1);
+      set('--bot', bot.toFixed(0) + 'px'); set('--pg', gap.toFixed(0) + 'px'); set('--pw', Math.min(c * 1.75, (vw - c * 5.2) / 2 - gap * 2.2).toFixed(0) + 'px');
+    }
     else if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
     else { // upright: the reels take the width; symbols grow taller into the spare height
       c = Math.max(40, Math.min((vw - 14) / 5.2, 150)); const over = c * (.62 + .5 + .5 + .3 + .5 + pots - (this.M.trail ? .75 : this.M.match ? .55 : 0)) + 52 + 128 + 30;
@@ -5461,7 +5466,7 @@ class SlotView {
   onMeters() {
     if (!this.el) return; const mt = SlotMeters.get(this.m), B = this.bet;
     const val = { grand: mt.grand * B, major: mt.major * B, minor: E.SLOT_FIXED.minor * B, mini: E.SLOT_FIXED.mini * B };
-    for (const j of E.SLOT_JPS) { const b = this.el.querySelector(`.jpl.j-${j} b`); if (b) b.textContent = money(val[j]); }
+    for (const j of E.SLOT_JPS) { const b = this.el.querySelector(`.jpl.j-${j} b`); if (b) { b.textContent = money(val[j]); b.style.setProperty('--len', Math.max(6, b.textContent.length)); } }
   }
   // Meters above the reels (the pots, the resort's buildings, the boost gauge) are only for show, by Danny's call: they start part-full at
   // random whenever you sit down, creep up with every symbol, stay put when the bet changes, and pop when the engine starts the bonus.
@@ -5856,7 +5861,7 @@ class PokerView {
   destroy() { if (!this.dead) creditRewards(this.q || []); this.dead = true; clearInterval(this.tick); document.removeEventListener('pointerdown', this._offMenu); clearTimeout(this._leaveT); const c = $('#chat'); if (c) c.remove(); }
   fit() {
     if (!this.el) return; const vw = innerWidth, vh = innerHeight, o = vw / vh < .9 ? 'P' : vh < 560 ? 'S' : 'L', was = this.o;
-    this.o = o; this.el.dataset.o = o; this.el.classList.toggle('cmp', !!PK_LAY[o].phone);
+    this.o = o; this.el.dataset.o = o; this.el.classList.toggle('cmp', !!PK_LAY[o].phone); const pz = o === 'L' ? Math.max(1, Math.min(vh / 800, vw / 1400)) : 1; this.el.style.setProperty('--pkz', pz.toFixed(3)); this.el.style.setProperty('--pkh', (o === 'L' ? Math.max(1, pz * 1.08) : 1).toFixed(3));
     const L = this.L(), dr = this.el.querySelector('.pkdeck').getBoundingClientRect(), bar = this.el.querySelector('.pkbar').getBoundingClientRect().height;
     const side = o === 'S' ? dr.width : 0, deck = o === 'S' ? 0 : dr.height || 120, aw = vw - side, ah = vh - bar - deck; // sideways, the buttons are a column on the right
     let H0 = L.H; if (o === 'P') L.H = Math.round(Math.max(1120, Math.min(1560, ah / aw * L.W)));
@@ -6522,7 +6527,7 @@ const World = {
     requestAnimationFrame(step);
   },
 };
-addEventListener('resize', () => { if (!$('#lobby').classList.contains('hidden')) { World.fit(true); drawClimb(); } });
+addEventListener('resize', () => { menuZoom(); if (!$('#lobby').classList.contains('hidden')) { World.fit(true); drawClimb(); } });
 function goMenu(m) { MENU = m; closeMenu(); renderLobby(); $('#lobby').scrollTop = 0; Snd.chip(1); }
 const brandHTML = big => `<div class="sm-brand${big ? ' big' : ''}">${ART.logo ? `<img class="sm-emb" src="${ART.logo}" alt="">` : `<i>${SM_IC.mtn}</i>`}${ART.wordmark ? `<img class="sm-word" src="${ART.wordmark}" alt="Altitude Casino">` : '<span>ALTITUDE</span>'}</div>`;
 const LEGAL = 'For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).';
@@ -6568,7 +6573,7 @@ function renderHome(L) {
   const tiles = [['cash', 'Cashier', day ? '<em class="mh-n dot" title="Allowance ready"></em>' : ''], ['bank', 'Bank', ''], ['opts', 'Settings', ''], ['title', 'Saves', '']], MI = { chal: 'chal', rewards: 'rew', friends: 'fr', cash: 'cash', bank: 'bank', opts: 'opts', title: 'save' };
   const ic = k => k === 'prof' ? `<i class="mi av-i">${avatarHTML(me.avatar, 'big', Cos.mine())}</i>` : `<i class="mi"><img src="${ART['mi-' + MI[k]]}" alt="" draggable="false"></i>`;
   L.innerHTML = `<div class="lob sum m3 m-home">${menuNav(false)}
-    <div class="mh"><nav class="mh-l" aria-label="Main menu">
+    <div class="mh"><nav class="mh-l" aria-label="Main menu"><div class="mh-brand">${brandHTML(true)}</div>
         <div class="mh-play"><button class="mh-b go" data-home="play"><span><b>Play</b><small>${GAMES_INFO.length} games</small></span><img class="go-art" src="${ART['mi-play']}" alt="" draggable="false"></button>
           <button class="mh-last" id="lcont" title="Back to ${esc(last.name)}" aria-label="Play ${esc(last.name)} again"><i style="--gc:${last.col}"></i><img src="${ART['gp-' + last.art]}" alt=""><small>Play again<b>${last.name}</b></small></button></div>
         <div class="mh-rows">${rows.map(([k, n, s2, r]) => `<button class="mh-b" data-home="${k}"${k === 'friends' ? ' data-friends' : ''}>${ic(k)}<span><b>${n}</b><small>${s2}</small></span>${r}</button>`).join('')}</div>
@@ -6752,7 +6757,8 @@ if (DESKTOP) {
   Upd.start();
 }
 // big screens (1440p, 4K): menus, dialogs and panels grow with the screen beyond 1080p, so they keep the size they have on a 1080p screen
-function menuZoom() { const z = Math.max(1, Math.min(innerWidth / 1920, innerHeight / 1080)); document.documentElement.style.setProperty('--lz', z.toFixed(3)); }
+// Menus are designed on a 1600 × 880 page and grow with the screen, so a 16:9 monitor is filled edge to edge at any size (Dec 24).
+function menuZoom() { const z = Math.max(1, Math.min(innerWidth / 1600, innerHeight / 880)); const R = document.documentElement.style; R.setProperty('--lz', z.toFixed(3)); R.setProperty('--mh', (innerHeight / z).toFixed(0) + 'px'); } // --mh: the window's height in the menus' own units
 menuZoom();
 addEventListener('resize', () => { menuZoom(); S.fit(); });
 addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key === 'Escape') closeModal(); });

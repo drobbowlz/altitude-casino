@@ -206,6 +206,7 @@ class Table {
     this.players.delete(pid); this.ready.delete(pid); delete this.looks[pid];
     if (this.g.banks) delete this.g.banks[pid]; // a later re-join starts a fresh ledger entry
     if (this.g.bankStart) delete this.g.bankStart[pid];
+    if (this.game === 'craps') evs.push({ t: 'layout', craps: this.crapsState() }); // the point may be off now: everyone's puck and layout follow
     evs.push({ t: 'gone', pid });
     this.onLeft(pid, money(p.chips));
     this.broadcast(evs);

@@ -28,7 +28,7 @@ async def main():
             await pg.goto(URL); await pg.wait_for_timeout(1500); pages.append((name, ctx, pg))
         (_, _, d), (_, mctx, m) = pages
         start = {n: (await worth(pg))[0] for n, _, pg in pages}
-        await d.click('#chost'); await d.wait_for_timeout(300); await d.click('[data-seg="game"] [data-v="rou"]'); await d.wait_for_timeout(200)
+        await d.click('#chost'); await d.wait_for_timeout(300); await d.click('[data-host="rou"]'); await d.wait_for_timeout(200)
         await d.click('#su-sit'); await d.wait_for_timeout(1300); await d.fill('#bc-amt', '1000'); await d.click('#bc-go'); await d.wait_for_timeout(1500)
         code = await d.evaluate(f'{G}.t.code')
         await m.fill('#jcode', code); await m.click('#jjoin'); await m.wait_for_timeout(1500); await m.fill('#bc-amt', '800'); await m.click('#bc-go'); await m.wait_for_timeout(1500)
@@ -68,7 +68,7 @@ async def main():
             ok(abs(at - start[n]) < 0.01 and es is None, f'{n}: every chip came back ({at} of {start[n]}; the spin in progress was called off), nothing left in escrow')
 
         # --- server down: Leave works anyway ---
-        await d.click('#chost'); await d.wait_for_timeout(300); await d.click('[data-seg="game"] [data-v="bac"]'); await d.wait_for_timeout(200)
+        await d.click('[data-mode="multi"]'); await d.wait_for_timeout(300); await d.click('[data-host="bac"]'); await d.wait_for_timeout(200)
         await d.click('#su-sit'); await d.wait_for_timeout(1500)
         if await d.locator('#bc-amt').count(): await d.fill('#bc-amt', '500'); await d.click('#bc-go'); await d.wait_for_timeout(1500)
         w0 = (await worth(d))[0] + (await d.evaluate(f'{G}.myChips()'))
@@ -80,7 +80,7 @@ async def main():
         # --- close the game at a table while the server is down, reopen later ---
         srv = server(); time.sleep(1.2)
         await m.wait_for_timeout(3000)
-        await m.click('#chost'); await m.wait_for_timeout(300); await m.click('[data-seg="game"] [data-v="tcp"]'); await m.wait_for_timeout(200)
+        await m.click('[data-mode="multi"]'); await m.wait_for_timeout(300); await m.click('[data-host="tcp"]'); await m.wait_for_timeout(200)
         await m.click('#su-sit'); await m.wait_for_timeout(1500)
         if await m.locator('#bc-amt').count(): await m.fill('#bc-amt', '400'); await m.click('#bc-go'); await m.wait_for_timeout(1500)
         mw = (await worth(m))[0] + (await m.evaluate(f'{G}.myChips()'))

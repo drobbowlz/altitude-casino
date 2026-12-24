@@ -29,8 +29,7 @@ async def main(shots):
         await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage['altcasino.wallet'] = '20000'; localStorage['altcasino.settings'] = JSON.stringify({speed: 0.25})")
         await pg.reload(); await pg.wait_for_timeout(1200)
         for v, sides in [('std', []), ('free', ['p22']), ('match', ['bjm', 'mtd']), ('dx', []), ('ddm', ['p22', 'mmm', 'war'])]:
-            await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300)
-            await pg.click(f'.vgame[data-v="{v}"]'); await pg.wait_for_timeout(200)
+            await pg.click(f'[data-play="{"bj" if v == "std" else "bj:" + v}"]'); await pg.wait_for_timeout(300)
             await pg.click('.stake[data-li="0"]'); await pg.wait_for_timeout(200)
             if shots and v == 'ddm': await pg.screenshot(path='/tmp/v-setup.png')
             line = await pg.inner_text('.stake.on em'); ok(len(line) > 10, f'{v}: the chosen table lists its rules ({line})')

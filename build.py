@@ -4,10 +4,12 @@ html=(s/'index.html').read_text()
 # ---- art: rendered images (art/render.py, art/textures.py) and the card faces, packed into the page ----
 import base64 as _b, json as _j
 _art={f.stem:_b.b64encode(f.read_bytes()).decode() for f in sorted((s/'img').glob('*.webp'))}
+_covers={k:_art.pop(k) for k in list(_art) if k.startswith('cover-')}  # the wide game pictures are only for the launcher window
 _cards=_j.loads((s/'cards.json').read_text())
 # 4K versions of the big pictures (art/render.py --4k writes src/img4k): the desktop page and the test file carry them;
 # the phone/web page carries the HD ones and fetches 4K only on big screens (server/public/img4k).
 _art4k={f.stem:_b.b64encode(f.read_bytes()).decode() for f in sorted((s/'img4k').glob('*.webp'))} if (s/'img4k').exists() else {}
+_covers.update({k:_art4k.pop(k) for k in list(_art4k) if k.startswith('cover-')})
 def _artjs(a, k4):
     return ('const ART=(()=>{const b='+_j.dumps(a,separators=(',',':'))+',o={};for(const k in b){const t=atob(b[k]),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);'
       'o[k]=URL.createObjectURL(new Blob([u],{type:"image/webp"}));}return o})();\n'
@@ -51,7 +53,7 @@ pathlib.Path('desktop/launcher').mkdir(parents=True,exist_ok=True)
 pathlib.Path('desktop/launcher/casino.html').write_text(d)
 print('desktop page', len(d)//1024, 'KB')
 # ---- the launcher window (library, downloads, settings) ----
-_la={k:'data:image/webp;base64,'+(_art4k.get(f) or _art[f]) for k,f in [('hero','hero-wide'),('bj','cover-bj'),('uth','cover-uth'),('rou','cover-rou'),('craps','cover-craps'),('bac','cover-bac'),('tcp','cover-tcp')]}
+_la={k:'data:image/webp;base64,'+(_art4k.get(f) or _art.get(f) or _covers[f]) for k,f in [('hero','hero-wide'),('bj','cover-bj'),('uth','cover-uth'),('rou','cover-rou'),('craps','cover-craps'),('bac','cover-bac'),('tcp','cover-tcp')]}
 lh=(s/'launcher.html').read_text().replace('/*FONTS*/', css).replace('/*LAUNCHART*/{}', _j.dumps(_la))
 pathlib.Path('desktop/launcher/launcher.html').write_text(lh)
 pathlib.Path('dist/launcher.html').write_text(lh)
@@ -72,6 +74,7 @@ head=('<meta name="theme-color" content="#120c08"><meta name="apple-mobile-web-a
 import hashlib as _hl
 _ad=pub/'art'; _ad.mkdir(parents=True, exist_ok=True); _names={}
 for f in sorted((s/'img').glob('*.webp')):
+    if f.stem.startswith('cover-'): continue
     _bb=f.read_bytes(); _fn=f'{f.stem}.{_hl.sha1(_bb).hexdigest()[:10]}.webp'; _names[f.stem]=_fn
     if not (_ad/_fn).exists(): (_ad/_fn).write_bytes(_bb)
 for f in _ad.glob('*.webp'):

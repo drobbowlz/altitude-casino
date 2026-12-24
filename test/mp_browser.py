@@ -29,8 +29,7 @@ async def main():
             pages.append((name, ctx, pg))
         d = pages[0][2]
         st = await d.inner_text('#onl-status'); print('Danny status:', st)
-        await d.click('#chost'); await d.wait_for_timeout(300); await d.click(f'[data-seg="game"] [data-v="{GAME}"]'); await d.wait_for_timeout(200)
-        if VARIANT: await d.click(f'.vgame[data-v="{VARIANT}"]'); await d.wait_for_timeout(200)
+        await d.click('#chost'); await d.wait_for_timeout(300); await d.click(f'[data-host="{GAME}{":" + VARIANT if VARIANT else ""}"]'); await d.wait_for_timeout(300)
         await d.wait_for_timeout(1); await d.click('#su-sit'); await d.wait_for_timeout(1300); await d.fill('#bc-amt', '1500'); await d.click('#bc-go'); await d.wait_for_timeout(1500)
         code = await d.evaluate('window.__casino.game && window.__casino.game.t.code'); print('table code', code)
         for name, ctx, pg in pages[1:]:
@@ -93,6 +92,7 @@ async def main():
                 if not await pg.evaluate('window.__casino.game.inRound() || window.__casino.game.pumping'): break
                 await pg.wait_for_timeout(500)
             # craps: bets that can come down are handed back on leaving; contract bets are given up
+            await pg.wait_for_timeout(1500)  # when the shooter left, the point went off, and this player's Pass Line can come down again: let that arrive first
             before = await pg.evaluate("(()=>{const g=window.__casino.game; if(!g) return null; if(g.game!=='craps') return g.myChips(); const L=g.myLay(); let r=0; for(const k in L) if(g.sim.removable.call({point:g.cs.point},k)) r+=L[k]; return Math.round((g.myChips()+r)*100)/100})()")
             if GAME == 'craps': print('   ', name, 'layout', await pg.evaluate("JSON.stringify([window.__casino.game.myLay(), window.__casino.game.cs.point, window.__casino.game.myPending(), window.__casino.game.myChips()])"))
             await pg.click('[data-k="lobby"]')

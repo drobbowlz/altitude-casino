@@ -748,11 +748,9 @@ function wireRewards(el) {
 // The climb: every unlock on one left-to-right track with a picture for each, like a game's level track.
 function unlockCard(o) {
   const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', bac: 'Baccarat', craps: 'Craps', tcp: 'Three Card Poker', rou: 'Roulette', poker: 'Texas Hold’em poker' };
-  if (o.kind === 'game' && o.game === 'slot') { const M = E.SLOT_MACHINES[o.variant]; return { kind: 'Slot machine', title: M.name, sub: `${M.fgName} · Hold & Spin`, img: ART['sl-bg-' + o.variant], over: ART[`sl-${o.variant}-W`], cls: 'cl-slot' }; }
-  if (o.kind === 'game' && o.game === 'bj' && o.variant && o.variant !== 'std') { const V = E.BJ_VARIANTS[o.variant], B = (typeof BJ_GAMES !== 'undefined' ? BJ_GAMES : []).find(x => x.v === o.variant); return { kind: 'Blackjack game', title: V.name, sub: B ? B.blurb : 'A new way to play blackjack', img: ART['cover-bj'], tag: V.name.replace(' Blackjack', ''), cls: 'cl-var' }; }
-  if (o.kind === 'game') return { kind: o.game === 'poker' ? 'New room' : 'New game', title: GNAME[o.game] || o.game, sub: SM_SUB[o.game] || '', img: ART['cover-' + o.game] };
+  if (o.kind === 'game') { const g = pieceOf(o.game, o.variant || (o.game === 'bj' ? 'std' : '')); return { kind: g.k === 'slot' ? 'Slot machine' : 'New game', title: g.name, sub: gameLine(g), img: ART['room-main'], over: ART['gp-' + g.art], cls: 'cl-tier' }; }
   if (o.kind === 'tier') { const t = PROG.tiers[o.tier], b = BANDS[o.tier]; return { kind: 'Stakes', title: `${t.name} tables`, sub: `${money(t.min)} minimum · ${t.mult}× XP`, img: ART['room-' + ({ normal: 'main', high: 'high', mega: 'salon', pres: 'pres' })[b]], over: ART['medal-' + b], cls: 'cl-tier' }; }
-  if (o.kind === 'poker') { const T = Poker.PK_TIERS[o.table]; return { kind: 'Poker table', title: `$${T.bb >= 1000 ? (T.sb / 1000).toLocaleString('en-US') + 'K' : T.sb}/$${T.bb >= 1000 ? (T.bb / 1000).toLocaleString('en-US') + 'K' : T.bb} · ${T.name}`, sub: `Buy in ${money(T.min)}–${money(T.max)}`, img: ART['cover-poker'], over: ART['chip-' + (DENOMS.find(d => d.v <= T.bb && ART['chip-' + d.v]) || { v: 1 }).v], cls: 'cl-pk' }; }
+  if (o.kind === 'poker') { const T = Poker.PK_TIERS[o.table]; return { kind: 'Poker table', title: `$${T.bb >= 1000 ? (T.sb / 1000).toLocaleString('en-US') + 'K' : T.sb}/$${T.bb >= 1000 ? (T.bb / 1000).toLocaleString('en-US') + 'K' : T.bb} · ${T.name}`, sub: `Buy in ${money(T.min)}–${money(T.max)}`, img: ART['room-main'], over: ART['chip-' + (DENOMS.find(d => d.v <= T.bb && ART['chip-' + d.v]) || { v: 1 }).v], cls: 'cl-pk' }; }
   if (o.kind === 'card') { const C = PROG.card.cards[o.card]; return { kind: 'Altitude Card', title: `${C.name} card`, sub: `${money(C.line)} credit line`, img: null, over: ART['card-' + C.name.toLowerCase()], cls: 'cl-cc' }; }
   return { kind: '', title: '', sub: '' };
 }
@@ -1239,10 +1237,6 @@ function clothSVG(kind, L, print, tier = 'low') {
   ${print}</svg>`;
 }
 // A small picture of a stakes level's table, for menus.
-function tierSwatch(game, tier) {
-  const W = 120, H = 70, P = (o = 0) => `M${12 - o} ${14 - o} H${108 + o} V${30} A${48 + o} ${30 + o} 0 0 1 ${12 - o} ${30} Z`;
-  return `<svg class="tsw" viewBox="0 0 ${W} ${H}" aria-hidden="true">${tierCloth(game, tier, o => P(o * 0.25))}</svg>`;
-}
 const GOLD = '#e7c66b';
 function arcPath(cx, cy, r, id) { return `<path id="${id}" d="M${cx - r} ${cy} A${r} ${r} 0 0 0 ${cx + r} ${cy}" fill="none"/>`; }
 function arcText(id, txt, size, fill = GOLD, extra = '') { return `<text font-family="Cinzel,serif" font-weight="700" font-size="${size}" fill="${fill}" ${extra}><textPath href="#${id}" startOffset="50%" text-anchor="middle">${txt}</textPath></text>`; }
@@ -4920,6 +4914,8 @@ function edgeLine(game, r) {
   if (game === 'rou') return `House edge: <b>5.26%</b> on every bet except the top line (7.89%)${r.surrender ? ' · <b>2.63%</b> on even-money bets here' : ''}`;
   return `House edge: <b>2.19%</b> of the Ante with perfect strategy · Trips bonus <b>${pct(E.tripsEdge(E.TRIPS_TABLES[r.trips].pays))}</b>`;
 }
+// One stakes level: the chips you'd be playing with, the limits, the room and its XP. Used by tables, slots and poker.
+const stakeCard = c => `<button type="button" class="stake sc t${c.i}${c.on ? ' on' : ''}${c.lk ? ' locked' : ''}" ${c.lk ? 'disabled' : c.attr}><img src="${ART['gp-s' + c.i]}" alt="" draggable="false"><span class="sk"><b>${c.range}</b><span>${c.name}<i>${c.mult}× XP</i></span>${c.lk ? `<small>${IC_LOCK}Opens at level ${c.lk.level}</small>` : c.short ? `<small>${c.short}</small>` : c.line ? `<em>${c.line}</em>` : ''}</span><u aria-hidden="true"></u></button>`;
 function openSetup(o) {
   const vOf = g => { const L = VARIANTS[g]; if (!L) return null; const want = g === o.game ? o.variant : null, last = settings[g + 'Variant'] || (g === 'bj' ? settings.bjVariant : null); return L.some(x => x.v === want) ? want : L.some(x => x.v === last) ? last : L[0].v; };
   const st = { game: o.game || 'bj', pub: '1', custom: null }; st.variant = vOf(st.game); // multiplayer tables are public unless you make them private
@@ -4930,11 +4926,9 @@ function openSetup(o) {
   const rulesNow = () => Object.assign(presetRules(st.game, li, st.variant), st.custom || {});
   const vname = () => (VARIANTS[st.game] || []).find(x => x.v === st.variant);
   const body = () => {
-    const g = st.game, w = worthNow(), rules = rulesNow(), VL = VARIANTS[g];
-    const games = VL && VL.length > 1 ? `<h4>Game</h4><div class="vgames${VL.length < 4 ? ' two' : ''}">${VL.map(x => { const lk = Prog.lock(g, x.v, 0); return `<button type="button" class="vgame${x.v === st.variant ? ' on' : ''}${lk ? ' locked' : ''}" data-v="${x.v}" ${lk ? `data-need="${lk.level}"` : ''}><b>${lk ? IC_LOCK : ''}${x.name}</b><span>${lk ? `Opens at level ${lk.level}` : x.blurb}</span></button>`; }).join('')}</div>` : '';
+    const g = st.game, w = worthNow(), rules = rulesNow();
     const stakes = LIMITS[g].map(([a, b], i) => { const lk = stLock(g, i), need = needFor(g, a), can = need <= w && !lk, tier = TIER_OF[g][i], pr = Object.assign(presetRules(g, i, st.variant), st.custom || {});
-      if (lk) return `<button type="button" class="stake t-${tier} locked" disabled>${tierSwatch(g, tier)}<span class="sk"><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]} · ${PROG.tiers[i].mult}× XP</span><small>${IC_LOCK} Opens at level ${lk.level}</small></span></button>`;
-      return `<button type="button" class="stake t-${tier}${i === li ? ' on' : ''}" data-li="${i}" ${can ? '' : 'disabled'}>${tierSwatch(g, tier)}<span class="sk"><b>${money(a)} – ${money(b)}</b><span>${STAKES[g][i]} · ${PROG.tiers[i].mult}× XP</span><em>${presetLine(g, pr)}</em>${can ? '' : `<small>Bring ${money(need)}+</small>`}</span></button>`; }).join('');
+return stakeCard({ i, on: i === li, lk, attr: `data-li="${i}"${can ? '' : ' disabled'}`, range: `${money(a)} – ${money(b)}`, name: STAKES[g][i], mult: PROG.tiers[i].mult, line: presetLine(g, pr), short: !lk && !can ? `Bring ${money(need)} or more` : '' }); }).join('');
     const fixed = g === 'bj' && (st.variant === 'free' || st.variant === 'dx' || st.variant === 'ddm');
     const custom = g === 'bj' ? (fixed ? `<p class="note">${vname().name} always uses its own rules, so there is nothing to customise.</p>` : `<div class="rgrid"><div><label>Blackjack pays</label>${seg('bjPays', [[1.5, '3 to 2'], [1.2, '6 to 5']], rules.bjPays)}</div>
         <div><label>Dealer on soft 17</label>${seg('h17', [[1, 'Hits'], [0, 'Stands']], rules.h17 ? 1 : 0)}</div>
@@ -4947,22 +4941,20 @@ function openSetup(o) {
       : g === 'bac' ? `<p class="note">Baccarat is dealt the same way at every table: eight decks and the fixed drawing rules. Only the limits change.</p>`
       : `<div class="rgrid"><div class="wide"><label>Even-money bets when 0 or 00 comes up</label>${seg('surrender', [[0, 'Lose (standard Las Vegas)'], [1, 'Lose half (Atlantic City surrender)']], rules.surrender ? 1 : 0)}</div></div>`;
     const anyStake = LIMITS[g].some(([a], i) => needFor(g, a) <= w && !stLock(g, i)) && !stLock(g, li);
-    return `${o.mode === 'host' ? `<div class="rgrid"><div class="wide"><label>Game</label>${seg('game', Host.GAMES.map(x => [x, GSHORT[x]]), g)}</div><div class="wide"><label>Who can join</label>${seg('pub', [['1', 'Public: anyone can join'], ['0', 'Private: join code only']], st.pub)}</div></div>` : ''}
-      ${games}<h4>Table</h4><div class="stakes">${stakes}</div>
+    return `${setHero(pieceOf(g, st.variant || ''))}<div class="stakes">${stakes}</div>
+      ${o.mode === 'host' ? `<div class="st-pub">${seg('pub', [['1', 'Anyone can join'], ['0', 'Friends with the code']], st.pub)}</div>` : ''}
       ${anyStake ? '' : `<p class="warn">You have ${money(w)} in cash and chips: not enough for any table. Claim your allowance or comeback cash at the Cashier.</p>`}
-      <p class="note">House odds and pay tables are in each game’s rules (the <b>?</b> at the table).</p>
-      ${g === 'bac' ? '' : `<details class="adv" id="su-custom"${st.custom ? ' open' : ''}><summary>Custom table${st.custom ? ' · <b>on</b>' : ''}</summary>${custom}${st.custom ? '<button type="button" class="linkbtn" id="su-reset">Back to the table’s own rules</button>' : ''}</details>`}
+      ${g === 'bac' || fixed ? '' : `<details class="adv" id="su-custom"${st.custom ? ' open' : ''}><summary>House rules${st.custom ? ' · <b>on</b>' : ''}</summary>${custom}${st.custom ? '<button type="button" class="linkbtn" id="su-reset">Back to the table’s own rules</button>' : ''}</details>`}
       <div class="su-foot"><p class="note">${chipsTotal(chips) ? `Your ${money(chipsTotal(chips))} in chips comes with you.` : `You have no chips yet: the dealer changes your cash when you sit down.`}</p>
       <button class="btn-g" id="su-sit" ${anyStake ? '' : 'disabled'}>Sit down</button></div>`;
   };
   const after = el => {
     wireSeg(el, (k, v) => {
-      if (k === 'game') { const lk = Prog.lock(v, vOf(v), 0); if (lk && !(VARIANTS[v] || []).some(x => !Prog.lock(v, x.v, 0))) { toast(`Reach level ${lk.level} to host ${GNAME[v]}.`); return redraw(); } st.game = v; st.custom = null; st.variant = vOf(v); if (VARIANTS[v] && Prog.lock(v, st.variant, 0)) st.variant = VARIANTS[v].find(x => !Prog.lock(v, x.v, 0)).v; li = pickStake(v); return redraw(); }
       if (k === 'pub') { st.pub = v; return; }
       st.custom = Object.assign({}, st.custom, { [k]: k === 'trips' || k === 'pp' || k === 'six' ? v : k === 'bjPays' ? +v : ['h17', 'das', 'surrender', 'rsa'].includes(k) ? v === '1' : +v }); redraw();
     });
-    el.querySelectorAll('.vgame').forEach(b => b.onclick = () => { if (b.dataset.need) return toast(`Reach level ${b.dataset.need} to play this game.`); st.variant = b.dataset.v; st.custom = null; if (stLock(st.game, li)) li = pickStake(st.game); Snd.chip(1); redraw(); });
-    el.querySelectorAll('.stake').forEach(b => b.onclick = () => { li = +b.dataset.li; Snd.chip(1); redraw(); });
+    el.querySelector('#st-how').onclick = () => openHow(pieceOf(st.game, st.variant || ''));
+    el.querySelectorAll('.stake[data-li]').forEach(b => b.onclick = () => { li = +b.dataset.li; Snd.chip(1); redraw(); });
     const rs = el.querySelector('#su-reset'); if (rs) rs.onclick = () => { st.custom = null; redraw(); };
     el.querySelector('#su-sit').onclick = () => {
       const [min, max] = LIMITS[st.game][li], rules = Object.assign(rulesNow(), { min, max });
@@ -4974,7 +4966,7 @@ function openSetup(o) {
       else Net.startSolo(st.game, rules, pick);
     };
   };
-  const redraw = () => { const sc = $('#modal .sheet'), y = sc ? sc.scrollTop : 0; openModal(o.mode === 'host' ? 'Host a table' : `${GNAME[st.game]} tables`, [{ name: 'Table', html: body, after }]); const s2 = $('#modal .sheet'); if (s2) { s2.scrollTop = y; const sh = s2; sh.style.animation = 'none'; } };
+  let drawn = false; const redraw = () => { const sc = $('#modal .sheet'), y = sc ? sc.scrollTop : 0; openModal(o.mode === 'host' ? 'Host a table' : 'Pick your stakes', [{ name: 'Table', html: body, after }]); const s2 = $('#modal .sheet'); if (s2) { s2.scrollTop = y; const sh = s2; if (drawn) sh.style.animation = 'none'; drawn = true; } };
   redraw();
 }
 
@@ -5308,7 +5300,7 @@ function renderOnline() {
 }
 function wireOnline(L) {
   const ok = DESKTOP || WEB || settings.server; if (!L.querySelector('.online')) return;
-  L.querySelector('#chost').onclick = () => openSetup({ mode: 'host', game: 'bj' });
+  L.querySelector('#chost').onclick = () => { settings.mode = 'multi'; save(); renderLobby(); }; // pick the game on the floor, then the stakes
   const jc = L.querySelector('#jcode');
   L.querySelector('#jjoin').onclick = () => {
     const code = jc.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -5669,17 +5661,15 @@ function slotRulesTabs(m, bet) {
   ];
 }
 // The slot floor: pick a machine. Shows the live jackpots and the latest big wins from everyone online.
-function openSlots() {
-  const card = k => { const M = E.SLOT_MACHINES[k], mt = SlotMeters.get(k), lk = Prog.lock('slot', k, 0); return `<button class="smach sm-${k}${lk ? ' locked' : ''}" data-m="${k}" ${lk ? `data-need="${lk.level}"` : ''} style="--bg:url(${ART['sl-bg-' + k]})">${lk ? `<i class="lockover">${IC_LOCK}Level ${lk.level}</i>` : ''}<img src="${SL_ART(k, 'W')}" alt=""><span><b>${M.name}</b><small>${esc(M.blurb)}</small><em>Grand ${Math.round(mt.grand).toLocaleString()}× · Major ${Math.round(mt.major)}× the bet</em></span></button>`; };
-  const feed = () => SlotMeters.wins.length ? `<div class="slotfeed"><h4>Latest big wins</h4>${SlotMeters.wins.slice(0, 8).map(w => `<p><b>${esc(w.name)}</b> ${w.jp ? `hit the <i class="j-${w.jp}">${esc(w.what)}</i>` : `won ${esc(w.what)}`} on ${E.SLOT_MACHINES[w.m] ? E.SLOT_MACHINES[w.m].short : ''}: <b>${money(w.amount)}</b></p>`).join('')}</div>` : '';
-  openModal('Slot machines', [{ name: 'Machines', html: () => `<div class="smachs">${SLOT_KEYS.map(card).join('')}</div>${feed()}<p class="note">Slots are played with cash. Major and Grand jackpots are shared by every player online.</p>`, after: tb => tb.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if (b.dataset.need) return toast(`Reach level ${b.dataset.need} to play ${E.SLOT_MACHINES[b.dataset.m].name}.`); openSlotRoom(b.dataset.m); }) }]);
-}
-// Which slot room: the bet bands follow the stakes levels, like a casino's high-limit slot room.
+// A slot machine: pick the room (its bets follow the stakes levels, like a casino's high-limit slot room), then play.
 function openSlotRoom(m) {
-  const M = E.SLOT_MACHINES[m], lv = Prog.level();
-  openModal(M.name, [{ name: 'Pick your room', html: () => `<p class="note">Choose where you sit. Each room has its own bets, and the higher rooms earn more XP for every winning spin.</p><div class="stakes">${PROG.slotBands.map(([a, b], i) => { const T = PROG.tiers[i], lk = lv < T.level;
-      return `<button type="button" class="stake t-${['main', 'high', 'salon', 'pres'][i]}${lk ? ' locked' : ''}" data-band="${i}" ${lk ? 'disabled' : ''}><span class="sk"><b>${money(a)} – ${money(b)} a spin</b><span>${T.name} room · ${T.mult}× XP</span>${lk ? `<small>${IC_LOCK} Opens at level ${T.level}</small>` : ''}</span></button>`; }).join('')}</div>`,
-    after: tb => tb.querySelectorAll('[data-band]').forEach(b => b.onclick = () => { closeModal(); new SlotView(m, +b.dataset.band).mount(); }) }]);
+  const g = pieceOf('slot', m), M = E.SLOT_MACHINES[m], lv = Prog.level(), lk0 = Prog.lock('slot', m, 0), mt = SlotMeters.get(m); if (lk0) return toast(`Reach level ${lk0.level} to play ${M.name}.`);
+  settings.slotBand = settings.slotBand || {}; let on = settings.slotBand[m] | 0; while (on > 0 && lv < PROG.tiers[on].level) on--;
+  const wins = SlotMeters.wins.slice(0, 5), feed = wins.length ? `<div class="slotfeed"><h4>Latest big wins</h4>${wins.map(w => `<p><b>${esc(w.name)}</b> ${w.jp ? `hit the <i class="j-${w.jp}">${esc(w.what)}</i>` : `won ${esc(w.what)}`} on ${E.SLOT_MACHINES[w.m] ? E.SLOT_MACHINES[w.m].short : ''}: <b>${money(w.amount)}</b></p>`).join('')}</div>` : '';
+  let drawn = false; const draw = () => { openModal('Pick your stakes', [{ name: 'Rooms', html: () => `${setHero(g)}<div class="stakes">${PROG.slotBands.map(([a, b], i) => { const T = PROG.tiers[i]; return stakeCard({ i, on: i === on, lk: lv < T.level ? T : null, attr: `data-band="${i}"`, range: `${money(a)} – ${money(b)}`, name: T.name, mult: T.mult, line: `A spin · Grand pays ${Math.round(mt.grand).toLocaleString('en-US')}×, Major ${Math.round(mt.major)}× your bet` }); }).join('')}</div>${feed}
+      <div class="su-foot"><p class="note">Slots play with cash. You have ${money(wallet)}.</p><button class="btn-g" id="sr-go">Play</button></div>`,
+    after: tb => { tb.querySelector('#st-how').onclick = () => openHow(g); tb.querySelectorAll('[data-band]').forEach(b => b.onclick = () => { on = +b.dataset.band; Snd.chip(1); draw(); }); tb.querySelector('#sr-go').onclick = () => { settings.slotBand[m] = on; save(); closeModal(); new SlotView(m, on).mount(); }; } }]); if (drawn) $('#modal .sheet').style.animation = 'none'; drawn = true; };
+  draw();
 }
 function pokerStatsHTML() {
   const s = stats.poker || { hands: 0, won: 0, net: 0, best: 0, showdowns: 0 };
@@ -6174,15 +6164,14 @@ function openPoker(tab = 0) {
     { name: 'Tables', html: () => `<div class="tlist pklist">${list()}</div><div class="onl-row"><span class="onl-or">Have a join code?</span><div class="joinbox"><input id="pcode" maxlength="6" placeholder="Join code" autocapitalize="characters" spellcheck="false" aria-label="Join code"><button class="btn-o" id="pcj">Join</button></div></div>`,
       after: tb => { Net.conn && Net.conn.send({ t: 'list' }); tb.querySelectorAll('[data-pjoin]').forEach(b => b.onclick = () => join(Net.list.find(x => x.id === b.dataset.pjoin)));
         tb.querySelector('#pcj').onclick = () => { const c = tb.querySelector('#pcode').value.trim().toUpperCase(); if (c.length < 4) return toast('Type the six-letter code.'); const pk = pkPick(Math.min(have, 300)); closeModal(); Net.seat(pk || { set: {}, cash: 0 }, Net.online(), { t: 'join', code: c }); }; } },
-    { name: 'Open a table', html: () => `<div class="pktiers">${T.map((t, i) => { const lk = pkLock(i); return `<button class="pktier t-${t.look}${st.tier === i ? ' on' : ''}${lk ? ' locked' : ''}" data-tier="${i}" ${lk ? `disabled title="Opens at level ${lk.level}"` : ''}><b>${t.name}</b><span>$${t.sb.toLocaleString()}/$${t.bb.toLocaleString()}</span><em>${lk ? `${IC_LOCK} Level ${lk.level}` : `Buy-in ${money(t.min)} – ${money(t.max)} · ${PROG.tiers[PROG.pokerTier[i]].mult}× XP`}</em></button>`; }).join('')}</div>
-      <label class="fld">Computer players (the casino's regulars)<input id="pbots" type="range" min="0" max="5" value="${st.bots}"><output id="pbotsv">${st.bots}</output></label>
+    { name: 'Open a table', html: () => `${setHero(gameOf('poker'))}<div class="stakes pktiers">${T.map((t, i) => { const lk = pkLock(i), ti = PROG.pokerTier[i]; return stakeCard({ i: ti, on: st.tier === i, lk, attr: `data-tier="${i}"`, range: `$${t.sb.toLocaleString('en-US')} / $${t.bb.toLocaleString('en-US')}`, name: t.name, mult: PROG.tiers[ti].mult, line: `Buy in ${money(t.min)} – ${money(t.max)}` }); }).join('')}</div>
+      <details class="adv"><summary>Computer players, name and who can join</summary><label class="fld">Computer players (the casino's regulars)<input id="pbots" type="range" min="0" max="5" value="${st.bots}"><output id="pbotsv">${st.bots}</output></label>
       <label class="fld">Table name<input id="pname" maxlength="32" value="${esc(st.name)}" placeholder="${esc(curSave().name)}'s table"></label>
-      <label class="chk"><input type="checkbox" id="ppub"${st.pub ? ' checked' : ''}> List it so anyone can join (otherwise friends join with the code)</label>
-      <label class="fld">Your buy-in<input id="pbuy" type="number" value="${Math.floor(buyFor(st.tier))}"></label><p class="note" id="pbuynote"></p>
-      <div class="sh-f"><button class="btn-g" id="pgo">Open the table</button></div>`,
-      after: tb => {
+      <label class="chk"><input type="checkbox" id="ppub"${st.pub ? ' checked' : ''}> List it so anyone can join (otherwise friends join with the code)</label></details>
+      <p class="note" id="pbuynote"></p><div class="su-foot pkfoot"><label>Buy-in<input id="pbuy" type="number" inputmode="numeric" value="${Math.floor(buyFor(st.tier))}"></label><button class="btn-g" id="pgo">Open the table</button></div>`,
+      after: tb => { tb.querySelector('#st-how').onclick = () => openHow(gameOf('poker'));
         const note = () => { const t = T[st.tier]; tb.querySelector('#pbuynote').textContent = have < t.min ? `You need at least ${money(t.min)} for this table (you have ${money(have)} in chips and cash).` : `Between ${money(t.min)} and ${money(Math.min(t.max, have))}. Paid from your chip tray first, then cash.`; };
-        tb.querySelectorAll('[data-tier]').forEach(b => b.onclick = () => { st.tier = +b.dataset.tier; tb.querySelectorAll('[data-tier]').forEach(x => x.classList.toggle('on', x === b)); tb.querySelector('#pbuy').value = Math.floor(buyFor(st.tier)); note(); });
+        tb.querySelectorAll('[data-tier]').forEach(b => b.onclick = () => { st.tier = +b.dataset.tier; tb.querySelectorAll('.stake').forEach(x => x.classList.toggle('on', x === b)); tb.querySelector('#pbuy').value = Math.floor(buyFor(st.tier)); note(); });
         tb.querySelector('#pbots').oninput = e => { st.bots = +e.target.value; tb.querySelector('#pbotsv').textContent = st.bots; }; note();
         tb.querySelector('#pgo').onclick = () => {
           const t = T[st.tier], amt = m2(+tb.querySelector('#pbuy').value || 0); st.pub = tb.querySelector('#ppub').checked; st.name = tb.querySelector('#pname').value.trim(); settings.pk = st; save();
@@ -6195,31 +6184,36 @@ function openPoker(tab = 0) {
 }
 
 const LOGO = ART.logo ? `<div class="logo r2"><img src="${ART.logo}" alt="">${ART.wordmark ? `<img class="lw" src="${ART.wordmark}" alt="Altitude Casino">` : '<b>Altitude</b>'}</div>` : `<div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#15110d" stroke="#c9a04a" stroke-width="1.4"/><path d="M20 7 31 32h-5.4l-2.1-5.2h-7l-2.1 5.2H9zM18 22.6h4l-2-5.2z" fill="#e3c27a"/></svg><div><b>ALTITUDE</b><small>CASINO</small></div></div>`;
-// The games on the floor, by kind. A new game (a card game, a wheel, or a machine such as slots) is added here, with its
-// view class and setup, and the lobby, the category tabs and the menus pick it up.
-const CATS = [{ k: 'all', name: 'All games' }, { k: 'cards', name: 'Card games' }, { k: 'table', name: 'Wheel & dice' }, { k: 'machines', name: 'Machines' }];
+// The games on the floor (2.1): every table and machine is its own game, so the only thing left to choose is the stakes.
+// id = what the tile plays, k = engine game, v = variant or slot machine, art = the rendered piece gp-<art>, col = the light behind it.
+const CATS = [{ k: 'bj', name: 'Blackjack' }, { k: 'cards', name: 'Cards' }, { k: 'table', name: 'Wheel & dice' }, { k: 'machines', name: 'Slots' }];
 const GAMES_INFO = [
-  { k: 'bj', cat: 'cards', name: 'Blackjack', blurb: 'Five games: classic, Free Bet, Blackjack Match, Double Exposure and Double Down Madness.', facts: ['Blackjack pays 3 to 2', 'Side bets on four games'] },
-  { k: 'uth', cat: 'cards', name: 'Ultimate Texas Hold’em', blurb: 'Heads-up poker against the dealer. Raise big when your cards are strong.', facts: ['Raise 4× pre-flop', 'Trips pays up to 50 to 1'] },
-  { k: 'tcp', cat: 'cards', name: 'Three Card Poker', blurb: 'Three cards against the dealer’s three. Pair Plus and the 6 Card Bonus on one table.', facts: ['A royal pays 1,000 to 1', 'Ante Bonus'] },
-  { k: 'bac', cat: 'cards', name: 'Baccarat', blurb: 'Player or Banker: which hand gets closer to 9? Scoreboards and side bets.', facts: ['Commission and EZ', 'Dragon Bonus, Panda 8'] },
-  { k: 'rou', cat: 'table', name: 'Roulette', blurb: 'The American double-zero wheel. Numbers, splits, corners and the racetrack.', facts: ['Straight up pays 35 to 1', 'Hot number of the day'] },
-  { k: 'craps', cat: 'table', name: 'Craps', blurb: 'The loudest table on the floor. Pass Line, free odds and the Fire Bet.', facts: ['Free odds up to 100×', 'Craps and Crapless'] },
-  { k: 'poker', cat: 'cards', name: "Texas Hold'em Poker", blurb: "Real poker against other players and the casino's regulars: a hundred computer players with their own styles. Five stakes levels.", facts: ['No-limit, 8 seats', 'Online tables'] },
-  { k: 'slots', cat: 'machines', name: 'Slots', blurb: 'Jade Dragon Link, Firecracker Festival and Turbo Strikers Link: Hold & Spin, free games and four jackpots.', facts: ['Hold & Spin and free games', 'Shared Major and Grand'] },
+  { id: 'bj', k: 'bj', v: 'std', cat: 'bj', name: 'Blackjack', line: 'The classic table', art: 'bj', col: '#0f7a4a' },
+  { id: 'bj:free', k: 'bj', v: 'free', cat: 'bj', name: 'Free Bet Blackjack', line: 'Doubles and splits on the house', art: 'free', col: '#0d7fb4' },
+  { id: 'bj:match', k: 'bj', v: 'match', cat: 'bj', name: 'Blackjack Match', line: 'Match a suited Ace-King for 10,000 to 1', art: 'match', col: '#b01834' },
+  { id: 'bj:dx', k: 'bj', v: 'dx', cat: 'bj', name: 'Double Exposure', line: 'See both dealer cards', art: 'dx', col: '#6a2cc8' },
+  { id: 'bj:ddm', k: 'bj', v: 'ddm', cat: 'bj', name: 'Double Down Madness', line: 'One card, then double as often as you like', art: 'ddm', col: '#c8640f' },
+  { id: 'uth', k: 'uth', v: '', cat: 'cards', name: 'Ultimate Hold’em', line: 'Beat the dealer, raise up to 4×', art: 'uth', col: '#1c58d0' },
+  { id: 'poker', k: 'poker', v: '', cat: 'cards', name: 'Texas Hold’em', line: 'Real players and regulars', art: 'poker', col: '#0f8088' },
+  { id: 'tcp', k: 'tcp', v: 'six', cat: 'cards', name: 'Three Card Poker', line: 'Pair Plus and 6 Card Bonus', art: 'tcp', col: '#6a2cc8' },
+  { id: 'bac', k: 'bac', v: 'pb', cat: 'cards', name: 'Baccarat', line: 'Player, Banker, Dragon Bonus', art: 'bac', col: '#b01834' },
+  { id: 'bac:ez', k: 'bac', v: 'ez', cat: 'cards', name: 'EZ Baccarat', line: 'No commission, Dragon 7, Panda 8', art: 'ez', col: '#0d8060' },
+  { id: 'rou', k: 'rou', v: '', cat: 'table', name: 'Roulette', line: '', art: 'rou', col: '#0f7a4a' },
+  { id: 'craps', k: 'craps', v: 'std', cat: 'table', name: 'Craps', line: 'Free odds and the Fire Bet', art: 'craps', col: '#b01834' },
+  { id: 'craps:crapless', k: 'craps', v: 'crapless', cat: 'table', name: 'Crapless Craps', line: 'Can’t lose on the first roll', art: 'crapless', col: '#2a50a8' },
+  { id: 'slot:dragon', k: 'slot', v: 'dragon', cat: 'machines', name: 'Jade Dragon Link', line: 'Hold & Spin, dragon free games', art: 'dragon', col: '#0d8a5c' },
+  { id: 'slot:fire', k: 'slot', v: 'fire', cat: 'machines', name: 'Firecracker Festival', line: 'Three pots, Fortune Burst', art: 'fire', col: '#c0280f' },
+  { id: 'slot:goal', k: 'slot', v: 'goal', cat: 'machines', name: 'Turbo Strikers Link', line: 'Overtime free games', art: 'goal', col: '#1c58d0' },
 ];
+const gameOf = id => GAMES_INFO.find(g => g.id === id), pieceOf = (k, v) => GAMES_INFO.find(g => g.k === k && g.v === v) || GAMES_INFO.find(g => g.k === k) || GAMES_INFO[0], gameLine = g => g.k === 'rou' ? `Hot number ${R_.label(Promos.hotNumber())}` : g.line;
+// How to play, for exactly this game
+const HOW = g => ({ bj: () => bjOddsTabs(presetRules('bj', 0, g.v)), uth: () => uthOddsTabs(Object.assign(presetRules('uth', 0), settings.uth)), rou: () => rouOddsTabs(Object.assign({}, E.ROU.DEFAULT, settings.rou)), bac: () => bacOddsTabs(Object.assign({}, E.BAC_DEFAULT, { variant: g.v })), tcp: () => tcpOddsTabs(Object.assign({}, E.TCP_DEFAULT, settings.tcp)),
+  craps: () => crapsOddsTabs(Object.assign({}, E.CRAPS_DEFAULT, presetRules('craps', 0, g.v))), slot: () => slotRulesTabs(g.v, 1), poker: () => pokerRulesTabs(Object.assign({}, Poker.PK_TIERS[0], { tierName: Poker.PK_TIERS[0].name })) })[g.k]();
+const openHow = g => openModal(`${g.name}: how to play`, HOW(g));
+// The top of a stakes screen: the game's own piece, its name and one line
+const setHero = g => `<div class="st-hero" style="--gc:${g.col}"><img src="${ART['gp-' + g.art]}" alt="" draggable="false"><div><h2>${g.name}</h2><p>${gameLine(g)}</p><button type="button" class="linkbtn" id="st-how">Rules and odds</button></div></div>`;
 const IC_LOCK = '<svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke-width="2.2"/></svg>';
-// The level a library tile opens at: the lowest level any of its games opens.
-function tileLevel(k) { if (k === 'bj') return 1; if (k === 'slots') return Math.min(...Object.keys(E.SLOT_MACHINES).map(m => E.gameLevel('slot', m))); if (k === 'poker') return Math.min(...PROG.pokerLevels); return E.gameLevel(k); }
-function gameTile(g, mode) {
-  if (g.soon) return `<article class="tile soon g-${g.k}"><div class="tcover"><span class="soontag">Coming soon</span></div><div class="tbody"><span class="tcat">${(CATS.find(c => c.k === g.cat) || {}).name}</span><h3>${g.name}</h3><p>${g.blurb}</p></div></article>`;
-  const L = g.k === 'slots' ? [[E.SLOT_BETS[0]], [0, E.SLOT_BETS[E.SLOT_BETS.length - 1]]] : g.k === 'poker' ? [[Poker.PK_TIERS[0].bb], [0, Poker.PK_TIERS[Poker.PK_TIERS.length - 1].bb]] : LIMITS[g.k];
-  if (g.k === 'slots' || g.k === 'poker') mode = 'solo'; // one button: machines are played on your own; poker opens the poker room
-  const need = tileLevel(g.k), locked = Prog.level() < need;
-  return `<article class="tile g-${g.k}${locked ? ' locked' : ''}"><div class="tcover"><img src="${ART['cover-' + g.k]}" alt="" draggable="false" loading="lazy"><span class="limits">${money(L[0][0])} – ${money(L[L.length - 1][1])}</span></div>
-    <div class="tbody"><span class="tcat">${(CATS.find(c => c.k === g.cat) || {}).name}</span><h3>${g.name}</h3><p>${g.blurb}</p><ul class="facts">${g.facts.map(f => `<li>${f}</li>`).join('')}</ul>
-      <div class="cta">${locked ? `<button class="btn-o lockbtn" data-locked="${need}">${IC_LOCK}Level ${need}</button>` : mode === 'multi' ? `<button class="btn-g" data-host="${g.k}">Host a table</button>` : `<button class="btn-g" data-play="${g.k}">Play</button>`}<button class="btn-o" data-odds="${g.k}">How to play</button></div></div></article>`;
-}
+const tileLevel = g => g.k === 'poker' ? Math.min(...PROG.pokerLevels) : E.gameLevel(g.k, g.v);
 // 2.0 "Summit" main menu: the lodge on the mountain behind glass panels, your level as altitude.
 const SM_IC = {
   mtn: '<svg viewBox="0 0 24 24"><path d="m2.5 19.5 6.5-11 4 6 2.5-3.5 6 8.5z"/><path d="m7.6 11 1.4 1.4 1.4-1.2"/></svg>',
@@ -6399,8 +6393,6 @@ function openMenu(anchor) {
   m.querySelector('#ddcode').onclick = () => { const c = Friends.code(); try { navigator.clipboard.writeText(c).then(() => toast(`Friend code ${c} copied.`, true), () => toast(`Your friend code: ${c}`, true)); } catch (e) { toast(`Your friend code: ${c}`, true); } };
 }
 document.addEventListener('pointerdown', e => { if ($('#ddmenu') && !e.target.closest('#ddmenu,[data-menu]')) closeMenu(); });
-const SM_SUB = { bj: '5 ways to play', uth: 'Raise 4× pre-flop', tcp: 'Pair Plus & 6 Card Bonus', bac: 'Dragon Bonus · Panda 8', rou: 'Hot number', craps: 'Free odds up to 100×', poker: 'Real players & regulars', slots: '3 machines · 4 jackpots' };
-const SM_SHORT = { uth: 'Ultimate Hold’em', poker: 'Texas Hold’em', tcp: 'Three Card Poker' };
 function smGreeting() { const h = new Date().getHours(); return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
 function smNext(lv) { for (let l = lv + 1; l <= 100; l++) { const o = E.unlocksAt(l); if (o.length) return { l, o: o[0] }; } return null; }
 function smNear() { // the achievement closest to its next step
@@ -6483,15 +6475,15 @@ function drawClimb() {
 }
 function renderHome(L) {
   const me = curSave(), I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100), nx = smNext(lv), cd = Chal.ensure(), ach = Ach.unclaimed().length, day = allowWait() <= 0, login = Login.due();
-  const last = GAMES_INFO.find(g => g.k === settings.lastGame && tileLevel(g.k) <= lv) || GAMES_INFO[0], chalN = cd.d.list.filter(x => x.done).length;
+  const last = GAMES_INFO.find(g => g.id === settings.lastGame && tileLevel(g) <= lv) || GAMES_INFO[0], chalN = cd.d.list.filter(x => x.done).length;
   const wk = cd.w.list.filter(x => x.done).length, pips = n => `<em class="pips" aria-label="${n} of 3 done today">${[0, 1, 2].map(k => `<u${k < n ? ' class="on"' : ''}></u>`).join('')}</em>`, on = Friends.count();
   const rows = [['chal', 'Challenges', `${wk} of 3 weekly done`, pips(chalN)], ['rewards', 'Rewards', 'Borders, plates and trophies', ''], ['prof', 'Profile', ach ? `${ach} achievement${ach > 1 ? 's' : ''} to claim` : 'Stats and achievements', ach ? `<em class="mh-n">${ach}</em>` : ''], ['friends', 'Friends', on ? `${on} online now` : 'See who’s playing', '<em class="frn hidden"></em>']];
   const tiles = [['cash', 'Cashier', day ? '<em class="mh-n dot" title="Allowance ready"></em>' : ''], ['bank', 'Bank', ''], ['opts', 'Settings', ''], ['title', 'Saves', '']], MI = { chal: 'chal', rewards: 'rew', friends: 'fr', cash: 'cash', bank: 'bank', opts: 'opts', title: 'save' };
   const ic = k => k === 'prof' ? `<i class="mi av-i">${avatarHTML(me.avatar, 'big', Cos.mine())}</i>` : `<i class="mi"><img src="${ART['mi-' + MI[k]]}" alt="" draggable="false"></i>`;
   L.innerHTML = `<div class="lob sum m3 m-home">${menuNav(false)}
     <div class="mh"><nav class="mh-l" aria-label="Main menu">
-        <div class="mh-play"><button class="mh-b go" data-home="play"><span><b>Play</b><small>All eight games</small></span><img class="go-art" src="${ART['mi-play']}" alt="" draggable="false"></button>
-          <button class="mh-last" id="lcont" title="Back to ${esc(last.name)}" aria-label="Play ${esc(last.name)} again"><img src="${ART['key-' + last.k]}" alt=""><small>Play again<b>${SM_SHORT[last.k] || last.name}</b></small></button></div>
+        <div class="mh-play"><button class="mh-b go" data-home="play"><span><b>Play</b><small>${GAMES_INFO.length} games</small></span><img class="go-art" src="${ART['mi-play']}" alt="" draggable="false"></button>
+          <button class="mh-last" id="lcont" title="Back to ${esc(last.name)}" aria-label="Play ${esc(last.name)} again"><i style="--gc:${last.col}"></i><img src="${ART['gp-' + last.art]}" alt=""><small>Play again<b>${last.name}</b></small></button></div>
         <div class="mh-rows">${rows.map(([k, n, s2, r]) => `<button class="mh-b" data-home="${k}"${k === 'friends' ? ' data-friends' : ''}>${ic(k)}<span><b>${n}</b><small>${s2}</small></span>${r}</button>`).join('')}</div>
         <div class="mh-tiles">${tiles.map(([k, n, r]) => `<button class="mh-b mh-t" data-home="${k}">${ic(k)}<b>${n}</b>${r}</button>`).join('')}</div></nav>
       <div class="mh-r">
@@ -6506,11 +6498,11 @@ function renderHome(L) {
     ${DESKTOP && APP.version ? `<div class="mh-foot"><button class="linkbtn" id="lcheck">Version ${APP.version} · check for updates</button></div>` : ''}</div>`;
   const go = { play: () => goMenu('play'), title: () => goMenu('title'), chal: () => openChallenges(), rewards: () => openProfile(1), prof: () => ach ? openAchievements() : openProfile(0), friends: () => openFriends(), cash: () => openCashier(day ? 2 : 0), bank: () => openBank(), opts: () => openOptions() };
   L.querySelectorAll('[data-home]').forEach(b => b.onclick = () => go[b.dataset.home](b));
-  L.querySelector('#lcont').onclick = () => { MENU = 'play'; renderLobby(); playGame(last.k); };
+  L.querySelector('#lcont').onclick = () => { MENU = 'play'; renderLobby(); playGame(last.id); };
   { const x = L.querySelector('#lday'); if (x) x.onclick = () => openCashier(2); } L.querySelector('#llogin').onclick = openLogin; { const x = L.querySelector('#ldaily'); if (x) x.onclick = openLogin; }
   L.querySelector('#lpromos').onclick = () => openModal('Promotions', [{ name: 'Promos', html: promosHTML }]); wireChalMini();
 }
-const playGame = k => { settings.lastGame = k; save(); return k === 'slots' ? openSlots() : k === 'poker' ? openPoker() : openSetup({ game: k, mode: settings.mode === 'multi' ? 'host' : 'solo' }); };
+const playGame = id => { const g = gameOf(id) || GAMES_INFO[0]; settings.lastGame = g.id; save(); return g.k === 'slot' ? openSlotRoom(g.v) : g.k === 'poker' ? openPoker(1) : openSetup({ game: g.k, variant: g.v, mode: settings.mode === 'multi' ? 'host' : 'solo' }); };
 // the slim bar on top: who you are (or Back), your money, and on wide screens friends and the full menu
 function menuNav(back) {
   const me = curSave(), lv = Prog.level(), es = escrow();
@@ -6526,28 +6518,28 @@ function menuNav(back) {
     ${DESKTOP ? '<div id="upd" class="upd hidden" role="status" aria-live="polite"></div>' : ''}`;
 }
 function renderPlay(L) {
-  const mode = ['multi', 'join'].includes(settings.mode) ? settings.mode : 'solo', cat = CATS.some(c => c.k === settings.cat) ? settings.cat : 'all', lv = Prog.level(), hot = Promos.hotNumber();
-  const tile = g => {
-    const need = tileLevel(g.k), locked = lv < need, host = mode === 'multi' && g.k !== 'slots' && g.k !== 'poker', sub = g.k === 'rou' ? `Hot number ${R_.label(hot)}` : SM_SUB[g.k];
-    return `<article class="tile sm-g g-${g.k}${locked ? ' locked' : ''}${settings.lastGame === g.k ? ' last' : ''}">${locked ? `<button class="sm-gb" data-locked="${need}">` : host ? `<button class="sm-gb" data-host="${g.k}">` : `<button class="sm-gb" data-play="${g.k}">`}
-      <span class="sm-im"><img src="${ART['key-' + g.k]}" alt="" draggable="false">${locked ? `<em class="sm-lk">${IC_LOCK}Level ${need}</em>` : g.k === 'poker' ? '<em class="sm-bd live"><i></i>Players</em>' : ''}</span>
-      <span class="sm-tx"><b>${SM_SHORT[g.k] || g.name}</b><small>${locked ? `Opens at level ${need}` : host ? 'Host a table' : sub}</small></span></button>
-      <button class="sm-info" data-odds="${g.k}" title="How to play" aria-label="How to play">${SM_IC.info}</button></article>`;
-  };
+  const mode = ['multi', 'join'].includes(settings.mode) ? settings.mode : 'solo', lv = Prog.level(), wide = innerWidth > 860 && innerHeight > 520 && innerWidth > innerHeight;
+  const cats = wide ? [{ k: 'all', name: 'All games' }, ...CATS] : CATS, cat = cats.some(c => c.k === settings.cat) ? settings.cat : cats[0].k;
+  const tile = g => { const need = tileLevel(g), locked = lv < need, host = mode === 'multi' && g.k !== 'slot' && g.k !== 'poker';
+    return `<article class="tile sm-g${locked ? ' locked' : ''}${settings.lastGame === g.id ? ' last' : ''}" style="--gc:${g.col}"><button class="sm-gb" ${locked ? `data-locked="${need}"` : host ? `data-host="${g.id}"` : `data-play="${g.id}"`}>
+      <span class="sm-im"><img src="${ART['gp-' + g.art]}" alt="" draggable="false"></span><span class="sm-tx"><b>${g.name}</b><small>${locked ? `${IC_LOCK}Opens at level ${need}` : gameLine(g)}</small></span></button>
+      <button class="sm-info" data-odds="${g.id}" title="Rules and odds" aria-label="How to play ${g.name}">${SM_IC.info}</button></article>`; };
+  const page = k => { const G = GAMES_INFO.filter(g => k === 'all' || g.cat === k); return `<div class="sm-shelf n${G.length}" data-page="${k}">${G.map(tile).join('')}</div>`; };
   L.innerHTML = `<div class="lob sum m3 m-play">${menuNav(true)}
     <div class="mp-top"><div class="sm-modes sm-glass" role="tablist">${[['solo', 'Single player'], ['multi', 'Host online'], ['join', '<i class="sm-ld"></i>Join a table']].map(([m, n]) => `<button class="mode${mode === m ? ' on' : ''}" data-mode="${m}" aria-pressed="${mode === m}">${n}</button>`).join('')}</div>
-      ${mode === 'join' ? '' : `<div class="sm-chips" role="tablist">${CATS.map(c => `<button role="tab" class="cat${cat === c.k ? ' on' : ''}" data-cat="${c.k}" aria-selected="${cat === c.k}">${c.name.replace(' games', '')}</button>`).join('')}</div>`}
-      <div class="sm-jp sm-glass"><small>ALTITUDE JACKPOT</small><b class="jpv">${jpMoney()}</b></div></div>
-    ${mode === 'join' ? `<div class="sm-online">${onlineHTML()}</div>` : `<section class="sm-shelf" id="floor" aria-label="${mode === 'multi' ? 'Host a table' : 'Games'}">${GAMES_INFO.filter(g => !g.soon && (innerWidth <= 860 || cat === 'all' || g.cat === cat)).map(tile).join('')}</section>`}</div>`;
+      ${mode === 'join' ? '' : `<div class="sm-chips" role="tablist">${cats.map(c => `<button role="tab" class="cat${cat === c.k ? ' on' : ''}" data-cat="${c.k}" aria-selected="${cat === c.k}">${c.name}</button>`).join('')}</div>`}
+      <div class="sm-jp sm-glass"><small>Altitude Jackpot</small><b class="jpv">${jpMoney()}</b></div></div>
+    ${mode === 'join' ? `<div class="sm-online">${onlineHTML()}</div>` : `<section class="mp-pages${wide ? ' wide' : ''}" id="floor" aria-label="${mode === 'multi' ? 'Host a table' : 'Games'}">${(wide ? [cat] : CATS.map(c => c.k)).map(page).join('')}</section>`}</div>`;
   L.querySelector('#lback').onclick = () => goMenu('home');
   L.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; save(); renderLobby(); });
-  L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); renderLobby(); });
+  const F = L.querySelector('.mp-pages'), mark = k => L.querySelectorAll('.cat').forEach(b => { const on = b.dataset.cat === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); if (wide) return renderLobby(); mark(settings.cat); F.scrollTo({ left: F.clientWidth * CATS.findIndex(c => c.k === settings.cat), behavior: settings.rm ? 'auto' : 'smooth' }); });
+  if (F && !wide) { F.scrollLeft = F.clientWidth * Math.max(0, CATS.findIndex(c => c.k === cat)); let t = 0; // swiping between pages moves the tab with it
+    F.addEventListener('scroll', () => { const k = (CATS[Math.round(F.scrollLeft / (F.clientWidth || 1))] || CATS[0]).k; mark(k); clearTimeout(t); t = setTimeout(() => { if (settings.cat !== k) { settings.cat = k; save(); } }, 200); }, { passive: true }); }
   L.querySelectorAll('[data-host],[data-play]').forEach(b => b.onclick = () => playGame(b.dataset.host || b.dataset.play));
   L.querySelectorAll('[data-locked]').forEach(b => b.onclick = () => { Snd.no && Snd.no(); toast(`Reach level ${b.dataset.locked} to play this. You're level ${Prog.level()}: win rounds to earn XP.`); });
+  L.querySelectorAll('[data-odds]').forEach(b => b.onclick = () => openHow(gameOf(b.dataset.odds)));
   wireOnline(L);
-  const howTo = { bj: () => bjOddsTabs(settings.bj), uth: () => uthOddsTabs(settings.uth), rou: () => rouOddsTabs(Object.assign({}, E.ROU.DEFAULT, settings.rou)),
-    bac: () => bacOddsTabs(Object.assign({}, E.BAC_DEFAULT, settings.bac)), tcp: () => tcpOddsTabs(Object.assign({}, E.TCP_DEFAULT, settings.tcp)), craps: () => crapsOddsTabs(Object.assign({}, E.CRAPS_DEFAULT, settings.craps)), slots: () => slotRulesTabs('dragon', 1), poker: () => pokerRulesTabs(Object.assign({}, Poker.PK_TIERS[0], { tierName: Poker.PK_TIERS[0].name })) };
-  L.querySelectorAll('[data-odds]').forEach(b => b.onclick = () => openModal(`${GNAME[b.dataset.odds] || (b.dataset.odds === 'poker' ? "Texas Hold'em" : 'Slots')}: how to play`, howTo[b.dataset.odds]()));
 }
 function renderLobby() {
   const LB = $('#lobby'); LB.classList.add('summit'); let L = LB.querySelector(':scope > .mscr'); if (!L) { LB.innerHTML = ''; L = h('div', 'mscr'); LB.appendChild(L); } World.mount(LB);

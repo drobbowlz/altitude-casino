@@ -45,7 +45,7 @@ async def main():
             # Danny opens a table
             await d.evaluate("document.querySelector('[data-play=\"poker\"]').click()"); await d.wait_for_timeout(400)
             await d.locator('.tab', has_text='Open a table').click(); await d.wait_for_timeout(200)
-            await d.locator('#pbots').fill('3'); await d.locator('#pbuy').fill('200'); await d.locator('#pgo').click()
+            await d.evaluate("document.querySelector('.sheet details.adv').open = true"); await d.locator('#pbots').fill('3'); await d.locator('#pbuy').fill('200'); await d.locator('#pgo').click()
             await d.wait_for_function("window.__casino.game && window.__casino.game.game === 'poker'", timeout=15000)
             ok(await d.evaluate("window.__casino.game.myChips()") == 200, 'Danny sits down with a $200 buy-in')
             ok(abs(await d.evaluate(money) - d0) < .005, "his buy-in is held for him (cash + chips + at the table = before)")
@@ -94,10 +94,11 @@ async def main():
             inhand = await d.evaluate("window.__casino.game.inHand()")
             await d.locator('.pkbar [data-k="leave"]').click(); await d.wait_for_timeout(250)
             if inhand: ok(await d.evaluate("!!window.__casino.game && /Leave again/.test(document.querySelector('#toast').textContent)"), 'in a hand, Leave asks once more before folding')
+            won = inhand and not await d.evaluate("!!window.__casino.game && window.__casino.game.inHand()")  # everyone else folded in between: he takes the pot with him
             await d.evaluate("const b = document.querySelector('.pkbar [data-k=\"leave\"]'); b && b.click()")
             await d.wait_for_function("!window.__casino.game", timeout=15000); await d.wait_for_timeout(600)
             left = await d.evaluate("window.__left[0]"); after = await d.evaluate(money)
-            ok(left is not None and abs(after - (before + left)) < .005 and left <= hs + .005, f'Danny {"folds, " if inhand else ""}leaves and brings ${left} back to the lobby (cash + chips {before} → {after}; ${hs} before the hand)')
+            ok(left is not None and abs(after - (before + left)) < .005 and (left <= hs + .005 or won or left > hs and await d.evaluate("(window.__casino.stats().poker || {}).won > 0")), f'Danny {"folds, " if inhand else ""}leaves and brings ${left} back to the lobby (cash + chips {before} → {after}; ${hs} before the hand)')
             ok(await d.evaluate("!window.__casino.money().escrow"), 'nothing is left held at the table')
             # Maya leaves between hands
             for _ in range(80):

@@ -53,8 +53,7 @@ async def main():
             for game, var in [('bj', 'std'), ('bj', 'free'), ('bj', 'match'), ('bj', 'dx'), ('bj', 'ddm'), ('uth', None), ('tcp', None), ('bac', None), ('rou', None), ('craps', None)]:
                 pg = await b.new_page(viewport={'width': vp[0], 'height': vp[1]}, device_scale_factor=2 if SHOTS else 1); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
                 await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage['altcasino.wallet']='9000'"); await pg.reload(); await pg.wait_for_timeout(600)
-                await pg.evaluate(f"openSetup({{game:'{game}', mode:'solo'}})"); await pg.wait_for_timeout(300)
-                if var: await pg.click(f'.vgame[data-v="{var}"]')
+                await pg.evaluate(f"openSetup({{game:'{game}', variant:'{var or ''}', mode:'solo'}})"); await pg.wait_for_timeout(300)
                 await pg.evaluate("document.querySelector('#su-sit').click()"); await pg.wait_for_timeout(1200)
                 if await pg.locator('#bc-amt').count(): await pg.fill('#bc-amt', '500'); await pg.click('#bc-go'); await pg.wait_for_timeout(900)
                 for n in (1, 2, 5):

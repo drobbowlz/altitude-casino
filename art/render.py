@@ -98,6 +98,9 @@ async def main(names):
                     if not frames and name.startswith(('gp-', 'pk-', 'sl-', 'bb-', 'gs-', 'jd-', 'ff-', 'pl-', 'oi-')) and '--draft' not in sys.argv: ims = [strip(ims[0]) if name == 'jd-body' else clean(ims[0])]  # the path tracer's grain
                     if name.startswith(('sl-dragon-', 'sl-fire-', 'sl-pot-', 'sl-plains-', 'sl-oil-')) and '--draft' not in sys.argv: ims = [ims[0].resize((400, 400), Image.LANCZOS)]
                     if name.startswith('gp-') and '--draft' not in sys.argv: ims = [ims[0].resize((608, 560), Image.LANCZOS)]
+                    sg = os.path.join(ROOT, 'art/ink/signs', name[3:] + '.webp')
+                    if name.startswith('gp-') and os.path.exists(sg): # the machine's 2D star, standing on the cabinet (turned a little, like the cabinet)
+                        _k = ims[0].width / 760; _s = Image.open(sg).convert('RGBA').resize((int(220 * _k), int(220 * _k)), Image.LANCZOS); _l = Image.new('RGBA', ims[0].size); _l.paste(_s, (int(270 * _k), int(191 * _k) - _s.getbbox()[3])); ims = [Image.alpha_composite(ims[0].convert('RGBA'), _l)]
                     if name.startswith(('sl-peak-', 'sl-goal-', 'sl-blow-', 'pk-')) and '--draft' not in sys.argv: ims = [ims[0].resize({'pk-b': (440, 412), 'pk-c': (w * 3 // 4, h * 3 // 4), 'pk-p': (300, 225), 'pk-g': (300, 225), 'pk-l': (900, 675), 'sl-p': (300, 300), 'sl-g': (300, 300), 'sl-b': (320, 320)}[name[:4]], Image.LANCZOS)]
                     if name.startswith('mi-'): ims = [ims[0].resize((400, 400) if name == 'mi-play' else (208, 208), Image.LANCZOS)]  # rendered large, shrunk: crisp edges, no grain
                     if frames: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6, save_all=True, append_images=ims[1:], duration=int(2400 / frames), loop=0)

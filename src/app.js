@@ -1042,11 +1042,11 @@ const flipUp = (el, up = true) => {
   const pat = (id, img, sz, extra = '') => `<pattern id="${id}" width="${sz}" height="${sz}" patternUnits="userSpaceOnUse"${extra}><image href="${ART[img]}" width="${sz}" height="${sz}"/></pattern>`;
   d.insertAdjacentHTML('beforeend', pat('txFelt', 'felt', 300) + pat('txLeather', 'leather', 220) + pat('txWood', 'wood', 420, ' patternTransform="scale(1 .5)"')
     + '<radialGradient id="lampPool" cx=".5" cy=".32" r=".75"><stop offset="0" stop-color="#fff2d6" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>');
-  for (const k in ART) document.documentElement.style.setProperty('--art-' + k, `url(${ART[k]})`);
+  for (const k in ART) if (!/^s[aw]-/.test(k)) document.documentElement.style.setProperty('--art-' + k, `url(${ART[k]})`);
   // The web page links its pictures (build.py): once the menu is up, fetch the rest quietly, four at a time, so tables
   // open without pictures popping in. Skipped when the browser asks to save data.
   if (WEB && !(navigator.connection && navigator.connection.saveData)) setTimeout(() => {
-    const q = Object.values(ART).filter(u => !/^(blob|data):/.test(u)); let i = 0;
+    const q = Object.keys(ART).filter(k => !/^s[aw]-/.test(k)).map(k => ART[k]).filter(u => !/^(blob|data):/.test(u)); /* the slots' moving pictures come when you sit down at one */ let i = 0;
     const next = () => { if (i >= q.length) return; const im = new Image(); im.fetchPriority = 'low'; im.onload = im.onerror = next; im.src = q[i++]; };
     for (let k = 0; k < 4; k++) next(); }, 2500);
   // 4K pictures: the desktop game and the test file carry them; the web page fetches them only on big screens
@@ -5391,6 +5391,27 @@ function wireOnline(L) {
    ===================================================================== */
 const SLOT_KEYS = ['dragon', 'fire', 'goal', 'peak', 'blow', 'plains', 'oil'];
 const SL_ART = (m, s) => { if (m === 'peak') return ART['sl-peak-' + (s === 'O' ? 'Ol' : s)]; if (s === 'O') return ART['sl-' + m + '-O']; if (s[0] === 'O') return ART['sl-fire-' + s];; return ART['sl-' + m + '-' + s]; };
+// The reel pictures are drawn frame by frame (art/ink): `sl-` is the still, `sa-` the same picture moving, `sw-` its move when it wins.
+// Live watches the machine: pictures rest while a reel spins (so the spin stays smooth), wake the moment it stops, and play their win move
+// while they're lit. A picture without moving frames is left alone.
+const Live = {
+  map: null, keep: {},
+  look() { if (this.map) return; this.map = new Map(); for (const k in ART) if (k.startsWith('sa-')) { const n = k.slice(3), o = { s: ART['sl-' + n] || ART[n], a: ART[k], w: ART['sw-' + n] }; if (o.s) [o.s, o.a, o.w].forEach(u => u && this.map.set(u, o)); } },
+  // fetch a machine's moving pictures and hold on to them, so changing over never blinks
+  load(m) { for (const k in ART) if (new RegExp('^s[aw]-' + m + '-').test(k) && !this.keep[ART[k]]) { const im = new Image(); im.onload = () => { im.ok = true; if (this.root) this.wake(this.root); }; im.src = ART[k]; this.keep[ART[k]] = im; } },
+  still(u) { this.look(); const o = this.map.get(u); return o ? o.s : u; },
+  set(im) {
+    const o = this.map.get(im.src); if (!o) return; const cell = im.closest('.cell'), asleep = settings.rm || im.closest('.blur') || im.closest('.dim');
+    const want = asleep ? o.s : cell && cell.classList.contains('hit') && o.w && (this.keep[o.w] || {}).ok ? o.w : (this.keep[o.a] || {}).ok ? o.a : im.src === o.w ? o.s : im.src; if (im.src !== want) im.src = want;
+  },
+  wake(root) { this.look(); if (root.tagName === 'IMG') this.set(root); else if (root.querySelectorAll) root.querySelectorAll('img').forEach(i => this.set(i)); },
+  watch(el, m) {
+    this.stop(); this.look(); this.root = el; this.load(m); this.wake(el);
+    this.mo = new MutationObserver(L => { for (const r of L) { if (r.type === 'childList') r.addedNodes.forEach(n => n.nodeType === 1 && this.wake(n)); else { const c = r.target.classList; if (c.contains('cell') || c.contains('strip') || c.contains('reels')) this.wake(r.target); } } });
+    this.mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  },
+  stop() { if (this.mo) this.mo.disconnect(); this.mo = null; this.root = null; },
+};
 const SL_JPNAME = { mini: 'MINI', minor: 'MINOR', major: 'MAJOR', grand: 'GRAND' };
 const SL_SPEEDS = { slow: { name: 'Slow', k: 1.7, tip: 'Wins stay up longer.' }, normal: { name: 'Normal', k: 1, tip: '' }, fast: { name: 'Fast', k: .5, tip: 'Quick spins.' } };
 const SL_MOD = { spin: ['EXTRA SPIN', 'Respins reset to 4'], boost: ['BOOST', 'Every firecracker gets a bonus'], row: ['BIG GRID', 'An extra row: 20 spots'] };
@@ -5407,7 +5428,7 @@ class SlotView {
   updBank() { this.shownCash = wallet; this.renderCash(); }
   mount() {
     S.game = this; Friends.doing('slots'); document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'slotwrap';
-    const M = this.M, el = h('div', 'slotroom sm-' + this.m); el.style.setProperty('--bg', `url(${ART['sl-bg-' + this.m]})`); this.el = el; S.el = el; wrap.appendChild(el);
+    const M = this.M, el = h('div', 'slotroom sm-' + this.m + (this.m === 'peak' ? '' : ' flat')); el.style.setProperty('--bg', `url(${ART['sl-bg-' + this.m]})`); this.el = el; S.el = el; wrap.appendChild(el);
     el.innerHTML = `${this.backHTML()}<div class="sbar">
         <button class="hb" data-k="lobby" aria-label="Back to the lobby">${IC.back}<span class="t">Lobby</span></button>
         <div class="ttl">${esc(M.short)}<span class="slroom">${PROG.tiers[this.band].name} room</span></div>${xpPill()}
@@ -5432,7 +5453,7 @@ class SlotView {
     el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) return this.press(b.dataset.k, b); });
     this.reelsEl = el.querySelector('.reels'); this.hsEl = el.querySelector('.hsg'); this.fxEl = el.querySelector('.sfx');
     this.grid = this.st.last && this.st.last.length === 5 * (this.M.rows || 3) ? this.st.last : this.randomGrid(); this.drawGrid(this.grid, null);
-    this.bgFx = new PeakFX(el.querySelector('.bgsnow'), this.backFx());
+    this.bgFx = new PeakFX(el.querySelector('.bgsnow'), this.backFx()); Live.watch(el, this.m);
     this.renderBet(); this.renderCash(); this.onMeters(); this.renderPots(); this.fit();
     document.title = M.short + ' · Altitude Casino';
     this.msg('Good luck!', '');
@@ -5522,8 +5543,8 @@ class SlotView {
   }
   syncAuto() { const a = this.el.querySelector('[data-k="auto"]'); if (a) { a.classList.toggle('on', this.auto); a.setAttribute('aria-pressed', this.auto); } }
   onKey(e) { if (e.key === ' ' || e.key === 'Enter') { if (e.target.closest && e.target.closest('input,#modal')) return; e.preventDefault(); this.press('spin'); } else if (e.key === 'Escape') closeModal(); }
-  leave() { if (this.busy) { this.hurry = true; this.leaving = true; return; } this.dead = true; this.auto = false; if (this.bgFx) this.bgFx.stop(); save(); hideTable(); showLobby(); }
-  destroy() { this.dead = true; if (this.bgFx) this.bgFx.stop(); }
+  leave() { if (this.busy) { this.hurry = true; this.leaving = true; return; } this.dead = true; this.auto = false; Live.stop(); if (this.bgFx) this.bgFx.stop(); save(); hideTable(); showLobby(); }
+  destroy() { this.dead = true; Live.stop(); if (this.bgFx) this.bgFx.stop(); }
   // ---------- one spin ----------
   async spin() {
     if (this.busy || this.dead) return; const B = this.bet;
@@ -5625,7 +5646,7 @@ class SlotView {
   async showWins(s, mult, keep) {
     if (!s.wins || !s.wins.length) { if (s.scat >= 3) { this.cells().forEach((c, k) => c.classList.toggle('hit', s.grid[k] === 'S')); this.reelsEl.classList.add('show'); await this.wait(900); this.reelsEl.classList.remove('show'); } return; }
     const set = new Set(); s.wins.forEach(w => w.cells.forEach(k => set.add(k)));
-    this.cells().forEach((c, k) => { const on = set.has(k); c.classList.toggle('hit', on); const im = on && c.querySelector('img'); if (im) c.style.setProperty('--sy', `url(${im.src})`); }); this.reelsEl.classList.add('show');
+    this.cells().forEach((c, k) => { const on = set.has(k); c.classList.toggle('hit', on); const im = on && c.querySelector('img'); if (im) c.style.setProperty('--sy', `url(${Live.still(im.src)})`); }); this.reelsEl.classList.add('show');
     const amt = mult * this.bet; const best = s.wins.slice().sort((a, b) => b.mult - a.mult)[0];
     this.msg(`${best.n} × ${slName(this.m, best.s)}${s.wins.length > 1 ? ` + ${s.wins.length - 1} more` : ''}`, '');
     await this.countUp(amt, mult);

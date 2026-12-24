@@ -2464,3 +2464,23 @@ body:has(#modal:not(.hidden)) .world *{animation-play-state:paused!important}
 @media (orientation:portrait) and (max-height:600px){.m-play :is(.n7,.n8) .tile .sm-tx small{display:none}}
 @media (orientation:landscape) and (max-height:520px){.m-play :is(.n7,.n8) .tile .sm-tx b{font-size:clamp(12px,1.72vw,15px)}}
 .rpcard.low{box-shadow:0 0 0 2px #ffd66e;border-radius:5px;translate:0 -5px}
+
+/* ---------- 2D reel pictures (art/ink): they carry their own outline and shadow, and win with a cartoon bounce instead of a 3D turn ---------- */
+.flat .cell img,.flat .hcell img{filter:none;width:98%;height:98%}.slotroom.flat.cabl .cell img{width:auto;max-width:99%}
+.flat .reels.show .cell.hit.y-P1 img,.flat .reels.show .cell.hit.y-P2 img,.flat .reels.show .cell.hit.y-P3 img,.flat .reels.show .cell.hit.y-P4 img,.flat .reels.show .cell.hit.y-W img,.flat .reels.show .cell.hit.y-S img{animation:flatpop 1.1s cubic-bezier(.3,0,.4,1) infinite;transform-origin:50% 92%}
+.flat .reels.show .cell.hit.y-A img,.flat .reels.show .cell.hit.y-K img,.flat .reels.show .cell.hit.y-Q img,.flat .reels.show .cell.hit.y-J img,.flat .reels.show .cell.hit.y-T img,.flat .reels.show .cell.hit.y-N img{animation:flatwob 1.1s ease-in-out infinite;transform-origin:50% 80%}
+@keyframes flatpop{0%,100%{transform:none}12%{transform:scale(1.1,.88)}32%{transform:translateY(-7%) scale(.96,1.1)}50%{transform:scale(1.08,.94)}64%{transform:scale(.99,1.03)}78%{transform:none}}
+@keyframes flatwob{0%,100%{transform:none}14%{transform:scale(1.1,.9)}30%{transform:translateY(-9%) rotate(-7deg)}48%{transform:translateY(-3%) rotate(6deg) scale(1.06)}66%{transform:scale(1.03,.97)}}
+/* a fresh symbol lands with a little squash */
+.flat .strip:not(.blur) .cell img{transform-origin:50% 95%}
+/* phones: cells are taller than wide, so the pictures may reach a little over their own column */
+.slotroom.flat:not(.cabl):not(.wide) .cell img{width:109%;height:109%;max-width:none;margin:0 -4.5%}
+/* prizes on the 2D fireballs and firecrackers: cartoon lettering with a hard edge; a jackpot is a little enamel plate */
+.flat .ov{--e:#2a0b1c;font:800 calc(var(--c)*.255)/1 "Barlow Condensed",sans-serif;letter-spacing:0;text-shadow:-2px -2px 0 var(--e),0 -2px 0 var(--e),2px -2px 0 var(--e),-2px 0 0 var(--e),2px 0 0 var(--e),-2px 2px 0 var(--e),0 2px 0 var(--e),2px 2px 0 var(--e),0 4px 0 var(--e),0 5px 7px rgba(0,0,0,.5)}.slotroom.flat.cabl .ov{--k:3px;text-shadow:-3px -3px 0 var(--e),0 -3px 0 var(--e),3px -3px 0 var(--e),-3px 0 0 var(--e),3px 0 0 var(--e),-3px 3px 0 var(--e),0 3px 0 var(--e),3px 3px 0 var(--e),0 6px 0 var(--e),0 8px 9px rgba(0,0,0,.5)}
+.flat .ov.jp{left:50%;right:auto;transform:translate(-50%,-50%);padding:.16em .42em .2em;border-radius:.34em;font:900 calc(var(--c)*.2)/1 "Barlow Condensed",sans-serif;letter-spacing:.03em;color:#fff;border:2px solid #ffe08a;box-shadow:0 0 0 2px var(--e),0 5px 8px rgba(0,0,0,.45),inset 0 -.32em 0 rgba(0,0,0,.2),inset 0 .12em 0 rgba(255,255,255,.4)}.flat .ov.j-mini{background:linear-gradient(#5fe08a,#148a4c)}.flat .ov.j-minor{background:linear-gradient(#6fbcff,#1f58d8)}.flat .ov.j-major{background:linear-gradient(#d79aff,#7a2cd0)}.flat .ov.j-grand{background:linear-gradient(#ff8a7a,#cf1f34)}
+.flat.sm-fire .hcell .ov,.flat.sm-fire .cell .ov{top:55%}
+.slotroom.flat:not(.cabl):not(.wide) .hcell img{width:116%;height:116%;max-width:none;margin:0 -8%}
+.flat .ov.jp,.slotroom.flat.cabl .ov.jp{text-shadow:0 2px 0 rgba(20,6,30,.65)}
+/* the soft light behind the special symbols, in each machine's own colour */
+.flat{--gw:255,154,42;--gs:255,190,60;--go:255,122,26}.flat.sm-fire{--gw:255,90,42;--gs:90,150,255;--go:255,120,40}.flat.sm-goal{--gw:74,160,255;--gs:58,224,138;--go:255,154,42}.flat.sm-blow{--gw:184,154,255;--gs:122,184,255;--go:255,181,42}.flat.sm-plains{--gw:138,122,255;--gs:255,190,60}.flat.sm-oil{--gw:255,138,74;--gs:58,184,255;--go:110,255,170}
+.flat .cell.y-W,.flat .cell.y-S,.flat .cell.y-O{background:radial-gradient(closest-side,rgba(var(--g),.42),rgba(var(--g),.16) 58%,transparent) center/112% 112% no-repeat}.flat .cell.y-W{--g:var(--gw)}.flat .cell.y-S{--g:var(--gs)}.flat .cell.y-O{--g:var(--go)}.flat .strip.blur .cell{background:none}

@@ -10,7 +10,7 @@ const tsDots = R => `<i class="tsd">${Array.from({ length: TS_NEED }, (_, i) => 
 let S3D = null;
 function loadStrikers() { // the 3D part is big (160 KB zipped), so it is fetched once, a moment after you sit down
   if (window.__S3D_OFF) return Promise.resolve(null);
-  return S3D || (S3D = new Promise(ok => { if (window.Strikers3D) return ok(window.Strikers3D); const s = document.createElement('script'), t = document.getElementById('s3d'); s.src = window.__S3D || (t ? URL.createObjectURL(new Blob([t.textContent], { type: 'text/javascript' })) : ''); s.onload = () => ok(window.Strikers3D || null); s.onerror = () => { S3D = null; ok(null); }; document.head.appendChild(s); }));
+  return S3D || (S3D = new Promise(ok => { if (window.Strikers3D) return ok(window.Strikers3D); const s = document.createElement('script'), t = document.getElementById('s3d'); if (!window.__S3D && t) { s.textContent = t.textContent; document.head.appendChild(s); return ok(window.Strikers3D || null); } s.src = window.__S3D || ''; s.onload = () => ok(window.Strikers3D || null); s.onerror = () => { S3D = null; ok(null); }; document.head.appendChild(s); })); // carried in the page: run it from there (no web address needed); on the website: fetch it
 }
 const TsSnd = {
   hit() { Snd.burst(0, { f0: 190, f1: 60, q: .7, dur: .22, gain: .34 }); Snd.burst(0, { f0: 2400, q: 1.2, dur: .05, gain: .16 }); },

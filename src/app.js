@@ -967,7 +967,16 @@ const SUITCOL2 = ['#161616', '#c8102e', '#c8102e', '#161616'];
 const SUITCOL4 = ['#161616', '#c8102e', '#1d5fc4', '#0f7a35'];
 const suitCol = s => (settings.fourColor ? SUITCOL4 : SUITCOL2)[s];
 const cardURL = {};
-const svgURL = svg => URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+const svgSrc = {}; // the drawing behind every card picture, so one that fails to load can be drawn another way
+const svgURL = svg => { const u = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); svgSrc[u] = svg; return u; };
+// Some windows (file previews, strict app browsers) refuse pictures made on the spot. A card must never be blank: try the same
+// drawing as a data address, and if that is refused too, put the drawing itself in the page.
+let svgN = 0;
+document.addEventListener('error', e => {
+  const i = e.target; if (!i || i.tagName !== 'IMG' || !i.classList.contains('cimg')) return; const svg = i._svg || svgSrc[i.getAttribute('src')]; if (!svg) return;
+  if (!i._svg) { i._svg = svg; i.src = 'data:image/svg+xml,' + encodeURIComponent(svg); return; }
+  const n = 'c' + (++svgN) + '-', d = document.createElement('div'); d.innerHTML = svg.replace(/\bid="([^"]+)"/g, `id="${n}$1"`).replace(/url\(#([^)]+)\)/g, `url(#${n}$1)`).replace(/href="#([^"]+)"/g, `href="#${n}$1"`); const el = d.querySelector('svg'); if (!el) return; el.setAttribute('class', 'cimg'); el.style.setProperty('--ink', 'initial'); if (i.parentNode) i.replaceWith(el);
+}, true);
 function cardFace(c) {
   const four = settings.fourColor && E.suitOf(c) >= 2, k = c + (four ? 'f' : '');
   if (!cardURL[k]) {
@@ -1063,6 +1072,7 @@ function renderStack(st, amount, comp) {
     else c = chipEl(v);
     c.style.transform = `translate(${(((i * 7) % 3) - 1) * 0.6}px,${-i * 4.2}px)`; st.appendChild(c);
   });
+  const tall = st.children.length; if (tall > 9) [...st.children].forEach((c, i) => { c.style.transform = `translate(${(((i * 7) % 3) - 1) * 0.6}px,${(-i * 36 / tall).toFixed(1)}px)`; }); // a tall stack sits closer together, so it stays inside its circle and clear of the cards
   const n = st.children.length; st.dataset.n = n;
   // a chip just added drops onto the stack; a stack that is only being redrawn stays still
   if (n > before && before > 0 && n - before <= 3 && settings.speed > 0.3) for (let i = before; i < n; i++) st.children[i].classList.add('drop');
@@ -6750,7 +6760,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash && OPEN(g)) || null;

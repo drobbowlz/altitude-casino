@@ -14,16 +14,19 @@ def _artjs(a, k4):
     return ('const ART=(()=>{const b='+_j.dumps(a,separators=(',',':'))+',o={};for(const k in b){const t=atob(b[k]),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);'
       'o[k]=URL.createObjectURL(new Blob([u],{type:"image/webp"}));}return o})();\n'
       'const ART4K='+_j.dumps(k4)+';\nconst CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
-ART_JS=_artjs(_art, sorted(_art4k)); ART_JS4K=_artjs({**_art, **_art4k}, [])
+# Some preview windows rewrite every http:// in a file to https://, which breaks the name tag inside card pictures (they went blank,
+# Dec 24). Written as http:\\/\\/ the scripts mean exactly the same and there is nothing to rewrite. test/preview.py checks it.
+_ns=lambda js: js.replace('http://www.w3.org', 'http:\\/\\/www.w3.org')
+ART_JS=_ns(_artjs(_art, sorted(_art4k))); ART_JS4K=_ns(_artjs({**_art, **_art4k}, []))
 _sm=_j.dumps(_j.loads((s/'summit.json').read_text()),separators=(',',':'))  # where the trail runs in the menu's mountain pictures
-html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text().replace('/*PEAK*/',(s/'peak.js').read_text().replace('/*PEAKPATH*/[]',(s/'peak.json').read_text())).replace('/*STRIKERS*/',(s/'strikers.js').read_text()).replace('/*SUMMIT*/{}',_sm)).replace('/*ART*/',ART_JS)
+html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',_ns((s/'app.js').read_text()).replace('/*PEAK*/',(s/'peak.js').read_text().replace('/*PEAKPATH*/[]',(s/'peak.json').read_text())).replace('/*STRIKERS*/',(s/'strikers.js').read_text()).replace('/*SUMMIT*/{}',_sm)).replace('/*ART*/',ART_JS)
 # Turbo Strikers' live 3D match (src/strikers3d.js with three.js, bundled by esbuild when art/ has its packages; the result is committed).
 # The desktop page and test.html carry it as text, the web page links it; either way it only runs when a match is near.
 _es=pathlib.Path('art/node_modules/.bin/esbuild'); _g=s/'gen'/'strikers3d.min.js'; _g.parent.mkdir(exist_ok=True)
 if _es.exists() and (not _g.exists() or any((s/f).stat().st_mtime > _g.stat().st_mtime for f in ('strikers3d.js','strikers-car.js'))):
     import subprocess as _sp
     _sp.run([str(_es),'src/strikers3d.js','--bundle','--minify','--format=iife','--global-name=Strikers3D',f'--alias:three={pathlib.Path("art/node_modules/three/build/three.module.js").resolve()}',f'--outfile={_g}','--log-level=error'],check=True)
-_s3=_g.read_text(); assert '</script' not in _s3.lower() and '<!--' not in _s3
+_s3=_ns(_g.read_text()); assert '</script' not in _s3.lower() and '<!--' not in _s3
 S3D_TAG='<script type="text/plain" id="s3d">'+_s3+'</script>'
 assert html.count('<!--S3D-->')==1; html=html.replace('<!--S3D-->', S3D_TAG)
 pathlib.Path('dist').mkdir(exist_ok=True)

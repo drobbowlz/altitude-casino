@@ -68,7 +68,7 @@ async def run(p, name, W, H, touch):
             ok(await pg.evaluate("window.__casino.game.shownCash") == cash1, f'{label} {f}: the cash meter shows the result ({shown})')
             ok(await pg.evaluate("window.__casino.stats().slots.spins") == spins0 + 1, f'{label} {f}: counted in your stats')
             if f == 'line': ok(await pg.evaluate("document.querySelector('.reels').classList.contains('show') && document.querySelectorAll('.cell.hit').length > 0 && /Win/.test(document.querySelector('.smsg').textContent)"), f'{label}: a win stays lit on the reels after the spin ends')
-            ok(await pg.evaluate("document.querySelector('.hsg').classList.contains('hidden') && !document.querySelector('.slotroom').classList.contains('infg') && !document.querySelector('.fburst') && !document.querySelector('.trip') && !document.querySelector('.mt:not(.out)')"), f'{label} {f}: back to the reels afterwards')
+            ok(await pg.evaluate("document.querySelector('.hsg').classList.contains('hidden') && !document.querySelector('.slotroom').classList.contains('infg') && !document.querySelector('.fburst') && !document.querySelector('.trip') && !document.querySelector('.smatch:not(.out)')"), f'{label} {f}: back to the reels afterwards')
         await pg.evaluate(FORCE, '')
         # auto play: a few spins, then off
         cash0 = await pg.evaluate("window.__casino.money().cash"); await pg.evaluate("window.__paid = []")

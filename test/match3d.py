@@ -10,7 +10,7 @@ FORCE = """f => { const o = Engine.__spin || (Engine.__spin = Engine.slotSpin); 
 async def match(pg, label, kind, lose=False):
     await pg.evaluate(FORCE, kind); c0 = await pg.evaluate("window.__casino.money().cash"); await pg.evaluate("document.querySelector('.sdeck .spin').click()"); picks = 0; drew = gl = False; seen = set()
     for t in range(6000):
-        s = await pg.evaluate("""() => { const g = window.__casino.game, u = g.matchUI, m = document.querySelector('.mt:not(.out)'); if (!u || !m) return { busy: g.busy }; const c = m.querySelector('.m-3d'); return { busy: true, gl: m.classList.contains('gl'), pick: !!u.ps, tris: u.m ? u.m.r.info.render.triangles : 0, card: !!m.querySelector('.m-card.in'), sc: [...m.querySelectorAll('.m-sb .s b')].map(e => +e.textContent), ab: [u.a, u.b], msg: m.querySelector('.m-msg b').textContent, ck: m.querySelector('.ck b').textContent }; }""")
+        s = await pg.evaluate("""() => { const g = window.__casino.game, u = g.matchUI, m = document.querySelector('.smatch:not(.out)'); if (!u || !m) return { busy: g.busy }; const c = m.querySelector('.m-3d'); return { busy: true, gl: m.classList.contains('gl'), pick: !!u.ps, tris: u.m ? u.m.r.info.render.triangles : 0, card: !!m.querySelector('.m-card.in'), sc: [...m.querySelectorAll('.m-sb .s b')].map(e => +e.textContent), ab: [u.a, u.b], msg: m.querySelector('.m-msg b').textContent, ck: m.querySelector('.ck b').textContent }; }""")
         if not s['busy']: break
         if 'gl' in s:
             gl = gl or s['gl']; drew = drew or s['tris'] > 20000; seen.add(s['msg'])
@@ -23,7 +23,7 @@ async def match(pg, label, kind, lose=False):
                 await pg.evaluate("document.querySelector('.m-card button').click()")
         await pg.wait_for_timeout(60)
     r = await pg.evaluate("({ w: window.__r.win, b: window.__r.bet, n: window.__r.match.plays.filter(c => !c.side).length })"); c1 = await pg.evaluate("window.__casino.money().cash"); bonus = await pg.evaluate("window.__casino.econ().bonusIn || 0")
-    ok(drew and gl, f'{label}: the arena is drawn in 3D'); ok(picks == r['n'], f"{label}: you picked every one of your {r['n']} shots"); ok(abs(c1 - bonus - (c0 - match.b - r['b'] + r['w'])) < .006, f"{label}: cash is exact ({c0} → {c1})"); match.b = bonus; await pg.wait_for_timeout(700); ok(not await pg.evaluate("!!document.querySelector('.mt')"), f'{label}: back at the reels, nothing left behind'); return seen
+    ok(drew and gl, f'{label}: the arena is drawn in 3D'); ok(picks == r['n'], f"{label}: you picked every one of your {r['n']} shots"); ok(abs(c1 - bonus - (c0 - match.b - r['b'] + r['w'])) < .006, f"{label}: cash is exact ({c0} → {c1})"); match.b = bonus; await pg.wait_for_timeout(700); ok(not await pg.evaluate("!!document.querySelector('.smatch')"), f'{label}: back at the reels, nothing left behind'); return seen
 match.b = 0
 async def main():
     async with async_playwright() as p:

@@ -81,7 +81,7 @@ const TS_SHOT = { power: ['POWER', 'Hit it hard', '<path d="M27 4 9 27h12l-4 17 
 class StrikersMatch {
   constructor(V, res, lib) {
     this.V = V; this.res = res; this.T = res.match; this.B = res.bet; this.lib = lib; this.win = 0; this.a = 0; this.b = 0; this.ot = false; this.dead = false; this.seed = Math.floor(Math.random() * 1e9);
-    const el = this.el = h('div', 'mt', `<div class="m-bg"></div><canvas class="m-3d"></canvas><canvas class="m-fx"></canvas><div class="m-vig"></div>
+    const el = this.el = h('div', 'smatch', `<div class="m-bg"></div><canvas class="m-3d"></canvas><canvas class="m-fx"></canvas><div class="m-vig"></div>
       <div class="m-top"><div class="m-sb"><div class="s o"><span>You</span><b>0</b></div><div class="ck"><span class="lb">Match</span><b>5:00</b></div><div class="s b"><b>0</b><span>Rivals</span></div></div><div class="m-win"><span>Match win</span><b>${money(0)}</b><i>×2</i></div></div>
       <div class="m-msg"><b></b><span></span></div><div class="m-pick hidden"><p>Pick your shot</p><div>${Object.entries(TS_SHOT).map(([k, [n, t, d]]) => `<button type="button" data-s="${k}" class="sh-${k}"><svg viewBox="0 0 48 48">${d}</svg><b>${n}</b><em>${t}</em></button>`).join('')}</div><i class="tm"><s></s></i></div>
       <button type="button" class="t-fast">Speed up</button><div class="m-wipe"></div>`);

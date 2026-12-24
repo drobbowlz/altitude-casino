@@ -2,8 +2,10 @@
 Needs: art/node_modules (npm i in art/), Google Chrome, Playwright, Pillow.   python3 art/render.py [scene ...]
 Studio 2.0 (path traced): jobs whose scene ends in 2 (pfp2, trophy2) path-trace with real studio light; `--pt` path-traces
 the older scenes that end in finish(); a job with frames (see ANIM) renders a loop and saves an animated WebP."""
-import asyncio, base64, io, pathlib, subprocess, sys, time
+import json, asyncio, base64, io, pathlib, subprocess, sys, time
 from PIL import Image
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from clean import clean
 from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parents[1]; OUT = ROOT / 'src' / 'img'; OUT.mkdir(exist_ok=True)
 JOBS = {  # name: (scene, width, height, arg, webp quality)
@@ -17,7 +19,7 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     **{f'sl-{m}-{y}': ('slsym', 220, 220, f'{m}:{y}', 86) for m in ('dragon', 'goal') for y in ('A', 'K', 'Q', 'J', 'T', 'N', 'O')},
     **{f'sl-fire-{y}': ('slsym', 220, 220, f'fire:{y}', 86) for y in ('Or', 'Og', 'Ob', 'Oy')},
     **{f'sl-pot-{c}': ('slpot', 260, 260, c, 86) for c in 'rgb'}, **{f'sl-bg-{m}': ('slbg', 1600, 1000, m, 72) for m in ('dragon', 'fire', 'goal')}, 'cover-slots': ('slcover', 1600, 900, None, 80),
-    **{f'pk-trail-{k}': ('pktrail', 2000, 3200, k, 78) for k in ('day', 'night')}, 'sl-bg-peak': ('pkbg', 1920, 1200, 'day', 76), 'sl-bg-peakn': ('pkbg', 1920, 1200, 'night', 76),
+    **{f'pk-trail-{k}': ('pktrail', 2000, 3200, k, 78) for k in ('day', 'night')}, 'sl-bg-peak': ('pkbg', 1920, 1200, 'day', 76), 'sl-bg-peakn': ('pkbg', 1920, 1200, 'night', 76), 'sl-bg-blow': ('bbbg', 1920, 1200, '', 78),
     'cover-poker': ('pkcover', 1600, 900, None, 80),
     'menu-alpine': ('alpine', 2400, 1350, 'L', 80),
     **{f'pk-{t}-{o}': ('pktable', 1500 if o == 'L' else 940, 940 if o == 'L' else 1500, f'{t}:{o}', 74) for t in ('low', 'main', 'high', 'salon', 'pres') for o in 'LP'},
@@ -32,7 +34,7 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
 }
 # 4K versions of the big pictures (--4k writes them to src/img4k; the pages pick them up, see build.py)
 K4 = {'menu-alpine': (3840, 2160), 'hero': (3840, 1600), 'hero-wide': (3840, 1207), **{f'room-{t}': (3840, 2160) for t in ('low', 'main', 'high', 'salon', 'pres')},
-  **{f'sl-bg-{m}': (3840, 2400) for m in ('dragon', 'fire')}, **{f'pk-{t}-L': (3000, 1880) for t in ('low', 'main', 'high', 'salon', 'pres')}, **{f'pk-{t}-P': (1880, 3000) for t in ('low', 'main', 'high', 'salon', 'pres')},
+  **{f'sl-bg-{m}': (3840, 2400) for m in ('dragon', 'fire', 'blow')}, **{f'pk-{t}-L': (3000, 1880) for t in ('low', 'main', 'high', 'salon', 'pres')}, **{f'pk-{t}-P': (1880, 3000) for t in ('low', 'main', 'high', 'salon', 'pres')},
   **{f'cover-{g}': (2560, 1440) for g in ('bj', 'uth', 'rou', 'craps', 'bac', 'tcp', 'slots', 'poker')}, 'mode-solo': (2400, 1406), 'mode-multi': (2400, 1406),
   'tray': (2400, 432), 'shuffler': (880, 660), **{f'sl-pot-{c}': (520, 520) for c in 'rgb'},
   **{n: (480, 480) for n in [f'sl-{m}-{y}' for m in ('dragon', 'fire') for y in ('W', 'S', 'P1', 'P2', 'P3', 'P4')] + [f'sl-{m}-{y}' for m in ('dragon',) for y in ('A', 'K', 'Q', 'J', 'T', 'N', 'O')] + [f'sl-fire-{y}' for y in ('Or', 'Og', 'Ob', 'Oy')]},
@@ -46,7 +48,7 @@ TROPHY = {'s7': 'cup:bronze:calendar:Week Warrior', 's30': 'cup:silver:calendar:
 JOBS2 = {**{f'pfp-{k}': ('pfp2', 320, 320, k, 88, 128, 0, False) for k in PFP_IDS},
   **{f'pfpa-{k}': ('pfp2', 192, 192, k, 82, 64, 16, False) for k in ('galaxy', 'unicorn', 'griffin', 'jewels')},  # Mythic pictures move
   **{f'tr-{k}': ('trophy2', 300, 375, a, 88, 128, 0, False) for k, a in TROPHY.items()},
-  **{f'gp-{k}': ('gpiece', 760, 700, k, 90, 44, 0, False) for k in ('bj', 'free', 'match', 'dx', 'ddm', 'uth', 'tcp', 'bac', 'ez', 'poker', 'rou', 'craps', 'crapless', 'dragon', 'fire', 'goal', 'peak', 's0', 's1', 's2', 's3')},
+  **{f'gp-{k}': ('gpiece', 760, 700, k, 90, 44, 0, False) for k in ('bj', 'free', 'match', 'dx', 'ddm', 'uth', 'tcp', 'bac', 'ez', 'poker', 'rou', 'craps', 'crapless', 'dragon', 'fire', 'goal', 'peak', 'blow', 'djw', 's0', 's1', 's2', 's3')},
   # Powder Peak Tycoon (2.1)
   **{f'pk-b-{k}': ('pkb', 560, 524, k, 88, 22, 0, False) for k in ('L1', 'L2', 'L3', 'H1', 'H2', 'H3', 'C1', 'C2', 'C3')}, 'pk-cat': ('pkcat', 560, 460, 'cat', 90, 56, 0, False), 'pk-car': ('pkcat', 360, 480, 'car', 90, 48, 0, False), 'pk-coin': ('pkcat', 200, 200, 'coin', 90, 64, 0, False), 'pk-gold': ('pkcat', 400, 300, 'gold', 90, 48, 0, False),
   **{f'sl-peak-{k}': ('pksym', 420, 420, k, 88, 36, 0, False) for k in ('W', 'S', 'Ol', 'Oh', 'Oc', 'P1', 'P2', 'P3', 'P4', 'A', 'K', 'Q', 'J', 'T', 'N')}, **{f'pk-pad-{k}': ('pkpad', 400, 300, k, 88, 18, 0, False) for k in ('cash', 'lift', 'spring', 'chalet', 'fest', 'slide', 'peak', 'start')},
@@ -55,6 +57,11 @@ JOBS2 = {**{f'pfp-{k}': ('pfp2', 320, 320, k, 88, 128, 0, False) for k in PFP_ID
   'pog-pot': ('pog', 340, 340, 'pot', 90, 72, 0, False), 'pog-coin': ('pog', 120, 120, 'coin', 90, 96, 0, False),
   # Turbo Strikers (2.2)
   **{f'sl-goal-{k}': ('gssym', 420, 420, k, 88, 36, 0, False) for k in ('W', 'S', 'P1', 'P2', 'P3', 'P4', 'O', 'A', 'K', 'Q', 'J', 'T', 'N')}, 'gs-car': ('gssym', 420, 640, 'car', 88, 40, 0, False), 'gs-gold': ('gssym', 420, 420, 'G', 90, 48, 0, False), 'pk-catg': ('pkcat', 560, 460, 'catg', 90, 72, 0, False),
+  # Big Bad Blowdown (2.4). The wolf: 0 at rest, 1-4 breathing in, 5-7 blowing, 8 out of breath, 9 laughing
+  **{f'sl-blow-{k}': ('bbsym', 440, 440, k, 88, 34, 0, False) for k in ('W', 'S', 'Sg', 'P1', 'P2', 'P3', 'P4', 'O', 'A', 'K', 'Q', 'J', 'T', 'N')}, 'bb-ham': ('bbsym', 480, 480, 'ham', 88, 34, 0, False),
+  **{f'bb-h{k}': ('bbhouse', 520, 520, str(k), 88, 36, 0, False) for k in (1, 2, 3)}, **{f'bb-f{k}': ('bbframe', 400, 400, str(k), 86, 30, 0, False) for k in (1, 2, 3)}, 'bb-wheel': ('bbwheel', 900, 900, '8', 86, 26, 0, False), 'bb-gwheel': ('bbwheel', 900, 900, '6g', 86, 26, 0, False), 'bb-hub': ('bbwheel', 360, 360, 'hub', 88, 34, 0, False),
+  **{f'bb-wolf-{i}': ('bbwolf', 620, 680, json.dumps(dict(res=200, dist=10.9, cx=.05, cy=.25, **a)), 86, 30, 0, False) for i, a in enumerate([dict(lid=.24), dict(puff=.25, arms=.25, pitch=-.07, lid=.3), dict(puff=.5, arms=.5, pitch=-.14, lid=.34, brow=.7), dict(puff=.78, arms=.8, pitch=-.2, lid=.4, brow=.3), dict(puff=1, arms=1, pitch=-.26, lid=.5, brow=-.2),
+     dict(blow=1, puff=.8, arms=1, pitch=.1, scarf=.8, lid=.55, ears=.8), dict(blow=.9, puff=.55, arms=.95, pitch=.13, scarf=1, lid=.6, ears=1), dict(blow=.75, puff=.3, arms=.85, pitch=.15, scarf=.85, lid=.62, ears=.9), dict(open=.6, tongue=1, lid=.72, brow=-1, arms=.12, pitch=.16, ears=.7), dict(open=1, tongue=.4, lid=.3, brow=.8, arms=0, pitch=-.12)])},
   'logo': ('logo', 640, 640, '', 90, 160, 0, False), 'logo-tile': ('logo', 512, 512, 'tile', 92, 128, 0, False), 'wordmark': ('wordmark', 1200, 174, 'ALTITUDE', 92, 128, 0, False),
   **{f'medal-{b}': ('medal', 192, 192, b, 90, 80, 0, True) for b in ('normal', 'high', 'mega', 'pres')},
   **{f'ach-{b}': ('medal', 160, 160, b, 90, 80, 0, True) for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')},
@@ -84,8 +91,9 @@ async def main(names):
                         url = await pg.evaluate('([s, w, h, a]) => renderScene(s, w, h, a)', [scene, w, h, f'{arg}@{f}/{frames}' if frames else arg])
                         ims.append(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))).convert('RGBA'))
                         await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)
+                    if not frames and name.startswith(('gp-', 'pk-', 'sl-', 'bb-', 'gs-')) and '--draft' not in sys.argv: ims = [clean(ims[0])]  # the path tracer's grain
                     if name.startswith('gp-') and '--draft' not in sys.argv: ims = [ims[0].resize((608, 560), Image.LANCZOS)]
-                    if name.startswith(('sl-peak-', 'sl-goal-', 'pk-')) and '--draft' not in sys.argv: ims = [ims[0].resize({'pk-b': (440, 412), 'pk-c': (w * 3 // 4, h * 3 // 4), 'pk-p': (300, 225), 'pk-g': (300, 225), 'pk-l': (900, 675), 'sl-p': (300, 300), 'sl-g': (300, 300)}[name[:4]], Image.LANCZOS)]
+                    if name.startswith(('sl-peak-', 'sl-goal-', 'sl-blow-', 'pk-')) and '--draft' not in sys.argv: ims = [ims[0].resize({'pk-b': (440, 412), 'pk-c': (w * 3 // 4, h * 3 // 4), 'pk-p': (300, 225), 'pk-g': (300, 225), 'pk-l': (900, 675), 'sl-p': (300, 300), 'sl-g': (300, 300), 'sl-b': (320, 320)}[name[:4]], Image.LANCZOS)]
                     if name.startswith('mi-'): ims = [ims[0].resize((400, 400) if name == 'mi-play' else (208, 208), Image.LANCZOS)]  # rendered large, shrunk: crisp edges, no grain
                     if frames: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6, save_all=True, append_images=ims[1:], duration=int(2400 / frames), loop=0)
                     else: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6)

@@ -69,7 +69,7 @@ function xpPerRound(game, rules, bet, rounds) {
   for (let i = 0; i < rounds; i++) {
     S.out.length = 0;
     if (game === 'bj') S.L.handle('tester0001', { t: 'act', a: 'bet', seat: S.T.seats.indexOf('tester0001'), amount: bet, kind: 'main' });
-    else if (game === 'uth' || game === 'tcp') S.L.handle('tester0001', { t: 'act', a: 'bet', seat: S.T.seats.indexOf('tester0001'), kind: 'ante', amount: bet });
+    else if (game === 'uth' || game === 'tcp' || game === 'djw') S.L.handle('tester0001', { t: 'act', a: 'bet', seat: S.T.seats.indexOf('tester0001'), kind: 'ante', amount: bet });
     else S.L.handle('tester0001', { t: 'act', a: 'bet', seat: S.T.seats.indexOf('tester0001'), key: game === 'bac' ? 'banker' : game === 'craps' ? 'pass' : 'red', amount: bet });
     S.L.handle('tester0001', { t: 'act', a: 'deal' }); run();
     for (let k = 0; k < 40 && S.T.inRound(); k++) { const g = S.T.g; // the coach plays
@@ -82,7 +82,7 @@ function xpPerRound(game, rules, bet, rounds) {
   return { perRound: xp / n, winRate: wins / n };
 }
 const rows = [];
-for (const [g, r, b] of [['bj', {}, 25], ['uth', {}, 25], ['tcp', {}, 25], ['bac', {}, 25], ['rou', {}, 25], ['craps', {}, 25]]) { const R = xpPerRound(g, r, b, Math.min(N, 6000)); rows.push([g, b, R]); }
+for (const [g, r, b] of [['bj', {}, 25], ['uth', {}, 25], ['tcp', {}, 25], ['djw', {}, 25], ['bac', {}, 25], ['rou', {}, 25], ['craps', {}, 25]]) { const R = xpPerRound(g, r, b, Math.min(N, 6000)); rows.push([g, b, R]); }
 // slots: XP per spin at Normal (a $1 and a $5 bet), from the machine itself
 for (const m of Object.keys(E.SLOT_MACHINES)) for (const b of [1, 5]) {
   let xp = 0, st = {}; const meters = { major: E.SLOT_SEED.major, grand: E.SLOT_SEED.grand };

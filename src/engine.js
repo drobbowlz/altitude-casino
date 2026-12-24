@@ -1366,6 +1366,87 @@ class Baccarat {
   }
 }
 
+/* ---------- Deuces & Joker Wild ----------
+   Five-card poker against the dealer with five wild cards: the four deuces and one joker (a 53-card deck). Ante and Blind are equal; see
+   your five cards, then Play (twice the Ante) or fold. The better hand wins: Ante and Play pay even money, and the Blind pays by your hand
+   from a straight up (it pushes on less). Ties push. The dealer always plays. Side bets, both settled even if you fold:
+   Trips pays on your own hand from three of a kind up, much more when no wild card helped ("natural"). Two-Way Bad Beat wins when you and the
+   dealer both have three of a kind or better and don't tie, and pays by the losing hand.
+   Sources: Wizard of Odds (rules, ranking, the Blind and the four Trips tables with their edges, the strategy), the Massachusetts Gaming
+   Commission rules (Two-Way Bad Beat, naturals), rack cards of Live! Pittsburgh and Hard Rock Northern Indiana (Bad Beat pays). */
+const DJW_CAT = ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush', 'Five of a kind', 'Royal flush', 'Five wilds'];
+const DJW_BLIND = { 11: 1000, 10: 50, 9: 10, 8: 9, 7: 4, 6: 3, 5: 2, 4: 1 };
+const DJW_TRIPS = { // [natural, with wilds] by hand; edge = the house's share (Wizard of Odds, checked by test/djwild.js)
+  A: { name: '60-25-6', edge: 6.16, n: { 10: 1000, 8: 200, 7: 60, 6: 30, 5: 25, 4: 20, 3: 6 }, w: { 11: 2000, 10: 90, 9: 70, 8: 25, 7: 6, 6: 5, 5: 4, 4: 3, 3: 1 } },
+  B: { name: '90-25-6', edge: 3.16, n: { 10: 1000, 8: 200, 7: 90, 6: 30, 5: 25, 4: 20, 3: 6 }, w: { 11: 2000, 10: 100, 9: 100, 8: 30, 7: 6, 6: 5, 5: 4, 4: 3, 3: 1 } },
+  C: { name: '90-30-6', edge: 1.19, n: { 10: 1000, 8: 200, 7: 90, 6: 40, 5: 30, 4: 20, 3: 6 }, w: { 11: 2000, 10: 100, 9: 100, 8: 30, 7: 6, 6: 5, 5: 4, 4: 3, 3: 1 } },
+  D: { name: '90-25-7', edge: 0.59, n: { 10: 1000, 8: 200, 7: 90, 6: 40, 5: 25, 4: 20, 3: 7 }, w: { 11: 2000, 10: 100, 9: 100, 8: 30, 7: 6, 6: 5, 5: 4, 4: 3, 3: 1 } } };
+const DJW_BAD = { 10: 500, 9: 500, 8: 500, 7: 300, 6: 200, 5: 100, 4: 50, 3: 15 };
+const DJW_DEFAULT = { min: 10, max: 1000, trips: 'A' }, JOKER = 52, djWild = c => c === JOKER || rankOf(c) === 0;
+// The best five-card hand with the wild cards filled in. Returns {cat, score, natural, ranks, name}; natural = the hand is as good without any wild.
+function djwEval(cards) {
+  const nat = cards.filter(c => !djWild(c)), w = cards.length - nat.length, cnt = Array(13).fill(0); let same = true; for (const c of nat) { cnt[rankOf(c)]++; if (suitOf(c) !== suitOf(nat[0])) same = false; }
+  const rs = []; for (let r = 12; r >= 0; r--) if (cnt[r]) rs.push(r); rs.sort((a, b) => cnt[b] - cnt[a] || b - a); const top = rs.length ? cnt[rs[0]] : 0, dist = rs.length === nat.length;
+  const run = () => { if (!dist) return -1; for (let h = 12; h >= 3; h--) { const set = h === 3 ? [12, 0, 1, 2, 3] : [h, h - 1, h - 2, h - 3, h - 4]; if (rs.every(r => set.includes(r))) return h; } return -1; };
+  const fill = (n, used) => { const o = []; for (let r = 12; r >= 0 && o.length < n; r--) if (!used.includes(r)) o.push(r); return o; };
+  let cat, k; const st = run();
+  if (w === 5) { cat = 11; k = [12]; }
+  else if (same && dist && st === 12) { cat = 10; k = [12]; }
+  else if (top + w >= 5) { cat = 9; k = [rs[0]]; }
+  else if (same && st >= 0) { cat = 8; k = [st]; }
+  else if (top + w >= 4) { cat = 7; k = rs.slice(0, 2); }
+  else if (w === 0 && top === 3 && rs.length === 2 || w === 1 && top === 2 && rs.length === 2) { cat = 6; k = rs.slice(0, 2); }
+  else if (same) { cat = 5; k = rs.concat(fill(w, rs)).sort((a, b) => b - a); }
+  else if (st >= 0) { cat = 4; k = [st]; }
+  else if (top + w >= 3) { cat = 3; k = rs.slice(0, 3); }
+  else if (w === 0 && top === 2 && rs.length === 3) { cat = 2; k = rs.slice(0, 3); }
+  else if (top + w >= 2) { cat = 1; k = rs.slice(0, 4); }
+  else { cat = 0; k = rs.slice(0, 5); }
+  let score = cat; for (let i = 0; i < 5; i++) score = score * 14 + (k[i] == null ? 0 : k[i] + 1);
+  // natural: no wild card, or deuces that count as real twos and still make the same kind of hand
+  let natural = w === 0; if (!natural && !cards.includes(JOKER) && cat < 9 || !natural && !cards.includes(JOKER) && cat === 10) { const s0 = evalHand(cards), m = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10][catOf(s0)]; natural = m === cat; }
+  return { cat, score, natural, wilds: w, ranks: k, name: DJW_CAT[cat] };
+}
+// Pair of fours or better plays, except two fours with a three (Wizard of Odds).
+function djwShouldPlay(cards) { const h = djwEval(cards); if (h.cat > 1) return true; if (h.cat < 1) return false; if (h.ranks[0] > 2) return true; return h.ranks[0] === 2 && !(h.wilds === 0 && h.ranks.slice(1).includes(1)); }
+function djwSettle(s, ps, ds, T) { // what comes back for each bet (stake included)
+  const cmp = ps.score > ds.score ? 1 : ps.score < ds.score ? -1 : 0, o = { ante: 0, blind: 0, play: 0, trips: 0, bad: 0 };
+  if (!s.folded && s.ante) { if (cmp > 0) { o.ante = s.ante * 2; o.play = s.play * 2; o.blind = s.ante * (1 + (DJW_BLIND[ps.cat] || 0)); } else if (cmp === 0) { o.ante = s.ante; o.play = s.play; o.blind = s.ante; } }
+  if (s.trips) { const p = (ps.natural ? T.n : T.w)[ps.cat]; o.trips = p ? s.trips * (1 + p) : 0; }
+  if (s.bad && cmp && ps.cat >= 3 && ds.cat >= 3) o.bad = s.bad * (1 + DJW_BAD[(cmp > 0 ? ds : ps).cat]); return { out: o, cmp };
+}
+class DJWTable {
+  constructor(rules) { this.r = Object.assign({}, DJW_DEFAULT, rules || {}); if (!DJW_TRIPS[this.r.trips]) this.r.trips = 'A'; this.banks = {}; this.state = 'betting'; }
+  get T() { return DJW_TRIPS[this.r.trips]; }
+  setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
+  betError(b) { // b = {ante, trips, bad}; the Blind always matches the Ante
+    if (!b.ante) return 'Place an Ante first.'; if (b.ante < this.r.min || b.ante > this.r.max) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
+    for (const [k, n] of [['trips', 'Trips'], ['bad', 'Bad Beat']]) if (b[k] && (b[k] < 1 || b[k] > sideRef(this.r))) return `${n}: up to $${sideRef(this.r).toLocaleString()}.`; return null;
+  }
+  validate(bets) { const per = {}; let any = false; for (const b of bets) { if (!b) continue; const e = this.betError(b); if (e) return e; any = true; per[b.pid] = (per[b.pid] || 0) + b.ante * 4 + (b.trips || 0) + (b.bad || 0); } if (!any) return 'Place an Ante first.'; for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips: Play needs twice the Ante.'; return null; }
+  draw() { return this.deck[this.pos++]; }
+  start(bets, forced) { // bets[seat] = {pid, ante, trips, bad} | null
+    const err = this.validate(bets); if (err) throw new Error(err); const ev = [{ t: 'shuffle' }]; this.deck = forced ? forced.slice() : shuffle(Array.from({ length: 53 }, (_, i) => i)); this.pos = 0;
+    this.bankStart = Object.assign({}, this.banks); this.wageredBy = {}; this.wagered = 0; this.seats = bets.map(b => b ? { pid: b.pid, ante: b.ante, blind: b.ante, play: 0, trips: b.trips || 0, bad: b.bad || 0, hole: [], folded: false, decided: false } : null); this.order = this.seats.map((s, i) => s ? i : -1).filter(i => i >= 0);
+    for (const i of this.order) { const s = this.seats[i], amt = s.ante * 2 + s.trips + s.bad; this.banks[s.pid] -= amt; this.wageredBy[s.pid] = (this.wageredBy[s.pid] || 0) + amt; this.wagered += amt; }
+    this.dealer = []; for (let k = 0; k < 5; k++) { for (const i of this.order) { const c = this.draw(); this.seats[i].hole.push(c); ev.push({ t: 'card', to: 'seat', seat: i, i: k, card: c }); } const c = this.draw(); this.dealer.push(c); ev.push({ t: 'card', to: 'dealer', i: k, card: c, down: true }); }
+    this.state = 'deciding'; this.cur = -1; this.nextTurn(ev); return ev;
+  }
+  nextTurn(ev) { const a = this.order.filter(i => i > this.cur && !this.seats[i].decided); if (a.length) { this.cur = a[0]; ev.push({ t: 'turn', seat: this.cur, stage: this.state, acts: this.actions() }); return; } this.showdown(ev); }
+  actions() { if (this.cur < 0 || this.state !== 'deciding') return {}; const s = this.seats[this.cur]; return { play: (this.banks[s.pid] || 0) + 1e-9 >= s.ante * 2, fold: true }; }
+  advice(seat) { const s = this.seats[seat]; if (!s) return null; const ok = djwShouldPlay(s.hole); return { act: ok ? 'play' : 'fold', why: ok ? 'A pair of fours or better: play' : 'Below a pair of fours: fold' }; }
+  act(a) {
+    const L = this.actions(); if (!L[a]) throw new Error('Action not allowed: ' + a); const ev = [], seat = this.cur, s = this.seats[seat]; s.decided = true;
+    if (a === 'play') { s.play = s.ante * 2; this.banks[s.pid] -= s.play; this.wageredBy[s.pid] += s.play; this.wagered += s.play; ev.push({ t: 'play', seat, amount: s.play }); } else { s.folded = true; ev.push({ t: 'fold', seat }); } this.nextTurn(ev); return ev;
+  }
+  showdown(ev) {
+    this.state = 'showdown'; this.cur = -1; const ds = djwEval(this.dealer); ev.push({ t: 'reveal', cards: this.dealer.slice(), ds });
+    for (const i of this.order) { const s = this.seats[i], ps = djwEval(s.hole), { out, cmp } = djwSettle(s, ps, ds, this.T); s.ps = ps; ev.push({ t: 'showdown', seat: i, ps, ds, cmp, folded: s.folded, hole: s.hole.slice() });
+      for (const k of ['trips', 'bad', 'blind', 'ante', 'play']) { const stake = s[k]; if (!stake) continue; const ret = out[k]; this.banks[s.pid] += ret; ev.push({ t: 'settle', seat: i, bet: k, stake, ret, result: ret > stake + 1e-9 ? 'win' : Math.abs(ret - stake) < 1e-9 ? 'push' : 'lose' }); } }
+    this.state = 'betting'; const nets = {}; for (const p in this.banks) if (p in this.bankStart) nets[p] = this.banks[p] - this.bankStart[p]; const pcats = {}; for (const i of this.order) pcats[i] = this.seats[i].ps.cat; ev.push({ t: 'end', nets, wageredBy: this.wageredBy, wagered: this.wagered, pcats });
+  }
+}
+
 /* ---------- Three Card Poker ----------
    Ante against the dealer: see your three cards, then Play (bet the Ante again) or fold. The dealer needs Queen high to
    qualify; if not, the Ante pays even money and Play pushes. Ante Bonus (5/4/1 for straight flush/trips/straight) pays
@@ -1838,11 +1919,34 @@ const SLOT_MACHINES = {
     jp: [['mini', 1500], ['minor', 420], ['major', 34], ['grand', 3]],
     scale: 0.44, seed: 404,
   },
+  // Big Bad Blowdown (2.4): the three little pigs, built like the house-building slots Danny likes. 6 hammers start 6 building spins: every
+  // hammer that lands puts a straw house frame on its spot, the next one there makes it brick, the third a mansion (a hammer on a finished
+  // mansion upgrades another house). 3 hammers in one spin give an extra spin. Then the wolf blows every house open for its prize.
+  // 3 windmills spin the wheel: a jackpot, or building spins with a head start (Twister, Big Hammer, Mansions). A golden windmill opens the
+  // golden wheel, whose features play on six rows.
+  blow: {
+    name: 'Big Bad Blowdown', short: 'Blowdown', fg: 6, fgName: 'Building Spins', build: true,
+    blurb: 'Hammers build houses: straw, then brick, then a mansion. The wolf huffs, puffs and blows them open for prizes and jackpots.',
+    pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
+    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [2, 2, 3, 2, 2], orb: [9, 9, 10, 9, 9] },
+    free: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [0, 0, 0, 0, 0], orb: [4, 4, 4, 4, 4] },
+    goldS: 14, // of every 1,000 windmills, how many are golden
+    wheel: [['twister', 330], ['hammer', 330], ['mansion', 60], ['mini', 195], ['minor', 65], ['up', 18], ['major', 8], ['grand', 1]],
+    gwheel: [['twister', 380], ['hammer', 330], ['mansion', 200], ['minor', 60], ['major', 25], ['grand', 5]],
+    big: [['2x2', 40], ['2x2+2x2', 28], ['3x3', 24], ['3x5', 8]], // the big hammer: what it covers
+    house: [null, // what the houses hold (× the bet), or a jackpot
+      [[0.5, 52], [1, 30], [1.5, 12], [2, 6]],
+      [[2, 430], [2.5, 220], [3, 155], [4, 95], [5, 55], [8, 25], ['mini', 14], ['mini2', 4], ['minor', 2]],
+      [[10, 480], [12, 195], [15, 130], [20, 72], [25, 40], [30, 21], [50, 13], [100, 5], [250, 1], ['mini', 30], ['mini2', 9], ['minor', 8], ['major', 1], ['grand', 0.1]]],
+    orbM: [2, 2, 2, 2, 2], // hammers are rarer when every one of them builds a mansion
+    over: 10, wayK: 0.12, // a hammer with nothing left to build pays this; what a way pays on the six-row screen
+    hscale: 1, scale: 0.735, seed: 505,
+  },
 };
 function slotReels(M) { // build (and keep) the reel strips and per-reel stats
   if (M._r) return M._r;
   const mk = (o, k) => [0, 1, 2, 3, 4].map(i => slStrip(slRecipe(i, o), M.seed * 31 + k * 7 + i));
-  M._r = { base: mk(M.base, 1), free: M.free ? mk(M.free, 2) : null }; return M._r;
+  M._r = { base: mk(M.base, 1), free: M.free ? mk(M.free, 2) : null }; if (M.orbM) M._r.mans = mk(Object.assign({}, M.free, { orb: M.orbM }), 3); return M._r;
 }
 const SL_PAYING = ['P1', 'P2', 'P3', 'P4', 'A', 'K', 'Q', 'J', 'T', 'N'];
 function slOrb(M, B, jpTab) { // a new orb: a cash value or a jackpot
@@ -1947,7 +2051,7 @@ function slJp(j, ctx) {
 // Everything that happens (free games, Hold & Spin, bursts) is decided now, so the money can be settled at once and
 // the screen plays it back.
 function slotSpin(key, B, st, meters) {
-  if (SLOT_MACHINES[key].trail) return peakSpin(key, B, st, meters); if (SLOT_MACHINES[key].match) return strikersSpin(key, B, st, meters);
+  if (SLOT_MACHINES[key].build) return blowSpin(key, B, st, meters); if (SLOT_MACHINES[key].trail) return peakSpin(key, B, st, meters); if (SLOT_MACHINES[key].match) return strikersSpin(key, B, st, meters);
   const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] };
   for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
   const res = { m: key, bet: B, mult: 0 };
@@ -2035,6 +2139,43 @@ function strikersSpin(key, B, st, meters) {
   res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters;
   return res;
 }
+// ---- Big Bad Blowdown ----
+// One set of building spins, decided in full. kind: 'free' (6 hammers), 'twister', 'hammer', 'mansion'; gold: six rows. from: the spots the
+// hammers or windmills were on (three-row numbering: reel × 3 + row). Frames: 0 none, 1 straw, 2 brick, 3 mansion. Every hammer writes down
+// what it did: [the spot it landed on, the spot that changed, its new level] (level 0: nothing left to build, it pays the overtime prize).
+function blowFeature(M, kind, gold, from, ctx) {
+  const rows = gold ? 6 : 3, N = 5 * rows, fr = Array(N).fill(0), at = k => { const r = Math.floor(k / 3), y = k % 3; return gold ? [r * 6 + y + 3, r * 6 + y] : [k]; }, F = { kind, gold, rows, from: from.slice(), spins: [], over: 0, line: 0 };
+  const any = l => { const c = []; fr.forEach((v, i) => { if (v === l) c.push(i); }); return c.length ? c[slr(c.length)] : -1; };
+  const hit = (k, ev) => { let q = k, l; if (kind === 'mansion') { if (fr[k]) q = any(0); l = 3; } else if (fr[k] < 3) l = fr[k] + 1; else { q = any(2); l = 3; if (q < 0) { q = any(1); l = 2; } if (q < 0) { q = any(0); l = 1; } } if (q < 0) { F.over++; ev.push([k, k, 0]); } else { fr[q] = l; ev.push([k, q, l]); } };
+  // the head start
+  const s0 = [].concat(...from.map(at)); F.start = [];
+  if (kind === 'free') for (const k of s0) hit(k, F.start);
+  else if (kind === 'mansion') for (const k of s0) hit(k, F.start);
+  else if (kind === 'twister') { F.paths = s0.sort((a, b) => b - a).map(k => { const y = k % rows, ev = []; for (let r = Math.floor(k / rows); r < 5; r++) hit(r * rows + y, ev); return ev; }); }
+  else { F.big = slPick(M.big); const parts = F.big.split('+'), used = Array(N).fill(false); F.blocks = [];
+    for (const p of parts.concat(gold && F.big !== '3x5' ? parts : gold ? ['3x5'] : [])) { const [h, w] = p.split('x').map(Number); for (let t = 0; t < 40; t++) { const r = slr(5 - w + 1), y = slr(rows - h + 1), c = []; for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) c.push((r + a) * rows + y + b); if (c.some(k => used[k])) continue; c.forEach(k => { used[k] = true; }); const ev = []; c.forEach(k => hit(k, ev)); F.blocks.push({ r, y, w, h, ev }); break; } } }
+  F.first = fr.slice(); let left = M.fg, guard = 0; const S = kind === 'mansion' ? slotReels(M).mans : slotReels(M).free;
+  while (left > 0 && guard++ < 80) { left--; const grid = []; for (let r = 0; r < 5; r++) { const s = S[r], p = slr(s.length); for (let y = 0; y < rows; y++) grid.push(s[(p + y) % s.length]); }
+    const w = slotWays(M, grid, rows), k = gold ? M.wayK : 1, sp = { grid, wins: w.wins, lineMult: w.mult * k, ev: [] }; if (gold) for (const x of sp.wins) x.mult *= k;
+    const hits = []; grid.forEach((g, i) => { if (g === 'O') hits.push(i); }); for (const i of hits) hit(i, sp.ev); if (hits.length >= 3) { left++; sp.more = true; } sp.left = left; F.line += sp.lineMult; F.spins.push(sp); }
+  // the wolf: every house opens
+  F.frames = fr; F.houses = []; let sum = 0; for (const l of [1, 2, 3]) fr.forEach((v, k) => { if (v !== l) return; const p = slPick(M.house[l].map(([a, b]) => [a, Math.round(b * 10)])), h = { k, l }; if (typeof p === 'number') h.v = Math.round(p * M.hscale * 20) / 20; else { h.j = p === 'mini2' ? 'mini' : p; h.n = p === 'mini2' ? 2 : 1; h.v = slJp(h.j, ctx) * h.n; } sum += h.v; F.houses.push(h); });
+  F.prize = sum + F.over * M.over; F.mult = F.line + F.prize; return F;
+}
+function blowSpin(key, B, st, meters) {
+  const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] };
+  for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
+  const grid = []; for (let r = 0; r < 5; r++) { const s = R.base[r], p = slr(s.length); for (let y = 0; y < 3; y++) grid.push(s[(p + y) % s.length]); }
+  const res = { m: key, bet: B, grid, orbs: Array(15).fill(null) }, ham = [], mill = []; grid.forEach((g, k) => { if (g === 'O') { ham.push(k); res.orbs[k] = { h: true }; } if (g === 'S') mill.push(k); });
+  res.gold = mill.filter(() => slr(1000) < M.goldS); if (res.gold.length > 1) res.gold.length = 1; // one golden windmill at most
+  const w = slotWays(M, grid, 3); res.wins = w.wins; res.lineMult = w.mult; res.scat = mill.length; let mult = w.mult; res.build = [];
+  if (mill.length >= 3) { // the wheel first
+    const W = { spins: [] }; let gold = res.gold.length > 0; for (let n = 0; n < 2; n++) { const seg = slPick(gold ? M.gwheel : M.wheel); W.spins.push({ gold, seg }); if (seg !== 'up') { W.seg = seg; W.gold = gold; break; } gold = true; }
+    if (M.house && ['twister', 'hammer', 'mansion'].includes(W.seg)) { const F = blowFeature(M, W.seg, W.gold, mill, ctx); res.build.push(F); mult += F.mult; } else { W.amt = slJp(W.seg, ctx); mult += W.amt; } res.wheel = W; }
+  if (ham.length >= 6) { const F = blowFeature(M, 'free', false, ham, ctx); res.build.push(F); mult += F.mult; }
+  res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters;
+  return res;
+}
 // Exact line-win return of one set of strips (no features), as a fraction of the bet.
 function slotLineRtp(M, strips, mults) {
   const S = 5, stats = strips.map(st => { const L = st.length, m = {}; for (const s of SL_PAYING) m[s] = { e: 0, z: 0 };
@@ -2062,7 +2203,7 @@ const PROG = {
     { k: 'pres', name: 'Presidential Suite', min: 500000, max: NO_MAX, mult: 10, level: 65, look: 'pres' },
   ],
   // the level each game opens at (blackjack games by variant, slot machines by machine)
-  games: { 'bj:std': 1, 'slot:dragon': 4, 'bj:free': 5, uth: 6, bac: 7, 'bj:match': 8, craps: 9, 'slot:fire': 10, 'bj:dx': 11, 'bj:ddm': 12, 'slot:goal': 13, poker: 14, tcp: 17, rou: 18, 'slot:peak': 20 },
+  games: { 'bj:std': 1, 'slot:dragon': 4, 'bj:free': 5, uth: 6, bac: 7, djw: 7, 'bj:match': 8, craps: 9, 'slot:fire': 10, 'bj:dx': 11, 'bj:ddm': 12, 'slot:blow': 9, 'slot:goal': 13, poker: 14, tcp: 17, rou: 18, 'slot:peak': 20 },
   closed: ['bac', 'craps'], // off the floor for now (Danny, Dec 23): no tile, table, challenge, promotion or unlock; empty this list to bring them back
   pokerLevels: [14, 14, 20, 28, 40, 65], // one per poker table, in PK_TIERS order
   pokerTier: [0, 0, 1, 1, 2, 3],          // the stakes level (and XP multiplier) of each poker table
@@ -2142,6 +2283,8 @@ function achFacts(game, g, evs, pid, seat, variant, profit, shooterSeat, shooter
       else { const h = sd.ps || {}; if (h.cat === 5 && h.high === 12 && h.ranks && h.ranks[1] === 11) add('tcp.mini'); if (h.cat >= 3) add('tcp.ab'); if (sd.sixCat >= 6) add('tcp.sixfh'); }
     }
     for (const e of evs) if (e.t === 'settle' && e.seat === seat && e.result === 'win') { if (e.bet === 'trips') add('uth.trips'); if (e.bet === 'pp') add('tcp.pp'); if (e.bet === 'six') add('tcp.six'); }
+  } else if (game === 'djw') {
+    if (!evs.some(e => e.t === 'showdown' && e.seat === seat)) return null; add('djw.hand'); if (won) add('djw.won'); for (const e of evs) if (e.t === 'settle' && e.seat === seat && e.result === 'win' && (e.bet === 'trips' || e.bet === 'bad')) add('djw.' + e.bet);
   } else if (game === 'rou') {
     const sp = evs.find(e => e.t === 'spin'); let any = false;
     for (const e of evs) if (e.t === 'settle' && e.pid === pid) { any = true; if (e.result !== 'win') continue; const k = e.key;
@@ -2462,7 +2605,7 @@ const Engine = {
   allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
   COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,
-  SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, strikersMatch, PEAK_B, slotLineRtp,
+  SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, strikersMatch, blowFeature, PEAK_B, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
   BJ_VARIANTS, BJ_SIDES, MMM_PAYS, DDM_SUITED_BJ, mmmResult, warResult, ddmAdvise, ddmEdge, bjAdvise, bjEdge, BJ_VARIANT_EDGE, bjRules, bjVariant, matchResult, sideOdds, bjSideEdge, bjSolveEdge, bjSolver, dealerDist, dealerFromUp, dealerFinal22,
@@ -2470,6 +2613,7 @@ const Engine = {
   evalHand, catOf, describe, bestFive, CAT_NAME, SEVEN_FREQ, SEVEN_TOTAL, BLIND_PAY, TRIPS_TABLES, tripsEdge,
   uthSettle, uthPreflop, uthFlop, uthRiver, UTH, UTHTable, UTH_DEFAULT, pBlackjack, insuranceEdge, ROU, Roulette,
   BAC_VARIANTS, BAC_DEFAULT, BAC_KEYS, BAC_NAME, DRAGON_PAYS, bacVal, bacTot, bankerDraws, bacResult, bacCoup, bacSettle, bacOdds, Baccarat,
+  DJW_CAT, DJW_BLIND, DJW_TRIPS, DJW_BAD, DJW_DEFAULT, JOKER, djWild, djwEval, djwShouldPlay, djwSettle, DJWTable,
   TCP_VARIANTS, TCP_DEFAULT, TCP_CAT, PP_TABLES, ANTE_BONUS, SIX_PAYS, SIX_TABLES, SIX_MAX, tcpEval, tcpQualifies, tcpShouldPlay, tcpSettle, TCPTable,
   CRAPS_VARIANTS, CRAPS_DEFAULT, CRAPS_POINTS, WAYS, oddsMult, PLACE_PAYS, HARD_PAYS, PROP_PAYS, FIRE_PAYS, BONUS_PAYS, BONUS_NUMS, FIRE_MAX, BONUS_MAX, crapsName, crapsPays, crapsEdges, Craps, halfDown,
 };

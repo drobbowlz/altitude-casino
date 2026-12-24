@@ -15,11 +15,12 @@ TARGET = {
     'bj': f"(() => {{ const g = {G}; return g.spotEls[g.seats.indexOf(g.me)]; }})()",
     'uth': f"(() => {{ const g = {G}; return g.cl[g.seats.indexOf(g.me)].el.ante; }})()",
     'tcp': f"(() => {{ const g = {G}; return g.cl[g.seats.indexOf(g.me)].el.ante; }})()",
+    'djw': f"(() => {{ const g = {G}; return g.cl[g.seats.indexOf(g.me)].el.ante; }})()",
     'rou': "document.querySelector('#stage [data-k=\"red\"]')",
     'bac': "document.querySelector('#stage [data-k=\"banker\"]')",
     'craps': "document.querySelector('#stage [data-k=\"pass\"]')",
 }
-SIDE = {'bj': None, 'uth': f"(() => {{ const g = {G}; return g.cl[g.seats.indexOf(g.me)].el.trips; }})()", 'tcp': f"(() => {{ const g = {G}; return g.cl[g.seats.indexOf(g.me)].el.pp; }})()",
+SIDE = {'bj': None, 'uth': f"(() => {{ const g = {G}; return g.cl[g.seats.indexOf(g.me)].el.trips; }})()", 'tcp': f"(() => {{ const g = {G}; return g.cl[g.seats.indexOf(g.me)].el.pp; }})()", 'djw': f"(() => {{ const g = {G}; return g.cl[g.seats.indexOf(g.me)].el.trips; }})()",
         'rou': "document.querySelector('#stage [data-k=\"n:17\"]')", 'bac': "document.querySelector('#stage [data-k=\"tie\"]')", 'craps': "document.querySelector('#stage [data-k=\"field\"]')"}
 GO = {'rou': 'spin', 'craps': 'roll'}
 
@@ -42,7 +43,7 @@ async def play_round(pg, game, label):
     # upright is the phone's main view and must be roomy; held sideways the whole felt fits in ~390 px of height, so spots are smaller
     # (roulette, baccarat and craps cells touch each other, so any tap on the layout lands on some bet)
     if t:
-        need = (32 if 'upright' in label else 22) if game in ('bj', 'uth', 'tcp') else (20 if 'upright' in label else 16)
+        need = (32 if 'upright' in label else 22) if game in ('bj', 'uth', 'tcp', 'djw') else (20 if 'upright' in label else 16)
         print(f"   {label}: spot {round(t['w'])}x{round(t['h'])}")
         ok(min(t['w'], t['h']) >= need, f"{label}: the main betting spot is big enough to tap ({round(t['w'])}×{round(t['h'])} px, need {need})")
     placed = await pg.evaluate(f"{G}.myPending()")
@@ -76,7 +77,7 @@ async def main(shots):
                 await ctx.add_init_script("if(!localStorage.getItem('altcasino.saves')) { localStorage.setItem('altcasino.wallet','5000'); localStorage.setItem('altcasino.settings', JSON.stringify({speed:0.3})); localStorage.setItem('a2hs', 'true'); }")
                 pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
                 await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(2000)
-                for game in (sys.argv[2].split(',') if len(sys.argv) > 2 and not sys.argv[2].startswith('-') else ['bj', 'uth', 'tcp', 'rou']):  # baccarat and craps are off the floor (PROG.closed)
+                for game in (sys.argv[2].split(',') if len(sys.argv) > 2 and not sys.argv[2].startswith('-') else ['bj', 'uth', 'tcp', 'djw', 'rou']):  # baccarat and craps are off the floor (PROG.closed)
                     label = f'{orient} {game}'
                     w0 = await pg.evaluate("(() => { const m = window.__casino.money(); return m.cash + m.chips; })()")
                     await pg.evaluate("window.scrollTo(0, 0)")
@@ -91,7 +92,7 @@ async def main(shots):
                     done = await play_round(pg, game, label)
                     ok(done, f'{label}: the round plays to the end with taps')
                     if shots and orient == 'upright': await pg.screenshot(path=f'/tmp/pp-{game}.png')
-                    if game in ('bj', 'uth', 'tcp', 'bac'):
+                    if game in ('bj', 'uth', 'tcp', 'djw', 'bac'):
                         await tap(pg, f"{G}.btns['clear']", f'{label}: Clear') if await pg.evaluate(f"!!{G}.btns.clear && !{G}.btns.clear.disabled") else None
                         if await pg.evaluate(f"{G}.myChips() < 4 * {G}.r.min"): # lost it all: buy more at the table with taps
                             await tap(pg, "document.querySelector('.rtab.buy')", f'{label}: Buy chips tab'); await pg.wait_for_timeout(500)

@@ -69,7 +69,9 @@ async def main():
                     if SHOTS and mode in ('betting2', 'showdown'): await pg.screenshot(path=f'{SHOTS}/{name.replace(" ", "-")}-{mode}.png')
                     if r['bad'] or r['off'] or not r['shape'] or mode in ('betting2', 'showdown'): ok(not r['bad'] and not r['off'] and r['shape'], f"{name}: poker {mode}: nothing overlaps, buttons on screen, {r['n']} cards the right shape, yours {r['card']} px wide" + (' | ' + '; '.join(r['bad'][:6]) if r['bad'] else '') + (f" | off: {r['off']}" if r['off'] else ''))
                 await pg.context.close(); pg = await page(w, h)
-                await pg.evaluate("openSetup({game:'bj',mode:'solo'})"); await pg.wait_for_timeout(300); await pg.evaluate("document.querySelector('#su-sit').click()"); await pg.wait_for_timeout(1200)
+                await pg.evaluate("openSetup({game:'bj',mode:'solo'})"); await pg.wait_for_timeout(300); await pg.evaluate("document.querySelector('#su-sit').click()")
+                try: await pg.wait_for_selector('#bc-amt', timeout=6000)  # the buy-in sheet comes up once you're seated
+                except Exception: pass
                 if await pg.locator('#bc-amt').count(): await pg.fill('#bc-amt', '500'); await pg.evaluate("document.querySelector('#bc-go').click()"); await pg.wait_for_timeout(1200)
                 for n in (2, 3, 4):
                     r = await pg.evaluate(SPLIT, n)

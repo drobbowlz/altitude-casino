@@ -5,7 +5,7 @@ Also: circles and name plates of different players never touch, in every table g
 import asyncio, pathlib, sys, json
 from playwright.async_api import async_playwright
 URL = pathlib.Path(__file__).resolve().parents[1].joinpath('dist/index.html').as_uri()
-fails = 0; SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
+fails = 0; ONLY = [a for a in sys.argv[1:] if a in ('bj', 'uth', 'tcp', 'djw', 'rou')]; SHOTS = next((a for a in sys.argv[1:] if a not in ONLY), None)
 def ok(c, m):
     global fails; fails += (not c); print(('PASS ' if c else 'FAIL ') + m)
 
@@ -27,8 +27,8 @@ CHECK = r"""(n) => {
     if (g.game === 'bj') {
       for (const nh of [1, 2]) for (let j = 0; j < nh; j++) { const G = g.handGeom(i, j, nh), m = nh === 1 ? 6 : 3;
         for (let k = 0; k < m; k++) cards[i].push({ x: G.left + k * G.dx * G.sc, y: G.top - k * G.dy * G.sc, w: CW * G.sc, h: CH * G.sc, what: `hand ${j + 1}/${nh} card ${k + 1}` }); }
-    } else if (g.game === 'uth' || g.game === 'tcp') {
-      const m = g.game === 'tcp' ? 3 : 2;
+    } else if (g.game === 'uth' || g.game === 'tcp' || g.game === 'djw') {
+      const m = g.game === 'djw' ? 5 : g.game === 'tcp' ? 3 : 2;
       for (let k = 0; k < m; k++) { const p = g.cardXY('seat', k, i); cards[i].push({ x: p.x - CW * p.sc / 2, y: p.y - CH * p.sc / 2, w: CW * p.sc, h: CH * p.sc, what: 'card ' + (k + 1) }); }
     }
   }
@@ -50,7 +50,8 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         for name, vp in [('desktop', (1440, 900)), ('phone', (390, 844)), ('phone with browser bars', (390, 664)), ('sideways phone', (844, 390))]:
-            for game, var in [('bj', 'std'), ('bj', 'free'), ('bj', 'match'), ('bj', 'dx'), ('bj', 'ddm'), ('uth', None), ('tcp', None), ('rou', None)]:
+            for game, var in [('bj', 'std'), ('bj', 'free'), ('bj', 'match'), ('bj', 'dx'), ('bj', 'ddm'), ('uth', None), ('tcp', None), ('djw', None), ('rou', None)]:
+                if ONLY and game not in ONLY: continue
                 pg = await b.new_page(viewport={'width': vp[0], 'height': vp[1]}, device_scale_factor=2 if SHOTS else 1); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
                 await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage['altcasino.wallet']='9000'"); await pg.reload(); await pg.wait_for_timeout(600)
                 await pg.evaluate(f"openSetup({{game:'{game}', variant:'{var or ''}', mode:'solo'}})"); await pg.wait_for_timeout(300)

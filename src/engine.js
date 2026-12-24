@@ -2650,8 +2650,8 @@ const COS = {
     { id: 'ruby', name: 'Ruby ring', r: 2, how: { pts: 1000 } },
     { id: 'prism', name: 'Prismatic', r: 4, how: { pts: 3000 } },
     { id: 'royal', name: 'Royal ring', r: 2, how: { ach: 'uth-royal', step: 0 } },
-    { id: 'fire', name: 'Fire ring', r: 3, how: { ach: 'craps-fire', step: 2 } },
-    { id: 'jade', name: 'Jade dragon ring', r: 2, how: { ach: 'bac-d7', step: 2 } },
+    { id: 'fire', name: 'Fire ring', r: 3, how: { ach: 'slot-bonus', step: 2, or: ['craps-fire', 2] } },
+    { id: 'jade', name: 'Jade dragon ring', r: 2, how: { ach: 'slot-jp', step: 2, or: ['bac-d7', 2] } },
     { id: 'ember', name: 'Ember ring', r: 1, how: { streak: 7 } }, { id: 'flame', name: 'Eternal flame', r: 3, how: { streak: 30 } }, { id: 'phoenix', name: 'Phoenix', r: 4, how: { streak: 100 } },
     { id: 'coil', name: 'Copper coil', r: 1, how: { dch: 10 } }, { id: 'clock', name: 'Clockwork', r: 2, how: { dch: 50 } },
     { id: 'marquee', name: 'Marquee lights', r: 3, how: { wch: 10 } }, { id: 'vegas', name: 'Neon Vegas', r: 4, how: { wch: 52 } },
@@ -2678,9 +2678,9 @@ const COS = {
     { id: 'mini', name: 'Mini Royal', r: 3, how: { ach: 'tcp-mini', step: 0 } },
     { id: 'shooter', name: 'Straight Shooter', r: 1, how: { ach: 'rou-straight', step: 1 } },
     { id: 'zero', name: 'Double Zero Hero', r: 2, how: { ach: 'rou-00', step: 0 } },
-    { id: 'tamer', name: 'Dragon Tamer', r: 2, how: { ach: 'bac-d7', step: 1 } },
-    { id: 'hard', name: 'Hardway Hero', r: 1, how: { ach: 'craps-hard', step: 1 } },
-    { id: 'hot', name: 'Hot Hand', r: 2, how: { ach: 'craps-hand', step: 1 } },
+    { id: 'tamer', name: 'Dragon Tamer', r: 2, how: { ach: 'slot-jp', step: 1, or: ['bac-d7', 1] } },
+    { id: 'hard', name: 'Wild Card', r: 1, how: { ach: 'djw-won', step: 1, or: ['craps-hard', 1] } },
+    { id: 'hot', name: 'Hot Hand', r: 2, how: { ach: 'pgp-won', step: 1, or: ['craps-hand', 1] } },
     { id: 'coll', name: 'Collector', r: 2, how: { pts: 1500 } },
     { id: 'fame', name: 'Hall of Famer', r: 3, how: { pts: 3000 } },
     { id: 'early', name: 'Early Bird', r: 1, how: { streak: 7 } }, { id: 'devoted', name: 'Devoted', r: 2, how: { streak: 30 } }, { id: 'unbreak', name: 'Unbreakable', r: 4, how: { streak: 100 } },
@@ -2702,7 +2702,7 @@ const COS = {
     { id: 'neon', name: 'Neon', r: 2, how: { pts: 500 } },
     { id: 'prism', name: 'Prismatic', r: 4, how: { pts: 3000 } },
     { id: 'lucky', name: 'Lucky red', r: 1, how: { ach: 'rou-hot', step: 1 } },
-    { id: 'jade', name: 'Jade', r: 2, how: { ach: 'bac-p8', step: 1 } },
+    { id: 'jade', name: 'Jade', r: 2, how: { ach: 'hcf-won', step: 1, or: ['bac-p8', 1] } },
     { id: 'velvet', name: 'Velvet rope', r: 2, how: { streak: 14 } }, { id: 'phoenix', name: 'Phoenix', r: 4, how: { streak: 100 } },
     { id: 'circuit', name: 'Circuit', r: 2, how: { dch: 50 } }, { id: 'marquee', name: 'Marquee', r: 3, how: { wch: 10 } }, { id: 'vegas', name: 'Neon Vegas', r: 4, how: { wch: 52 } },
     { id: 'molten', name: 'Molten gold', r: 3, how: { big: 1e6 } },
@@ -2719,11 +2719,11 @@ const COS = {
     { id: 'poker', name: 'Poker room', r: 1, how: { lvl: 14 } },
     { id: 'aurora', name: 'Northern lights', r: 3, how: { lvl: 50 } }, { id: 'stars', name: 'Night watch', r: 3, how: { streak: 30 } },
     { id: 'neon', name: 'Neon strip', r: 3, how: { wch: 10 } }, { id: 'goldrush', name: 'Gold rush', r: 3, how: { big: 1e7 } },
-    { id: 'storm', name: 'Summit storm', r: 4, how: { wins: 10000 } }, { id: 'dragonfire', name: 'Dragonfire', r: 4, how: { ach: 'bac-d7', step: 3 } },
+    { id: 'storm', name: 'Summit storm', r: 4, how: { wins: 10000 } }, { id: 'dragonfire', name: 'Dragonfire', r: 4, how: { ach: 'slot-jp', step: 3, or: ['bac-d7', 3] } },
   ],
   p: [
     { id: 'none', name: 'Your avatar', r: 0 },
-    { id: 'ace', name: 'Ace of Spades', r: 1, how: { ach: 'bj-club', step: 0 } }, { id: 'dice', name: 'Lucky dice', r: 1, how: { ach: 'craps-pass', step: 0 } },
+    { id: 'ace', name: 'Ace of Spades', r: 1, how: { ach: 'bj-club', step: 0 } }, { id: 'dice', name: 'Lucky dice', r: 1, how: { ach: 'smt-won', step: 0, or: ['craps-pass', 0] } },
     { id: 'chest', name: 'Treasure', r: 1, how: { dch: 10 } }, { id: 'bandit', name: 'One-armed bandit', r: 1, how: { lvl: 8 } },
     { id: 'crown', name: 'The Crown', r: 2, how: { lvl: 30 } }, { id: 'lion', name: 'Lion’s share', r: 2, how: { wins: 1000 } }, { id: 'wolf', name: 'Lone wolf', r: 2, how: { streak: 14 } },
     { id: 'shark', name: 'Card shark', r: 2, how: { ach: 'bj-wins', step: 2 } }, { id: 'eagle', name: 'High flyer', r: 2, how: { lvl: 45 } }, { id: 'rocket', name: 'To the moon', r: 2, how: { wch: 5 } },
@@ -2779,14 +2779,14 @@ function howOK(h, own) {
   if (!h) return true; own = own || {};
   if (h.lvl) return (own.level || 1) >= h.lvl;
   if (h.pts) return (own.pts || 0) >= h.pts;
-  if (h.ach) { const g = own.got && own.got[h.ach]; return g != null && g >= (h.step || 0); }
+  if (h.ach) { const at = (id, st) => { const g = own.got && own.got[id]; return g != null && g >= (st || 0); }; return at(h.ach, h.step) || !!(h.or && at(h.or[0], h.or[1])); } // or: the same reward earned at a game that has left the floor
   for (const k of ['streak', 'dch', 'wch', 'big', 'wins', 'games']) if (h[k] != null) return (own[k] || 0) >= h[k];
   return false;
 }
 const EMOTES = [
   { id: 'gg', name: 'GG', r: 0 }, { id: 'nice', name: 'Nice', r: 0 }, { id: 'fire', name: 'On fire', r: 0 }, { id: 'wow', name: 'Starstruck', r: 0 },
   { id: 'luck', name: 'Good luck', r: 0 }, { id: 'ouch', name: 'Heartbreak', r: 0 }, { id: 'lol', name: 'Cackle', r: 0, how: { lvl: 3 } }, { id: 'money', name: 'Take my money', r: 0, how: { lvl: 5 } },
-  { id: 'rain', name: 'Make it rain', r: 1, how: { lvl: 12 } }, { id: 'dice', name: 'Roll ’em', r: 1, how: { ach: 'craps-pass', step: 1 } },
+  { id: 'rain', name: 'Make it rain', r: 1, how: { lvl: 12 } }, { id: 'dice', name: 'Roll ’em', r: 1, how: { ach: 'slot-spin', step: 1, or: ['craps-pass', 1] } },
   { id: 'crown', name: 'Bow down', r: 2, how: { lvl: 25 } }, { id: 'rocket', name: 'Liftoff', r: 2, how: { wch: 3 } }, { id: 'dragon', name: 'Dragon roar', r: 2, how: { lvl: 40 } },
   { id: 'whale', name: 'Whale alert', r: 3, how: { big: 1e6 } }, { id: 'shock', name: 'Shocker', r: 3, how: { wins: 2500 } }, { id: 'jackpot', name: 'Jackpot', r: 3, how: { wch: 20 } }, { id: 'ice', name: 'Ice cold', r: 3, how: { lvl: 75 } },
   { id: 'champ', name: 'Champion', r: 4, how: { wch: 52 } }, { id: 'ggm', name: 'Mythic GG', r: 4, how: { lvl: 100 } },

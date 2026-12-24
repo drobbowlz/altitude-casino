@@ -2353,7 +2353,7 @@ html.rm .slbgm i,html.rm .sopen *{animation:none!important}
 .sinfo{display:none}.slotroom.cabl .sinfo>div,.slotroom.cabl .pot{position:relative;width:auto;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--ch)*.015);border-radius:calc(var(--ch)*.12);background:linear-gradient(rgba(43,21,23,.93),rgba(15,7,8,.95));border:2px solid #c99a3e;box-shadow:inset 0 0 14px rgba(0,0,0,.6),0 3px 10px rgba(0,0,0,.55),0 0 0 1px #4a2f0f;text-align:center}
 .sm-dragon.cabl .sinfo>div{background:linear-gradient(rgba(20,54,40,.93),rgba(6,20,14,.95))}.sinfo img{height:56%;width:auto;filter:drop-shadow(0 5px 7px rgba(0,0,0,.55))}.sinfo b{font:700 calc(var(--ch)*.15)/1.1 "Barlow Condensed",sans-serif;color:#ffe9b8;letter-spacing:.03em}.sinfo span{font:600 calc(var(--ch)*.12)/1.1 "Barlow Condensed",sans-serif;color:#cbbd9c}
 .slotroom.cabl .pot img{height:58%;width:auto}.slotroom.cabl .pot::before{top:6%;height:62%}.slotroom.cabl .pot .fill{width:78%;height:calc(var(--ch)*.075)}.slotroom.cabl .pot span{font-size:calc(var(--ch)*.145)}
-.slotroom.cabl .tsbar{grid-template-rows:1.3fr 1fr}.slotroom.cabl .tsbar button{min-height:0;border-radius:calc(var(--ch)*.12)}.slotroom.cabl .tsm{flex-direction:column;justify-content:center;gap:calc(var(--ch)*.05);padding:0 9%!important}.slotroom.cabl .tsm img{height:44%;margin:0}.slotroom.cabl .tsm>span{flex:none;width:100%;gap:calc(var(--ch)*.05);text-align:center}.slotroom.cabl .tsm em{font-size:calc(var(--ch)*.2)}.slotroom.cabl .tt{height:calc(var(--ch)*.17)}.slotroom.cabl .tsm>b{min-width:0;text-align:center;font-size:calc(var(--ch)*.34)}
+.slotroom.cabl .tsbar{grid-template-rows:1.3fr 1fr}.slotroom.cabl .tsbar button{min-height:0;border-radius:calc(var(--ch)*.12)}.slotroom.cabl .tsm{flex-direction:column;justify-content:center;gap:calc(var(--ch)*.045);padding:calc(var(--ch)*.05) 9% calc(var(--ch)*.07)!important;box-sizing:border-box}.slotroom.cabl .tsm img{flex:1 1 0;height:0;min-height:0;max-width:100%;object-fit:contain;margin:0}.slotroom.cabl .tsm>span{flex:none;width:100%;gap:calc(var(--ch)*.05);text-align:center}.slotroom.cabl .tsm em{font-size:calc(var(--ch)*.2)}.slotroom.cabl .tt{height:calc(var(--ch)*.15)}.slotroom.cabl .tsm>b{flex:none;min-width:0;text-align:center;font-size:calc(var(--ch)*.28)}
 .slotroom.sm-peak.cabl .bld{align-items:center;justify-content:flex-end;padding:0 8% calc(var(--ch)*.09)}.slotroom.sm-peak.cabl .bld::before{height:68%}.slotroom.sm-peak.cabl .bim{left:50%;bottom:calc(var(--ch)*.31);width:min(calc(var(--ch)*.78),84%)}.slotroom.sm-peak.cabl .bnm{font-size:calc(var(--ch)*.15)}.slotroom.sm-peak.cabl .brw{width:100%;height:auto;margin-top:calc(var(--ch)*.03)}.slotroom.sm-peak.cabl .bbar{height:calc(var(--ch)*.075)}
 /* the buttons: WIN and BET left of SPIN, the switches right of it, SPIN exactly in the middle */
 .slotroom.cabl .sdeck{zoom:var(--dkz,1);left:50%;right:auto;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));margin:0;transform:translateX(-50%);width:min(1120px,calc(100% - 24px));height:78px;box-sizing:border-box;display:grid;grid-template-columns:1fr 1.3fr 142px .77fr .77fr .76fr;grid-template-areas:"win bet spin max auto opt";align-items:center;justify-items:center;gap:0 10px;padding:0 30px;border-radius:26px}
@@ -2481,6 +2481,13 @@ html.rm .slbgm i,html.rm .sopen *{animation:none!important}
 /* review fixes (Dec 24) */
 .achf .pips{position:static}@media (min-width:861px){.modal .tabs{flex-wrap:wrap}}@media (max-width:480px){.modal .scroll table.t th,.modal .scroll table.t td{padding-left:6px;padding-right:6px;font-size:14px;white-space:normal}.modal .scroll table.t th:first-child,.modal .scroll table.t td:first-child{padding-left:2px}}
 body:has(#modal:not(.hidden)) .world *{animation-play-state:paused!important}
+.m-play .sm-tx{position:relative;z-index:1}
+/* seven or eight games on a short phone: the picture stands beside the name, so it stays big enough to recognise */
+@media (orientation:portrait) and (max-height:740px),(orientation:landscape) and (max-height:520px){.m-play :is(.n7,.n8) .tile .sm-gb{flex-direction:row;align-items:center;text-align:left;gap:8px;padding:6px 8px 6px 6px}.m-play :is(.n7,.n8) .tile .sm-im{flex:0 0 44%;height:100%}.m-play :is(.n7,.n8) .tile .sm-im img{object-position:50% 50%}.m-play :is(.n7,.n8) .tile .sm-tx{flex:1;min-width:0;padding:0}.m-play :is(.n7,.n8) .tile .sm-tx b{font-size:clamp(12px,3.72vw,14.5px);line-height:1.1}.m-play :is(.n7,.n8) .tile .sm-tx small{font-size:11.5px;min-height:0;line-height:1.2}.m-play :is(.n7,.n8) .tile:not(.n7 .tile:last-child) .sm-info{width:27px;height:27px;top:5px;right:auto;left:5px}.m-play :is(.n7,.n8) .tile:not(.locked){background:radial-gradient(70% 100% at 27% 50%,color-mix(in srgb,var(--gc) 88%,#fff 4%),color-mix(in srgb,var(--gc) 42%,#060b18) 66%,#080e1f 100%)}}
+@media (orientation:landscape) and (max-height:520px){.m-play .sm-shelf:is(.n7,.n8){grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media (orientation:portrait) and (max-height:600px){.m-play :is(.n7,.n8) .tile .sm-tx small{display:none}}
+@media (orientation:landscape) and (max-height:520px){.m-play :is(.n7,.n8) .tile .sm-tx b{font-size:clamp(12px,1.72vw,15px)}}
+.rpcard.low{box-shadow:0 0 0 2px #ffd66e;border-radius:5px;translate:0 -5px}
 
 </style>
 </head>
@@ -5162,8 +5169,8 @@ const COS = {
     { id: 'ruby', name: 'Ruby ring', r: 2, how: { pts: 1000 } },
     { id: 'prism', name: 'Prismatic', r: 4, how: { pts: 3000 } },
     { id: 'royal', name: 'Royal ring', r: 2, how: { ach: 'uth-royal', step: 0 } },
-    { id: 'fire', name: 'Fire ring', r: 3, how: { ach: 'craps-fire', step: 2 } },
-    { id: 'jade', name: 'Jade dragon ring', r: 2, how: { ach: 'bac-d7', step: 2 } },
+    { id: 'fire', name: 'Fire ring', r: 3, how: { ach: 'slot-bonus', step: 2, or: ['craps-fire', 2] } },
+    { id: 'jade', name: 'Jade dragon ring', r: 2, how: { ach: 'slot-jp', step: 2, or: ['bac-d7', 2] } },
     { id: 'ember', name: 'Ember ring', r: 1, how: { streak: 7 } }, { id: 'flame', name: 'Eternal flame', r: 3, how: { streak: 30 } }, { id: 'phoenix', name: 'Phoenix', r: 4, how: { streak: 100 } },
     { id: 'coil', name: 'Copper coil', r: 1, how: { dch: 10 } }, { id: 'clock', name: 'Clockwork', r: 2, how: { dch: 50 } },
     { id: 'marquee', name: 'Marquee lights', r: 3, how: { wch: 10 } }, { id: 'vegas', name: 'Neon Vegas', r: 4, how: { wch: 52 } },
@@ -5190,9 +5197,9 @@ const COS = {
     { id: 'mini', name: 'Mini Royal', r: 3, how: { ach: 'tcp-mini', step: 0 } },
     { id: 'shooter', name: 'Straight Shooter', r: 1, how: { ach: 'rou-straight', step: 1 } },
     { id: 'zero', name: 'Double Zero Hero', r: 2, how: { ach: 'rou-00', step: 0 } },
-    { id: 'tamer', name: 'Dragon Tamer', r: 2, how: { ach: 'bac-d7', step: 1 } },
-    { id: 'hard', name: 'Hardway Hero', r: 1, how: { ach: 'craps-hard', step: 1 } },
-    { id: 'hot', name: 'Hot Hand', r: 2, how: { ach: 'craps-hand', step: 1 } },
+    { id: 'tamer', name: 'Dragon Tamer', r: 2, how: { ach: 'slot-jp', step: 1, or: ['bac-d7', 1] } },
+    { id: 'hard', name: 'Wild Card', r: 1, how: { ach: 'djw-won', step: 1, or: ['craps-hard', 1] } },
+    { id: 'hot', name: 'Hot Hand', r: 2, how: { ach: 'pgp-won', step: 1, or: ['craps-hand', 1] } },
     { id: 'coll', name: 'Collector', r: 2, how: { pts: 1500 } },
     { id: 'fame', name: 'Hall of Famer', r: 3, how: { pts: 3000 } },
     { id: 'early', name: 'Early Bird', r: 1, how: { streak: 7 } }, { id: 'devoted', name: 'Devoted', r: 2, how: { streak: 30 } }, { id: 'unbreak', name: 'Unbreakable', r: 4, how: { streak: 100 } },
@@ -5214,7 +5221,7 @@ const COS = {
     { id: 'neon', name: 'Neon', r: 2, how: { pts: 500 } },
     { id: 'prism', name: 'Prismatic', r: 4, how: { pts: 3000 } },
     { id: 'lucky', name: 'Lucky red', r: 1, how: { ach: 'rou-hot', step: 1 } },
-    { id: 'jade', name: 'Jade', r: 2, how: { ach: 'bac-p8', step: 1 } },
+    { id: 'jade', name: 'Jade', r: 2, how: { ach: 'hcf-won', step: 1, or: ['bac-p8', 1] } },
     { id: 'velvet', name: 'Velvet rope', r: 2, how: { streak: 14 } }, { id: 'phoenix', name: 'Phoenix', r: 4, how: { streak: 100 } },
     { id: 'circuit', name: 'Circuit', r: 2, how: { dch: 50 } }, { id: 'marquee', name: 'Marquee', r: 3, how: { wch: 10 } }, { id: 'vegas', name: 'Neon Vegas', r: 4, how: { wch: 52 } },
     { id: 'molten', name: 'Molten gold', r: 3, how: { big: 1e6 } },
@@ -5231,11 +5238,11 @@ const COS = {
     { id: 'poker', name: 'Poker room', r: 1, how: { lvl: 14 } },
     { id: 'aurora', name: 'Northern lights', r: 3, how: { lvl: 50 } }, { id: 'stars', name: 'Night watch', r: 3, how: { streak: 30 } },
     { id: 'neon', name: 'Neon strip', r: 3, how: { wch: 10 } }, { id: 'goldrush', name: 'Gold rush', r: 3, how: { big: 1e7 } },
-    { id: 'storm', name: 'Summit storm', r: 4, how: { wins: 10000 } }, { id: 'dragonfire', name: 'Dragonfire', r: 4, how: { ach: 'bac-d7', step: 3 } },
+    { id: 'storm', name: 'Summit storm', r: 4, how: { wins: 10000 } }, { id: 'dragonfire', name: 'Dragonfire', r: 4, how: { ach: 'slot-jp', step: 3, or: ['bac-d7', 3] } },
   ],
   p: [
     { id: 'none', name: 'Your avatar', r: 0 },
-    { id: 'ace', name: 'Ace of Spades', r: 1, how: { ach: 'bj-club', step: 0 } }, { id: 'dice', name: 'Lucky dice', r: 1, how: { ach: 'craps-pass', step: 0 } },
+    { id: 'ace', name: 'Ace of Spades', r: 1, how: { ach: 'bj-club', step: 0 } }, { id: 'dice', name: 'Lucky dice', r: 1, how: { ach: 'smt-won', step: 0, or: ['craps-pass', 0] } },
     { id: 'chest', name: 'Treasure', r: 1, how: { dch: 10 } }, { id: 'bandit', name: 'One-armed bandit', r: 1, how: { lvl: 8 } },
     { id: 'crown', name: 'The Crown', r: 2, how: { lvl: 30 } }, { id: 'lion', name: 'Lion’s share', r: 2, how: { wins: 1000 } }, { id: 'wolf', name: 'Lone wolf', r: 2, how: { streak: 14 } },
     { id: 'shark', name: 'Card shark', r: 2, how: { ach: 'bj-wins', step: 2 } }, { id: 'eagle', name: 'High flyer', r: 2, how: { lvl: 45 } }, { id: 'rocket', name: 'To the moon', r: 2, how: { wch: 5 } },
@@ -5291,14 +5298,14 @@ function howOK(h, own) {
   if (!h) return true; own = own || {};
   if (h.lvl) return (own.level || 1) >= h.lvl;
   if (h.pts) return (own.pts || 0) >= h.pts;
-  if (h.ach) { const g = own.got && own.got[h.ach]; return g != null && g >= (h.step || 0); }
+  if (h.ach) { const at = (id, st) => { const g = own.got && own.got[id]; return g != null && g >= (st || 0); }; return at(h.ach, h.step) || !!(h.or && at(h.or[0], h.or[1])); } // or: the same reward earned at a game that has left the floor
   for (const k of ['streak', 'dch', 'wch', 'big', 'wins', 'games']) if (h[k] != null) return (own[k] || 0) >= h[k];
   return false;
 }
 const EMOTES = [
   { id: 'gg', name: 'GG', r: 0 }, { id: 'nice', name: 'Nice', r: 0 }, { id: 'fire', name: 'On fire', r: 0 }, { id: 'wow', name: 'Starstruck', r: 0 },
   { id: 'luck', name: 'Good luck', r: 0 }, { id: 'ouch', name: 'Heartbreak', r: 0 }, { id: 'lol', name: 'Cackle', r: 0, how: { lvl: 3 } }, { id: 'money', name: 'Take my money', r: 0, how: { lvl: 5 } },
-  { id: 'rain', name: 'Make it rain', r: 1, how: { lvl: 12 } }, { id: 'dice', name: 'Roll ’em', r: 1, how: { ach: 'craps-pass', step: 1 } },
+  { id: 'rain', name: 'Make it rain', r: 1, how: { lvl: 12 } }, { id: 'dice', name: 'Roll ’em', r: 1, how: { ach: 'slot-spin', step: 1, or: ['craps-pass', 1] } },
   { id: 'crown', name: 'Bow down', r: 2, how: { lvl: 25 } }, { id: 'rocket', name: 'Liftoff', r: 2, how: { wch: 3 } }, { id: 'dragon', name: 'Dragon roar', r: 2, how: { lvl: 40 } },
   { id: 'whale', name: 'Whale alert', r: 3, how: { big: 1e6 } }, { id: 'shock', name: 'Shocker', r: 3, how: { wins: 2500 } }, { id: 'jackpot', name: 'Jackpot', r: 3, how: { wch: 20 } }, { id: 'ice', name: 'Ice cold', r: 3, how: { lvl: 75 } },
   { id: 'champ', name: 'Champion', r: 4, how: { wch: 52 } }, { id: 'ggm', name: 'Mythic GG', r: 4, how: { lvl: 100 } },
@@ -7577,7 +7584,10 @@ function rwPreview(k, it, small) {
    Quality of life (Dec 5): recent hands with replays, money and win-rate graphs, accessibility, music
    ===================================================================== */
 // ---------- recent hands: every round you played at a table, kept with the save, replayed card by card ----------
-const HL_KEEP = ['card', 'reveal', 'settle', 'side', 'spin', 'roll', 'result', 'showdown', 'split', 'double', 'play', 'fold', 'point', 'insResult'];
+const HL_KEEP = ['card', 'reveal', 'settle', 'side', 'spin', 'roll', 'result', 'showdown', 'split', 'double', 'play', 'fold', 'point', 'insResult', 'mtn', 'step', 'cash'];
+const RP_BET = { ante: 'Main bet', blind: 'Blind', play: 'Play', trips: 'Trips', bad: 'Bad Beat', pp: 'Pair Plus', six: '6 Card Bonus', flush: 'Flush bonus', sf: 'Straight Flush bonus', ace: 'Ace High', fort: 'Fortune', mtn: 'Mountain bonus', p22: 'Push 22' };
+// what a hand is called when it is replayed
+const rpHand = (g, e) => { try { const p = e.ps; return g === 'uth' ? E.describe(p) : g === 'tcp' ? tcpName(p) : g === 'djw' ? djwName(p) : g === 'hcf' ? hcfShort(p) : g === 'pgp' ? `${pgName(p.H)} · ${pgLow(p.L)}` : ''; } catch (x) { return ''; } };
 const HandLog = {
   ev(v, e) {
     if (e.t === 'round') { v._rec = { game: v.game, at: Date.now(), name: (v.t && v.t.name) || GNM(v.game), names: {}, evs: [] }; for (const [pid, p] of v.players || []) v._rec.names[pid] = p.name; }
@@ -7597,12 +7607,12 @@ function openHistory() {
     after: el => el.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { const pane = b.closest('.tb'); replay(pane, L[+b.dataset.h]); }) }]);
 }
 function replay(pane, R) {
-  pane.innerHTML = `<div class="rph"><button class="btn-o sm" id="rp-back">← All hands</button><b>${GNM(R.game)}${R.name && R.name !== GNM(R.game) ? ' · ' + esc(R.name) : ''}</b><small>${new Date(R.at).toLocaleString()}</small></div><div class="rpt"></div><div class="rpres"></div><div class="row end"><button class="btn-o" id="rp-again">Replay again</button></div>`;
+  pane.innerHTML = `<div class="rph"><button class="btn-o sm" id="rp-back">← All hands</button><b>${GNM(R.game)}${R.name && R.name.replace(/'/g, '’') !== GNM(R.game).replace(/'/g, '’') ? ' · ' + esc(R.name) : ''}</b><small>${new Date(R.at).toLocaleString()}</small></div><div class="rpt"></div><div class="rpres"></div><div class="row end"><button class="btn-o" id="rp-again">Replay again</button></div>`;
   pane.querySelector('#rp-back').onclick = () => { closeModal(); openHistory(); };
   const run = async () => {
     const T = pane.querySelector('.rpt'), RS = pane.querySelector('.rpres'); T.innerHTML = ''; RS.innerHTML = ''; const token = replay.tok = {}, groups = {};
     const who = pid => pid === R.me ? 'You' : (R.names[pid] || 'Player');
-    const grp = (key, label, mine) => { if (groups[key]) return groups[key]; const g = h('div', 'rpg' + (mine ? ' mine' : '')); g.innerHTML = `<small>${esc(label)}</small><div class="rpc"></div><em></em>`; if (/dealer|banker/i.test(label)) T.prepend(g); else T.appendChild(g); return groups[key] = g; };
+    const grp = (key, label, mine) => { if (groups[key]) return groups[key]; const g = h('div', 'rpg' + (mine ? ' mine' : '')); g.innerHTML = `<small>${esc(label)}</small><div class="rpc"></div><em></em>`; if (/dealer|banker|mountain/i.test(label)) T.prepend(g); else T.appendChild(g); return groups[key] = g; };
     const total = g => { const cs = (g._c || []).filter(c => c != null); if (!cs.length) return; try { if (R.game === 'bj') { const t = E.bjTotal(cs).total; g.querySelector('em').textContent = cs.length === 2 && t === 21 && !g._s ? 'Blackjack' : t > 21 ? `${t} · bust` : t; } else if (R.game === 'bac') g.querySelector('em').textContent = E.bacTot(cs); } catch (x) { /* */ } };
     const put = (g, c) => { const el = h('span', 'rpcard' + (c == null ? ' back' : '')); el.innerHTML = c == null ? backSVG() : cardSVG(c); g.querySelector('.rpc').appendChild(el); (g._c = g._c || []).push(c); total(g); requestAnimationFrame(() => el.classList.add('in')); };
     const mine = e => e.pid === R.me || (e.spot != null && e.spot >= 0 && R.seats[e.spot] === R.me) || (e.seat != null && R.seats[e.seat] === R.me);
@@ -7615,13 +7625,15 @@ function replay(pane, R) {
         else if (e.to === 'seat' || e.seat != null) g = grp(`seat${e.seat}`, who(R.seats[e.seat]), R.seats[e.seat] === R.me); else continue;
         put(g, e.card); await wait(380);
       } else if (e.t === 'reveal') { const g = groups.d || grp('d', 'Dealer'), b = g.querySelector('.rpcard.back'), cs = e.cards || (e.card != null ? [e.card] : []);
-        if (b && cs.length === 1) { b.classList.remove('back'); b.innerHTML = cardSVG(cs[0]); const k = (g._c || []).indexOf(null); if (k >= 0) g._c[k] = cs[0]; total(g); } else for (const c of cs) put(g, c); await wait(420);
-      } else if (e.t === 'showdown' && e.hole && e.seat != null) { const g = groups['seat' + e.seat]; if (g) { g.querySelectorAll('.rpcard.back').forEach((b, j) => { if (e.hole[j] != null) { b.classList.remove('back'); b.innerHTML = cardSVG(e.hole[j]); } }); if (e.ps && E.describe) try { g.querySelector('em').textContent = E.describe(e.ps); } catch (x) { /* */ } } await wait(300);
+        const backs = [...g.querySelectorAll('.rpcard.back')]; if (backs.length > 1 && backs.length === cs.length) backs.forEach((q, j) => { q.classList.remove('back'); q.innerHTML = cardSVG(cs[j]); }); else if (b && cs.length === 1) { b.classList.remove('back'); b.innerHTML = cardSVG(cs[0]); const k = (g._c || []).indexOf(null); if (k >= 0) g._c[k] = cs[0]; total(g); } else for (const c of cs) put(g, c); await wait(420);
+      } else if (e.t === 'showdown' && e.hole && e.seat != null) { const g = groups['seat' + e.seat]; if (g) { g.querySelectorAll('.rpcard.back').forEach((b, j) => { if (e.hole[j] != null) { b.classList.remove('back'); b.innerHTML = cardSVG(e.hole[j]); } }); const nm = e.ps != null ? rpHand(R.game, e) : ''; if (nm) g.querySelector('em').textContent = nm; if (R.game === 'pgp' && e.ps) { const q = E.PG_PAIRS[e.ps.i], cs = g.querySelectorAll('.rpcard'); q.forEach(k => cs[k] && cs[k].classList.add('low')); } } await wait(300);
+      } else if (e.t === 'mtn') { put(grp('d', 'The Mountain'), e.card); await wait(e.rest ? 160 : 380);
+      } else if (e.t === 'step' || e.t === 'cash') { const g = groups['seat' + e.seat]; if (g) g.querySelector('em').textContent = e.t === 'cash' ? `Cashed out ${money(e.amount)}` : e.ok ? `${smX(e.val)} · ${money(e.amount)}` : 'Fell'; await wait(200);
       } else if (e.t === 'spin') { const g = grp('spin', 'The wheel'); g.querySelector('.rpc').innerHTML = `<span class="rn ${e.color} big">${e.label}</span>`; await wait(500);
       } else if (e.t === 'roll') { const g = grp('roll' + Object.keys(groups).length, 'The dice'); g.querySelector('.rpc').innerHTML = (e.dice || []).map(d => `<img class="rpdie" src="${ART['die-' + d]}" alt="${d}">`).join('') + `<b class="rptot">${e.total}</b>`; await wait(500);
       } else if (e.t === 'result' && e.win) { RS.insertAdjacentHTML('beforeend', `<p class="rpline">${e.win === 'tie' ? 'Tie' : e.win === 'player' ? 'Player wins' : 'Banker wins'} ${e.pt != null ? `${e.pt}–${e.bt}` : ''}</p>`); await wait(250);
-      } else if ((e.t === 'settle' || e.t === 'side') && mine(e)) { const bet = typeof e.bet === 'number' ? e.bet : null, ret = typeof e.ret === 'number' ? e.ret : null, lab = e.key || (typeof e.bet === 'string' ? e.bet : e.t === 'side' ? 'Side bet' : 'Bet');
-        RS.insertAdjacentHTML('beforeend', `<p class="rpline"><span>${esc(String(lab)).replace(/^\w/, c => c.toUpperCase())}</span><b>${esc(String(e.result || (e.win ? 'win' : 'lose')))}</b>${bet != null && ret != null ? `<em class="${ret - bet > 0 ? 'pos' : ret - bet < 0 ? 'neg' : ''}">${signed$(m2(ret - bet))}</em>` : ''}</p>`); await wait(160); }
+      } else if ((e.t === 'settle' || e.t === 'side') && mine(e)) { const bet = typeof e.bet === 'number' ? e.bet : typeof e.stake === 'number' ? e.stake : null, ret = typeof e.ret === 'number' ? e.ret : null, lab = e.key || (typeof e.bet === 'string' ? RP_BET[e.bet] || e.bet : e.t === 'side' ? 'Side bet' : 'Bet');
+        RS.insertAdjacentHTML('beforeend', `<p class="rpline"><span>${esc(String(lab)).replace(/^\w/, c => c.toUpperCase())}</span><b>${esc(String(e.result || (e.win ? 'win' : 'lose')))}</b>${bet != null && ret != null && Math.abs(ret - bet) > .004 ? `<em class="${ret - bet > 0 ? 'pos' : ret - bet < 0 ? 'neg' : ''}">${signed$(m2(ret - bet))}</em>` : ''}</p>`); await wait(160); }
     }
     RS.insertAdjacentHTML('beforeend', `<p class="rpfin ${R.net > 0 ? 'pos' : R.net < 0 ? 'neg' : ''}">Round result <b>${signed$(R.net)}</b>${R.bet ? ` <small>on ${money(R.bet)} bet</small>` : ''}</p>`);
   };
@@ -9577,6 +9589,8 @@ class BJView extends TableView {
 /* =====================================================================
    Ultimate Texas Hold'em table (5 seats, shared board)
    ===================================================================== */
+// The name of the game and its one rule, printed beside the dealer's cards, where no player's cards ever cover them
+const feltSign = ([x, y], name, rule) => name.map((t, i) => `<text x="${x}" y="${y + i * 27}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="23" fill="${GOLD}">${t}</text>`).join('') + rule.map((t, i) => `<text x="${x}" y="${y + name.length * 27 + i * 18}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="13.5" fill="rgba(255,248,225,.8)">${t}</text>`).join('');
 class UTHView extends TableView {
   betLines() {
     const i = this.seats.indexOf(this.me); if (i < 0) return []; const u = this.inRound() ? this.us[i] : null, b = this.bets[i];
@@ -9587,9 +9601,9 @@ class UTHView extends TableView {
     super(conn, snap); this.game = 'uth'; this.backCol = '#1f3f8f';
     this.us = Array(Host.SEATS).fill(null); this.board = []; this.dealer = [];
     this.LAY = {
-      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], board: [640, 300], gap: 112, title: [640, 398, 28], rule: [640, 422], pt1: [170, 262, 226, 168], pt2: [1110, 262, 226, 168], say: [640, 398],
+      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 176], board: [640, 317], gap: 112, title: [640, 398, 28], rule: [424, 146], pt1: [170, 262, 226, 168], pt2: [1110, 262, 226, 168], say: [640, 398],
         seats: [[1044, 604], [842, 640], [640, 660], [438, 640], [236, 604]], k: 1.14 },
-      P: { W: 600, H: 1300, felt: [16, 66, 584, 760, 300], shoe: [488, 120], disc: [92, 120], tray: [300, 92, 190], dealer: [300, 180], board: [300, 300], gap: 108, title: [300, 392, 22], rule: null, pt1: [152, 500, 256, 150], pt2: [448, 500, 256, 150], say: [300, 392],
+      P: { W: 600, H: 1300, felt: [16, 66, 584, 760, 300], shoe: [488, 120], disc: [92, 120], tray: [300, 92, 190], dealer: [300, 176], board: [300, 322], gap: 108, title: [300, 418, 22], rule: null, pt1: [152, 516, 256, 150], pt2: [448, 516, 256, 150], say: [300, 392],
         seats: [[536, 876], [418, 902], [300, 910], [182, 902], [64, 876]], k: 0.87 },
     };
   }
@@ -9642,8 +9656,7 @@ class UTHView extends TableView {
     const blindRows = [['Royal Flush', '500 to 1'], ['Straight Flush', '50 to 1'], ['Four of a Kind', '10 to 1'], ['Full House', '3 to 1'], ['Flush', '3 to 2'], ['Straight', '1 to 1'], ['All other', 'Push']];
     const tripRows = [['Royal Flush', tr(T[9])], ['Straight Flush', tr(T[8])], ['Four of a Kind', tr(T[7])], ['Full House', tr(T[6])], ['Flush', tr(T[5])], ['Straight', tr(T[4])], ['Three of a Kind', tr(T[3])]];
     let outlines = ''; for (let i = 0; i < 5; i++) { const p = this.cardXY('board', i); outlines += `<rect x="${p.x - CW / 2 - 3}" y="${p.y - CH / 2 - 3}" width="${CW + 6}" height="${CH + 6}" rx="9" fill="none" stroke="${GOLD}" stroke-opacity=".35" stroke-width="1.5"/>`; }
-    const print = `${outlines}<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">ULTIMATE TEXAS HOLD’EM</text>
-      ${L.rule ? `<text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="15" fill="rgba(255,248,225,.8)">Dealer needs a pair or better to qualify · Ante pushes if the dealer does not qualify</text>` : ''}
+    const print = `${outlines}${L.rule ? feltSign(L.rule, ['ULTIMATE', 'TEXAS HOLD’EM'], ['Dealer needs a pair or better.', 'If not, the Ante pushes']) : `<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">ULTIMATE TEXAS HOLD’EM</text>`}
       ${P && this._shift < -20 ? '' : table(L.pt1, 'BLIND PAYS', blindRows) + table(L.pt2, 'TRIPS PAYS', tripRows)}`;
     this.clothHost.innerHTML = clothSVG('uth', L, print, this.tier); this.placeFurniture(L);
     this.cl.forEach((c, i) => {
@@ -10504,7 +10517,7 @@ class TCPView extends TableView {
     super(conn, snap); this.game = 'tcp'; this.backCol = '#6a1b6e';
     this.us = Array(Host.SEATS).fill(null); this.dealer = [];
     this.LAY = {
-      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], gap: 112, title: [640, 378, 28], rule: [640, 402], pt1: [170, 262, 226, 168], pt2: [1110, 262, 226, 168], mid: [640, 296, 300, 100], say: [640, 340],
+      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], gap: 112, title: [640, 378, 28], rule: [381, 146], pt1: [170, 262, 226, 168], pt2: [1110, 262, 226, 168], mid: [640, 296, 300, 100], say: [640, 340],
         seats: [[1044, 604], [842, 640], [640, 660], [438, 640], [236, 604]], k: 1.14 },
       P: { W: 600, H: 1300, felt: [16, 66, 584, 760, 300], shoe: [488, 120], disc: [92, 120], tray: [300, 92, 190], dealer: [300, 180], gap: 108, title: [300, 392, 22], rule: [300, 414], pt1: [152, 520, 256, 150], pt2: [448, 520, 256, 150], mid: [300, 300, 300, 104], say: [300, 392],
         seats: [[536, 876], [418, 902], [300, 910], [182, 902], [64, 876]], k: 0.87 },
@@ -10563,8 +10576,8 @@ class TCPView extends TableView {
     const abRows = [['Straight Flush', '5 to 1'], ['Three of a Kind', '4 to 1'], ['Straight', '1 to 1']];
     const SX = E.SIX_TABLES[this.sixT].pays, sixRows = [[9, 'Royal Flush'], [8, 'Straight Flush'], [7, 'Four of a Kind'], [6, 'Full House'], [5, 'Flush'], [4, 'Straight'], [3, 'Three of a Kind']].map(([c, n]) => [n, SX[c].toLocaleString() + ' to 1']);
     let outlines = ''; for (let i = 0; i < 3; i++) { const p = this.cardXY('dealer', i); outlines += `<rect x="${p.x - CW / 2 - 3}" y="${p.y - CH / 2 - 3}" width="${CW + 6}" height="${CH + 6}" rx="9" fill="none" stroke="${GOLD}" stroke-opacity=".35" stroke-width="1.5"/>`; }
-    const print = `${outlines}<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">THREE CARD POKER</text>
-      <text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="${P ? 12.5 : 15}" fill="rgba(255,248,225,.8)">${P ? 'Dealer plays with Queen high or better' : 'Dealer plays with Queen high or better · If not, the Ante pays 1 to 1 and Play pushes'}</text>
+    const print = `${outlines}${P ? `<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">THREE CARD POKER</text>
+      <text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="12.5" fill="rgba(255,248,225,.8)">Dealer plays with Queen high or better</text>` : feltSign(L.rule, ['THREE CARD', 'POKER'], ['Dealer plays with', 'Queen high or better.', 'If not, Ante wins, Play pushes'])}
       ${P && this._shift < -20 ? '' : table(L.pt1, 'PAIR PLUS', ppRows) + table(L.pt2, six ? '6 CARD BONUS' : 'ANTE BONUS', six ? sixRows : abRows)}${six ? table(L.mid, 'ANTE BONUS', abRows) : ''}`;
     this.clothHost.innerHTML = clothSVG('tcp', L, print, this.tier); this.placeFurniture(L);
     this.cl.forEach((c, i) => {
@@ -14037,7 +14050,7 @@ class SMView extends OneBetView {
   constructor(conn, snap) {
     super(conn, snap, { game: 'smt', main: 'Climb', spot: 'CLIMB', sides: [['mtn', 'MTN<br>BONUS', 'Mountain bonus']] }); this.backCol = '#1d3f7a'; const L = this.LAY.L, P = this.LAY.P; this.tok = {}; this.camp = -1;
     Object.assign(L, { tray: [392, 92, 250], trail: [[392, 258], [516, 233], [640, 207], [764, 181], [888, 155]], base: [292, 340], peak: [1008, 112], title: [640, 356, 27], rule: [640, 381], pt1: [172, 292, 232, 224], csc: 1, tk: 32 });
-    Object.assign(P, { tray: [240, 92, 150], shoe: [398, 118], trail: [[80, 370], [190, 342], [300, 314], [410, 286], [520, 258]], base: [30, 452], peak: [534, 142], title: [330, 452, 21], rule: [330, 474], pt1: [300, 584, 286, 188], csc: .86, tk: 27 });
+    Object.assign(P, { tray: [240, 92, 150], shoe: [398, 118], trail: [[80, 370], [190, 342], [300, 314], [410, 286], [520, 258]], base: [30, 452], peak: [522, 152], title: [330, 452, 21], rule: [330, 474], pt1: [300, 584, 286, 188], csc: .86, tk: 27 });
   }
   extraBuild() { this.pinLayer = h('div', 'layer'); this.pinLayer.style.pointerEvents = 'none'; this.cardLayer.appendChild(this.pinLayer); this.ring = h('div', 'smring hidden'); this.cardLayer.appendChild(this.ring); }
   cardXY(to, i, seat) {
@@ -14050,7 +14063,7 @@ class SMView extends OneBetView {
     // the mountain: a ridge behind the camps, a dashed trail through them and a flag on top, printed in gold like the rest of the cloth
     const lift = P ? 66 : 80, [px, py] = L.peak, q = P ? .62 : 1, F = v => v.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L'), foot = T[0][1] + lift + (P ? 40 : 66);
     const trail = [[T[0][0] - (P ? 74 : 118), T[0][1] + lift + 12], ...T.map(([x, y]) => [x, y + lift])], up = []; trail.forEach(([x, y], i) => { up.push([x, y]); const n = trail[i + 1]; if (n) up.push([x + (n[0] - x) * .3, y + (n[1] - y) * .1 + 4 * q], [x + (n[0] - x) * .52, y + (n[1] - y) * .74], [x + (n[0] - x) * .74, y + (n[1] - y) * .8 + 3 * q]); });
-    const last = trail[5], wall = P ? [[last[0] + 34, last[1] - 10], [last[0] + 44, last[1] - 60], [px + 20, py + 66], [px + 7, py + 22]] : [[last[0] + 52, last[1] - 14], [last[0] + 66, last[1] - 58], [px - 40, py + 62], [px - 24, py + 34], [px - 9, py + 20]], down = P ? [[px + 14, py + 24], [px + 26, py + 18], [px + 60, py + 90]] : [[px + 20, py + 34], [px + 34, py + 28], [px + 66, py + 84], [px + 86, py + 78], [px + 124, py + 138], [px + 148, py + 132], [px + 196, py + 206], [px + 236, py + 232]];
+    const last = trail[5]; if (P) while (up[up.length - 1][0] > 468) up.pop(); /* upright, the last card lies in front of the peak itself */ const wall = P ? [[466, 322], [470, 276], [482, 262], [488, 222], [501, 206], [px - 9, py + 24]] : [[last[0] + 52, last[1] - 14], [last[0] + 66, last[1] - 58], [px - 40, py + 62], [px - 24, py + 34], [px - 9, py + 20]], down = P ? [[px + 11, py + 22], [px + 20, py + 18], [px + 34, py + 56], [px + 44, py + 52], [px + 66, py + 118]] : [[px + 20, py + 34], [px + 34, py + 28], [px + 66, py + 84], [px + 86, py + 78], [px + 124, py + 138], [px + 148, py + 132], [px + 196, py + 206], [px + 236, py + 232]];
     const crest = [...up, ...wall, [px, py], ...down], end = down[down.length - 1], spine = P ? [[px, py], [px + 8, py + 40], [px - 4, py + 74], [px + 14, py + 120], [px + 4, py + 170]] : [[px, py], [px - 6, py + 52], [px + 18, py + 96], [px + 2, py + 150], [px + 30, py + 214], [px + 14, foot]];
     const id = 'sm' + (P ? 'p' : 'l'), mtn = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${GOLD}" stop-opacity=".34"/><stop offset="1" stop-color="${GOLD}" stop-opacity="0"/></linearGradient><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".34"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs>
       <path d="M${F(crest)}L${end[0]} ${foot}L${trail[0][0]} ${foot}Z" fill="url(#${id})"/>${P ? '' : `<path d="M${F([...spine, [end[0], foot], ...down.slice().reverse()])}Z" fill="url(#${id}s)"/>`}<path d="M${F(crest)}" fill="none" stroke="${GOLD}" stroke-opacity=".75" stroke-width="1.7" stroke-linejoin="round"/>${P ? '' : `<path d="M${F(spine)}" fill="none" stroke="${GOLD}" stroke-opacity=".3" stroke-width="1.2" stroke-linejoin="round"/>`}
@@ -14058,7 +14071,7 @@ class SMView extends OneBetView {
       <path d="M${px} ${py}L${F((P ? [[7, 12], [14, 24], [8, 22], [4, 32], [-2, 23], [-6, 30], [-4, 14]] : [[10, 18], [20, 34], [30, 31], [38, 42], [27, 41], [20, 54], [10, 42], [3, 56], [-6, 41], [-15, 50], [-20, 36], [-9, 20]]).map(([x, y]) => [px + x, py + y]))}Z" fill="#fff" fill-opacity=".62"/>
       <g><path d="M${px} ${py + 2}V${py - 38 * q}" stroke="${GOLD}" stroke-width="2.2" stroke-linecap="round"/><path d="M${px + 1} ${py - 38 * q}q${12 * q} -4 ${15 * q} 2t${15 * q} 1l${-7 * q} ${8 * q}l${7 * q} ${7 * q}q${-9 * q} 3 ${-15 * q} -1t${-15 * q} 1Z" fill="#d3202f" stroke="${GOLD}" stroke-width=".8"/></g>
       <path d="M${F(trail.map(([x, y]) => [x, y - 6]))}${P ? '' : `L${last[0] + 58} ${last[1] - 30}L${px - 34} ${py + 74}L${px - 6} ${py + 34}`}" fill="none" stroke="#fff" stroke-opacity=".42" stroke-width="2.2" stroke-dasharray="1 7" stroke-linecap="round"/>`;
-    const slots = T.map(([x, y], i) => `<rect x="${x - cw / 2 - 3}" y="${y - chh / 2 - 3}" width="${cw + 6}" height="${chh + 6}" rx="9" fill="rgba(0,0,0,.24)" stroke="${GOLD}" stroke-opacity="${i === 4 ? .95 : .5}" stroke-width="1.6"/><text x="${x}" y="${y - 5}" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="600" letter-spacing="1.5" font-size="${P ? 12 : 14}" fill="${GOLD}" fill-opacity=".8">${i === 4 ? 'SUMMIT' : 'CAMP'}</text><text x="${x}" y="${y + (P ? 20 : 24)}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${P ? 22 : 27}" fill="${GOLD}" fill-opacity=".8">${i === 4 ? '⚑' : i + 1}</text>`).join('');
+    const slots = T.map(([x, y], i) => `<rect x="${x - cw / 2 - 3}" y="${y - chh / 2 - 3}" width="${cw + 6}" height="${chh + 6}" rx="9" fill="${P && i === 4 ? 'rgba(10,30,58,.86)' : 'rgba(0,0,0,.24)'}" stroke="${GOLD}" stroke-opacity="${i === 4 ? .95 : .5}" stroke-width="1.6"/><text x="${x}" y="${y - 5}" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="600" letter-spacing="1.5" font-size="${P ? 12 : 14}" fill="${GOLD}" fill-opacity=".8">${i === 4 ? 'SUMMIT' : 'CAMP'}</text><text x="${x}" y="${y + (P ? 20 : 24)}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${P ? 22 : 27}" fill="${GOLD}" fill-opacity=".8">${i === 4 ? '⚑' : i + 1}</text>`).join('');
     const rows = [['Royal flush', Y[9]], ['Straight flush', Y[8]], ['Four of a kind', Y[7]], ['Full house', Y[6]], ['Flush', Y[5]], ['Straight', Y[4]], ['Three of a kind', Y[3]], ['Two pairs', Y[2]], ['Jacks or better', Y[1]]].map(([a, b]) => [a, f(b)]);
     const print = `${mtn}${slots}<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">SUMMIT STUD</text><text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="${P ? 12.5 : 15}" fill="rgba(255,248,225,.8)">${P ? 'Match or beat the Mountain, or cash out' : 'High road: the Mountain’s rank or higher · Low road: its rank or lower · Or cash out'}</text>${P && this._shift < -20 ? '' : tb(L.pt1, 'MOUNTAIN BONUS', rows, P ? 13 : 14.5)}`;
     this.clothHost.innerHTML = clothSVG('smt', L, print, this.tier); this.placeFurniture(L); this.seatLayout(); pos(this.dLbl, P ? 300 : 1096, P ? L.trail[4][1] - 92 : 250); this.dLbl.style.transform = 'translate(-50%,-50%)'; this.placeRing(); for (const i in this.tok) this.pinTo(+i, false);
@@ -15326,7 +15339,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash && OPEN(g)) || null;

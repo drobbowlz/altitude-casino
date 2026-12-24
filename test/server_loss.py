@@ -68,7 +68,7 @@ async def main():
             ok(abs(at - start[n]) < 0.01 and es is None, f'{n}: every chip came back ({at} of {start[n]}; the spin in progress was called off), nothing left in escrow')
 
         # --- server down: Leave works anyway ---
-        await d.click('[data-mode="multi"]'); await d.wait_for_timeout(300); await d.click('[data-host="bac"]'); await d.wait_for_timeout(200)
+        await d.click('[data-mode="multi"]'); await d.wait_for_timeout(300); await d.click('[data-host="pgp"]'); await d.wait_for_timeout(200)
         await d.click('#su-sit'); await d.wait_for_timeout(1500)
         if await d.locator('#bc-amt').count(): await d.fill('#bc-amt', '500'); await d.click('#bc-go'); await d.wait_for_timeout(1500)
         w0 = (await worth(d))[0] + (await d.evaluate(f'{G}.myChips()'))

@@ -98,7 +98,7 @@ async def main(shots):
         pg = await b.new_page(viewport={'width': 1440, 'height': 900}); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage['altcasino.wallet'] = '40000'; localStorage['altcasino.settings'] = JSON.stringify({speed: 0.25})")
         await pg.reload(); await pg.wait_for_timeout(1200)
-        n = await pg.locator('.tile [data-play]').count(); ok(n == 13, f'the floor shows {n} games')
+        n = await pg.locator('.tile [data-play]').count(); ok(n == 20, f'the floor shows {n} games')
         if shots: await pg.screenshot(path='/tmp/ng-lobby.png', full_page=True)
         closed = await pg.evaluate('Engine.PROG.closed')
         if 'bac' not in closed:

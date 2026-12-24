@@ -530,7 +530,10 @@ function rwPreview(k, it, small) {
    Quality of life (Dec 5): recent hands with replays, money and win-rate graphs, accessibility, music
    ===================================================================== */
 // ---------- recent hands: every round you played at a table, kept with the save, replayed card by card ----------
-const HL_KEEP = ['card', 'reveal', 'settle', 'side', 'spin', 'roll', 'result', 'showdown', 'split', 'double', 'play', 'fold', 'point', 'insResult'];
+const HL_KEEP = ['card', 'reveal', 'settle', 'side', 'spin', 'roll', 'result', 'showdown', 'split', 'double', 'play', 'fold', 'point', 'insResult', 'mtn', 'step', 'cash'];
+const RP_BET = { ante: 'Main bet', blind: 'Blind', play: 'Play', trips: 'Trips', bad: 'Bad Beat', pp: 'Pair Plus', six: '6 Card Bonus', flush: 'Flush bonus', sf: 'Straight Flush bonus', ace: 'Ace High', fort: 'Fortune', mtn: 'Mountain bonus', p22: 'Push 22' };
+// what a hand is called when it is replayed
+const rpHand = (g, e) => { try { const p = e.ps; return g === 'uth' ? E.describe(p) : g === 'tcp' ? tcpName(p) : g === 'djw' ? djwName(p) : g === 'hcf' ? hcfShort(p) : g === 'pgp' ? `${pgName(p.H)} · ${pgLow(p.L)}` : ''; } catch (x) { return ''; } };
 const HandLog = {
   ev(v, e) {
     if (e.t === 'round') { v._rec = { game: v.game, at: Date.now(), name: (v.t && v.t.name) || GNM(v.game), names: {}, evs: [] }; for (const [pid, p] of v.players || []) v._rec.names[pid] = p.name; }
@@ -550,12 +553,12 @@ function openHistory() {
     after: el => el.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { const pane = b.closest('.tb'); replay(pane, L[+b.dataset.h]); }) }]);
 }
 function replay(pane, R) {
-  pane.innerHTML = `<div class="rph"><button class="btn-o sm" id="rp-back">← All hands</button><b>${GNM(R.game)}${R.name && R.name !== GNM(R.game) ? ' · ' + esc(R.name) : ''}</b><small>${new Date(R.at).toLocaleString()}</small></div><div class="rpt"></div><div class="rpres"></div><div class="row end"><button class="btn-o" id="rp-again">Replay again</button></div>`;
+  pane.innerHTML = `<div class="rph"><button class="btn-o sm" id="rp-back">← All hands</button><b>${GNM(R.game)}${R.name && R.name.replace(/'/g, '’') !== GNM(R.game).replace(/'/g, '’') ? ' · ' + esc(R.name) : ''}</b><small>${new Date(R.at).toLocaleString()}</small></div><div class="rpt"></div><div class="rpres"></div><div class="row end"><button class="btn-o" id="rp-again">Replay again</button></div>`;
   pane.querySelector('#rp-back').onclick = () => { closeModal(); openHistory(); };
   const run = async () => {
     const T = pane.querySelector('.rpt'), RS = pane.querySelector('.rpres'); T.innerHTML = ''; RS.innerHTML = ''; const token = replay.tok = {}, groups = {};
     const who = pid => pid === R.me ? 'You' : (R.names[pid] || 'Player');
-    const grp = (key, label, mine) => { if (groups[key]) return groups[key]; const g = h('div', 'rpg' + (mine ? ' mine' : '')); g.innerHTML = `<small>${esc(label)}</small><div class="rpc"></div><em></em>`; if (/dealer|banker/i.test(label)) T.prepend(g); else T.appendChild(g); return groups[key] = g; };
+    const grp = (key, label, mine) => { if (groups[key]) return groups[key]; const g = h('div', 'rpg' + (mine ? ' mine' : '')); g.innerHTML = `<small>${esc(label)}</small><div class="rpc"></div><em></em>`; if (/dealer|banker|mountain/i.test(label)) T.prepend(g); else T.appendChild(g); return groups[key] = g; };
     const total = g => { const cs = (g._c || []).filter(c => c != null); if (!cs.length) return; try { if (R.game === 'bj') { const t = E.bjTotal(cs).total; g.querySelector('em').textContent = cs.length === 2 && t === 21 && !g._s ? 'Blackjack' : t > 21 ? `${t} · bust` : t; } else if (R.game === 'bac') g.querySelector('em').textContent = E.bacTot(cs); } catch (x) { /* */ } };
     const put = (g, c) => { const el = h('span', 'rpcard' + (c == null ? ' back' : '')); el.innerHTML = c == null ? backSVG() : cardSVG(c); g.querySelector('.rpc').appendChild(el); (g._c = g._c || []).push(c); total(g); requestAnimationFrame(() => el.classList.add('in')); };
     const mine = e => e.pid === R.me || (e.spot != null && e.spot >= 0 && R.seats[e.spot] === R.me) || (e.seat != null && R.seats[e.seat] === R.me);
@@ -568,13 +571,15 @@ function replay(pane, R) {
         else if (e.to === 'seat' || e.seat != null) g = grp(`seat${e.seat}`, who(R.seats[e.seat]), R.seats[e.seat] === R.me); else continue;
         put(g, e.card); await wait(380);
       } else if (e.t === 'reveal') { const g = groups.d || grp('d', 'Dealer'), b = g.querySelector('.rpcard.back'), cs = e.cards || (e.card != null ? [e.card] : []);
-        if (b && cs.length === 1) { b.classList.remove('back'); b.innerHTML = cardSVG(cs[0]); const k = (g._c || []).indexOf(null); if (k >= 0) g._c[k] = cs[0]; total(g); } else for (const c of cs) put(g, c); await wait(420);
-      } else if (e.t === 'showdown' && e.hole && e.seat != null) { const g = groups['seat' + e.seat]; if (g) { g.querySelectorAll('.rpcard.back').forEach((b, j) => { if (e.hole[j] != null) { b.classList.remove('back'); b.innerHTML = cardSVG(e.hole[j]); } }); if (e.ps && E.describe) try { g.querySelector('em').textContent = E.describe(e.ps); } catch (x) { /* */ } } await wait(300);
+        const backs = [...g.querySelectorAll('.rpcard.back')]; if (backs.length > 1 && backs.length === cs.length) backs.forEach((q, j) => { q.classList.remove('back'); q.innerHTML = cardSVG(cs[j]); }); else if (b && cs.length === 1) { b.classList.remove('back'); b.innerHTML = cardSVG(cs[0]); const k = (g._c || []).indexOf(null); if (k >= 0) g._c[k] = cs[0]; total(g); } else for (const c of cs) put(g, c); await wait(420);
+      } else if (e.t === 'showdown' && e.hole && e.seat != null) { const g = groups['seat' + e.seat]; if (g) { g.querySelectorAll('.rpcard.back').forEach((b, j) => { if (e.hole[j] != null) { b.classList.remove('back'); b.innerHTML = cardSVG(e.hole[j]); } }); const nm = e.ps != null ? rpHand(R.game, e) : ''; if (nm) g.querySelector('em').textContent = nm; if (R.game === 'pgp' && e.ps) { const q = E.PG_PAIRS[e.ps.i], cs = g.querySelectorAll('.rpcard'); q.forEach(k => cs[k] && cs[k].classList.add('low')); } } await wait(300);
+      } else if (e.t === 'mtn') { put(grp('d', 'The Mountain'), e.card); await wait(e.rest ? 160 : 380);
+      } else if (e.t === 'step' || e.t === 'cash') { const g = groups['seat' + e.seat]; if (g) g.querySelector('em').textContent = e.t === 'cash' ? `Cashed out ${money(e.amount)}` : e.ok ? `${smX(e.val)} · ${money(e.amount)}` : 'Fell'; await wait(200);
       } else if (e.t === 'spin') { const g = grp('spin', 'The wheel'); g.querySelector('.rpc').innerHTML = `<span class="rn ${e.color} big">${e.label}</span>`; await wait(500);
       } else if (e.t === 'roll') { const g = grp('roll' + Object.keys(groups).length, 'The dice'); g.querySelector('.rpc').innerHTML = (e.dice || []).map(d => `<img class="rpdie" src="${ART['die-' + d]}" alt="${d}">`).join('') + `<b class="rptot">${e.total}</b>`; await wait(500);
       } else if (e.t === 'result' && e.win) { RS.insertAdjacentHTML('beforeend', `<p class="rpline">${e.win === 'tie' ? 'Tie' : e.win === 'player' ? 'Player wins' : 'Banker wins'} ${e.pt != null ? `${e.pt}–${e.bt}` : ''}</p>`); await wait(250);
-      } else if ((e.t === 'settle' || e.t === 'side') && mine(e)) { const bet = typeof e.bet === 'number' ? e.bet : null, ret = typeof e.ret === 'number' ? e.ret : null, lab = e.key || (typeof e.bet === 'string' ? e.bet : e.t === 'side' ? 'Side bet' : 'Bet');
-        RS.insertAdjacentHTML('beforeend', `<p class="rpline"><span>${esc(String(lab)).replace(/^\w/, c => c.toUpperCase())}</span><b>${esc(String(e.result || (e.win ? 'win' : 'lose')))}</b>${bet != null && ret != null ? `<em class="${ret - bet > 0 ? 'pos' : ret - bet < 0 ? 'neg' : ''}">${signed$(m2(ret - bet))}</em>` : ''}</p>`); await wait(160); }
+      } else if ((e.t === 'settle' || e.t === 'side') && mine(e)) { const bet = typeof e.bet === 'number' ? e.bet : typeof e.stake === 'number' ? e.stake : null, ret = typeof e.ret === 'number' ? e.ret : null, lab = e.key || (typeof e.bet === 'string' ? RP_BET[e.bet] || e.bet : e.t === 'side' ? 'Side bet' : 'Bet');
+        RS.insertAdjacentHTML('beforeend', `<p class="rpline"><span>${esc(String(lab)).replace(/^\w/, c => c.toUpperCase())}</span><b>${esc(String(e.result || (e.win ? 'win' : 'lose')))}</b>${bet != null && ret != null && Math.abs(ret - bet) > .004 ? `<em class="${ret - bet > 0 ? 'pos' : ret - bet < 0 ? 'neg' : ''}">${signed$(m2(ret - bet))}</em>` : ''}</p>`); await wait(160); }
     }
     RS.insertAdjacentHTML('beforeend', `<p class="rpfin ${R.net > 0 ? 'pos' : R.net < 0 ? 'neg' : ''}">Round result <b>${signed$(R.net)}</b>${R.bet ? ` <small>on ${money(R.bet)} bet</small>` : ''}</p>`);
   };
@@ -2530,6 +2535,8 @@ class BJView extends TableView {
 /* =====================================================================
    Ultimate Texas Hold'em table (5 seats, shared board)
    ===================================================================== */
+// The name of the game and its one rule, printed beside the dealer's cards, where no player's cards ever cover them
+const feltSign = ([x, y], name, rule) => name.map((t, i) => `<text x="${x}" y="${y + i * 27}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="23" fill="${GOLD}">${t}</text>`).join('') + rule.map((t, i) => `<text x="${x}" y="${y + name.length * 27 + i * 18}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="13.5" fill="rgba(255,248,225,.8)">${t}</text>`).join('');
 class UTHView extends TableView {
   betLines() {
     const i = this.seats.indexOf(this.me); if (i < 0) return []; const u = this.inRound() ? this.us[i] : null, b = this.bets[i];
@@ -2540,9 +2547,9 @@ class UTHView extends TableView {
     super(conn, snap); this.game = 'uth'; this.backCol = '#1f3f8f';
     this.us = Array(Host.SEATS).fill(null); this.board = []; this.dealer = [];
     this.LAY = {
-      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], board: [640, 300], gap: 112, title: [640, 398, 28], rule: [640, 422], pt1: [170, 262, 226, 168], pt2: [1110, 262, 226, 168], say: [640, 398],
+      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 176], board: [640, 317], gap: 112, title: [640, 398, 28], rule: [424, 146], pt1: [170, 262, 226, 168], pt2: [1110, 262, 226, 168], say: [640, 398],
         seats: [[1044, 604], [842, 640], [640, 660], [438, 640], [236, 604]], k: 1.14 },
-      P: { W: 600, H: 1300, felt: [16, 66, 584, 760, 300], shoe: [488, 120], disc: [92, 120], tray: [300, 92, 190], dealer: [300, 180], board: [300, 300], gap: 108, title: [300, 392, 22], rule: null, pt1: [152, 500, 256, 150], pt2: [448, 500, 256, 150], say: [300, 392],
+      P: { W: 600, H: 1300, felt: [16, 66, 584, 760, 300], shoe: [488, 120], disc: [92, 120], tray: [300, 92, 190], dealer: [300, 176], board: [300, 322], gap: 108, title: [300, 418, 22], rule: null, pt1: [152, 516, 256, 150], pt2: [448, 516, 256, 150], say: [300, 392],
         seats: [[536, 876], [418, 902], [300, 910], [182, 902], [64, 876]], k: 0.87 },
     };
   }
@@ -2595,8 +2602,7 @@ class UTHView extends TableView {
     const blindRows = [['Royal Flush', '500 to 1'], ['Straight Flush', '50 to 1'], ['Four of a Kind', '10 to 1'], ['Full House', '3 to 1'], ['Flush', '3 to 2'], ['Straight', '1 to 1'], ['All other', 'Push']];
     const tripRows = [['Royal Flush', tr(T[9])], ['Straight Flush', tr(T[8])], ['Four of a Kind', tr(T[7])], ['Full House', tr(T[6])], ['Flush', tr(T[5])], ['Straight', tr(T[4])], ['Three of a Kind', tr(T[3])]];
     let outlines = ''; for (let i = 0; i < 5; i++) { const p = this.cardXY('board', i); outlines += `<rect x="${p.x - CW / 2 - 3}" y="${p.y - CH / 2 - 3}" width="${CW + 6}" height="${CH + 6}" rx="9" fill="none" stroke="${GOLD}" stroke-opacity=".35" stroke-width="1.5"/>`; }
-    const print = `${outlines}<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">ULTIMATE TEXAS HOLD’EM</text>
-      ${L.rule ? `<text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="15" fill="rgba(255,248,225,.8)">Dealer needs a pair or better to qualify · Ante pushes if the dealer does not qualify</text>` : ''}
+    const print = `${outlines}${L.rule ? feltSign(L.rule, ['ULTIMATE', 'TEXAS HOLD’EM'], ['Dealer needs a pair or better.', 'If not, the Ante pushes']) : `<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">ULTIMATE TEXAS HOLD’EM</text>`}
       ${P && this._shift < -20 ? '' : table(L.pt1, 'BLIND PAYS', blindRows) + table(L.pt2, 'TRIPS PAYS', tripRows)}`;
     this.clothHost.innerHTML = clothSVG('uth', L, print, this.tier); this.placeFurniture(L);
     this.cl.forEach((c, i) => {
@@ -3457,7 +3463,7 @@ class TCPView extends TableView {
     super(conn, snap); this.game = 'tcp'; this.backCol = '#6a1b6e';
     this.us = Array(Host.SEATS).fill(null); this.dealer = [];
     this.LAY = {
-      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], gap: 112, title: [640, 378, 28], rule: [640, 402], pt1: [170, 262, 226, 168], pt2: [1110, 262, 226, 168], mid: [640, 296, 300, 100], say: [640, 340],
+      L: { W: 1280, H: 975, felt: [40, 66, 1240, 360, 490], shoe: [1130, 118], disc: [150, 118], tray: [640, 92, 300], dealer: [640, 180], gap: 112, title: [640, 378, 28], rule: [381, 146], pt1: [170, 262, 226, 168], pt2: [1110, 262, 226, 168], mid: [640, 296, 300, 100], say: [640, 340],
         seats: [[1044, 604], [842, 640], [640, 660], [438, 640], [236, 604]], k: 1.14 },
       P: { W: 600, H: 1300, felt: [16, 66, 584, 760, 300], shoe: [488, 120], disc: [92, 120], tray: [300, 92, 190], dealer: [300, 180], gap: 108, title: [300, 392, 22], rule: [300, 414], pt1: [152, 520, 256, 150], pt2: [448, 520, 256, 150], mid: [300, 300, 300, 104], say: [300, 392],
         seats: [[536, 876], [418, 902], [300, 910], [182, 902], [64, 876]], k: 0.87 },
@@ -3516,8 +3522,8 @@ class TCPView extends TableView {
     const abRows = [['Straight Flush', '5 to 1'], ['Three of a Kind', '4 to 1'], ['Straight', '1 to 1']];
     const SX = E.SIX_TABLES[this.sixT].pays, sixRows = [[9, 'Royal Flush'], [8, 'Straight Flush'], [7, 'Four of a Kind'], [6, 'Full House'], [5, 'Flush'], [4, 'Straight'], [3, 'Three of a Kind']].map(([c, n]) => [n, SX[c].toLocaleString() + ' to 1']);
     let outlines = ''; for (let i = 0; i < 3; i++) { const p = this.cardXY('dealer', i); outlines += `<rect x="${p.x - CW / 2 - 3}" y="${p.y - CH / 2 - 3}" width="${CW + 6}" height="${CH + 6}" rx="9" fill="none" stroke="${GOLD}" stroke-opacity=".35" stroke-width="1.5"/>`; }
-    const print = `${outlines}<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">THREE CARD POKER</text>
-      <text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="${P ? 12.5 : 15}" fill="rgba(255,248,225,.8)">${P ? 'Dealer plays with Queen high or better' : 'Dealer plays with Queen high or better · If not, the Ante pays 1 to 1 and Play pushes'}</text>
+    const print = `${outlines}${P ? `<text x="${L.title[0]}" y="${L.title[1]}" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${L.title[2]}" fill="${GOLD}">THREE CARD POKER</text>
+      <text x="${L.rule[0]}" y="${L.rule[1]}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="12.5" fill="rgba(255,248,225,.8)">Dealer plays with Queen high or better</text>` : feltSign(L.rule, ['THREE CARD', 'POKER'], ['Dealer plays with', 'Queen high or better.', 'If not, Ante wins, Play pushes'])}
       ${P && this._shift < -20 ? '' : table(L.pt1, 'PAIR PLUS', ppRows) + table(L.pt2, six ? '6 CARD BONUS' : 'ANTE BONUS', six ? sixRows : abRows)}${six ? table(L.mid, 'ANTE BONUS', abRows) : ''}`;
     this.clothHost.innerHTML = clothSVG('tcp', L, print, this.tier); this.placeFurniture(L);
     this.cl.forEach((c, i) => {
@@ -6815,7 +6821,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
+window.__casino = { PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash && OPEN(g)) || null;

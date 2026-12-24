@@ -1,7 +1,8 @@
 // Clay characters for the art studio: shapes described as distances ("how far is this point from the surface"), melted together with soft
 // joins and turned into one smooth skin, like a modelled figure. Used for Big Bad Blowdown (the wolf, the three pigs). Only needs three.js.
 import * as THREE from 'three';
-const { min, max, abs, hypot, sqrt } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, t) => a + (b - a) * t;
+const { min, max, abs, hypot, sqrt } = Math;
+export const clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, t) => a + (b - a) * t;
 export const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25; }, smax = (a, b, k) => -smin(-a, -b, k);
 // ---------- shapes ----------
 export const ball = (x, y, z, r) => (px, py, pz) => hypot(px - x, py - y, pz - z) - r;
@@ -33,12 +34,12 @@ export function skin(f, lo, hi, res, colour) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); return g;
 }
 // ---------- materials and small parts ----------
-const C = h => new THREE.Color(h);
-const clay = (o = {}) => new THREE.MeshPhysicalMaterial(Object.assign({ color: '#ffffff', roughness: .55, clearcoat: .18, clearcoatRoughness: .5, sheen: .5, sheenRoughness: .5, sheenColor: C('#ffe6d8') }, o));
-const gloss = (c, o = {}) => new THREE.MeshPhysicalMaterial(Object.assign({ color: c, roughness: .16, clearcoat: 1, clearcoatRoughness: .06 }, o));
-const mesh = (g, m, to) => { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; to.add(q); return q; };
+export const C = h => new THREE.Color(h);
+export const clay = (o = {}) => new THREE.MeshPhysicalMaterial(Object.assign({ color: '#ffffff', roughness: .55, clearcoat: .18, clearcoatRoughness: .5, sheen: .5, sheenRoughness: .5, sheenColor: C('#ffe6d8') }, o));
+export const gloss = (c, o = {}) => new THREE.MeshPhysicalMaterial(Object.assign({ color: c, roughness: .16, clearcoat: 1, clearcoatRoughness: .06 }, o));
+export const mesh = (g, m, to) => { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; to.add(q); return q; };
 // an eye: a glossy ball with a painted iris that looks at (dx, dy), and a lid of skin that closes over it
-function eye(to, x, y, z, r, o) {
+export function eye(to, x, y, z, r, o) {
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const g = cv.getContext('2d'); g.fillStyle = o.white || '#fffdf6'; g.fillRect(0, 0, 1024, 512); const R = o.iris * 163, ix = 256, iy = 256; // u = .25 faces +z on a three.js sphere turned by -90°
   const q = g.createRadialGradient(ix, iy, R * .2, ix, iy, R); q.addColorStop(0, o.c1); q.addColorStop(.72, o.c2); q.addColorStop(1, o.c3); g.fillStyle = q; g.beginPath(); g.arc(ix, iy, R, 0, 7); g.fill(); g.fillStyle = '#0a0608'; g.beginPath(); g.arc(ix, iy, R * (o.pupil || .5), 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.arc(ix - R * .32, iy - R * .36, R * .24, 0, 7); g.fill(); g.beginPath(); g.arc(ix + R * .34, iy + R * .3, R * .1, 0, 7); g.fill();
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const b = mesh(new THREE.SphereGeometry(r, 64, 48), new THREE.MeshPhysicalMaterial({ map: t, roughness: .1, clearcoat: 1, clearcoatRoughness: .03 }), to); b.position.set(x, y, z); b.rotation.set(-(o.dy || 0), -Math.PI / 2 + Math.PI / 2 + (o.dx || 0), 0, 'YXZ'); b.rotation.y += 0; b.userData.eye = 1;

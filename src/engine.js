@@ -1447,6 +1447,192 @@ class DJWTable {
   }
 }
 
+/* ---------- High Card Flush ----------
+   Seven cards each, and only your longest run of one suit counts: more cards of a suit always beat fewer, and equal lengths compare from the
+   highest card down. Ante, look, then raise or fold: 1× the Ante with up to four of a suit, up to 2× with five, up to 3× with six or seven.
+   The dealer needs three of a suit, nine high, to qualify. If not, the Ante pays even money and the raise pushes. A tie pushes both.
+   Two side bets, settled whatever happens to the hand: the Flush bonus pays by how many of one suit you hold, the Straight Flush bonus by your
+   longest straight flush. Every edge here is counted exactly over the 133,784,560 hands; the main game is a 150-million-hand simulation
+   (test/hcflush.js). Sources: the game's own rules as published by state regulators, and Wizard of Odds (strategy: raise on T-8-6 or better). */
+const HCF_FLUSH = { 7: 300, 6: 100, 5: 10, 4: 1 }, HCF_SF = { 7: 8000, 6: 1000, 5: 100, 4: 60, 3: 7 };
+const HCF_EDGE = { ante: 2.70, flush: 7.81, sf: 13.09 }, HCF_DEFAULT = { min: 10, max: 1000 };
+function hcfEval(cards) { // {n: cards in the flush, ranks high to low, suit, score, sf: longest straight flush}
+  let best = null, sf = 0; for (let s = 0; s < 4; s++) { const rs = cards.filter(c => suitOf(c) === s).map(rankOf).sort((a, b) => b - a); if (!rs.length) continue; let score = rs.length; for (let i = 0; i < 7; i++) score = score * 14 + (rs[i] == null ? 0 : rs[i] + 1); if (!best || score > best.score) best = { n: rs.length, ranks: rs, suit: s, score };
+    const set = new Set(rs); if (set.has(12)) set.add(-1); for (const r of set) { let k = 0; while (set.has(r + k)) k++; if (k > sf) sf = k; } }
+  best.sf = Math.min(7, sf); return best;
+}
+const hcfQualifies = h => h.n > 3 || h.n === 3 && h.ranks[0] >= 7;
+const hcfMax = h => h.n >= 6 ? 3 : h.n === 5 ? 2 : 1;
+function hcfShouldPlay(h) { if (h.n > 3) return true; if (h.n < 3) return false; const [a, b, c] = h.ranks; return a > 8 || a === 8 && (b > 6 || b === 6 && c >= 4); }
+function hcfSettle(s, ps, ds) { const o = { ante: 0, play: 0, flush: 0, sf: 0 }, cmp = ps.score > ds.score ? 1 : ps.score < ds.score ? -1 : 0, qual = hcfQualifies(ds);
+  if (!s.folded && s.ante) { if (!qual) { o.ante = s.ante * 2; o.play = s.play; } else if (cmp > 0) { o.ante = s.ante * 2; o.play = s.play * 2; } else if (!cmp) { o.ante = s.ante; o.play = s.play; } }
+  if (s.flush && HCF_FLUSH[ps.n]) o.flush = s.flush * (1 + HCF_FLUSH[ps.n]); if (s.sf && HCF_SF[ps.sf]) o.sf = s.sf * (1 + HCF_SF[ps.sf]); return { out: o, cmp, qual }; }
+class HCFTable {
+  constructor(rules) { this.r = Object.assign({}, HCF_DEFAULT, rules || {}); this.banks = {}; this.state = 'betting'; }
+  setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
+  betError(b) { // b = {ante, flush, sf}
+    if (!b.ante) return 'Place an Ante first.'; if (b.ante < this.r.min || b.ante > this.r.max) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
+    for (const [k, n] of [['flush', 'Flush bonus'], ['sf', 'Straight Flush bonus']]) if (b[k] && (b[k] < 1 || b[k] > sideRef(this.r))) return `${n}: up to $${sideRef(this.r).toLocaleString()}.`; return null;
+  }
+  validate(bets) { const per = {}; let any = false; for (const b of bets) { if (!b) continue; const e = this.betError(b); if (e) return e; any = true; per[b.pid] = (per[b.pid] || 0) + b.ante * 2 + (b.flush || 0) + (b.sf || 0); } if (!any) return 'Place an Ante first.'; for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips: keep as much as the Ante back for the raise.'; return null; }
+  draw() { return this.deck[this.pos++]; }
+  start(bets, forced) { // bets[seat] = {pid, ante, flush, sf} | null
+    const err = this.validate(bets); if (err) throw new Error(err); const ev = [{ t: 'shuffle' }]; this.deck = forced ? forced.slice() : shuffle(Array.from({ length: 52 }, (_, i) => i)); this.pos = 0;
+    this.bankStart = Object.assign({}, this.banks); this.wageredBy = {}; this.wagered = 0; this.seats = bets.map(b => b ? { pid: b.pid, ante: b.ante, play: 0, flush: b.flush || 0, sf: b.sf || 0, hole: [], folded: false, decided: false } : null); this.order = this.seats.map((s, i) => s ? i : -1).filter(i => i >= 0);
+    for (const i of this.order) { const s = this.seats[i], amt = s.ante + s.flush + s.sf; this.banks[s.pid] -= amt; this.wageredBy[s.pid] = (this.wageredBy[s.pid] || 0) + amt; this.wagered += amt; }
+    this.dealer = []; for (let k = 0; k < 7; k++) { for (const i of this.order) { const c = this.draw(); this.seats[i].hole.push(c); ev.push({ t: 'card', to: 'seat', seat: i, i: k, card: c }); } const c = this.draw(); this.dealer.push(c); ev.push({ t: 'card', to: 'dealer', i: k, card: c, down: true }); }
+    this.state = 'deciding'; this.cur = -1; this.nextTurn(ev); return ev;
+  }
+  nextTurn(ev) { const a = this.order.filter(i => i > this.cur && !this.seats[i].decided); if (a.length) { this.cur = a[0]; ev.push({ t: 'turn', seat: this.cur, stage: this.state, acts: this.actions() }); return; } this.showdown(ev); }
+  actions() { if (this.cur < 0 || this.state !== 'deciding') return {}; const s = this.seats[this.cur], m = hcfMax(hcfEval(s.hole)), o = { fold: true }; for (let k = 1; k <= 3; k++) o['r' + k] = k <= m && (this.banks[s.pid] || 0) + 1e-9 >= s.ante * k; return o; }
+  advice(seat) { const s = this.seats[seat]; if (!s) return null; const h = hcfEval(s.hole); if (!hcfShouldPlay(h)) return { act: 'fold', why: 'Less than three of a suit, ten-eight-six: fold' }; const L = this.cur === seat ? this.actions() : { r1: true }; let k = hcfMax(h); while (k > 1 && !L['r' + k]) k--; return { act: 'r' + k, why: k > 1 ? `${h.n} of a suit: raise the most allowed` : 'Three of a suit, ten-eight-six or better: raise' }; }
+  act(a) {
+    const L = this.actions(); if (!L[a]) throw new Error('Action not allowed: ' + a); const ev = [], seat = this.cur, s = this.seats[seat]; s.decided = true;
+    if (a === 'fold') { s.folded = true; ev.push({ t: 'fold', seat }); } else { s.play = s.ante * +a[1]; this.banks[s.pid] -= s.play; this.wageredBy[s.pid] += s.play; this.wagered += s.play; ev.push({ t: 'play', seat, amount: s.play }); } this.nextTurn(ev); return ev;
+  }
+  showdown(ev) {
+    this.state = 'showdown'; this.cur = -1; const ds = hcfEval(this.dealer); ev.push({ t: 'reveal', cards: this.dealer.slice(), ds, qual: hcfQualifies(ds) });
+    for (const i of this.order) { const s = this.seats[i], ps = hcfEval(s.hole), { out, cmp, qual } = hcfSettle(s, ps, ds); s.ps = ps; ev.push({ t: 'showdown', seat: i, ps, ds, cmp, qual, folded: s.folded, hole: s.hole.slice() });
+      for (const k of ['sf', 'flush', 'ante', 'play']) { const stake = s[k]; if (!stake) continue; const ret = out[k]; this.banks[s.pid] += ret; ev.push({ t: 'settle', seat: i, bet: k, stake, ret, result: ret > stake + 1e-9 ? 'win' : Math.abs(ret - stake) < 1e-9 ? 'push' : 'lose' }); } }
+    this.state = 'betting'; const nets = {}; for (const p in this.banks) if (p in this.bankStart) nets[p] = this.banks[p] - this.bankStart[p]; ev.push({ t: 'end', nets, wageredBy: this.wageredBy, wagered: this.wagered });
+  }
+}
+
+/* ---------- Pai Gow Poker (face up) ----------
+   53 cards: the deck and one joker, which is an ace unless it can finish a straight or a flush. Seven cards each, set as a five-card high hand
+   and a two-card low hand; the high hand must rank at least as high as the low one. The dealer's seven are set the house way and turned up
+   FIRST, so you set your hand knowing exactly what you have to beat. Win both hands: even money, no commission. One each: push. Equal hands
+   ("copies") go to the dealer. A dealer hand that is only ace high ("ace-high pai gow") pushes every main bet at once, which is how the house
+   pays for the missing commission. A-2-3-4-5 is the lowest straight here. Side bets: Ace High (the dealer's ace-high pai gow) and Fortune
+   (the best poker hand in your seven cards, paid win or lose). Edges: test/paigow.c counts the side bets, test/paigow.js plays the main game. */
+const PG_PAIRS = []; for (let a = 0; a < 7; a++) for (let b = a + 1; b < 7; b++) PG_PAIRS.push([a, b]); // the 21 ways to pick the low hand; action s0-s20
+const PG_CAT = ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush', 'Royal flush', 'Five aces'];
+const PG_FORTUNE = { sf7: 8000, royalkq: 2000, sf7j: 1000, five: 400, royal: 150, sf: 50, quads: 25, full: 5, flush: 4, trips: 3, straight: 2 }, PG_ACE = { both: 40, joker: 15, ace: 5 };
+const PG_FNAME = { sf7: 'Seven-card straight flush', royalkq: 'Royal flush and suited K-Q', sf7j: 'Seven-card straight flush with the joker', five: 'Five aces', royal: 'Royal flush', sf: 'Straight flush', quads: 'Four of a kind', full: 'Full house', flush: 'Flush', trips: 'Three of a kind', straight: 'Straight' };
+const PG_EDGE = { main: 1.87, ace: 4.79, fortune: 7.77, win: 24.8, lose: 26.7, push: 48.5, houseWay: 6.2 }, PG_DEFAULT = { min: 10, max: 1000 };
+const pgPack = (cat, ks) => { let v = cat; for (let i = 0; i < 5; i++) v = v * 13 + (ks[i] || 0); return v; };
+function pgStraight(m) { for (let h = 12; h >= 4; h--) if (((m >> (h - 4)) & 31) === 31) return h; return (m & 0x100f) === 0x100f ? 3 : -1; } // the top card of a run of five in a set of ranks, 3 for A-2-3-4-5
+function pgFive(cards) { // {cat, ranks, score} of five cards, the joker as good as it is allowed to be
+  let J = false, m = 0, su = -1, fl = true; const cnt = Array(13).fill(0); for (const c of cards) { if (c === JOKER) { J = true; continue; } const r = rankOf(c), q = suitOf(c); cnt[r]++; m |= 1 << r; if (su < 0) su = q; else if (q !== su) fl = false; }
+  const uniq = [...cnt.keys()].filter(r => cnt[r]).length, nonJ = J ? 4 : 5; let st = -1, best = null; const up = (cat, ranks) => { const score = pgPack(cat, ranks); if (!best || score > best.score) best = { cat, ranks, score }; };
+  if (uniq === nonJ) { if (!J) st = pgStraight(m); else for (let r = 12; r >= 0; r--) if (!((m >> r) & 1)) { const t = pgStraight(m | 1 << r); if (t > st) st = t; } }
+  if (st >= 0 && fl) up(st === 12 ? 9 : 8, [st]); if (J && cnt[12] === 4) up(10, [12]);
+  if (fl) { const ks = []; for (let r = 12; r >= 0; r--) for (let k = 0; k < cnt[r]; k++) ks.push(r); if (J) { let q = 12; while (cnt[q]) q--; ks.push(q); ks.sort((a, b) => b - a); } if (uniq === nonJ) up(5, ks); }
+  if (st >= 0) up(4, [st]); if (J) cnt[12]++; const g = [...cnt.keys()].filter(r => cnt[r]).sort((a, b) => cnt[b] - cnt[a] || b - a), top = cnt[g[0]], nx = g.length > 1 ? cnt[g[1]] : 0;
+  if (top < 5) up(top === 4 ? 7 : top === 3 ? (nx === 2 ? 6 : 3) : top === 2 ? (nx === 2 ? 2 : 1) : 0, g); return best;
+}
+function pgTwo(a, b) { const r = c => c === JOKER ? 12 : rankOf(c), x = Math.max(r(a), r(b)), y = Math.min(r(a), r(b)); return x === y ? { cat: 1, ranks: [x], score: pgPack(1, [x]) } : { cat: 0, ranks: [x, y], score: pgPack(0, [x, y]) }; }
+function pgSets(cards) { // the 21 ways to set seven cards; ok = the high hand really is the higher one
+  return PG_PAIRS.map(([a, b], i) => { const low = [cards[a], cards[b]], high = cards.filter((_, k) => k !== a && k !== b), H = pgFive(high), L = pgTwo(low[0], low[1]); return { i, low, high, H, L, ok: H.score >= L.score }; }); }
+// The house way, in the order the rules tab lists it. It only ever picks among the legal sets.
+function pgHouse(cards, sets) {
+  const S = (sets || pgSets(cards)).filter(s => s.ok), cnt = Array(13).fill(0); for (const c of cards) cnt[c === JOKER ? 12 : rankOf(c)]++; const of = n => { const o = []; for (let r = 12; r >= 0; r--) if (cnt[r] === n) o.push(r); return o; }, pairs = of(2), trips = of(3), quads = of(4), A = 12;
+  const pick = (f, by = (x, y) => y.L.score - x.L.score || y.H.score - x.H.score) => { const o = S.filter(f).sort(by); return o[0] || null; }, highFirst = (x, y) => y.H.score - x.H.score || y.L.score - x.L.score, lowPair = r => s => s.L.cat === 1 && s.L.ranks[0] === r, bestLow = pick(s => s.H.cat >= 4 && s.H.cat !== 6 && s.H.cat !== 7); let r = null;
+  if (cnt[12] === 5) return pick(lowPair(cnt[11] === 2 ? 11 : 12)) || pick(() => true, highFirst); // five aces: a pair of aces in front, or a pair of kings if you have it
+  if (quads.length) { const q = quads[0], pr = pairs[0] != null ? pairs[0] : trips[0]; if (pr != null) r = pick(lowPair(pr)); else if (q <= 4) r = pick(s => s.H.cat === 7); else if (q <= 8) r = cnt[A] ? pick(s => s.H.cat === 7) : pick(lowPair(q)); else r = pick(lowPair(q)); if (r) return r; } // up to sixes stay together; sevens to tens split unless an ace can lead the low hand; jacks and up always split
+  if (trips.length === 2) { r = pick(lowPair(trips[0])); if (r) return r; } if (trips.length && pairs.length) { r = pick(s => lowPair(pairs[0])(s) && s.H.cat === 6) || pick(lowPair(pairs[0])); if (pairs.length === 2 || trips.length) if (r) return r; } // full houses split
+  if (pairs.length === 3) { r = pick(lowPair(pairs[0])); if (r) return r; } // three pairs: the highest in front
+  if (pairs.length === 2) { const [p, q] = pairs, side = cards.map(c => c === JOKER ? 12 : rankOf(c)).filter(x => x !== p && x !== q), hiSide = Math.max(...side), split = p === A || p >= 9 && q >= 4 || p >= 9 && hiSide < 12 || p >= 5 && hiSide < 12 || p < 5 && hiSide < 11; if (bestLow && bestLow.L.cat === 1) return bestLow; if (split) { r = pick(lowPair(q)); if (r) return r; } if (bestLow) return bestLow; r = pick(s => s.H.cat === 2); if (r) return r; }
+  if (bestLow) return bestLow; // a straight, a flush or better stays together, with the best low hand it leaves
+  if (trips.length) { r = trips[0] === A ? pick(s => s.H.cat === 1 && s.H.ranks[0] === A && s.L.ranks[0] === A) : pick(s => s.H.cat === 3); if (r) return r; } // three of a kind stays, except aces: a pair behind, an ace in front
+  if (pairs.length === 1) { r = pick(s => s.H.cat === 1); if (r) return r; } return pick(() => true); // a pair goes behind; with nothing, the highest card behind and the next two in front
+}
+const pgAceHigh = set => set.H.cat === 0 && set.H.ranks[0] === 12; // the dealer's ace-high pai gow: nothing made, an ace on top
+const pgCompare = (p, d) => { const a = p.H.score > d.H.score ? 1 : -1, b = p.L.score > d.L.score ? 1 : -1; return { high: a, low: b, cmp: a + b > 0 ? 1 : a + b < 0 ? -1 : 0 }; }; // copies go to the dealer
+function pgBest(cards, d) { // what the coach does: the set that does best against the dealer's open hand, the house way if it can't be improved
+  const S = pgSets(cards), hw = pgHouse(cards, S); let best = hw, v = pgCompare(hw, d).cmp; for (const s of S) if (s.ok) { const c = pgCompare(s, d).cmp; if (c > v) { v = c; best = s; } } return { set: best, cmp: v, house: hw, houseCmp: pgCompare(hw, d).cmp };
+}
+function pgFortune(cards) { // the best poker hand in all seven, as a Fortune key, or null
+  const J = cards.includes(JOKER), nj = cards.filter(c => c !== JOKER), sm = [0, 0, 0, 0]; let m = 0; const cnt = Array(13).fill(0); for (const c of nj) { sm[suitOf(c)] |= 1 << rankOf(c); m |= 1 << rankOf(c); cnt[rankOf(c)]++; } const bits = x => { let n = 0; while (x) { n += x & 1; x >>= 1; } return n; };
+  const run7 = (x, need) => { for (let lo = -1; lo <= 6; lo++) { let n = 0; for (let k = 0; k < 7; k++) { const r = lo + k; if ((x >> (r < 0 ? 12 : r)) & 1) n++; } if (n >= need) return true; } return false; }, sf5 = (x, j) => { let t = pgStraight(x); if (j) for (let r = 0; r < 13; r++) if (!((x >> r) & 1)) t = Math.max(t, pgStraight(x | 1 << r)); return t; };
+  if (sm.some(x => run7(x, 7))) return 'sf7'; if (!J) for (let a = 0; a < 4; a++) if ((sm[a] & 0x1f00) === 0x1f00) for (let b = 0; b < 4; b++) if (b !== a && (sm[b] & 0xc00) === 0xc00) return 'royalkq'; if (J && sm.some(x => bits(x) === 6 && run7(x, 6))) return 'sf7j';
+  if (J && sm.some(x => { const n = bits(x & 0x1f00); return n >= 4; }) && nj.length === 6) { for (let a = 0; a < 4; a++) if (bits(sm[a] & 0x1f00) >= 4) for (let b = 0; b < 4; b++) if (b !== a && (sm[b] & 0xc00) === 0xc00) return 'royalkq'; } if (J && cnt[12] === 4) return 'five';
+  const s5 = Math.max(...sm.map(x => sf5(x, J))); if (s5 === 12) return 'royal'; if (s5 >= 0) return 'sf'; if (J) cnt[12]++; const top = Math.max(...cnt); if (top >= 4) return 'quads'; const t3 = cnt.filter(x => x >= 3).length, p2 = cnt.filter(x => x >= 2).length; if (t3 && p2 > 1) return 'full'; if (sm.some(x => bits(x) + (J ? 1 : 0) >= 5)) return 'flush'; if (t3 && sf5(m, J) < 0) return 'trips'; if (t3) return 'trips'; if (sf5(m, J) >= 0) return 'straight'; return null;
+}
+class PGPTable {
+  constructor(rules) { this.r = Object.assign({}, PG_DEFAULT, rules || {}); this.banks = {}; this.state = 'betting'; }
+  setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
+  betError(b) { // b = {ante, ace, fort}; "ante" is the main bet, the same key every table uses
+    if (!b.ante) return 'Place your bet first.'; if (b.ante < this.r.min || b.ante > this.r.max) return `The bet must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
+    for (const [k, n] of [['ace', 'Ace High'], ['fort', 'Fortune']]) if (b[k] && (b[k] < 1 || b[k] > sideRef(this.r))) return `${n}: up to $${sideRef(this.r).toLocaleString()}.`; return null;
+  }
+  validate(bets) { const per = {}; let any = false; for (const b of bets) { if (!b) continue; const e = this.betError(b); if (e) return e; any = true; per[b.pid] = (per[b.pid] || 0) + b.ante + (b.ace || 0) + (b.fort || 0); } if (!any) return 'Place your bet first.'; for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips.'; return null; }
+  draw() { return this.deck[this.pos++]; }
+  start(bets, forced) { // bets[seat] = {pid, ante, ace, fort} | null
+    const err = this.validate(bets); if (err) throw new Error(err); const ev = [{ t: 'shuffle' }]; this.deck = forced ? forced.slice() : shuffle(Array.from({ length: 53 }, (_, i) => i)); this.pos = 0;
+    this.bankStart = Object.assign({}, this.banks); this.wageredBy = {}; this.wagered = 0; this.seats = bets.map(b => b ? { pid: b.pid, ante: b.ante, ace: b.ace || 0, fort: b.fort || 0, hole: [], folded: false, decided: false, set: null } : null); this.order = this.seats.map((s, i) => s ? i : -1).filter(i => i >= 0);
+    for (const i of this.order) { const s = this.seats[i], amt = s.ante + s.ace + s.fort; this.banks[s.pid] -= amt; this.wageredBy[s.pid] = (this.wageredBy[s.pid] || 0) + amt; this.wagered += amt; }
+    this.dealer = []; for (let k = 0; k < 7; k++) { for (const i of this.order) { const c = this.draw(); this.seats[i].hole.push(c); ev.push({ t: 'card', to: 'seat', seat: i, i: k, card: c }); } const c = this.draw(); this.dealer.push(c); ev.push({ t: 'card', to: 'dealer', i: k, card: c, down: true }); }
+    this.ds = pgHouse(this.dealer); this.push = pgAceHigh(this.ds); ev.push({ t: 'reveal', cards: this.dealer.slice(), ds: this.view(this.ds), push: this.push });
+    this.state = 'deciding'; this.cur = -1; if (this.push) { for (const i of this.order) { const s = this.seats[i]; s.set = pgHouse(s.hole); s.decided = true; } } this.nextTurn(ev); return ev;
+  }
+  view(s) { return { i: s.i, H: { cat: s.H.cat, ranks: s.H.ranks }, L: { cat: s.L.cat, ranks: s.L.ranks } }; }
+  nextTurn(ev) { const a = this.order.filter(i => i > this.cur && !this.seats[i].decided); if (a.length) { this.cur = a[0]; ev.push({ t: 'turn', seat: this.cur, stage: this.state, acts: this.actions() }); return; } this.showdown(ev); }
+  actions() { if (this.cur < 0 || this.state !== 'deciding') return {}; const o = { house: true }; for (const s of pgSets(this.seats[this.cur].hole)) if (s.ok) o['s' + s.i] = true; return o; }
+  advice(seat) { const s = this.seats[seat]; if (!s || !this.ds) return null; const b = pgBest(s.hole, this.ds); return { act: 's' + b.set.i, why: b.cmp > 0 ? 'This set wins both hands' : b.cmp === 0 ? 'This set wins one hand, so your bet comes back' : 'No set can win: the house way will do' }; }
+  timeoutAct() { return 'house'; }
+  act(a) { // 'house', or s0-s20: which two cards go in the low hand
+    const L = this.actions(); if (!L[a]) throw new Error('Action not allowed: ' + a); const ev = [], seat = this.cur, s = this.seats[seat]; s.decided = true; s.set = a === 'house' ? pgHouse(s.hole) : pgSets(s.hole)[+a.slice(1)]; ev.push({ t: 'set', seat, i: s.set.i }); this.nextTurn(ev); return ev;
+  }
+  showdown(ev) {
+    this.state = 'showdown'; this.cur = -1; const dset = this.ds;
+    for (const i of this.order) { const s = this.seats[i], ps = s.set, R = pgCompare(ps, dset), fk = pgFortune(s.hole), pa = pgAceHigh(pgHouse(s.hole)), cmp = this.push ? 0 : R.cmp, ak = this.push ? (pa ? 'both' : this.dealer.includes(JOKER) ? 'joker' : 'ace') : null; s.ps = ps;
+      const out = { ante: this.push || cmp === 0 ? s.ante : cmp > 0 ? s.ante * 2 : 0, ace: s.ace && ak ? s.ace * (1 + PG_ACE[ak]) : 0, fort: s.fort && fk ? s.fort * (1 + PG_FORTUNE[fk]) : 0 };
+      ev.push({ t: 'showdown', seat: i, ps: this.view(ps), high: R.high, low: R.low, cmp, push: this.push, fk, ak, hole: s.hole.slice() });
+      for (const k of ['ace', 'fort', 'ante']) { const stake = s[k]; if (!stake) continue; const ret = out[k]; this.banks[s.pid] += ret; ev.push({ t: 'settle', seat: i, bet: k, stake, ret, result: ret > stake + 1e-9 ? 'win' : Math.abs(ret - stake) < 1e-9 ? 'push' : 'lose' }); } }
+    this.state = 'betting'; const nets = {}; for (const p in this.banks) if (p in this.bankStart) nets[p] = this.banks[p] - this.bankStart[p]; ev.push({ t: 'end', nets, wageredBy: this.wageredBy, wagered: this.wagered });
+  }
+}
+
+/* ---------- Summit Stud ----------
+   Our own game. The trail has five camps, one Mountain card at each, face up. At every camp you pick the high road (your next card must be the
+   Mountain's rank or higher) or the low road (the Mountain's rank or lower), or cash out what you have climbed to. A step you make multiplies
+   your money by SMT.keep ÷ (your chance), worked out exactly from the cards nobody has seen yet, and never less than ×1. Miss one and the climb is
+   over. The first camp has no cash out. Everyone at the table picks before anyone's card is dealt, so nobody plays with better odds.
+   Whatever road you take, a step costs the same small share (1.5%), so there is no wrong choice, only braver ones. Most a climb can pay: 500×.
+   Side bet: the Mountain bonus, on the five Mountain cards as a poker hand. They are all turned over in the end whoever is still climbing. */
+const SMT = { camps: 5, keep: 0.985, cap: 500, pays: { 9: 2000, 8: 500, 7: 100, 6: 30, 5: 20, 4: 15, 3: 6, 2: 4, 1: 2 }, bonusEdge: 4.13 }, SMT_DEFAULT = { min: 10, max: 1000 };
+const smtRound = v => Math.round(v * 2) / 2; // paid to the nearest 50¢
+function smtRoads(card, seen) { // the two roads past a Mountain card, from the cards not seen yet
+  const r = rankOf(card), used = new Set(seen); let up = 0, dn = 0, of = 0; for (let c = 0; c < 52; c++) if (!used.has(c)) { of++; const q = rankOf(c); if (q >= r) up++; if (q <= r) dn++; }
+  const road = n => ({ n, of, x: n ? Math.max(1, SMT.keep * of / n) : 0 }); return { up: road(up), dn: road(dn) };
+}
+function smtHand(cards) { const v = evalHand(cards), cat = catOf(v), cnt = Array(13).fill(0); cards.forEach(c => cnt[rankOf(c)]++); const pr = cnt.lastIndexOf(2); return { cat, pays: cat === 1 && pr < 9 ? 0 : SMT.pays[cat] || 0 }; } // a pair pays from jacks up
+class SMTTable {
+  constructor(rules) { this.r = Object.assign({}, SMT_DEFAULT, rules || {}); this.banks = {}; this.state = 'betting'; }
+  setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
+  betError(b) { // b = {ante, mtn}
+    if (!b.ante) return 'Place your bet first.'; if (b.ante < this.r.min || b.ante > this.r.max) return `The bet must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
+    if (b.mtn && (b.mtn < 1 || b.mtn > sideRef(this.r))) return `Mountain bonus: up to $${sideRef(this.r).toLocaleString()}.`; return null;
+  }
+  validate(bets) { const per = {}; let any = false; for (const b of bets) { if (!b) continue; const e = this.betError(b); if (e) return e; any = true; per[b.pid] = (per[b.pid] || 0) + b.ante + (b.mtn || 0); } if (!any) return 'Place your bet first.'; for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips.'; return null; }
+  draw() { const c = this.deck[this.pos++]; this.seen.push(c); return c; }
+  start(bets, forced) { // bets[seat] = {pid, ante, mtn} | null
+    const err = this.validate(bets); if (err) throw new Error(err); const ev = [{ t: 'shuffle' }]; this.deck = forced ? forced.slice() : shuffle(Array.from({ length: 52 }, (_, i) => i)); this.pos = 0; this.seen = [];
+    this.bankStart = Object.assign({}, this.banks); this.wageredBy = {}; this.wagered = 0; this.seats = bets.map(b => b ? { pid: b.pid, ante: b.ante, mtn: b.mtn || 0, hole: [], roads: [], val: 1, up: true, out: null, dir: null, decided: false } : null); this.order = this.seats.map((s, i) => s ? i : -1).filter(i => i >= 0);
+    for (const i of this.order) { const s = this.seats[i], amt = s.ante + s.mtn; this.banks[s.pid] -= amt; this.wageredBy[s.pid] = (this.wageredBy[s.pid] || 0) + amt; this.wagered += amt; }
+    this.dealer = []; this.camp = -1; this.state = 'climbing'; this.nextCamp(ev); return ev;
+  }
+  climbers() { return this.order.filter(i => this.seats[i].up); }
+  nextCamp(ev) { this.camp++; const c = this.draw(); this.dealer.push(c); this.road = smtRoads(c, this.seen); ev.push({ t: 'mtn', i: this.camp, card: c, up: this.road.up, dn: this.road.dn }); for (const i of this.climbers()) { this.seats[i].decided = false; this.seats[i].dir = null; } this.cur = -1; this.nextTurn(ev); }
+  nextTurn(ev) {
+    const a = this.climbers().filter(i => i > this.cur && !this.seats[i].decided); if (a.length) { this.cur = a[0]; ev.push({ t: 'turn', seat: this.cur, stage: 'camp' + this.camp, acts: this.actions() }); return; }
+    const go = this.climbers(); this.cur = -1; // everyone has picked: the cards go out together
+    for (const i of go) { const s = this.seats[i], c = this.draw(), k = s.hole.length, R = this.road[s.dir], m = rankOf(this.dealer[this.camp]), r = rankOf(c), ok = s.dir === 'up' ? r >= m : r <= m; s.hole.push(c); s.roads.push(s.dir); if (ok) s.val = Math.min(SMT.cap, s.val * R.x); else { s.up = false; s.out = 'fell'; s.val = 0; } ev.push({ t: 'card', to: 'seat', seat: i, i: k, card: c }); ev.push({ t: 'step', seat: i, i: this.camp, ok, dir: s.dir, val: s.val, amount: smtRound(s.val * s.ante) }); if (ok && (this.camp === SMT.camps - 1 || s.val >= SMT.cap)) { s.up = false; s.out = 'summit'; ev.push({ t: 'summit', seat: i, val: s.val, amount: smtRound(s.val * s.ante) }); } }
+    if (this.climbers().length) this.nextCamp(ev); else this.finish(ev);
+  }
+  actions() { if (this.cur < 0 || this.state !== 'climbing') return {}; const o = {}; if (this.road.up.n) o.up = true; if (this.road.dn.n) o.dn = true; if (this.camp > 0) o.cash = true; return o; }
+  advice(seat) { const s = this.seats[seat]; if (!s || !this.road) return null; const { up, dn } = this.road, a = up.n >= dn.n ? 'up' : 'dn', R = this.road[a]; return { act: a, why: `${a === 'up' ? 'The high road' : 'The low road'} is the safer one: ${R.n} of the ${R.of} cards left get you there` }; }
+  timeoutAct() { const L = this.actions(); return L.cash ? 'cash' : this.advice(this.cur).act; } // out of time: take the money, or the safer road at the first camp
+  act(a) { const L = this.actions(); if (!L[a]) throw new Error('Action not allowed: ' + a); const ev = [], seat = this.cur, s = this.seats[seat]; s.decided = true; if (a === 'cash') { s.up = false; s.out = 'cash'; ev.push({ t: 'cash', seat, val: s.val, amount: smtRound(s.val * s.ante) }); } else { s.dir = a; ev.push({ t: 'road', seat, dir: a }); } this.nextTurn(ev); return ev; }
+  finish(ev) {
+    this.state = 'showdown'; this.cur = -1; const any = this.order.some(i => this.seats[i].mtn); if (any) while (this.dealer.length < SMT.camps) { const c = this.draw(); this.dealer.push(c); ev.push({ t: 'mtn', i: this.dealer.length - 1, card: c, rest: true }); } const mh = any ? smtHand(this.dealer) : null; if (mh) ev.push({ t: 'mhand', cat: mh.cat, pays: mh.pays });
+    for (const i of this.order) { const s = this.seats[i], out = { mtn: s.mtn && mh.pays ? s.mtn * (1 + mh.pays) : 0, ante: s.out === 'fell' ? 0 : smtRound(s.val * s.ante) }; ev.push({ t: 'showdown', seat: i, out: s.out, camps: s.hole.length - (s.out === 'fell' ? 1 : 0), val: s.val, hole: s.hole.slice() });
+      for (const k of ['mtn', 'ante']) { const stake = s[k]; if (!stake) continue; const ret = out[k]; this.banks[s.pid] += ret; ev.push({ t: 'settle', seat: i, bet: k, stake, ret, result: ret > stake + 1e-9 ? 'win' : Math.abs(ret - stake) < 1e-9 ? 'push' : 'lose' }); } }
+    this.state = 'betting'; const nets = {}; for (const p in this.banks) if (p in this.bankStart) nets[p] = this.banks[p] - this.bankStart[p]; ev.push({ t: 'end', nets, wageredBy: this.wageredBy, wagered: this.wagered });
+  }
+}
+
 /* ---------- Three Card Poker ----------
    Ante against the dealer: see your three cards, then Play (bet the Ante again) or fold. The dealer needs Queen high to
    qualify; if not, the Ante pays even money and Play pushes. Ante Bonus (5/4/1 for straight flush/trips/straight) pays
@@ -1825,7 +2011,7 @@ function slPick(tab) { // tab: [[value, weight], ...] with integer weights
   let x = slr(tot); for (const e of tab) { x -= e[1]; if (x < 0) return e[0]; } return tab[tab.length - 1][0];
 }
 // Reel strips are built once from a recipe with a fixed seed (the same strips on every computer).
-function slStrip(recipe, seed) {
+function slStrip(recipe, seed, gap = 3) {
   let s = seed >>> 0 || 1; const rnd = n => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s % n; };
   for (let tries = 0; tries < 500; tries++) {
     const blocks = [];
@@ -1833,7 +2019,7 @@ function slStrip(recipe, seed) {
     for (let i = blocks.length - 1; i > 0; i--) { const j = rnd(i + 1); [blocks[i], blocks[j]] = [blocks[j], blocks[i]]; }
     const st = [].concat(...blocks), L = st.length; let ok = true;
     for (let i = 0; i < L && ok; i++) { // never two scatters (or two blocks of one premium) in one window
-      if (st[i] !== 'S') continue; for (let d = 1; d < 3; d++) if (st[(i + d) % L] === 'S') ok = false;
+      if (st[i] !== 'S') continue; for (let d = 1; d < gap; d++) if (st[(i + d) % L] === 'S') ok = false;
     }
     if (ok) return st;
   }
@@ -1843,7 +2029,7 @@ const SL_LOW = ['A', 'K', 'Q', 'J', 'T', 'N'];
 function slRecipe(reel, o) { // o: counts for this machine/mode; reel 0..4
   const r = [];
   for (const [sym, n, st] of o.prem) r.push([sym, n[reel], st]);
-  for (let i = 0; i < SL_LOW.length; i++) r.push([SL_LOW[i], o.low[i][reel], 1]);
+  for (let i = 0; i < SL_LOW.length; i++) r.push([SL_LOW[i], o.low[i][reel], o.lowStack || 1]);
   if (o.wild[reel]) r.push(['W', o.wild[reel], o.wildStack || 1]);
   if (o.scat[reel]) r.push(['S', o.scat[reel], 1]);
   r.push(['O', o.orb[reel], 1]);
@@ -1942,10 +2128,37 @@ const SLOT_MACHINES = {
     over: 10, wayK: 0.12, // a hammer with nothing left to build pays this; what a way pays on the six-row screen
     hscale: 1, scale: 0.735, seed: 505,
   },
+  // Black Gold Gusher (2.6): three royalty checks and the boss writes you one on the spot; three derricks and the crew drills the field. Every
+  // well pumps its barrels and may blow into a gusher worth 2 to 25 times as much, some strike a jackpot, and once in a while it's a boom town
+  // where everything counts five times. All decided here; it plays by itself.
+  oil: {
+    name: 'Black Gold Gusher', short: 'Black Gold', fg: 0, fgName: 'Big Strike', field: true,
+    blurb: 'Three checks and the boss pays you royalties. Three derricks and the crew drills the field: every well pays, and any of them can blow.',
+    pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
+    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [2, 2, 3, 2, 2], orb: [2, 2, 2, 2, 2] },
+    check: { 3: [[6, 240], [8, 220], [10, 200], [12, 150], [16, 90], [20, 60], [30, 30], [50, 10]], 4: [[20, 300], [25, 300], [30, 200], [50, 130], [75, 70]], 5: [[75, 500], [100, 350], [200, 150]] }, checkX: [[1, 560], [2, 230], [3, 125], [5, 62], [10, 23]],
+    crew: [[0, 480], [1, 330], [2, 150], [3, 40]], pumps: [[2, 180], [3, 260], [4, 230], [5, 170], [6, 100], [7, 60]], barrel: [[0.5, 300], [0.6, 260], [0.8, 180], [1, 140], [1.5, 80], [2.5, 40]], gush: [[1, 660], [2, 160], [3, 100], [5, 55], [10, 20], [25, 5]], jpP: 88, jps: [['mini', 1560], ['minor', 380], ['major', 45], ['grand', 6]], boom: 12, boomX: 5, // of every 1,000 wells, of every 1,000 fields
+    scale: 0.5, seed: 707,
+  },
+  // Thunder Plains (2.6): four rows, 1,024 ways. Any spin can start a STAMPEDE: the screen grows to six rows and the herd leaves bison all
+  // over it. Three thunder coins start free games where every wild is worth 2 or 3 and they multiply each other (up to ×27), and the herd
+  // comes back. Lightning can strike a jackpot in either one. Nothing to press, the same chances on every spin.
+  plains: {
+    name: 'Thunder Plains', short: 'Thunder Plains', fg: 8, fgName: 'Thunder Spins', herd: true, rows: 4, gap: 7,
+    blurb: '1,024 ways. A stampede can break out on any spin and grow the reels to six rows. Three coins start free games with multiplying wilds.',
+    pays: { P1: [0, 0, 0.5, 1.6, 5], P2: [0, 0, 0.36, 1.1, 2.8], P3: [0, 0, 0.3, 0.9, 2.2], P4: [0, 0, 0.26, 0.7, 1.7], A: [0, 0, 0.13, 0.32, 0.8], K: [0, 0, 0.13, 0.32, 0.8], Q: [0, 0, 0.1, 0.26, 0.6], J: [0, 0, 0.1, 0.26, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
+    base: { prem: [['P1', [2, 2, 2, 2, 2], 3], ['P2', [4, 4, 4, 4, 4], 1], ['P3', [5, 5, 5, 5, 5], 1], ['P4', [5, 5, 5, 5, 5], 1]], lowStack: 2, low: [[3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3]], wild: [0, 5, 5, 5, 0], scat: [2, 1, 2, 1, 2], orb: [0, 0, 0, 0, 0] },
+    free: { prem: [['P1', [2, 2, 2, 2, 2], 4], ['P2', [4, 4, 4, 4, 4], 1], ['P3', [5, 5, 5, 5, 5], 1], ['P4', [5, 5, 5, 5, 5], 1]], lowStack: 2, low: [[3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3]], wild: [0, 6, 6, 6, 0], scat: [2, 2, 2, 2, 2], orb: [0, 0, 0, 0, 0] },
+    stamp: 105, stampFree: 90, // of every 10,000 spins, how many start a stampede; of every 1,000 free games
+    size: [[7, 300], [8, 260], [9, 190], [10, 120], [12, 80], [14, 36], [17, 12], [21, 2]], sizeFree: [[5, 400], [6, 300], [8, 200], [11, 80], [15, 20]], // how many bison the herd leaves
+    wildMult: [[2, 65], [3, 35]], games: { 3: 8, 4: 12, 5: 20 }, more: { 2: 3, 3: 8, 4: 12, 5: 20 },
+    strike: [['mini', 190], ['minor', 46], ['major', 6], ['grand', 0.75]], strikeS: 150, strikeF: 22, // of every 1,000 stampedes, of every 1,000 free games
+    wayK: 0.0937, fscale: 0.3165, floor: [6, 10], scale: 0.24, seed: 606,
+  },
 };
 function slotReels(M) { // build (and keep) the reel strips and per-reel stats
   if (M._r) return M._r;
-  const mk = (o, k) => [0, 1, 2, 3, 4].map(i => slStrip(slRecipe(i, o), M.seed * 31 + k * 7 + i));
+  const mk = (o, k) => [0, 1, 2, 3, 4].map(i => slStrip(slRecipe(i, o), M.seed * 31 + k * 7 + i, M.gap));
   M._r = { base: mk(M.base, 1), free: M.free ? mk(M.free, 2) : null }; if (M.orbM) M._r.mans = mk(Object.assign({}, M.free, { orb: M.orbM }), 3); return M._r;
 }
 const SL_PAYING = ['P1', 'P2', 'P3', 'P4', 'A', 'K', 'Q', 'J', 'T', 'N'];
@@ -2051,7 +2264,7 @@ function slJp(j, ctx) {
 // Everything that happens (free games, Hold & Spin, bursts) is decided now, so the money can be settled at once and
 // the screen plays it back.
 function slotSpin(key, B, st, meters) {
-  if (SLOT_MACHINES[key].build) return blowSpin(key, B, st, meters); if (SLOT_MACHINES[key].trail) return peakSpin(key, B, st, meters); if (SLOT_MACHINES[key].match) return strikersSpin(key, B, st, meters);
+  if (SLOT_MACHINES[key].field) return oilSpin(key, B, st, meters); if (SLOT_MACHINES[key].herd) return plainsSpin(key, B, st, meters); if (SLOT_MACHINES[key].build) return blowSpin(key, B, st, meters); if (SLOT_MACHINES[key].trail) return peakSpin(key, B, st, meters); if (SLOT_MACHINES[key].match) return strikersSpin(key, B, st, meters);
   const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] };
   for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
   const res = { m: key, bet: B, mult: 0 };
@@ -2176,6 +2389,32 @@ function blowSpin(key, B, st, meters) {
   res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters;
   return res;
 }
+// ---- Thunder Plains ----
+function plainsGrid(strips, rows) { const g = []; for (let r = 0; r < 5; r++) { const s = strips[r], p = slr(s.length); for (let y = 0; y < rows; y++) g.push(s[(p + y) % s.length]); } return g; }
+// The herd: the screen grows to six rows (the old four stay where they are, one new row above and one below), then bison are left on n more spots.
+function plainsHerd(M, grid, strips, n, ctx, strikeP) {
+  const g = []; for (let r = 0; r < 5; r++) { const s = strips[r], a = s[slr(s.length)], b = s[slr(s.length)], f = q => q === 'S' ? 'P4' : q; g.push(f(a), ...grid.slice(r * 4, r * 4 + 4), f(b)); }
+  const open = []; g.forEach((q, k) => { if (q !== 'P1' && q !== 'W' && q !== 'S') open.push(k); }); const at = []; while (at.length < n && open.length) at.push(open.splice(slr(open.length), 1)[0]);
+  const H = { before: g.slice(), at }; for (const k of at) g[k] = 'P1'; H.grid = g; if (slr(1000) < strikeP) { const j = slPick(M._st || (M._st = M.strike.map(([q, w]) => [q, Math.round(w * 100)]))); H.strike = { j, mult: slJp(j, ctx) }; } return H;
+}
+function plainsSpin(key, B, st, meters) {
+  const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] }; for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
+  const reels = (g, rows) => { let n = 0; for (let r = 0; r < 5; r++) if (g.slice(r * rows, r * rows + rows).includes('S')) n++; return n; }, grid = plainsGrid(R.base, 4), res = { m: key, bet: B, rows: 4, grid, orbs: Array(20).fill(null) };
+  const w = slotWays(M, grid, 4); res.wins = w.wins; res.lineMult = w.mult; res.scat = reels(grid, 4); let mult = w.mult;
+  if (slr(10000) < M.stamp) { const H = plainsHerd(M, grid, R.base, slPick(M.size), ctx, M.strikeS), q = slotWays(M, H.grid, 6); H.wins = q.wins; H.lineMult = q.mult * M.wayK; H.wins.forEach(x => { x.mult *= M.wayK; }); H.extra = Math.max(0, sm2(M.floor[0] - H.lineMult)); H.mult = H.lineMult + H.extra + (H.strike ? H.strike.mult : 0); res.herd = H; mult += H.mult; }
+  if (res.scat >= 3) { const F = { games: M.games[res.scat], spins: [], mult: 0 }; let left = F.games, guard = 0; while (left > 0 && guard++ < 1500) { left--; const g = plainsGrid(R.free, 4), s = { grid: g, rows: 4 }, n = reels(g, 4); let H = null; if (slr(1000) < M.stampFree) { H = plainsHerd(M, g, R.free, slPick(M.sizeFree), ctx, 0); s.herd = H; } const G = H ? H.grid : g, rows = H ? 6 : 4; s.wmult = G.map(q => q === 'W' ? slPick(M.wildMult) : 0); const q = slotWays(M, G, rows, s.wmult), k = M.fscale * (H ? M.wayK * 1.6 : 1); s.wins = q.wins; s.wins.forEach(x => { x.mult *= k; }); s.lineMult = q.mult * k; F.mult += s.lineMult;
+      if (slr(1000) < M.strikeF) { const j = slPick(M._st || (M._st = M.strike.map(([a, b]) => [a, Math.round(b * 100)]))); s.strike = { j, mult: slJp(j, ctx) }; F.mult += s.strike.mult; } if (n >= 2) { s.more = M.more[n]; left += s.more; F.games += s.more; } F.spins.push(s); } F.extra = Math.max(0, sm2(M.floor[1] - F.mult)); F.mult += F.extra; res.thunder = F; mult += F.mult; }
+  res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters; return res;
+}
+// ---- Black Gold Gusher ----
+function oilSpin(key, B, st, meters) {
+  const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] }; for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
+  const grid = []; for (let r = 0; r < 5; r++) { const s = R.base[r], p = slr(s.length); for (let y = 0; y < 3; y++) grid.push(s[(p + y) % s.length]); } const w = slotWays(M, grid, 3), res = { m: key, bet: B, grid, orbs: grid.map(g => g === 'O' ? { h: true } : null), wins: w.wins, lineMult: w.mult }, at = s => grid.map((g, k) => g === s ? k : -1).filter(k => k >= 0), ck = at('O'), dk = at('S'); res.scat = dk.length; let mult = w.mult;
+  if (ck.length >= 3) { const n = Math.min(5, ck.length), base = slPick(M.check[n]), x = slPick(M.checkX); res.check = { n, base, x, mult: base * x }; mult += base * x; }
+  if (dk.length >= 3) { const F = { from: dk.length, wells: [], mult: 0, x: slr(1000) < M.boom ? M.boomX : 1 }, sites = Array.from({ length: 12 }, (_, i) => i), n = Math.min(9, dk.length + slPick(M.crew)); F.crew = n - dk.length;
+    for (let i = 0; i < n; i++) { const W = { at: sites.splice(slr(sites.length), 1)[0], pumps: [], x: slPick(M.gush) }, k = slPick(M.pumps); let v = 0; for (let q = 0; q < k; q++) { const b = slPick(M.barrel) * F.x; W.pumps.push(b); v += b; } W.v = v; W.mult = v * W.x; if (slr(1000) < M.jpP) { W.j = slPick(M.jps); W.jv = slJp(W.j, ctx); W.mult += W.jv; } F.mult += W.mult; F.wells.push(W); } res.field = F; mult += F.mult; }
+  res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters; return res;
+}
 // Exact line-win return of one set of strips (no features), as a fraction of the bet.
 function slotLineRtp(M, strips, mults) {
   const S = 5, stats = strips.map(st => { const L = st.length, m = {}; for (const s of SL_PAYING) m[s] = { e: 0, z: 0 };
@@ -2203,7 +2442,7 @@ const PROG = {
     { k: 'pres', name: 'Presidential Suite', min: 500000, max: NO_MAX, mult: 10, level: 65, look: 'pres' },
   ],
   // the level each game opens at (blackjack games by variant, slot machines by machine)
-  games: { 'bj:std': 1, 'slot:dragon': 4, 'bj:free': 5, uth: 6, bac: 7, djw: 7, 'bj:match': 8, craps: 9, 'slot:fire': 10, 'bj:dx': 11, 'bj:ddm': 12, 'slot:blow': 9, 'slot:goal': 13, poker: 14, tcp: 17, rou: 18, 'slot:peak': 20 },
+  games: { 'bj:std': 1, 'slot:dragon': 4, 'bj:free': 5, uth: 6, bac: 7, djw: 7, hcf: 11, 'bj:match': 8, craps: 9, 'slot:fire': 10, 'bj:dx': 11, 'bj:ddm': 12, 'slot:blow': 9, 'slot:goal': 13, 'slot:plains': 16, 'slot:oil': 22, pgp: 15, smt: 19, poker: 14, tcp: 17, rou: 18, 'slot:peak': 20 },
   closed: ['bac', 'craps'], // off the floor for now (Danny, Dec 23): no tile, table, challenge, promotion or unlock; empty this list to bring them back
   pokerLevels: [14, 14, 20, 28, 40, 65], // one per poker table, in PK_TIERS order
   pokerTier: [0, 0, 1, 1, 2, 3],          // the stakes level (and XP multiplier) of each poker table
@@ -2283,6 +2522,12 @@ function achFacts(game, g, evs, pid, seat, variant, profit, shooterSeat, shooter
       else { const h = sd.ps || {}; if (h.cat === 5 && h.high === 12 && h.ranks && h.ranks[1] === 11) add('tcp.mini'); if (h.cat >= 3) add('tcp.ab'); if (sd.sixCat >= 6) add('tcp.sixfh'); }
     }
     for (const e of evs) if (e.t === 'settle' && e.seat === seat && e.result === 'win') { if (e.bet === 'trips') add('uth.trips'); if (e.bet === 'pp') add('tcp.pp'); if (e.bet === 'six') add('tcp.six'); }
+  } else if (game === 'hcf') {
+    const sh = evs.find(e => e.t === 'showdown' && e.seat === seat); if (!sh) return null; add('hcf.hand'); if (won) add('hcf.won'); if (sh.ps.n >= 5) add('hcf.five'); if (sh.ps.n >= 6) add('hcf.six');
+  } else if (game === 'pgp') {
+    const sh = evs.find(e => e.t === 'showdown' && e.seat === seat); if (!sh) return null; add('pgp.hand'); if (won) add('pgp.won'); for (const e of evs) if (e.t === 'settle' && e.seat === seat && e.result === 'win' && e.bet !== 'ante') add('pgp.' + e.bet);
+  } else if (game === 'smt') {
+    const sh = evs.find(e => e.t === 'showdown' && e.seat === seat); if (!sh) return null; add('smt.climb'); if (won) add('smt.won'); if (sh.out === 'summit') add('smt.summit');
   } else if (game === 'djw') {
     if (!evs.some(e => e.t === 'showdown' && e.seat === seat)) return null; add('djw.hand'); if (won) add('djw.won'); for (const e of evs) if (e.t === 'settle' && e.seat === seat && e.result === 'win' && (e.bet === 'trips' || e.bet === 'bad')) add('djw.' + e.bet);
   } else if (game === 'rou') {
@@ -2353,8 +2598,21 @@ const ACH = [
   { id: 'craps-hard', cat: 'craps', name: 'Hardway Hero', desc: 'Win hardway bets', key: 'craps.hard', steps: [5, 50, 500, 2500] },
   { id: 'craps-hand', cat: 'craps', name: 'Hot Hand', desc: 'Keep the dice for many rolls in one turn', kind: 'max', key: 'craps.hand', steps: [10, 20, 30, 50] },
   { id: 'craps-fire', cat: 'craps', name: 'Fire Starter', desc: 'Win the Fire Bet', key: 'craps.fire', steps: [1, 5, 25, 100] },
+  // The newer card tables (2.6)
+  { id: 'djw-won', cat: 'cards', name: 'Wild Thing', desc: 'Win hands of Deuces & Joker Wild', key: 'djw.won', steps: [10, 100, 1000, 5000] },
+  { id: 'hcf-won', cat: 'cards', name: 'True Colors', desc: 'Win hands of High Card Flush', key: 'hcf.won', steps: [10, 100, 1000, 5000] },
+  { id: 'hcf-six', cat: 'cards', name: 'Painted', desc: 'Hold six or seven cards of one suit in High Card Flush', key: 'hcf.six', steps: [1], pts: 50 },
+  { id: 'pgp-won', cat: 'cards', name: 'Both Hands', desc: 'Win both hands at Pai Gow Poker', key: 'pgp.won', steps: [10, 100, 1000, 5000] },
+  { id: 'smt-won', cat: 'cards', name: 'Safe Descent', desc: 'Come down from Summit Stud with a profit', key: 'smt.won', steps: [10, 100, 1000, 5000] },
+  { id: 'smt-top', cat: 'cards', name: 'Summiteer', desc: 'Reach the summit in Summit Stud', key: 'smt.summit', steps: [1, 10, 100, 500] },
+  // Slots (2.6): counted by the page after each spin (Ach.slot)
+  { id: 'slot-spin', cat: 'slot', name: 'One More Spin', desc: 'Spin the slot machines', key: 'slot.spins', steps: [100, 1000, 10000, 50000] },
+  { id: 'slot-bonus', cat: 'slot', name: 'Bonus Hunter', desc: 'Set off slot machine bonuses', key: 'slot.bonus', steps: [5, 50, 500, 2500] },
+  { id: 'slot-jp', cat: 'slot', name: 'Jackpot Jar', desc: 'Win slot jackpots of any size', key: 'slot.jp', steps: [1, 10, 100, 500] },
+  { id: 'slot-big', cat: 'slot', name: 'Monster Spin', desc: 'Win this many times your bet on one spin', kind: 'max', key: 'slot.best', steps: [20, 100, 500, 2000] },
+  { id: 'slot-all', cat: 'slot', name: 'Grand Tour', desc: 'Play every slot machine on the floor', kind: 'set', key: 'slot.machines', steps: [7], pts: 25 },
 ];
-const ACH_CATS = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', tcp: 'Three Card Poker', rou: 'Roulette', bac: 'Baccarat', craps: 'Craps' };
+const ACH_CATS = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', tcp: 'Three Card Poker', rou: 'Roulette', bac: 'Baccarat', craps: 'Craps', cards: 'Card tables', slot: 'Slots' };
 // Progress of one achievement from a player's tallies: { n, step (reached, -1 none), next, of, done }
 function achProgress(a, T) {
   const v = a.kind === 'set' ? ((T.set && T.set[a.key]) || []).length : a.kind === 'max' ? (T.mx && T.mx[a.key]) || 0 : a.kind === 'streak' ? ((T.sk && T.sk[a.key]) || {}).best || 0 : (T.c && T.c[a.key]) || 0;
@@ -2559,7 +2817,7 @@ const CH_T = [
   { id: 'craps-pass', g: 'craps', key: 'craps.pass', txt: 'Win {n} Pass Line bet{s} at craps', n: 3 }, { id: 'craps-win', g: 'craps', key: 'craps.won', txt: 'Win {n} craps roll{s}', n: 5 },
   { id: 'poker-win', g: 'poker', key: 'poker.won', txt: 'Win {n} pot{s} at Texas Hold’em poker', n: 3 },
   { id: 'slot-spin', g: 'slot', key: 'slot.spin', txt: 'Spin the slot machines {n} time{s}', n: 60 }, { id: 'slot-hs', g: 'slot', key: 'slot.hs', txt: 'Trigger Hold & Spin {n} time{s}', n: 1 },
-  { id: 'slot-fg', g: 'slot', key: 'slot.fg', txt: 'Trigger free games {n} time{s} on the slots', n: 1 },
+  { id: 'slot-fg', g: 'slot', key: 'slot.fg', txt: 'Trigger a slot machine bonus {n} time{s}', n: 1 },
   { id: 'any-win', g: '', key: 'any.won', txt: 'Win {n} round{s} of anything', n: 12 }, { id: 'xp', g: '', key: 'xp', txt: 'Earn {n} XP', n: 600, xp: true },
   { id: 'profit', g: '', key: 'profit', txt: 'Win {$} in profit', n: 6, cash: true }, { id: 'variety', g: '', key: 'game{s}', txt: 'Play {n} different game{s}', n: 2, set: true },
   { id: 'high', g: '', key: 'tier.win', txt: 'Win {n} round{s} at {tier} stakes or higher', n: 3, tier: true },
@@ -2613,6 +2871,8 @@ const Engine = {
   evalHand, catOf, describe, bestFive, CAT_NAME, SEVEN_FREQ, SEVEN_TOTAL, BLIND_PAY, TRIPS_TABLES, tripsEdge,
   uthSettle, uthPreflop, uthFlop, uthRiver, UTH, UTHTable, UTH_DEFAULT, pBlackjack, insuranceEdge, ROU, Roulette,
   BAC_VARIANTS, BAC_DEFAULT, BAC_KEYS, BAC_NAME, DRAGON_PAYS, bacVal, bacTot, bankerDraws, bacResult, bacCoup, bacSettle, bacOdds, Baccarat,
+  HCF_FLUSH, HCF_SF, HCF_EDGE, HCF_DEFAULT, hcfEval, hcfQualifies, hcfMax, hcfShouldPlay, hcfSettle, HCFTable,
+  SMT, SMT_DEFAULT, smtRound, smtRoads, smtHand, SMTTable, PG_PAIRS, PG_CAT, PG_FORTUNE, PG_FNAME, PG_ACE, PG_EDGE, PG_DEFAULT, pgFive, pgTwo, pgSets, pgHouse, pgAceHigh, pgCompare, pgBest, pgFortune, PGPTable,
   DJW_CAT, DJW_BLIND, DJW_TRIPS, DJW_BAD, DJW_DEFAULT, JOKER, djWild, djwEval, djwShouldPlay, djwSettle, DJWTable,
   TCP_VARIANTS, TCP_DEFAULT, TCP_CAT, PP_TABLES, ANTE_BONUS, SIX_PAYS, SIX_TABLES, SIX_MAX, tcpEval, tcpQualifies, tcpShouldPlay, tcpSettle, TCPTable,
   CRAPS_VARIANTS, CRAPS_DEFAULT, CRAPS_POINTS, WAYS, oddsMult, PLACE_PAYS, HARD_PAYS, PROP_PAYS, FIRE_PAYS, BONUS_PAYS, BONUS_NUMS, FIRE_MAX, BONUS_MAX, crapsName, crapsPays, crapsEdges, Craps, halfDown,

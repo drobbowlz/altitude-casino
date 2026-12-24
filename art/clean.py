@@ -17,6 +17,8 @@ def clean(im, ss=1.8, sr=26, sharp=.65):  # im: PIL RGBA or RGB, straight alpha
     ga = a[..., None] * 160; o = _pass(prem, a, np.dstack([flat(1.2), ga]).astype(np.float32), 4, ss, sr); o = np.where(a[..., None] > .02, o, q[..., :3]).astype(np.float32); o = _pass(prem, a, np.dstack([o, ga]).astype(np.float32), 4, ss, sr * .8)
     s = b(o * a[..., None], 1.1) / np.maximum(b(a, 1.1), 1e-3)[..., None]; o = np.clip(o + (o - s) * sharp, 0, 255); al = np.clip(b(q[..., 3], .5), 0, 255); al[q[..., 3] > 252] = np.maximum(al, q[..., 3])[q[..., 3] > 252]
     out = Image.fromarray(np.dstack([o, al]).round().astype(np.uint8), 'RGBA'); return out if im.mode == 'RGBA' else out.convert('RGB')
+def strip(im):  # the dragon's body: two identical lengths side by side, averaged into one that joins up with itself
+    q = np.asarray(im.convert('RGBA')).astype(np.float32); w = im.width // 2; a = q[..., 3:] / 255; p = np.concatenate([q[..., :3] * a, a * 255], 2); m = (p[:, :w] + p[:, w:w * 2]) / 2; al = np.maximum(m[..., 3:] / 255, 1e-4); m = np.concatenate([np.clip(m[..., :3] / al, 0, 255), m[..., 3:]], 2); t = Image.fromarray(np.concatenate([m, m, m], 1).round().astype(np.uint8), 'RGBA'); return clean(t).crop((w, 0, w * 2, im.height))
 if __name__ == '__main__':
     for n in sys.argv[1:]:
         p = IMG / f'{n}.webp'; im = Image.open(p); k = p.stat().st_size; clean(im if im.mode == 'RGBA' else im.convert('RGB')).save(p, quality=92, method=6); print(n, k // 1024, '->', p.stat().st_size // 1024, 'KB', flush=True)

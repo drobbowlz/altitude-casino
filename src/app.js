@@ -5393,16 +5393,17 @@ const SLOT_KEYS = ['dragon', 'fire', 'goal', 'peak', 'blow', 'plains', 'oil'];
 const SL_ART = (m, s) => { if (m === 'peak') return ART['sl-peak-' + (s === 'O' ? 'Ol' : s)]; if (s === 'O') return ART['sl-' + m + '-O']; if (s[0] === 'O') return ART['sl-fire-' + s];; return ART['sl-' + m + '-' + s]; };
 // The reel pictures are drawn frame by frame (art/ink): `sl-` is the still, `sa-` the same picture moving, `sw-` its move when it wins.
 // Live watches the machine: pictures rest while a reel spins (so the spin stays smooth), wake the moment it stops, and play their win move
-// while they're lit. A picture without moving frames is left alone.
+// while they're lit. The regular pictures (P1-P4) sit still until they're part of a win (Danny, Dec 24); wilds, bonus symbols and prize balls
+// always move. A picture without moving frames is left alone.
 const Live = {
   map: null, keep: {},
-  look() { if (this.map) return; this.map = new Map(); for (const k in ART) if (k.startsWith('sa-')) { const n = k.slice(3), o = { s: ART['sl-' + n] || ART[n], a: ART[k], w: ART['sw-' + n] }; if (o.s) [o.s, o.a, o.w].forEach(u => u && this.map.set(u, o)); } },
+  look() { if (this.map) return; this.map = new Map(); for (const k in ART) if (/^s[aw]-/.test(k)) { const n = k.slice(3), o = { s: ART['sl-' + n], a: ART['sa-' + n], w: ART['sw-' + n], reg: /-P\d$/.test(n) }; if (o.s) [o.s, o.a, o.w].forEach(u => u && this.map.set(u, o)); } },
   // fetch a machine's moving pictures and hold on to them, so changing over never blinks
   load(m) { for (const k in ART) if (new RegExp('^s[aw]-' + m + '-').test(k) && !this.keep[ART[k]]) { const im = new Image(); im.onload = () => { im.ok = true; if (this.root) this.wake(this.root); }; im.src = ART[k]; this.keep[ART[k]] = im; } },
   still(u) { this.look(); const o = this.map.get(u); return o ? o.s : u; },
   set(im) {
-    const o = this.map.get(im.src); if (!o) return; const cell = im.closest('.cell'), asleep = settings.rm || im.closest('.blur') || im.closest('.dim');
-    const want = asleep ? o.s : cell && cell.classList.contains('hit') && o.w && (this.keep[o.w] || {}).ok ? o.w : (this.keep[o.a] || {}).ok ? o.a : im.src === o.w ? o.s : im.src; if (im.src !== want) im.src = want;
+    const o = this.map.get(im.src); if (!o) return; const cell = im.closest('.cell'), hit = cell && cell.classList.contains('hit'), ok = u => u && (this.keep[u] || {}).ok;
+    const asleep = settings.rm || im.closest('.blur') || im.closest('.dim') || (o.reg && !hit), want = asleep ? o.s : hit && ok(o.w) ? o.w : ok(o.a) ? o.a : o.s; if (im.src !== want) im.src = want;
   },
   wake(root) { this.look(); if (root.tagName === 'IMG') this.set(root); else if (root.querySelectorAll) root.querySelectorAll('img').forEach(i => this.set(i)); },
   watch(el, m) {

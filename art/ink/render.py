@@ -40,7 +40,9 @@ with sync_playwright() as p:
         if look:
             big = frames(pg, o['frames'][:1], W * 2 if W <= 300 else W, H * 2 if W <= 300 else H)[0]; big.save(f'/tmp/ink/{nm}.png'); print(nm, 'look', big.size); continue
         fr = frames(pg, o['frames'], W, H); fr[0].save(f'{IMG}/{out}.webp', 'WEBP', quality=88, method=6); sz = [os.path.getsize(f'{IMG}/{out}.webp') // 1024]
+        reg = nm[-2:-1] == 'P' and len(o.get('win') or []) > 1  # a regular picture rests until it wins, so its win move is all it needs
         for key, pre in (('frames', 'sa-'), ('win', 'sw-')):
+            if reg and key == 'frames': continue
             if len(o.get(key) or []) > 1:
                 g = fr if key == 'frames' else frames(pg, o['win'], W, H); f = f'{IMG}/{out.replace("sl-", pre, 1)}.webp'; save_anim([x.resize((round(x.width * AP / PX), round(x.height * AP / PX)), Image.LANCZOS) for x in g], f, o.get('fps', 12)); sz.append(os.path.getsize(f) // 1024)
         total += sum(sz); print(nm, sz, 'KB', flush=True)

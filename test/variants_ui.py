@@ -28,7 +28,7 @@ async def main(shots):
         pg = await b.new_page(viewport={'width': 1440, 'height': 900}); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage['altcasino.wallet'] = '20000'; localStorage['altcasino.settings'] = JSON.stringify({speed: 0.25})")
         await pg.reload(); await pg.wait_for_timeout(1200)
-        for v, sides in [('std', []), ('free', ['p22']), ('match', ['bjm', 'mtd']), ('dx', []), ('ddm', ['p22', 'mmm', 'war'])]:
+        for v, sides in [('std', []), ('free', ['p22', 'pog']), ('match', ['bjm', 'mtd']), ('dx', []), ('ddm', ['p22', 'mmm', 'war'])]:
             await pg.click(f'[data-play="{"bj" if v == "std" else "bj:" + v}"]'); await pg.wait_for_timeout(300)
             await pg.click('.stake[data-li="0"]'); await pg.wait_for_timeout(200)
             if shots and v == 'ddm': await pg.screenshot(path='/tmp/v-setup.png')

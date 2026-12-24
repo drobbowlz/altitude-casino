@@ -105,6 +105,15 @@ function rules() {
   ok(Math.abs(E.bjSideEdge('mmm', 6) - 7.9149) < 0.001 && Math.abs(E.bjSideEdge('war', 6) - 7.3955) < 0.001, `Matchmaker ${E.bjSideEdge('mmm', 6).toFixed(4)}% and War ${E.bjSideEdge('war', 6).toFixed(4)}% match the published six-deck edges (7.9149%, 7.3955%)`);
   ok(E.ddmAdvise([C('Ts')], C('6d'), { hit: 1, double: 1 }).best === 'double' && E.ddmAdvise([C('Ts'), C('6h')], C('6d'), { hit: 1, double: 1, stand: 1 }).best === 'stand', 'DDM coach: double a 10 against a 6, stand 16 against a 6');
   const q = E.push22Odds(true); ok(Math.abs(q.any - 0.0735) < 0.0004, `P(dealer finishes on 22) ${(q.any * 100).toFixed(3)}% matches the Wizard of Odds' 7.35% (H17)`);
+  // Pot of Gold: a coin for every free double and split, paid whatever the hands do, lost to a dealer blackjack.
+  x = rig({ variant: 'free' }, ['8s', 'Td', '8h', '7c', '3c', 'Tc', 'Ts'], 100, { pog: 10 }); ev = x.g.act('split'); ok(ev.find(e => e.t === 'split').coins === 1, 'Pot of Gold: a free split is a coin');
+  ev = x.g.act('double'); ok(ev.find(e => e.t === 'double').coins === 2, 'Pot of Gold: a free double is another'); ev = x.g.act('stand'); ok(ev.some(e => e.t === 'side' && e.key === 'pog' && e.ret === 110 && e.label === '2 coins'), 'Pot of Gold: two coins pay 10 to 1');
+  x = rig({ variant: 'free' }, ['5s', 'Td', '6h', 'Tc', '2h'], 100, { pog: 10 }); ev = x.g.act('double'); ok(ev.some(e => e.t === 'settle' && e.result === 'lose') && ev.some(e => e.key === 'pog' && e.ret === 40), 'Pot of Gold: one coin pays 3 to 1 even when the hand loses');
+  x = rig({ variant: 'free' }, ['Ts', 'Td', '9h', '7c'], 100, { pog: 10 }); ev = x.g.act('stand'); ok(ev.some(e => e.key === 'pog' && !e.win && e.ret === 0), 'Pot of Gold: no free bet, no coin: it loses');
+  x = rig({ variant: 'free' }, ['5s', 'Td', '6h', 'Ac'], 100, { pog: 10 }); ok(x.ev.some(e => e.key === 'pog' && !e.win) && x.g.bank === 890, 'Pot of Gold loses to a dealer blackjack');
+  { // seven coins: three free splits of 3s, then all four hands doubled free
+    x = rig({ variant: 'free' }, ['3s', '6d', '3h', 'Tc', '3d', '3c', '6s', '7s', '7h', '7d', '6h', '7c', '8h', '7s'], 100, { pog: 1 }); let n = 0, last = null; while (x.g.state === 'playing') { const a = x.g.actions(), e = x.g.act(a.free && a.free.split ? 'split' : a.free && a.free.double ? 'double' : 'stand'); n++; last = e.find(q => q.key === 'pog') || last; }
+    ok(last && last.label === '7 coins' && last.ret === 1001, `Pot of Gold: three free splits and four free doubles pay 1,000 to 1 (${last && last.label})`); }
 }
 module.exports.rules = rules;
 if (require.main === module) {
@@ -113,6 +122,10 @@ if (require.main === module) {
   for (const [name, r] of [['standard', {}], ['free bet', { variant: 'free' }], ['double exposure', { variant: 'dx' }], ['dd madness', { variant: 'ddm' }]]) {
     const x = sim(r, N); console.log(name.padEnd(16), 'sim', x.edge.toFixed(3) + '% ± ' + (2 * x.se).toFixed(3), ' solver', (r.variant === 'ddm' ? E.ddmEdge() : E.bjSolveEdge(r)).toFixed(3) + '%');
   }
+  { // Pot of Gold: dealt hands against the exact odds
+    const o = E.pogOdds(), n = Math.min(N, 3e6), c = Array(8).fill(0), g = new E.Blackjack({ variant: 'free', min: 1, max: 1000 }, 1e15);
+    for (let i = 0; i < n; i++) { let ev = g.start([10], null, [{ pog: 1 }]); if (g.state === 'insurance') ev = ev.concat(g.insurance({})); while (g.state === 'playing') ev = ev.concat(g.act(g.advice())); const sd = ev.find(e => e.t === 'side'); c[sd.win ? +sd.label[0] : 0]++; }
+    ok([1, 2, 3, 4].every(k => Math.abs(c[k] / n - o.p[k]) < 4 * Math.sqrt(o.p[k] / n) + .0002), `Pot of Gold over ${n.toLocaleString()} dealt hands: ${c.slice(1, 5).map((v, k) => `${(v / n * 100).toFixed(3)}% (${(o.p[k + 1] * 100).toFixed(3)}%)`).join(', ')}; house edge ${o.edge.toFixed(2)}%`); }
   console.log('secs', (Date.now() - t) / 1000);
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 }

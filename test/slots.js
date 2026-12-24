@@ -43,14 +43,13 @@ ok(true, 'respins count down and reset to 3 whenever an orb lands (20,000 featur
   ok(m.major !== 260, 'the meters move with play'); }
 { const r = E.slotSpin('goal', 1, {}, { major: 250, grand: 2000 }); ok(Math.abs(r.meters.major - 250 - E.SLOT_GROW.major) < 1e-9 || r.hits.length, 'each spin adds its share to the Major meter'); }
 
-// ---- firecracker pots ----
-{ const F = E.SLOT_MACHINES.fire, st = { pots: { 1: [F.pot.cap - 1, 0, 0] } }; let r, n = 0;
-  do { r = E.slotSpin('fire', 1, st, { major: 250, grand: 2000 }); n++; } while (!(r.potAdd && r.potAdd[0]) && n < 5000);
-  ok(r.burst && r.burst.includes(0) && r.hs && r.hs.mods.spin && r.hs.respins === 4, 'a full red pot bursts into Hold & Spin with Extra Spin (4 respins)');
-  ok(st.pots['1'][0] === 0, 'the burst pot is empty again'); ok(r.hs.init.filter(Boolean).length >= 4, 'a pot burst starts with at least four firecrackers');
-  const st2 = { pots: { 5: [0, 0, F.pot.cap - 1] } }; n = 0; do { r = E.slotSpin('fire', 5, st2, { major: 250, grand: 2000 }); n++; } while (!(r.potAdd && r.potAdd[2]) && n < 5000);
-  ok(r.hs && r.hs.rows === 4 && r.hs.cells.length === 20, 'the blue pot gives Hold & Spin an extra row (20 spots)');
-  ok(!st2.pots['1'], 'pots are kept separately for every bet size'); }
+// ---- firecracker pots: any firecracker can burst its pot, however full the pot looks (that is only for show) ----
+{ const F = E.SLOT_MACHINES.fire, st = {}; let adds = 0, pops = 0, bad = null, red = null, blue = null; const mt = () => ({ major: 250, grand: 2000 });
+  for (let i = 0; i < 1500000 && !bad; i++) { const r = E.slotSpin('fire', 1, st, mt()); if (!r.potAdd) continue; const n = r.potAdd.reduce((a, b) => a + b, 0), B = r.burst || []; if (B.length && !r.hs) bad = 'a burst without Hold & Spin';
+    if (n < 6) { adds += n; if (B.length) pops++; if (B.some(b => !r.potAdd[b])) bad = 'a pot burst without a firecracker of its color'; }
+    if (B.length === 1 && B[0] === 0) red = red || r; if (B.length === 1 && B[0] === 2) blue = blue || r; if (B.length && r.hs.init.filter(Boolean).length < 4) bad = 'a pot burst starts with at least four firecrackers'; }
+  ok(!bad, `pots burst into Hold & Spin with at least four firecrackers${bad ? ': ' + bad : ''}`); ok(Math.abs(pops / adds - F.pot.pop) < F.pot.pop * .12, `every firecracker has the same chance to burst its pot (${(pops / adds * 100).toFixed(3)}%)`); ok(!st.pots, 'the pots remember nothing between spins');
+  ok(red && red.hs.mods.spin && red.hs.respins === 4, 'the red pot gives Extra Spin (4 respins)'); ok(blue && blue.hs.rows === 4 && blue.hs.cells.length === 20, 'the blue pot gives an extra row (20 spots)'); }
 { const F = E.SLOT_MACHINES.fire; let gold = null; for (let i = 0; i < 400000 && !gold; i++) { const r = E.slotSpin('fire', 1, {}, { major: 250, grand: 2000 }); if (r.hs) gold = r.hs.cells.find(o => o && o.burst); }
   ok(gold && gold.burst.cells.length === 9, 'a golden firecracker carries a 3 × 3 Fortune Burst');
   if (gold) { const B = gold.burst, sum = B.cells.reduce((a, o) => a + (o ? (o.v || o.amt || 0) : 0), 0); ok(B.full ? B.mult > sum : Math.abs(B.mult - sum) < 1e-6, 'the Fortune Burst pays the sum of its prizes (plus the Major when all nine are filled)'); } }
@@ -59,7 +58,7 @@ ok(true, 'respins count down and reset to 3 whenever an orb lands (20,000 featur
 { const a = JSON.stringify(E.slotReels(E.SLOT_MACHINES.dragon).base); delete E.SLOT_MACHINES.dragon._r; ok(JSON.stringify(E.slotReels(E.SLOT_MACHINES.dragon).base) === a, 'reel strips are built the same way every time'); }
 
 // ---- long-run return: exact line wins plus simulated features, Major and Grand from their meters ----
-for (const key of Object.keys(E.SLOT_MACHINES).filter(k => !E.SLOT_MACHINES[k].trail)) { // Powder Peak has its own test (test/peak.js)
+for (const key of Object.keys(E.SLOT_MACHINES).filter(k => !E.SLOT_MACHINES[k].trail && !E.SLOT_MACHINES[k].match)) { // Powder Peak and Turbo Strikers have their own (test/peak.js, test/strikers.js)
   const M = E.SLOT_MACHINES[key], line = E.slotLineRtp(M, E.slotReels(M).base); x = 12345 + key.length * 7919;
   const st = {}, m = { major: E.SLOT_SEED.major, grand: E.SLOT_SEED.grand }; let tot = 0, lines = 0, hs = 0, fg = 0, nhs = 0, mini = 0, minor = 0, major = 0, grand = 0; const t0 = Date.now();
   for (let i = 0; i < N; i++) {

@@ -16,7 +16,16 @@ def _artjs(a, k4):
       'const ART4K='+_j.dumps(k4)+';\nconst CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
 ART_JS=_artjs(_art, sorted(_art4k)); ART_JS4K=_artjs({**_art, **_art4k}, [])
 _sm=_j.dumps(_j.loads((s/'summit.json').read_text()),separators=(',',':'))  # where the trail runs in the menu's mountain pictures
-html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text().replace('/*PEAK*/',(s/'peak.js').read_text().replace('/*PEAKPATH*/[]',(s/'peak.json').read_text())).replace('/*SUMMIT*/{}',_sm)).replace('/*ART*/',ART_JS)
+html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',(s/'app.js').read_text().replace('/*PEAK*/',(s/'peak.js').read_text().replace('/*PEAKPATH*/[]',(s/'peak.json').read_text())).replace('/*STRIKERS*/',(s/'strikers.js').read_text()).replace('/*SUMMIT*/{}',_sm)).replace('/*ART*/',ART_JS)
+# Turbo Strikers' live 3D match (src/strikers3d.js with three.js, bundled by esbuild when art/ has its packages; the result is committed).
+# The desktop page and test.html carry it as text, the web page links it; either way it only runs when a match is near.
+_es=pathlib.Path('art/node_modules/.bin/esbuild'); _g=s/'gen'/'strikers3d.min.js'; _g.parent.mkdir(exist_ok=True)
+if _es.exists() and (not _g.exists() or any((s/f).stat().st_mtime > _g.stat().st_mtime for f in ('strikers3d.js','strikers-car.js'))):
+    import subprocess as _sp
+    _sp.run([str(_es),'src/strikers3d.js','--bundle','--minify','--format=iife','--global-name=Strikers3D',f'--alias:three={pathlib.Path("art/node_modules/three/build/three.module.js").resolve()}',f'--outfile={_g}','--log-level=error'],check=True)
+_s3=_g.read_text(); assert '</script' not in _s3.lower() and '<!--' not in _s3
+S3D_TAG='<script type="text/plain" id="s3d">'+_s3+'</script>'
+assert html.count('<!--S3D-->')==1; html=html.replace('<!--S3D-->', S3D_TAG)
 pathlib.Path('dist').mkdir(exist_ok=True)
 pathlib.Path('dist/index.html').write_text(html)
 print('built', len(html)//1024, 'KB')
@@ -79,13 +88,17 @@ for f in sorted((s/'img').glob('*.webp')):
     if not (_ad/_fn).exists(): (_ad/_fn).write_bytes(_bb)
 for f in _ad.glob('*.webp'):
     if f.name not in _names.values(): f.unlink()
+_sn='strikers3d.'+_hl.sha1(_s3.encode()).hexdigest()[:10]+'.js'; (_ad/_sn).write_text(_s3)
+for f in _ad.glob('strikers3d.*.js'):
+    if f.name!=_sn: f.unlink()
 ART_JS_WEB=('const ART=(()=>{const b='+_j.dumps(_names,separators=(',',':'))+',o={};for(const k in b)o[k]=new URL("/art/"+b[k],location.href).href;return o})();\n'
   'const ART4K='+_j.dumps(sorted(_art4k))+';\nconst CARDART='+_j.dumps([_cards[str(i)] for i in range(52)],separators=(',',':'))+';')
 # the first screen's pictures start downloading with the page itself
 _pre=''.join(f'<link rel="preload" as="image" href="/art/{_names[k]}"{m}>' for k, m in [('logo',''),('wordmark',''),('summit-far-l',' media="(orientation: landscape)"'),('summit-near-l',' media="(orientation: landscape)"'),('summit-far-p',' media="(orientation: portrait)"'),('summit-near-p',' media="(orientation: portrait)"')] if k in _names)
 head=head+_pre
 assert web.count(ART_JS)==1
-phone=web.replace(ART_JS, ART_JS_WEB, 1).replace('<title>Altitude Casino</title>', '<title>Altitude Casino</title>\n'+head, 1)
+assert web.count(S3D_TAG)==1
+phone=web.replace(S3D_TAG, f'<script>window.__S3D="/art/{_sn}"</script>', 1).replace(ART_JS, ART_JS_WEB, 1).replace('<title>Altitude Casino</title>', '<title>Altitude Casino</title>\n'+head, 1)
 phone=phone.replace('content="width=device-width, initial-scale=1, maximum-scale=1"', 'content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"', 1)
 assert '__WEB' in phone
 (pub/'index.html').write_text(phone)

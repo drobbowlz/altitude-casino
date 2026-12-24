@@ -1,0 +1,29 @@
+// Turbo Strikers (2.2): the smash, how matches start, every match replayed by hand from its chances, and the long-run payback.
+// Usage: node test/strikers.js [spins, default 40M]
+const E = require('../src/engine.js'), M = E.SLOT_MACHINES.goal, N = +process.argv[2] || 40e6;
+let fails = 0; const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
+let x = 193847561; const fast = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }; E.setRng(fast);
+const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+// ---- matches, replayed by hand ----
+{ let bad = null, ots = 0, wins = 0, buzz = 0, cheers = 0, most = 0, fewest = 99; const outs = {};
+  for (let n = 0; n < 300000 && !bad; n++) { const T = E.strikersMatch(M, { meters: { major: 300, grand: 2100 }, hits: [] }); let a = 0, b = 0, t = 301, sum = 0, over = false, done = false; most = Math.max(most, T.plays.length); fewest = Math.min(fewest, T.plays.length);
+    T.plays.forEach((c, i) => { if (done) bad = 'play goes on after a golden goal'; outs[c.side + c.out] = 1;
+      if (c.ot && !over) { over = true; if (a !== b) bad = 'overtime without a draw'; t = 0; } if (over ? c.at <= t : c.at >= t) bad = 'the clock runs one way'; if (!over && (c.at < 0 || c.at > 299)) bad = 'five minutes on the clock'; t = c.at;
+      if (c.out === 'goal') { if (c.side) b++; else { a++; const [lo, hi] = [[44, 57], [58, 70], [71, 84], [85, 97], [98, 111], [112, 131]][c.t]; if (!near(c.v, Math.round(M.shot[c.t][0] * M.mscale * 20) / 20) || c.mph < lo || c.mph > hi) bad = 'a goal pays by its speed'; if (c.at === 0) buzz++; } if (over) done = true; }
+      else if (c.side ? c.out !== 'save' || !(c.v > 0) : c.v) bad = 'only goals and your own saves pay'; if (c.wreck && c.side) bad = 'wrecks happen on your attacks'; sum += (c.v || 0) + (c.wreck || 0); });
+    if (T.ot !== over || (over && !done)) bad = 'overtime ends with a goal'; if (a !== T.you || b !== T.them) bad = 'the score adds up'; if (T.win !== a > b) bad = 'the winner has more goals'; if (a === b) bad = 'no draws'; if (!!T.trophy !== (T.win && over)) bad = 'a trophy only for your golden goal';
+    const floor = Math.round(M.floor * M.mscale * 20) / 20, x2 = T.win ? 2 : 1; if (!near(sum, T.sum, .011) || T.x !== x2) bad = 'prizes add up, doubled for a win'; const want = Math.max(T.sum * x2, floor) + (T.trophy ? T.trophy.amt : 0); if (!near(T.mult, want, .011)) bad = `the total (${T.mult} / ${want})`; if (T.cheer) cheers++; if (over) ots++; if (T.win) wins++; }
+  ok(!bad, `300,000 matches replayed by hand, every clock, score and total right${bad ? ': ' + bad : ''}`); ok(['0goal', '0save', '0post', '1goal', '1save'].every(k => outs[k]), 'goals, saves and posts all come up'); ok(fewest >= 4 && most <= 10, `${fewest} to ${most} chances in a match`); ok(buzz > 500 && cheers > 500, `${buzz} goals at the buzzer, ${cheers} fans' bonuses`); ok(Math.abs(wins / 300000 - .683) < .01 && Math.abs(ots / 300000 - .36) < .01, `you win ${(wins / 3000).toFixed(1)}% of matches, ${(ots / 3000).toFixed(1)}% go to overtime`); }
+// ---- spins ----
+{ const st = {}, m = { major: 250, grand: 2000 }; let bad = null, orbs = 0, gos = 0, sm = 0, kick = 0, mt = 0;
+  for (let i = 0; i < 1000000 && !bad; i++) { const r = E.slotSpin('goal', 1, st, m); m.major = r.meters.major; m.grand = r.meters.grand; let go = 0;
+    r.orbs.forEach((o, k) => { if (!!o !== (r.grid[k] === 'O')) bad = 'an orb for every orb symbol'; if (o) { orbs++; if (o.go) go++; } }); if (go > 1) bad = 'one supersonic orb at most'; gos += go; const scat = r.grid.filter(g => g === 'S').length; if (!!r.match !== (go > 0 || scat >= 3)) bad = 'an orb or three KICKOFFs start the match'; if (r.match) { mt++; if (scat >= 3) kick++; if (r.match.how !== (scat >= 3 ? 'kick' : 'orb')) bad = 'the match knows how it started'; }
+    if (r.smash) { sm++; const q = r.smash.r; if (q < 1 || q > 3) bad = 'only reels 2 to 4 get smashed'; for (let k = 0; k < 15; k++) if (Math.floor(k / 3) === q ? r.grid[k] !== 'W' || 'SO'.includes(r.gridBefore[k]) : r.grid[k] !== r.gridBefore[k]) bad = 'a smash turns exactly one reel wild, never through a KICKOFF or an orb'; }
+    if (!near(E.slotWays(M, r.grid, 3).mult, r.lineMult) || !near(r.mult, r.lineMult + (r.match ? r.match.mult : 0)) || !near(r.win, Math.round(r.mult * 100) / 100, .006)) bad = 'the spin pays its wins plus the match'; }
+  ok(!bad, `1,000,000 spins: ${mt} matches (${kick} from KICKOFFs), ${sm} smashes, all by the rules${bad ? ': ' + bad : ''}`); ok(Math.abs(gos / orbs - M.open) < M.open * .08, `every boost orb has the same chance to start the match (${(gos / orbs * 100).toFixed(2)}%)`); ok(!Object.keys(st).length, 'the boost gauge is only for show: the engine remembers nothing'); }
+// ---- payback ----
+{ const st = {}, m = { major: E.SLOT_SEED.major, grand: E.SLOT_SEED.grand }, js = { mini: 0, minor: 0, major: 0, grand: 0 }; let line = 0, mt = 0, jp = 0, n = 0;
+  for (let i = 0; i < N; i++) { const r = E.slotSpin('goal', 1, st, m); m.major = r.meters.major; m.grand = r.meters.grand; line += r.lineMult; if (r.match) { n++; const t = r.match.trophy; if (t) { js[t.j]++; jp += t.amt; } mt += r.match.mult - (t ? t.amt : 0); } }
+  const rtp = (line + mt + jp) / N; console.log(`  ${N.toLocaleString()} spins: reels ${(line / N * 100).toFixed(1)}% + matches ${(mt / N * 100).toFixed(1)}% + trophies ${(jp / N * 100).toFixed(1)}%; a match every ${(N / n).toFixed(0)} spins paying ${((mt + jp) / n).toFixed(0)}× on average; Mini 1 in ${Math.round(N / js.mini)}, Minor ${Math.round(N / js.minor)}, Major ${Math.round(N / js.major)}, Grand ${Math.round(N / js.grand)}`);
+  ok(Math.abs(rtp - E.SLOT_RTP) < (N >= 2e7 ? .006 : .02), `pays back ${(rtp * 100).toFixed(2)}% (target ${E.SLOT_RTP * 100}%)`); ok(N / n < 80, 'a match comes at least every 80 spins on average'); }
+console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

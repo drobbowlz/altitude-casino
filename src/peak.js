@@ -5,6 +5,7 @@
    ===================================================================== */
 const PEAK_PATH = /*PEAKPATH*/[], PK_ST = (PEAK_PATH.length - 1) / E.SLOT_MACHINES.peak.path.length; // the trail in the picture from the start (0) to the summit, and how many of its points make one space
 const PK_KEY = 'LHC', PK_NAME = ['Chairlift', 'Hot springs', 'Chalet'], PK_LC = 'lhc';
+const PK_HINT = '3 maps or a finished building start a trip';
 // What each building does on the trip, by stars (the numbers come from the engine)
 const pkDoes = (b, s) => { const M = E.SLOT_MACHINES.peak; return b === 0 ? `Lifts you ${s + 1} spaces` : b === 1 ? `+${M.spring[s - 1]} roll${M.spring[s - 1] > 1 ? 's' : ''}${s === 2 ? ' and cash' : ''}` : `Pays ${Math.round(M.chalet[s - 1] * M.tscale * 20) / 20}× your bet`; };
 const pkStarsHTML = s => `<i class="st3">${[1, 2, 3].map(i => `<svg viewBox="0 0 20 20" class="${i <= s ? 'on' : ''}"><path d="M10 1.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9L10 15l-5.2 2.8 1-5.9L1.5 7.8l5.9-.8z"/></svg>`).join('')}</i>`;
@@ -59,13 +60,13 @@ const PkSnd = {
 
 class PeakView extends SlotView {
   mount() {
-    super.mount(); this.renderPots(null, true);
+    super.mount();
     for (const n of ['pk-trail-day', 'pk-trail-night', 'pk-lodge-off', 'pk-lodge-on', 'pk-car', 'pk-gold', ...Object.keys(ART).filter(k => /^pk-(b|pad)-/.test(k))]) if (ART[n]) { const i = new Image(); i.src = ART[n]; (this.pre = this.pre || []).push(i); } // ready before the first trip
-    this.msg('3 maps start a trip up the mountain', '');
+    this.msg(PK_HINT, '');
   }
   backHTML() { return `<div class="pkbg"><i class="d"></i><i class="n"></i></div><canvas class="bgsnow" aria-hidden="true"></canvas>`; }
   backFx() { return { snow: 60, idle: true }; }
-  extraHTML() { return `<div class="resort" aria-label="Your resort">${[0, 1, 2].map(b => `<button type="button" class="bld b-${PK_LC[b]}" data-k="bld${b}"><span class="bim"><img alt="" draggable="false"></span><span class="bnm">${PK_NAME[b]}</span><span class="brw">${pkStarsHTML(1)}<i class="bbar"><s></s></i></span></button>`).join('')}</div>`; }
+  extraHTML() { return `<div class="resort" aria-label="Your resort">${[0, 1, 2].map(b => `<button type="button" class="bld b-${PK_LC[b]}" data-k="bld${b}"><span class="bim"><img class="gh" src="${ART['pk-b-' + PK_KEY[b] + '3']}" alt="" draggable="false"><img class="re" src="${ART['pk-b-' + PK_KEY[b] + '3']}" alt="" draggable="false"></span><span class="bnm">${PK_NAME[b]}</span><span class="brw"><i class="bbar"><s></s></i></span></button>`).join('')}</div>`; }
   // On a phone's side and on a computer the resort stands beside the reels, so the reels get all of the height.
   fit() {
     super.fit(); const el = this.el; if (!el) return; const vw = innerWidth, vh = innerHeight, set = (c, side) => { el.style.setProperty('--c', c.toFixed(1) + 'px'); el.style.setProperty('--ch', c.toFixed(1) + 'px'); if (side) el.style.setProperty('--side', side + 'px'); };
@@ -77,18 +78,15 @@ class PeakView extends SlotView {
   destroy() { super.destroy(); if (this.tripUI) this.tripUI.end(); }
   press(k, b) {
     if (this.tripUI) { if (k === 'spin') this.tripUI.tap(); return; }
-    if (/^bld/.test(k || '')) { const i = +k[3], N = this.resort(), s = E.peakStars(this.M, N[i]), left = s >= 3 ? 0 : this.M.need - N[i] % this.M.need; return toast(`${PK_NAME[i]}, ${s} star${s > 1 ? 's' : ''}: ${pkDoes(i, s).toLowerCase()} on the mountain trip. ${left ? `${left} more blueprint${left > 1 ? 's' : ''} for the next star.` : N[i] >= this.M.need * 2 ? 'Finished!' : ''}`, true); }
+if (/^bld/.test(k || '')) { const i = +k[3]; return toast(`${PK_NAME[i]}: any blueprint can finish it and start a trip, where it ${['lifts you 4 spaces', 'gives 2 extra rolls', 'pays its top prize'][i]}. How finished it looks is just for show.`, true); }
     return super.press(k, b);
   }
-  // ---------- the resort above the reels ----------
-  resort() { return ((this.st.resort || {})[String(this.bet)] || [0, 0, 0]).slice(); }
-  // bar = the way to the next star; the third star's bar runs on until the building is finished
-  renderPots(N, first) {
-    if (!this.el || !this.el.querySelector('.resort')) return; N = N || this.shownN || this.resort(); const need = this.M.need;
-    this.el.querySelectorAll('.bld').forEach((el, b) => { const s = E.peakStars(this.M, N[b]), full = N[b] >= need * 2, f = full ? 1 : (N[b] % need) / need, im = el.querySelector('img'), src = ART[`pk-b-${PK_KEY[b]}${s}`] || ''; if (im.src !== src) im.src = src; el.dataset.s = s; el.classList.toggle('full', full); el.querySelector('.st3').outerHTML = pkStarsHTML(s); const bar = el.querySelector('.bbar s'); bar.style.width = f * 100 + '%'; el.classList.toggle('hot', !full && f >= .7); });
-    this.el.style.setProperty('--dusk', Math.min(1, (N[0] + N[1] + N[2]) / (need * 6) * 1.15).toFixed(3)); // the sun sets as the resort gets finished
+  // ---------- the resort above the reels: a blueprint ghost that fills with the real building (only for show) ----------
+  renderPots(full) {
+    if (!this.el || !this.el.querySelector('.resort')) return; if (!this.vis) this.sitMeters(3);
+    this.el.querySelectorAll('.bld').forEach((el, b) => { const f = full && full.includes(b) ? 1 : this.vis[b]; el.style.setProperty('--f', f.toFixed(3)); el.querySelector('.bbar s').style.width = f * 100 + '%'; el.classList.toggle('hot', f >= .76); });
+    this.el.style.setProperty('--dusk', Math.min(1, (this.vis[0] + this.vis[1] + this.vis[2]) / 2.5).toFixed(3)); // the sun sets as the resort fills up
   }
-  renderBet() { this.shownN = null; super.renderBet(); }
   cellHTML(sym, orb, mult) {
     const s = orb ? 'O' + PK_LC[orb.b] : sym === 'O' ? 'O' + PK_LC[Math.floor(Math.random() * 3)] : sym;
     return `<div class="cell y-${s[0] === 'O' ? 'O' : s}${orb ? ' orb' : ''}${sym === 'W' ? ' wild' : ''}${sym === 'S' ? ' scat' : ''}"><img src="${SL_ART('peak', s)}" alt="" draggable="false"></div>`;
@@ -96,14 +94,13 @@ class PeakView extends SlotView {
   orbSound() { PkSnd.paper(); }
   // ---------- playback ----------
   async play(res) {
-    this.shownN = res.resortBefore; this.renderPots();
     await this.spinReels(res.plow ? Object.assign({}, res, { grid: res.gridBefore }) : res, false); this.lastOrbs = res.orbs;
     if (res.plow) await this.plough(res);
     const bp = this.blueprints(res); await this.showWins(res, res.lineMult, !res.trail); await bp;
     if (res.trail) await this.trip(res);
-    this.shownN = null; this.hurry = false; const tot = res.win;
+    this.hurry = false; const tot = res.win;
     if (tot > 0) { this.msg(res.trail ? 'Total win' : 'Win', money(tot)); this.setWin(tot); if (res.mult >= 15 && !res.trail) await this.bigWin(tot, res.mult); }
-    else { const N = this.resort(), i = [0, 1, 2].filter(b => N[b] < this.M.need * 2).sort((a, b) => (this.M.need - N[a] % this.M.need) - (this.M.need - N[b] % this.M.need))[0], left = i == null ? 0 : this.M.need - N[i] % this.M.need; this.msg(this.auto ? 'Auto play' : left && left <= 4 ? `${left} blueprint${left > 1 ? 's' : ''} to the next ${PK_NAME[i]} star` : '3 maps start a trip up the mountain', ''); }
+    else this.msg(this.auto ? 'Auto play' : PK_HINT, '');
   }
   // The snowcat drives across one row and leaves wilds behind it.
   async plough(res) {
@@ -116,29 +113,29 @@ class PeakView extends SlotView {
       if (now - t0 < T) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); });
     this.el.classList.remove('rumble'); an.cancel(); cat.remove(); await this.wait(350); setTimeout(() => { fx.stop(); cv.remove(); }, 600);
   }
-  // Every blueprint flies from its reel into its building; a building with enough of them gets its next star.
+  // Every blueprint flies from its reel into its building; when the engine says so, one of them finishes it.
   async blueprints(res) {
-    const list = res.orbs.map((o, k) => [o, k]).filter(([o]) => o); if (!list.length) return; const N = res.resortBefore.slice(), host = this.el.getBoundingClientRect(), els = this.cells(), stars = []; let n = 0;
+    const list = res.orbs.map((o, k) => [o, k]).filter(([o]) => o); if (!list.length) return; const host = this.el.getBoundingClientRect(), els = this.cells(); let n = 0;
     await this.wait(120);
     await Promise.all(list.map(async ([o, k], i) => {
       await this.wait(i * 170); if (this.dead) return; const cell = els[k], b = this.el.querySelectorAll('.bld')[o.b]; if (!cell || !b) return; const a = cell.getBoundingClientRect(), z = b.querySelector('.bim').getBoundingClientRect(), w = a.width * .92, f = h('img', 'bpfly'); f.src = SL_ART('peak', 'O' + PK_LC[o.b]);
       const x0 = a.left - host.left + (a.width - w) / 2, y0 = a.top - host.top, x1 = z.left - host.left + z.width / 2 - w / 2, y1 = z.top - host.top + z.height / 2 - w / 2; f.style.width = w + 'px'; this.el.appendChild(f); cell.classList.add('sent'); PkSnd.paper();
       const mx = (x0 + x1) / 2 + (x1 > x0 ? -1 : 1) * a.width * .5, T = 620 * this.pace * (this.hurry ? .3 : 1), pt = t => [(1 - t) ** 2 * x0 + 2 * t * (1 - t) * mx + t * t * x1, (1 - t) ** 2 * y0 + 2 * t * (1 - t) * (Math.min(y0, y1) - a.height * .1) + t * t * y1], fr = []; for (let q = 0; q <= 8; q++) { const t = q / 8, [x, y] = pt(t); fr.push({ transform: `translate(${x}px,${y}px) scale(${t < .3 ? 1 + t * .9 : 1.27 - (t - .3) * 1.35}) rotate(${Math.sin(t * 3.14) * (x1 > x0 ? 14 : -14)}deg)`, opacity: t > .92 ? .4 : 1 }); }
       await f.animate(fr, { duration: T, easing: 'cubic-bezier(.45,.05,.55,.95)', fill: 'both' }).finished.catch(() => 0); f.remove(); if (this.dead) return;
-      if (!o.extra) { N[o.b]++; PkSnd.put(n++); if (o.star) { stars.push([o.b, o.star, N[o.b]]); } else this.renderPots(N); } b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
+PkSnd.put(n++); this.addMeter(o.b, 1 + (o.done ? 2 : 0)); this.renderPots(); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
     }));
-    for (const [b, s] of stars) await this.starUp(b, s, N);
-    if (!stars.length) this.renderPots(N); this.shownN = res.resort; this.renderPots();
+    for (const [o] of list) if (o.done) await this.finished(o.b);
   }
-  async starUp(b, s, N) { // builders' dust, then the new building pops up
-    const el = this.el.querySelectorAll('.bld')[b], im = el.querySelector('img'), done = N[b] >= this.M.need * 2; PkSnd.build(); el.querySelector('.bbar s').style.width = '100%'; el.classList.add('build'); await this.wait(420); if (this.dead) return;
-    this.renderPots(N); el.classList.remove('build'); el.classList.add('built'); const tag = h('div', 'btag', done ? `<b>Finished!</b><span>${PK_NAME[b]}</span>` : `<b>${PK_NAME[b]} ${pkStarsHTML(s)}</b><span>${pkDoes(b, s)}</span>`); el.appendChild(tag); await this.wait(1500); tag.classList.add('out'); setTimeout(() => { tag.remove(); el.classList.remove('built'); }, 350);
+  async finished(b) { // builders' dust, then the finished building pops up
+    const el = this.el.querySelectorAll('.bld')[b]; await this.wait(250); PkSnd.build(); el.classList.add('build'); this.renderPots([b]); await this.wait(620); if (this.dead) return;
+    el.classList.remove('build'); el.classList.add('built'); const r = el.getBoundingClientRect(), o = this.el.getBoundingClientRect(); this.bgFx.sparks(r.left - o.left + r.width / 2, r.top - o.top + r.height * .3, 50, ['#ffffff', '#ffd66e'], 380, 1);
+    const tag = h('div', 'btag', `<b>${PK_NAME[b]} ${pkStarsHTML(3)}</b><span>Finished! ${pkDoes(b, 3)}</span>`); el.appendChild(tag); await this.wait(1500); tag.classList.add('out'); setTimeout(() => { tag.remove(); el.classList.remove('built'); }, 350);
   }
   async trip(res) {
     const T = res.trail; this.hurry = false; this.cells().forEach((c, k) => c.classList.toggle('hit', !T.opening && res.grid[k] === 'S')); this.reelsEl.classList.add('show'); Snd.jackpot(false);
-    if (T.opening) this.el.querySelectorAll('.bld').forEach(b => b.classList.add('win')); await this.wait(800); await this.opening(T.opening ? 'GRAND OPENING' : 'MOUNTAIN TRIP', T.opening ? 'Your resort is finished: up the mountain!' : '3 trail maps: your snowcat heads for the summit', T.opening ? 'P1' : 'S', 2200); this.reelsEl.classList.remove('show'); this.el.querySelectorAll('.bld').forEach(b => b.classList.remove('win'));
+    if (T.opening) this.el.querySelectorAll('.bld').forEach((el, b) => { if (T.opening.includes(b)) el.classList.add('win'); }); await this.wait(800); await this.opening(T.opening ? 'GRAND OPENING' : 'MOUNTAIN TRIP', T.opening ? `Your ${T.opening.map(b => PK_NAME[b].toLowerCase()).join(' and ')} ${T.opening.length > 1 || T.opening[0] === 1 ? 'are' : 'is'} open: up the mountain!` : '3 trail maps: your snowcat heads for the summit', T.opening ? 'P1' : 'S', 2200); this.reelsEl.classList.remove('show'); this.el.querySelectorAll('.bld').forEach(b => b.classList.remove('win'));
     const ui = this.tripUI = new PeakTrip(this, res); try { await ui.run(); } finally { this.tripUI = null; ui.end(); }
-    this.cells().forEach(c => c.classList.remove('hit')); this.paid = m2(this.paid + m2(T.mult * this.bet)); this.shownN = res.resortAfter; this.renderPots();
+    this.cells().forEach(c => c.classList.remove('hit')); this.paid = m2(this.paid + m2(T.mult * this.bet)); if (T.opening) T.opening.forEach(b => this.resetMeter(b)); this.renderPots();
   }
 }
 
@@ -206,7 +203,7 @@ class PeakTrip {
       await this.wait(220);
     }
     this.follow = false; await this.wait(300); const total = m2(T.mult * this.B); this.win = total; el.querySelector('.t-win b').textContent = money(total);
-    this.msgEl.classList.remove('in'); el.classList.add('over'); Snd.jackpot(T.mult >= 20); const c = h('div', 't-end', `<span>${T.peak ? 'You conquered the mountain!' : 'Trip complete'}</span><b>${money(total)}</b><em>${(Math.round(T.mult * 10) / 10).toLocaleString('en-US')}× your bet</em><small>A new season starts: build your resort again.</small>`); el.appendChild(c);
+    this.msgEl.classList.remove('in'); el.classList.add('over'); Snd.jackpot(T.mult >= 20); const c = h('div', 't-end', `<span>${T.peak ? 'You conquered the mountain!' : 'Trip complete'}</span><b>${money(total)}</b><em>${(Math.round(T.mult * 10) / 10).toLocaleString('en-US')}× your bet</em>`); el.appendChild(c);
     if (T.mult >= 15) { this.fx.coins(this.W * .3, this.H * .5, 26, 15, 640); this.fx.coins(this.W * .7, this.H * .5, 26, 15, 640); } await this.wait(500); await this.ask(4200, 2200); if (this.dead) return;
     PkSnd.wind(900); this.wipe.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420 * this.k, fill: 'both' }); await this.wait(440); V.el.classList.remove('intrip'); el.classList.add('pre'); c.remove(); this.wipe.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500 * this.k, fill: 'both' }); await this.wait(460);
   }

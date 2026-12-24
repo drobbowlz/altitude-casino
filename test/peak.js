@@ -1,9 +1,9 @@
-// Powder Peak Tycoon (2.1): the resort, the snowcat's wilds, the trip up the mountain on fixed rules, and the long-run payback.
+// Powder Peak Tycoon (2.1): the blueprints, the snowcat's wilds, the trip up the mountain on fixed rules, and the long-run payback.
 // Usage: node test/peak.js [spins, default 40M]
 const E = require('../src/engine.js'), M = E.SLOT_MACHINES.peak, N = +process.argv[2] || 40e6;
 let fails = 0; const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
 let x = 1928374651; const fast = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }; E.setRng(fast);
-const near = (a, b, e = 1e-6) => Math.abs(a - b) < e, P = M.path, end = P.length, full = M.need * 2;
+const near = (a, b, e = 1e-6) => Math.abs(a - b) < e, P = M.path, end = P.length;
 // ---- every trip, replayed by hand from its rolls ----
 { let bad = null; const seen = {}; let most = 0;
   for (let n = 0; n < 200000 && !bad; n++) { const stars = [1 + fast(3), 1 + fast(3), 1 + fast(3)], ctx = { meters: { major: 300, grand: 2100 }, hits: [] }, T = E.peakTrail(M, stars, ctx); let at = 0, left = M.rolls, mult = 1, sum = 0; most = Math.max(most, T.steps.length);
@@ -20,16 +20,17 @@ const near = (a, b, e = 1e-6) => Math.abs(a - b) < e, P = M.path, end = P.length
     if (!bad && (left > 0 || !near(sum, T.mult, .001))) bad = `the total is every prize (${sum} / ${T.mult}, ${left} left)`; if (T.peak && at !== end) bad = 'a jackpot only at the summit'; if (!T.peak && at === end) bad = 'the summit always pays a jackpot'; }
   ok(!bad, `200,000 trips replayed by hand, every space and total right${bad ? ': ' + bad : ''}`); ok(['cash', 'chalet', 'spring', 'lift', 'fest', 'slide', 'peak'].every(k => seen[k]), 'every kind of space comes up'); ok(most < 40, `the longest trip took ${most} rolls`); }
 for (let i = 1; i <= end; i++) if (P[i - 1] === 'A') { const b = P[i - 1 - M.back]; ok(!!b, `the avalanche on space ${i} lands on the trail`); }
-// ---- the resort ----
-{ const st = {}, m = { major: 250, grand: 2000 }; let bad = null, stars = 0, trips = 0, opens = 0, plows = 0;
-  for (let i = 0; i < 400000 && !bad; i++) { const b0 = ((st.resort || {})['1'] || [0, 0, 0]).slice(), r = E.slotSpin('peak', 1, st, m); m.major = r.meters.major; m.grand = r.meters.grand; const c = b0.slice();
-    r.orbs.forEach((o, k) => { if (r.grid[k] !== 'O') { if (o) bad = 'a blueprint without its symbol'; return; } if (!o) return bad = 'a blueprint symbol that adds nothing'; if (o.extra) return; c[o.b]++; if (o.n !== c[o.b] || c[o.b] > full) bad = 'blueprints add up'; if (!!o.star !== (c[o.b] % M.need === 0)) bad = 'a star every ' + M.need; if (o.star) { stars++; if (o.star !== E.peakStars(M, c[o.b])) bad = 'the right star'; } });
-    if (r.resort.join() !== c.join() || r.resortBefore.join() !== b0.join()) bad = 'the resort adds up'; const done = c.every(n => n >= full), scat = r.grid.filter(g => g === 'S').length; if (!!r.trail !== (scat >= 3 || done)) bad = 'three maps or a finished resort start the trip';
-    if (r.trail) { trips++; if (r.trail.opening) opens++; if (r.trail.stars.join() !== c.map(n => E.peakStars(M, n)).join()) bad = 'the trip uses the resort’s stars'; if (st.resort['1'].join() !== '0,0,0') bad = 'a new season after the trip'; } else if (st.resort['1'].join() !== c.join()) bad = 'the resort is kept';
+// ---- the blueprints: any one can finish its building, however full the picture above the reels looks (that is only for show) ----
+{ const st = {}, m = { major: 250, grand: 2000 }; let bad = null, prints = 0, dones = 0, trips = 0, opens = 0, plows = 0; const sc = [0, 0, 0, 0];
+  for (let i = 0; i < 1000000 && !bad; i++) { const r = E.slotSpin('peak', 1, st, m); m.major = r.meters.major; m.grand = r.meters.grand; const done = [];
+    r.orbs.forEach((o, k) => { if (r.grid[k] !== 'O') { if (o) bad = 'a blueprint without its symbol'; return; } if (!o || !(o.b >= 0 && o.b < 3)) return bad = 'a blueprint without a building'; prints++; if (o.done) { dones++; if (done.includes(o.b)) bad = 'a building finished twice'; done.push(o.b); } });
+    const scat = r.grid.filter(g => g === 'S').length; if (!!r.trail !== (scat >= 3 || done.length > 0)) bad = 'three maps or a finished building start the trip';
+    if (r.trail) { trips++; if (r.trail.opening) opens++; if ((r.trail.opening || []).slice().sort().join() !== done.sort().join()) bad = 'the trip knows what was finished'; r.trail.stars.forEach((v, b) => { if (!(v >= 1 && v <= 3) || (done.includes(b) && v !== 3)) bad = 'a finished building has three stars'; if (!done.includes(b)) sc[v]++; }); }
     if (r.plow) { plows++; for (const k of r.plow.cells) if (r.grid[k] !== 'W' || 'SO'.includes(r.gridBefore[k]) || k % 3 !== r.plow.y || k < 3) bad = 'the snowcat only turns ordinary symbols in its row wild, never on reel 1'; const w = E.slotWays(M, r.grid, 3); if (!near(w.mult, r.lineMult)) bad = 'wins are counted after the snowcat'; }
     if (!near(r.mult, r.lineMult + (r.trail ? r.trail.mult : 0)) || !near(r.win, Math.round(r.mult * 100) / 100, .006)) bad = 'the spin pays its wins plus the trip'; }
-  ok(!bad, `400,000 spins: ${stars} stars, ${trips} trips (${opens} grand openings), ${plows} snowcats, all by the rules${bad ? ': ' + bad : ''}`);
-  const s2 = {}; for (let i = 0; i < 40; i++) E.slotSpin('peak', 5, s2, { major: 250, grand: 2000 }); ok(!s2.resort['1'] && s2.resort['5'], 'each bet size has its own resort'); }
+  ok(!bad, `1,000,000 spins: ${prints} blueprints, ${trips} trips (${opens} from a finished building), ${plows} snowcats, all by the rules${bad ? ': ' + bad : ''}`);
+  ok(Math.abs(dones / prints - M.open) < M.open * .08, `every blueprint has the same chance to finish its building (${(dones / prints * 100).toFixed(2)}%)`);
+  ok(!st.resort && !st.pots, 'nothing about the buildings is remembered between spins'); const t = sc[1] + sc[2] + sc[3]; ok(M.stars.every(([v, w]) => Math.abs(sc[v] / t - w / 100) < .02), 'the other buildings draw one to three stars'); }
 // ---- payback ----
 { const st = {}, m = { major: E.SLOT_SEED.major, grand: E.SLOT_SEED.grand }; let line = 0, trip = 0, jp = 0, nt = 0, np = 0; const js = { mini: 0, minor: 0, major: 0, grand: 0 };
   for (let i = 0; i < N; i++) { const r = E.slotSpin('peak', 1, st, m); m.major = r.meters.major; m.grand = r.meters.grand; line += r.lineMult; if (r.trail) { nt++; const p = r.trail.peak; if (p) { np++; js[p.j]++; jp += p.amt; } trip += r.trail.mult - (p ? p.amt : 0); } }

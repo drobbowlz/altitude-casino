@@ -173,7 +173,7 @@ function dealerOutcomes(up, h17) {
          outranks the up card, 1 to 1, ties lose, 7.40% six decks). */
 const BJ_VARIANTS = {
   std: { name: 'Blackjack', sides: [] },
-  free: { name: 'Free Bet Blackjack', sides: ['p22'], fixed: { h17: true, bjPays: 1.5, das: true, surrender: false, rsa: true, maxHands: 4 }, decks: [6] },
+  free: { name: 'Free Bet Blackjack', sides: ['p22', 'pog'], fixed: { h17: true, bjPays: 1.5, das: true, surrender: false, rsa: true, maxHands: 4 }, decks: [6] },
   match: { name: 'Blackjack Match', sides: ['bjm', 'mtd'], decks: [6, 8] },
   dx: { name: 'Double Exposure', sides: [], fixed: { h17: false, bjPays: 1, das: true, surrender: false, rsa: false, maxHands: 2 }, decks: [6] },
   ddm: { name: 'Double Down Madness', sides: ['p22', 'mmm', 'war'], fixed: { h17: true, bjPays: 1.5, das: false, surrender: false, rsa: false, maxHands: 1 }, decks: [6, 8] },
@@ -199,8 +199,12 @@ const BJM_PAYS = { akMatch: 10000, match: 1000, bothSuited: 200, both: 30, suite
 const BJM_MAX = 5;
 // Push 22 (Colorado schedule A): the dealer's final hand is exactly 22. Suited = every dealer card one suit; colored = one color.
 const PUSH22_PAYS = { suited: 50, colored: 20, other: 8 };
+// Pot of Gold (Free Bet Blackjack; pay table 1 on the Wizard of Odds and casino.org): one gold coin for every free double and
+// free split you take on the spot. Up to 7 coins (three free splits, then all four hands doubled free). Loses to a dealer blackjack.
+const POG_PAYS = [0, 3, 10, 30, 60, 100, 300, 1000];
 const BJ_SIDES = {
   p22: { name: 'Push 22', short: '22', blurb: 'Wins when the dealer finishes on exactly 22: 50 to 1 all one suit, 20 to 1 all one color, 8 to 1 any other 22.' },
+  pog: { name: 'Pot of Gold', short: 'POT', blurb: 'Every free double and free split you take drops a gold coin in your pot. One coin pays 3 to 1, seven coins pay 1,000 to 1. It pays whether your hands win or lose.' },
   bjm: { name: 'Blackjack Match', short: 'BJ', max: BJM_MAX, blurb: 'Your first two cards need an Ace. Pays 3 to 1 for any Ace, up to 10,000 to 1 when you and the dealer hold the same suited Ace-King. $1 to $5.' },
   mtd: { name: 'Match the Dealer', short: 'MATCH', blurb: 'Each of your first two cards that matches the dealer’s up card in rank pays; a card that matches in rank and suit pays more.' },
   mmm: { name: 'Matchmaker Madness', short: 'MM', blurb: 'Your first card against the dealer’s up card: same suit pays 1 to 1, a pair 3 to 1, a suited pair 10 to 1, suited Aces 50 to 1.' },
@@ -295,7 +299,29 @@ function bjSideEdge(key, decks, h17 = true) {
   else if (key === 'mmm') v = sideOdds((p, d) => mmmResult(p[0], d[0]), decks).edge;
   else if (key === 'war') v = sideOdds((p, d) => warResult(p[0], d[0]), decks).edge;
   else if (key === 'p22') { const q = push22Odds(h17); v = -(q.suited * PUSH22_PAYS.suited + q.colored * PUSH22_PAYS.colored + q.other * PUSH22_PAYS.other - (1 - q.any)) * 100; }
+  else if (key === 'pog') v = pogOdds().edge;
   return (SIDE_EDGE_CACHE[k] = v);
+}
+// Pot of Gold: the chance of every number of coins with the coach's strategy, exact for a six-deck shoe (every card that
+// leaves the shoe is counted: pairs get rarer as you split them). test/variants.js checks it against dealt hands.
+const POG_CACHE = {};
+function pogOdds(fives, decks = 6) { // fives: split 5s instead of doubling them (better for this bet alone)
+  const key = `${fives ? 1 : 0}:${decks}`; if (POG_CACHE[key]) return POG_CACHE[key];
+  const r = bjRules({ variant: 'free' }), tot = Array(8).fill(0), N = decks * 52, full = v => decks * (v === 10 ? 16 : 4), card = v => v === 11 ? 12 : v - 2, memo = {};
+  const best = (a, b, u, split, free) => { if (fives && a === 5 && b === 5 && split) return 'split'; const k = [a, b, u, split, free].join(); if (!(k in memo)) { const t = bjTotal([card(a), card(b)]);
+    memo[k] = t.total === 21 ? 'stand' : bjAdvise(r, [card(a), card(b)], [card(u)], { hit: true, double: !t.soft && t.total >= 9 && t.total <= 11, split: split && a === b && a !== 10 }, free ? { r: 0, f: 1 } : { r: 1, f: 0 }).best; } return memo[k]; };
+  for (const u of VALS) for (const a of VALS) for (const b of VALS) {
+    const left = (v, ...out) => full(v) - out.filter(x => x === v).length, pu = full(u) / N * left(a, u) / (N - 1) * left(b, u, a) / (N - 2), bj = u === 10 ? left(11, u, a, b) / (N - 3) : u === 11 ? left(10, u, a, b) / (N - 3) : 0, q = pu * (1 - bj);
+    tot[0] += pu * bj; const k = best(a, b, u, true, false); if (k !== 'split') { tot[k === 'double' ? 1 : 0] += q; continue; }
+    // after splitting: n hands in all, m of them still waiting for their second card, V pair cards and D doubling cards left of T
+    const dbl = VALS.filter(c => c !== a && a !== 11 && best(a, c, u, false, false) === 'double'), D0 = dbl.reduce((x, c) => x + left(c, u, a, b), 0);
+    const go = (n, m, coins, V, D, T, p) => { if (!m) { tot[coins] += p; return; } const v = V / T, d = D / T;
+      if (n < 4) go(n + 1, m + 1, coins + 1, V - 1, D, T - 1, p * v); else go(n, m - 1, coins + (a === 5 ? 1 : 0), V - 1, D, T - 1, p * v); // a fourth hand of 5-5 doubles free
+      if (d) go(n, m - 1, coins + 1, V, D - 1, T - 1, p * d); go(n, m - 1, coins, V, D, T - 1, p * (1 - v - d)); };
+    go(2, 2, 1, left(a, u, a, b), D0, N - 3, q);
+  }
+  const ev = tot.reduce((x, q, k) => x + q * (k ? POG_PAYS[k] : -1), 0);
+  return (POG_CACHE[key] = { p: tot, any: 1 - tot[0], edge: -ev * 100 });
 }
 
 /* ---------- Strategy solver (infinite deck) ----------
@@ -544,7 +570,7 @@ class Blackjack {
     this.spots = bets.map((b, i) => {
       if (!(b > 0)) return null;
       const sd = {}; const src = sides && sides[i] || {}; for (const k of this.sideKeys()) if (src[k] > 0) sd[k] = src[k];
-      return { bet: b, pid: owners[i], hands: [this.newHand(b)], ins: 0, sides: sd, sideDone: {} };
+      return { bet: b, pid: owners[i], hands: [this.newHand(b)], ins: 0, sides: sd, sideDone: {}, coins: 0 };
     });
     this.order = this.spots.map((s, i) => s ? i : -1).filter(i => i >= 0);
     this.wagered = 0;
@@ -635,7 +661,7 @@ class Blackjack {
     for (const s of this.order) {
       const sp = this.spots[s];
       if (sp.sides.bjm) this.side(s, 'bjm', bjMatchResult(sp.first, this.dealer), ev);
-      if (dbj && !matchOnly && sp.sides.p22) this.side(s, 'p22', null, ev);
+      if (dbj && !matchOnly) { if (sp.sides.p22) this.side(s, 'p22', null, ev); if (sp.sides.pog) this.side(s, 'pog', null, ev); }
     }
   }
   nextHand() {
@@ -689,6 +715,8 @@ class Blackjack {
     if (this.r.variant === 'ddm') return ddmAdvise(hand.cards, this.dealer[0], this.actions());
     return bjAdvise(this.r, hand.cards, this.dealer, this.actions(), { r: Math.round((hand.bet - hand.free) / hand.base), f: Math.round(hand.free / hand.base) });
   }
+  // Pot of Gold: a coin for every free bet taken. The event carries the count when the side bet is on.
+  coin(sp) { sp.coins++; return sp.sides.pog ? { coins: sp.coins } : null; }
   lose(s, h, kind, ev) {
     const hand = this.spots[s].hands[h]; hand.result = kind; hand.done = true;
     ev.push({ t: 'settle', spot: s, hand: h, result: kind, bet: hand.bet, ret: 0 }, { t: 'clearHand', spot: s, hand: h });
@@ -705,7 +733,7 @@ class Blackjack {
     } else if (a === 'double') {
       const free = !!(L.free && L.free.double);
       if (free) hand.free += hand.base; else this.wager(s, hand.base);
-      ev.push({ t: 'double', spot: s, hand: h, amount: hand.base, free });
+      ev.push(Object.assign({ t: 'double', spot: s, hand: h, amount: hand.base, free }, free && this.coin(sp)));
       hand.bet += hand.base; hand.doubled = true; this.give(s, h, ev, true); hand.done = true;
       if (bjTotal(hand.cards).total > 21) this.lose(s, h, 'bust', ev);
     } else if (a === 'split') {
@@ -714,7 +742,7 @@ class Blackjack {
       const c2 = hand.cards.pop(); const nh = this.newHand(hand.base, free ? hand.base : 0); nh.cards = [c2]; nh.split = hand.split = true;
       if (rankOf(c2) === 12) nh.splitAces = hand.splitAces = true;
       sp.hands.splice(h + 1, 0, nh);
-      ev.push({ t: 'split', spot: s, hand: h, amount: hand.base, free });
+      ev.push(Object.assign({ t: 'split', spot: s, hand: h, amount: hand.base, free }, free && this.coin(sp)));
       this.give(s, h, ev);
       if (hand.splitAces) { if (!this.canResplitAce(s, hand)) hand.done = true; }
       else if (bjTotal(hand.cards).total === 21) hand.done = true;
@@ -746,6 +774,7 @@ class Blackjack {
     this.state = 'dealer';
     const live = [];
     for (const s of this.order) this.spots[s].hands.forEach((hd, h) => { if (!hd.result) live.push([s, h, hd]); });
+    for (const s of this.order) { const sp = this.spots[s], n = Math.min(7, sp.coins); if (sp.sides.pog) this.side(s, 'pog', n ? { pays: POG_PAYS[n], label: n === 1 ? '1 coin' : n + ' coins' } : null, ev); } // Pot of Gold pays as soon as everyone has played
     ev.push({ t: 'reveal', card: this.dealer[1], total: bjTotal(this.dealer).total }); this.holeSides(ev, false);
     const p22 = this.order.some(s => this.spots[s].sides.p22 && !this.spots[s].sideDone.p22);
     if (live.length || p22) {
@@ -1754,41 +1783,54 @@ const SLOT_MACHINES = {
   },
   fire: {
     name: 'Firecracker Festival', short: 'Firecracker', fg: 8, fgName: 'Festival Free Games', pots: true,
-    blurb: 'Red, green and blue firecrackers fill three pots. A full pot bursts into Hold & Spin with a power-up, and a golden firecracker opens the Fortune Burst.',
+    blurb: 'Any firecracker can burst its pot into Hold & Spin with a power-up, and a golden firecracker opens the Fortune Burst.',
     pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
     base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [7, 7, 7, 7, 7] },
     free: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [11, 11, 11, 11, 11] },
     hs: { respins: 3, q: 0.05, qEnd: 0.7, jp: [['mini', 26], ['minor', 6], ['major', 0.22]], gold: 0.012 },
-    pot: { cap: 150, half: 0.5 }, burst: { respins: 3, q: 0.12, start: 3, mult: 1.5 },
-    scale: 0.9, vscale: 0.772, seed: 202,
+    pot: { pop: 0.0022, join: 0.4 }, burst: { respins: 3, q: 0.12, start: 3, mult: 1.5 },
+    scale: 0.9, vscale: 0.826, seed: 202,
   },
+  // Turbo Strikers (2.2, before: a Hold & Spin machine): any boost orb can go supersonic, or three KICKOFFs land, and a whole match is
+  // played for the bonus: every goal pays, winning doubles the total, a golden goal in overtime adds a jackpot trophy. The match is
+  // decided here, chance by chance; the page plays it back in 3D (src/match3d.js). A smash turns a whole reel wild.
   goal: {
-    name: 'Turbo Strikers Link', short: 'Turbo Strikers', fg: 6, fgName: 'Overtime Free Games',
-    blurb: 'Rocket cars and boost orbs. Six boost orbs start Hold & Spin; fill the field for a GOAL and the Grand. Overtime free games bring 2× and 3× wilds.',
+    name: 'Turbo Strikers', short: 'Turbo Strikers', fg: 0, fgName: 'The Match', match: true,
+    blurb: 'Rocket cars, one ball. Any boost orb can start a real match: every goal pays, a win doubles it all, and a golden goal lifts a jackpot trophy.',
     pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
-    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [9, 9, 9, 9, 9] },
-    free: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4]], wild: [0, 6, 6, 6, 0], scat: [4, 0, 4, 0, 4], orb: [13, 13, 13, 13, 13] },
-    wildMult: [[1, 50], [2, 35], [3, 15]], // Overtime: each wild in the free games multiplies the ways through it
-    hs: { respins: 3, q: 0.05, qEnd: 0.7, jp: [['mini', 26], ['minor', 6], ['major', 0.22]] },
-    scale: 1, vscale: 1.228, seed: 303,
+    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [4, 4, 4, 4, 4] },
+    free: null,
+    open: 0.0066, // a boost orb goes supersonic and starts the match: how often
+    smash: 0.024, // a car crashes through reel 2, 3 or 4 and leaves it wild: how often
+    result: [['win', 46], ['tie', 36], ['loss', 18]], golden: 0.62, // how matches end, and how often you score the golden goal
+    score: { // [you, them] at the end of normal time
+      win: [[[1, 0], 9], [[2, 0], 11], [[2, 1], 24], [[3, 0], 6], [[3, 1], 15], [[3, 2], 19], [[4, 1], 5], [[4, 2], 5], [[4, 3], 4], [[5, 2], 2]],
+      tie: [[[1, 1], 38], [[2, 2], 40], [[3, 3], 18], [[4, 4], 4]],
+      loss: [[[1, 2], 46], [[2, 3], 28], [[1, 3], 14], [[0, 1], 6], [[2, 4], 6]],
+    },
+    shot: [[2, 30], [3, 28], [5, 22], [8, 12], [12, 6], [25, 2]], save: 1, wreck: 1, wreckP: 0.22, floor: 5, mscale: 1.06, // prizes, × the bet
+    jp: [['mini', 700], ['minor', 265], ['major', 32], ['grand', 2.5]],
+    scale: 0.8, seed: 303,
   },
-  // Powder Peak Tycoon (2.1): no Hold & Spin. Blueprints build a ski resort (three buildings, one to three stars, kept per bet
-  // size), the snowcat ploughs wilds across a row, and three trail maps (or a finished resort) start the trip up the mountain.
+  // Powder Peak Tycoon (2.1): no Hold & Spin. Blueprints build three ski resort buildings. How finished a building looks is only for
+  // show: any blueprint can finish it, and that starts the trip up the mountain with that building at three stars. Three trail maps
+  // start it too. The snowcat ploughs wilds across a row.
   peak: {
     name: 'Powder Peak Tycoon', short: 'Powder Peak', fg: 0, fgName: 'Mountain Trip', trail: true,
     blurb: 'Blueprints build your ski resort. Three trail maps send your snowcat up the mountain to collect from everything you’ve built.',
     pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
     base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [3, 3, 3, 3, 3] },
     free: null,
-    need: 14, // blueprints for each star after the first
+    open: 0.008, // a blueprint finishes its building: how often
+    stars: [[1, 42], [2, 35], [3, 23]], // what every other building has on the trip
     plow: 0.022, // the snowcat clears a row: how often
-    rolls: 5, back: 3, tscale: 1.15,
+    rolls: 5, back: 3, tscale: 1.25,
     // the trail, bottom to top: $ cash, L lift, H hot spring, C chalet, F night festival, A avalanche, P the peak
     path: '$L$H$C$F$LAC$H$$ALC$FHAC$P',
     cash: [[0.4, 40], [0.6, 30], [1, 18], [2, 9], [4, 3]], // × (1 + height), so the prizes grow as you climb
     chalet: [2, 5, 12], gold: [[2, 50], [3, 30], [5, 15], [10, 5]], left: 1.5, spring: [1, 1, 2],
     jp: [['mini', 1420], ['minor', 540], ['major', 40], ['grand', 3]],
-    scale: 0.741, seed: 404,
+    scale: 0.735, seed: 404,
   },
 };
 function slotReels(M) { // build (and keep) the reel strips and per-reel stats
@@ -1820,13 +1862,12 @@ function slotWays(M, grid, rows, mults) {
 }
 // ---- Powder Peak Tycoon ----
 const PEAK_B = 'LHC'; // the resort's buildings: chairlift, hot springs, chalet
-const peakStars = (M, n) => Math.min(3, 1 + Math.floor(n / M.need)), peakFull = M => M.need * 2;
 // The trip up the mountain, decided in full: every roll, what happens on each space, and what the Grand Lodge gives at the top.
 // stars: [chairlift, hot springs, chalet], 1 to 3 each. Prizes are multiples of the bet.
-function peakTrail(M, stars, ctx, opening) {
+function peakTrail(M, stars, ctx, opening) { // opening: the buildings that were just finished, or null
   const P = M.path, end = P.length, K = M.tscale, r2 = v => Math.round(v * 20) / 20, cash = {};
   for (let i = 0; i < end; i++) if (P[i] === '$') cash[i + 1] = r2(slPick(M.cash) * (1 + i / 12) * K); // what each cash space holds, shown before the first roll
-  const pay = r2(M.chalet[stars[2] - 1] * K), T = { stars: stars.slice(), opening: !!opening, cash, chalet: pay, rolls: M.rolls, steps: [], mult: 0, peak: null };
+  const pay = r2(M.chalet[stars[2] - 1] * K), T = { stars: stars.slice(), opening: opening && opening.length ? opening : null, cash, chalet: pay, rolls: M.rolls, steps: [], mult: 0, peak: null };
   let at = 0, left = M.rolls, x = 1, guard = 0;
   while (left > 0 && at < end && guard++ < 60) {
     left--; const roll = 1 + slr(6), st = { roll, from: at, ev: [] }; at = Math.min(end, at + roll); st.to = at; let go = true;
@@ -1895,29 +1936,25 @@ function slJp(j, ctx) {
   if (SLOT_FIXED[j]) return SLOT_FIXED[j];
   const a = ctx.meters[j]; ctx.meters[j] = SLOT_SEED[j]; ctx.hits.push({ j, mult: a }); return a;
 }
-// One spin. st: this machine's saved state ({pots: {bet: [r, g, b]}}), meters: {major, grand} (multiples of the bet).
+// One spin. st: this machine's saved state (nothing in it changes the odds), meters: {major, grand} (multiples of the bet).
 // Everything that happens (free games, Hold & Spin, bursts) is decided now, so the money can be settled at once and
 // the screen plays it back.
 function slotSpin(key, B, st, meters) {
-  if (SLOT_MACHINES[key].trail) return peakSpin(key, B, st, meters);
+  if (SLOT_MACHINES[key].trail) return peakSpin(key, B, st, meters); if (SLOT_MACHINES[key].match) return strikersSpin(key, B, st, meters);
   const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] };
   for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
   const res = { m: key, bet: B, mult: 0 };
-  const pk = String(B); let pots = null;
-  if (M.pots) { st.pots = st.pots || {}; pots = (st.pots[pk] || [0, 0, 0]).slice(); res.potsBefore = pots.slice(); }
   const one = (strips, free) => {
     const s = slSpinGrid(M, strips, B);
     let mults = null; if (free && M.wildMult) { mults = s.grid.map(g => g === 'W' ? slPick(M.wildMult) : 0); s.wmult = mults; }
     const w = slotWays(M, s.grid, 3, mults); s.wins = w.wins; s.lineMult = w.mult;
     const n = s.orbs.filter(Boolean).length; s.scat = s.grid.filter(g => g === 'S').length;
     const mods = {}; const burst = [];
-    if (pots) { // colored firecrackers fill their pots; a full pot bursts into Hold & Spin with its power-up
-      s.potAdd = [0, 0, 0]; for (const o of s.orbs) if (o) { const i = 'rgb'.indexOf(o.col); pots[i]++; s.potAdd[i]++; }
-      for (let i = 0; i < 3; i++) if (pots[i] >= M.pot.cap) burst.push(i);
-      if (n >= 6 || burst.length) for (let i = 0; i < 3; i++) if (!burst.includes(i) && pots[i] >= M.pot.cap * M.pot.half) burst.push(i);
-      for (const i of burst) { pots[i] = 0; mods[['spin', 'boost', 'row'][i]] = true; }
+    if (M.pots) { // every firecracker has the same small chance to burst the pot of its color; six or more light some pots too
+      s.potAdd = [0, 0, 0]; for (const o of s.orbs) if (o) { const i = 'rgb'.indexOf(o.col); s.potAdd[i]++; if (!burst.includes(i) && slr(1000000) < M.pot.pop * 1000000) burst.push(i); }
+      if (n >= 6) for (let i = 0; i < 3; i++) if (!burst.includes(i) && slr(1000) < M.pot.join * 1000) burst.push(i);
+      for (const i of burst) mods[['spin', 'boost', 'row'][i]] = true;
       if (burst.length) s.burst = burst.slice().sort();
-      s.pots = pots.slice();
     }
     if (n >= 6 || burst.length) {
       const start = s.orbs.slice(); let have = n;
@@ -1934,29 +1971,57 @@ function slotSpin(key, B, st, meters) {
     while (left > 0 && guard++ < 300) { left--; const s = one(R.free, true); if (s.scat >= 3) { left += M.fg; s.retrigger = M.fg; } fg.spins.push(s); fg.total += s.mult; }
     res.fg = fg; mult += fg.total;
   }
-  if (pots) st.pots[pk] = pots;
   res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters;
   return res;
 }
-// One spin of Powder Peak Tycoon. st.resort[bet] = blueprints put into each building this season.
+// One spin of Powder Peak Tycoon.
 function peakSpin(key, B, st, meters) {
-  const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] }, pk = String(B);
+  const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] };
   for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
   const grid = []; for (let r = 0; r < 5; r++) { const s = R.base[r], p = slr(s.length); for (let y = 0; y < 3; y++) grid.push(s[(p + y) % s.length]); }
   const res = { m: key, bet: B, grid, orbs: Array(15).fill(null) };
-  st.resort = st.resort || {}; const N = (st.resort[pk] || [0, 0, 0]).slice(), full = peakFull(M); res.resortBefore = N.slice();
   if (slr(100000) < M.plow * 100000) { // the snowcat drives across a row and leaves wilds behind it (never on reel 1, maps or blueprints)
     const y = slr(3), can = [1, 2, 3, 4].map(r => r * 3 + y).filter(k => grid[k] !== 'S' && grid[k] !== 'O' && grid[k] !== 'W'); const cells = can.filter(() => slr(100) < 80);
     if (cells.length >= 2) { res.plow = { y, cells }; res.gridBefore = grid.slice(); for (const k of cells) grid[k] = 'W'; }
   }
-  for (let k = 0; k < 15; k++) if (grid[k] === 'O') { // each blueprint goes to a building that still has room, so none is ever wasted
-    const open = [0, 1, 2].filter(i => N[i] < full); if (!open.length) { res.orbs[k] = { b: slr(3), extra: true }; continue; }
-    const b = open[slr(open.length)]; N[b]++; res.orbs[k] = { b, n: N[b] }; if (N[b] % M.need === 0) res.orbs[k].star = peakStars(M, N[b]);
-  }
+  const done = []; for (let k = 0; k < 15; k++) if (grid[k] === 'O') { const b = slr(3); res.orbs[k] = { b }; if (!done.includes(b) && slr(1000000) < M.open * 1000000) { done.push(b); res.orbs[k].done = true; } }
   const w = slotWays(M, grid, 3); res.wins = w.wins; res.lineMult = w.mult; res.scat = grid.filter(g => g === 'S').length; let mult = w.mult;
-  res.resort = N.slice(); const done = N.every(n => n >= full);
-  if (res.scat >= 3 || done) { res.trail = peakTrail(M, N.map(n => peakStars(M, n)), ctx, done); mult += res.trail.mult; N.fill(0); } // a new season starts after every trip
-  st.resort[pk] = N; res.resortAfter = N.slice();
+  if (res.scat >= 3 || done.length) { res.trail = peakTrail(M, [0, 1, 2].map(b => done.includes(b) ? 3 : slPick(M.stars)), ctx, done); mult += res.trail.mult; }
+  res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters;
+  return res;
+}
+// ---- Turbo Strikers ----
+// A whole match, decided in full. Every chance is { side: 0 you | 1 them, out: 'goal' | 'save' | 'post', at: seconds left on the clock }.
+// Your goals pay by how hard they're hit (mph), your saves and wrecks pay a little; prizes are multiples of the bet.
+const STRIKE_MPH = [[44, 57], [58, 70], [71, 84], [85, 97], [98, 111], [112, 131]];
+function strikersMatch(M, ctx) {
+  const K = M.mscale, r2 = v => Math.round(v * 20) / 20, kind = slPick(M.result), [you, them] = slPick(M.score[kind]), shoot = c => { const t = slPick(M.shot.map((x, i) => [i, x[1]])), [a, b] = STRIKE_MPH[t]; c.v = r2(M.shot[t][0] * K); c.t = t; c.mph = a + slr(b - a + 1); return c; };
+  const stop = () => ({ side: 1, out: 'save', v: r2(M.save * K) }), miss = () => ({ side: 0, out: slr(100) < 45 ? 'post' : 'save' });
+  let P = []; for (let i = 0; i < you; i++) P.push(shoot({ side: 0, out: 'goal' })); for (let i = 0; i < them; i++) P.push({ side: 1, out: 'goal' });
+  const more = Math.max(you + them >= 6 ? 0 : 1, 4 - P.length + slr(2)); for (let i = 0; i < more; i++) P.push(slr(100) < 58 ? stop() : miss());
+  for (let i = P.length - 1; i > 0; i--) { const k = slr(i + 1); [P[i], P[k]] = [P[k], P[i]]; }
+  if (kind === 'tie' && slr(100) < 45) { const g = P.map((c, i) => c.out === 'goal' ? i : -1).filter(i => i >= 0), last = P.length - 1, q = g.filter(i => P[i].side === 0).pop(); [P[last], P[q]] = [P[q], P[last]]; } // a late equaliser is the best kind of tie
+  for (const c of P) if (c.side === 0 && slr(100) < M.wreckP * 100) c.wreck = r2(M.wreck * K);
+  // the clock: the chances spread over five minutes; a goal in the last chance sometimes beats the buzzer
+  let t = 300; P.forEach((c, i) => { const room = t / (P.length - i), gap = Math.max(6, Math.round(room * (.55 + slr(80) / 100))); t = Math.max((P.length - 1 - i) * 7 + 2, t - gap); c.at = t; });
+  const L = P[P.length - 1]; if (L.out === 'goal' && slr(100) < 40) L.at = slr(100) < 45 ? 0 : 1 + slr(3);
+  const T = { plays: P, you, them, how: null, ot: false, win: kind === 'win', trophy: null };
+  if (kind === 'tie') { T.ot = true; T.win = slr(1000) < M.golden * 1000; if (slr(100) < 40) P.push(Object.assign(T.win ? stop() : miss(), { ot: true, at: 8 + slr(20) })); // overtime counts up; the next goal wins
+    const g = T.win ? shoot({ side: 0, out: 'goal' }) : { side: 1, out: 'goal' }; g.ot = true; g.at = 31 + slr(60); P.push(g); if (T.win) T.you++; else T.them++;
+    if (T.win) { const j = slPick(M.jp.map(([j, w]) => [j, w * 10])); T.trophy = { j, amt: slJp(j, ctx) }; } }
+  let sum = 0; for (const c of P) sum += (c.v || 0) + (c.wreck || 0); T.sum = sm2(sum); T.x = T.win ? 2 : 1; T.cheer = sm2(Math.max(0, r2(M.floor * K) - T.sum * T.x)); // the crowd tops up a short match
+  T.mult = sm2(T.sum * T.x + T.cheer + (T.trophy ? T.trophy.amt : 0)); return T;
+}
+function strikersSpin(key, B, st, meters) {
+  const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] };
+  for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
+  const grid = []; for (let r = 0; r < 5; r++) { const s = R.base[r], p = slr(s.length); for (let y = 0; y < 3; y++) grid.push(s[(p + y) % s.length]); }
+  const res = { m: key, bet: B, grid, orbs: Array(15).fill(null) }; let go = false;
+  for (let k = 0; k < 15; k++) if (grid[k] === 'O') { res.orbs[k] = { boost: true }; if (!go && slr(1000000) < M.open * 1000000) go = res.orbs[k].go = true; }
+  if (slr(100000) < M.smash * 100000) { // a car smashes through a middle reel: all wild (never through a KICKOFF or an orb)
+    const can = [1, 2, 3].filter(r => ![0, 1, 2].some(y => 'SO'.includes(grid[r * 3 + y]))); if (can.length) { const r = can[slr(can.length)]; res.smash = { r, up: slr(2) === 0 }; res.gridBefore = grid.slice(); for (let y = 0; y < 3; y++) grid[r * 3 + y] = 'W'; } }
+  const w = slotWays(M, grid, 3); res.wins = w.wins; res.lineMult = w.mult; res.scat = grid.filter(g => g === 'S').length; let mult = w.mult;
+  if (go || res.scat >= 3) { res.match = strikersMatch(M, ctx); res.match.how = res.scat >= 3 ? 'kick' : 'orb'; mult += res.match.mult; }
   res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters;
   return res;
 }
@@ -2387,11 +2452,11 @@ const Engine = {
   allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
   COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,
-  SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, peakStars, PEAK_B, slotLineRtp,
+  SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, strikersMatch, PEAK_B, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
   BJ_VARIANTS, BJ_SIDES, MMM_PAYS, DDM_SUITED_BJ, mmmResult, warResult, ddmAdvise, ddmEdge, bjAdvise, bjEdge, BJ_VARIANT_EDGE, bjRules, bjVariant, matchResult, sideOdds, bjSideEdge, bjSolveEdge, bjSolver, dealerDist, dealerFromUp, dealerFinal22,
-  MATCH_PAYS, BJM_PAYS, BJM_MAX, PUSH22_PAYS, bjMatchResult, push22Result, push22Odds,
+  MATCH_PAYS, BJM_PAYS, BJM_MAX, PUSH22_PAYS, POG_PAYS, pogOdds, bjMatchResult, push22Result, push22Odds,
   evalHand, catOf, describe, bestFive, CAT_NAME, SEVEN_FREQ, SEVEN_TOTAL, BLIND_PAY, TRIPS_TABLES, tripsEdge,
   uthSettle, uthPreflop, uthFlop, uthRiver, UTH, UTHTable, UTH_DEFAULT, pBlackjack, insuranceEdge, ROU, Roulette,
   BAC_VARIANTS, BAC_DEFAULT, BAC_KEYS, BAC_NAME, DRAGON_PAYS, bacVal, bacTot, bankerDraws, bacResult, bacCoup, bacSettle, bacOdds, Baccarat,

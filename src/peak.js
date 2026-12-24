@@ -61,7 +61,7 @@ const PkSnd = {
 class PeakView extends SlotView {
   mount() {
     super.mount();
-    for (const n of ['pk-trail-day', 'pk-trail-night', 'pk-lodge-off', 'pk-lodge-on', 'pk-car', 'pk-gold', ...Object.keys(ART).filter(k => /^pk-(b|pad)-/.test(k))]) if (ART[n]) { const i = new Image(); i.src = ART[n]; (this.pre = this.pre || []).push(i); } // ready before the first trip
+    for (const n of ['pk-catg', 'pk-trail-day', 'pk-trail-night', 'pk-lodge-off', 'pk-lodge-on', 'pk-car', 'pk-gold', ...Object.keys(ART).filter(k => /^pk-(b|pad)-/.test(k))]) if (ART[n]) { const i = new Image(); i.src = ART[n]; (this.pre = this.pre || []).push(i); } // ready before the first trip
     this.msg(PK_HINT, '');
   }
   backHTML() { return `<div class="pkbg"><i class="d"></i><i class="n"></i></div><canvas class="bgsnow" aria-hidden="true"></canvas>`; }
@@ -95,23 +95,23 @@ if (/^bld/.test(k || '')) { const i = +k[3]; return toast(`${PK_NAME[i]}: any bl
   // ---------- playback ----------
   async play(res) {
     await this.spinReels(res.plow ? Object.assign({}, res, { grid: res.gridBefore }) : res, false); this.lastOrbs = res.orbs;
-    if (res.plow) await this.plough(res);
+    if (res.plow) for (let i = 0; i < res.plow.length && !this.dead; i++) await this.plough(res.plow[i], i, res.plow.length);
     const bp = this.blueprints(res); await this.showWins(res, res.lineMult, !res.trail); await bp;
     if (res.trail) await this.trip(res);
     this.hurry = false; const tot = res.win;
     if (tot > 0) { this.msg(res.trail ? 'Total win' : 'Win', money(tot)); this.setWin(tot); if (res.mult >= 15 && !res.trail) await this.bigWin(tot, res.mult); }
     else this.msg(this.auto ? 'Auto play' : PK_HINT, '');
   }
-  // The snowcat drives across one row and leaves wilds behind it.
-  async plough(res) {
-    const { y, cells } = res.plow, W = this.reelsEl.clientWidth, c = W / 5, ch = this.reelsEl.clientHeight / 3, cw = c * 1.75, pad = this.reelsEl.offsetLeft, k = this.pace * (this.hurry ? .3 : 1);
+  // The snowcat drives across a row and leaves wilds behind it; now and then it comes back for a second, or all three.
+  async plough({ y, cells }, i, n) {
+    const W = this.reelsEl.clientWidth, c = W / 5, ch = this.reelsEl.clientHeight / 3, cw = c * 1.75, pad = this.reelsEl.offsetLeft, k = this.pace * (this.hurry ? .3 : 1);
     const cat = h('img', 'plcat'); cat.src = ART['pk-cat']; cat.style.cssText = `width:${cw}px;left:${pad - cw}px;top:${this.reelsEl.offsetTop + ch * (y + .5) - cw * .47}px`; this.fxEl.appendChild(cat);
-    const cv = h('canvas', 'plfx'); this.fxEl.insertBefore(cv, cat); const fx = new PeakFX(cv); this.msg('Snowcat! Fresh wilds', ''); const T = 1500 * k; PkSnd.engine(T); this.el.classList.add('rumble');
+    const cv = h('canvas', 'plfx'); this.fxEl.insertBefore(cv, cat); const fx = new PeakFX(cv); this.msg(['Snowcat! Fresh wilds', 'Another row!', 'All three rows!'][i], ''); const T = (i ? 1150 : 1500) * k; PkSnd.engine(T); this.el.classList.add('rumble');
     const an = cat.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${W + cw * 1.6}px)` }], { duration: T, easing: 'cubic-bezier(.35,.1,.6,.95)', fill: 'forwards' }), els = this.cells(), left = new Set(cells), t0 = performance.now(); let lp = 0;
     await new Promise(done => { const f = now => { if (this.dead) return done(); const x = cat.getBoundingClientRect(), r0 = this.reelsEl.getBoundingClientRect(), nose = x.left + x.width * .8 - r0.left; if (now - lp > 45) { lp = now; fx.puffs(pad + nose - cw * .1, this.reelsEl.offsetTop + ch * (y + .82), 3, 110, c * .13); }
       for (const q of [...left]) if (nose > (Math.floor(q / 3) + .75) * c) { left.delete(q); const el = els[q]; if (el) { const n = h('div', ''); n.innerHTML = this.cellHTML('W'); const w = n.firstChild; w.classList.add('fresh'); el.replaceWith(w); els[q] = w; fx.puffs(pad + (Math.floor(q / 3) + .5) * c, this.reelsEl.offsetTop + ch * (y + .5), 9, 150, c * .2); PkSnd.put(5 - left.size); } }
       if (now - t0 < T) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); });
-    this.el.classList.remove('rumble'); an.cancel(); cat.remove(); await this.wait(350); setTimeout(() => { fx.stop(); cv.remove(); }, 600);
+    this.el.classList.remove('rumble'); an.cancel(); cat.remove(); await this.wait(i < n - 1 ? 60 : 350); setTimeout(() => { fx.stop(); cv.remove(); }, 600);
   }
   // Every blueprint flies from its reel into its building; when the engine says so, one of them finishes it.
   async blueprints(res) {
@@ -133,7 +133,7 @@ PkSnd.put(n++); this.addMeter(o.b, 1 + (o.done ? 2 : 0)); this.renderPots(); b.c
   }
   async trip(res) {
     const T = res.trail; this.hurry = false; this.cells().forEach((c, k) => c.classList.toggle('hit', !T.opening && res.grid[k] === 'S')); this.reelsEl.classList.add('show'); Snd.jackpot(false);
-    if (T.opening) this.el.querySelectorAll('.bld').forEach((el, b) => { if (T.opening.includes(b)) el.classList.add('win'); }); await this.wait(800); await this.opening(T.opening ? 'GRAND OPENING' : 'MOUNTAIN TRIP', T.opening ? `Your ${T.opening.map(b => PK_NAME[b].toLowerCase()).join(' and ')} ${T.opening.length > 1 || T.opening[0] === 1 ? 'are' : 'is'} open: up the mountain!` : '3 trail maps: your snowcat heads for the summit', T.opening ? 'P1' : 'S', 2200); this.reelsEl.classList.remove('show'); this.el.querySelectorAll('.bld').forEach(b => b.classList.remove('win'));
+    if (T.opening) this.el.querySelectorAll('.bld').forEach((el, b) => { if (T.opening.includes(b)) el.classList.add('win'); }); await this.wait(800); if (T.gold) await this.opening('GOLDEN TRIP', `A golden snowcat: every prize starts at ×${T.gold}`, 'pk-catg', 3200); else await this.opening(T.opening ? 'GRAND OPENING' : 'MOUNTAIN TRIP', T.opening ? `Your ${T.opening.map(b => PK_NAME[b].toLowerCase()).join(' and ')} ${T.opening.length > 1 || T.opening[0] === 1 ? 'are' : 'is'} open: up the mountain!` : '3 trail maps: your snowcat heads for the summit', T.opening ? 'P1' : 'S', 2200); this.reelsEl.classList.remove('show'); this.el.querySelectorAll('.bld').forEach(b => b.classList.remove('win'));
     const ui = this.tripUI = new PeakTrip(this, res); try { await ui.run(); } finally { this.tripUI = null; ui.end(); }
     this.cells().forEach(c => c.classList.remove('hit')); this.paid = m2(this.paid + m2(T.mult * this.bet)); if (T.opening) T.opening.forEach(b => this.resetMeter(b)); this.renderPots();
   }
@@ -142,25 +142,25 @@ PkSnd.put(n++); this.addMeter(o.b, 1 + (o.done ? 2 : 0)); this.renderPots(); b.c
 // ---------- the trip up the mountain ----------
 class PeakTrip {
   constructor(V, res) {
-    this.V = V; this.T = res.trail; this.B = res.bet; this.win = 0; this.x = 1; this.i = 0; this.dead = false; this.cam = { x: .5, y: .1, z: 1 }; this.follow = false; this.foot = 0;
+    this.V = V; this.T = res.trail; this.B = res.bet; this.win = 0; this.x = res.trail.gold || 1; this.i = 0; this.dead = false; this.cam = { x: .5, y: .1, z: 1 }; this.follow = false; this.foot = 0;
     const el = this.el = h('div', 'trip'), P = V.M.path, T = this.T, pos = k => this.at(k * PK_ST);
     const KIND = { $: 'cash', L: 'lift', H: 'spring', C: 'chalet', F: 'fest', A: 'slide', P: 'peak' }, BI = { L: 0, H: 1, C: 2 };
     // each building stands beside its own space, wherever it keeps clear of the other spaces and buildings
     const spots = [...P].map((c, n) => pos(n + 1)), taken = [], spot = (k, x, y) => { let best = null; for (const [dx, dy] of [[-.092, -.01], [.092, -.01], [0, -.03], [-.05, -.028], [.05, -.028], [-.075, .012], [.075, .012]]) { const bx = x + dx, by = y + dy, far = Math.min(...spots.map(([a, b], n) => n + 1 === k ? 9 : Math.hypot(a - bx, (b - by + .012) * 2.3)), ...taken.map(([a, b]) => Math.hypot(a - bx, (b - by) * 1.7) * .8), 9); if (!best || far > best[2]) best = [bx, by, far]; } taken.push(best); return best; };
-    let pads = '', bl = ''; for (let k = 1; k <= P.length; k++) { const c = P[k - 1], [x, y] = pos(k); if (c === 'P') continue; const lab = c === '$' ? `<b class="pv">${slShort(T.cash[k] * this.B)}</b>` : '';
+    let pads = '', bl = ''; for (let k = 1; k <= P.length; k++) { const c = P[k - 1], [x, y] = pos(k); if (c === 'P') continue; const lab = c === '$' ? `<b class="pv">${slShort(T.cash[k] * this.B * this.x)}</b>` : '';
       pads += `<div class="tp k-${KIND[c]}" data-k="${k}" style="left:${x * 100}%;top:${y * 100}%;z-index:${Math.round(y * 1000)}"><img src="${ART['pk-pad-' + KIND[c]]}" alt="">${lab}</div>`;
-      if (c in BI) { const b = BI[c], s = T.stars[b], [bx, by] = spot(k, x, y), sign = b === 0 ? `▲ ${s + 1}` : b === 1 ? `+${V.M.spring[s - 1]} roll${V.M.spring[s - 1] > 1 ? 's' : ''}` : slShort(T.chalet * this.B); bl += `<div class="tb3 k-${KIND[c]}" data-b="${k}" style="left:${bx * 100}%;top:${by * 100}%;z-index:${Math.round(by * 1000)}"><img src="${ART[`pk-b-${c}${s}`]}" alt=""><em>${sign}</em></div>`; }
+      if (c in BI) { const b = BI[c], s = T.stars[b], [bx, by] = spot(k, x, y), sign = b === 0 ? `▲ ${s + 1}` : b === 1 ? `+${V.M.spring[s - 1]} roll${V.M.spring[s - 1] > 1 ? 's' : ''}` : slShort(T.chalet * this.B * this.x); bl += `<div class="tb3 k-${KIND[c]}" data-b="${k}" style="left:${bx * 100}%;top:${by * 100}%;z-index:${Math.round(by * 1000)}"><img src="${ART[`pk-b-${c}${s}`]}" alt=""><em>${sign}</em></div>`; }
       else if (c === 'F') { const side = x < .5 ? -1 : 1; pads = pads.replace(/$/, `<div class="tsg" style="left:${(x + side * .002) * 100}%;top:${(y - .02) * 100}%;z-index:${Math.round(y * 1000) + 1}">×2</div>`); } }
     const [px, py] = pos(P.length), mt = SlotMeters.get('peak'), pk = T.peak, val = { mini: E.SLOT_FIXED.mini, minor: E.SLOT_FIXED.minor, major: mt.major, grand: mt.grand }; if (pk) val[pk.j] = pk.amt; this.val = val;
     el.innerHTML = `<div class="t-sky"><i class="n"></i></div><div class="t-cam"><img class="t-day" src="${ART['pk-trail-day']}" alt=""><img class="t-nt" src="${ART['pk-trail-night']}" alt=""><svg class="t-rt" viewBox="0 0 2000 3200" preserveAspectRatio="none" aria-hidden="true">${['a', 'b', 'c'].map(c => `<path class="${c}" pathLength="1000" d="M${PEAK_PATH.map(q => (q[0] * 2000).toFixed(0) + ' ' + (q[1] * 3200).toFixed(0)).join('L')}"/>`).join('')}</svg>
       <div class="tp k-peak" data-k="${P.length}" style="left:${px * 100}%;top:${py * 100}%;z-index:${Math.round(py * 1000)}"><img src="${ART['pk-pad-peak']}" alt=""></div>
       <div class="t-lodge" style="left:${px * 100}%;top:${(py - .012) * 100}%;z-index:${Math.round(py * 1000) - 4}"><img src="${ART['pk-lodge-off']}" alt=""><img class="on" src="${ART['pk-lodge-on']}" alt=""><div class="t-jp">${['grand', 'major', 'minor', 'mini'].map(j => `<div class="j-${j}" data-j="${j}"><span>${SL_JPNAME[j]}</span><b>${money(m2(val[j] * this.B))}</b></div>`).join('')}</div></div>
-      ${bl}${pads}<div class="t-cat"><i class="sh"></i><img src="${ART['pk-cat']}" alt=""></div><div class="t-car"><img src="${ART['pk-car']}" alt=""></div></div>
+      ${bl}${pads}<div class="t-cat${T.gold ? ' au' : ''}"><i class="sh"></i><img src="${T.gold && ART['pk-catg'] || ART['pk-cat']}" alt=""></div><div class="t-car"><img src="${ART['pk-car']}" alt=""></div></div>
       <canvas class="t-fx"></canvas><div class="t-die die3">${dieHTML()}</div>
-      <div class="t-top"><div class="t-win"><span>Trip win</span><b>${money(0)}</b></div><div class="t-x">×1</div></div><div class="t-msg"><b></b><span></span></div>
-      <div class="t-foot"><div class="t-n"><span>Rolls left</span><b class="rl">${T.rolls}</b></div><button type="button" class="sbtn spin t-roll" aria-label="Roll the dice"><i>ROLL</i></button><div class="t-n"><span>To the summit</span><b class="ts">${P.length}</b></div></div><button type="button" class="t-fast">Speed up</button><div class="t-wipe"></div>`;
+      <div class="t-top"><div class="t-win"><span>Trip win</span><b>${money(0)}</b></div></div><div class="t-msg"><b></b><span></span></div>
+      <div class="t-foot"><div class="t-n"><span>Rolls left</span><b class="rl">${T.rolls}</b></div><div class="t-mx${T.gold ? ' on' : ''}"><span>Prizes</span><b>×${this.x}</b></div><div class="t-n"><span>To the summit</span><b class="ts">${P.length}</b></div></div><button type="button" class="t-fast">Speed up</button><div class="t-wipe"></div>`;
     V.el.appendChild(el); const q = s => el.querySelector(s); this.camEl = q('.t-cam'); this.catEl = q('.t-cat'); this.carEl = q('.t-car'); this.dieEl = q('.t-die'); this.msgEl = q('.t-msg'); this.wipe = q('.t-wipe');
-    q('.t-roll').onclick = e => { e.stopPropagation(); this.tap(); }; el.onclick = e => { e.stopPropagation(); this.tap(); }; q('.t-fast').onclick = e => { e.stopPropagation(); V.hurry = !V.hurry; e.currentTarget.classList.toggle('on', V.hurry); if (V.hurry) this.tap(); };
+    el.onclick = e => { e.stopPropagation(); this.tap(); }; q('.t-fast').onclick = e => { e.stopPropagation(); V.hurry = !V.hurry; e.currentTarget.classList.toggle('on', V.hurry); if (V.hurry) this.tap(); };
     this.fit(); this.rz = () => { this.fit(); this.setCat(this.i); }; addEventListener('resize', this.rz); this.fx = new PeakFX(q('.t-fx'), { snow: 90, tick: dt => this.tick(dt) }); this.setCat(0);
   }
   end() { if (this.dead) return; this.dead = true; removeEventListener('resize', this.rz); this.fx.stop(); this.el.remove(); if (this.go) this.go(); }
@@ -176,7 +176,7 @@ class PeakTrip {
   setCat(i, hop = 0, rot = 0) { this.i = i; const [x, y] = this.at(i), [x2] = this.at(i + 1.5), [x0] = this.at(i - 1.5); const dir = x2 - x0; if (Math.abs(dir) > .0012 && !this.holdDir) this.dir = dir > 0 ? 1 : -1; const c = this.catEl; c.style.transform = `translate3d(${(x * this.bw).toFixed(1)}px,${(y * this.bh).toFixed(1)}px,0) translate(-50%,-72%)`; const zi = Math.round(y * 1000) + 3; if (zi !== this.zi) c.style.zIndex = this.zi = zi; c.style.setProperty('--hop', (-hop).toFixed(3)); c.style.setProperty('--d', this.dir || -1); c.style.setProperty('--r', rot.toFixed(1) + 'deg'); }
   say(a, b = '', cls = '') { const m = this.msgEl; m.className = 't-msg ' + cls; m.children[0].innerHTML = a; m.children[1].innerHTML = b; void m.offsetWidth; m.classList.add('in'); }
   tap() { if (this.go) { const g = this.go; this.go = null; g(); } }
-  // waits for a tap; auto play and Speed up carry on by themselves, and so does everyone after a few seconds
+  // the total stays up for a moment; a tap moves on sooner
   ask(ms, auto = 500) { return new Promise(r => { let t; const f = () => { clearTimeout(t); this.go = null; r(); }; this.go = f; t = setTimeout(f, this.V.hurry ? 90 : this.V.auto ? auto * this.k : ms); }); }
   async add(v, from) { // a prize: coins jump out of the snow, the number flies to the win meter and the meter counts up
     const amt = v * this.B, el = this.el.querySelector('.t-win b'), [sx, sy] = from || this.scr(...this.at(this.i)), big = v >= 5; this.fx.coins(sx, sy, big ? 22 : 9, Math.max(8, this.s * 26), big ? 520 : 380); if (big) this.fx.sparks(sx, sy, 26); Snd.chip(big ? 4 : 2); if (v >= 2) Snd.win();
@@ -192,19 +192,19 @@ class PeakTrip {
     // the reels fold away into a flurry of snow and the mountain appears behind them
     PkSnd.wind(1100); el.classList.add('pre'); cab.animate([{ transform: 'perspective(900px) rotateX(0) scale(1)', opacity: 1 }, { transform: 'perspective(900px) translateY(-4%) rotateX(68deg) scale(.72)', opacity: 0 }], { duration: 620 * this.k, easing: 'cubic-bezier(.6,0,.9,.5)', fill: 'forwards' });
     this.wipe.animate([{ opacity: 0 }, { opacity: 1, offset: .45 }, { opacity: 1, offset: .6 }, { opacity: 0 }], { duration: 1500 * this.k, fill: 'both' }); await this.wait(720); if (this.dead) return; el.classList.remove('pre'); V.el.classList.add('intrip'); cab.getAnimations().forEach(a => a.cancel());
-    this.cam = { x: .5, y: top[1] - .03, z: .84 }; this.apply(); this.say('The Grand Lodge', 'Reach the summit to win a jackpot', 'hi'); await this.wait(1700);
+    this.cam = { x: .5, y: top[1] - .03, z: .84 }; this.apply(); this.say('The Grand Lodge', 'Reach the summit: a jackpot, and your whole trip multiplied', 'hi'); await this.wait(1700);
     const st = PEAK_PATH[0]; this.catEl.classList.add('gone'); const pan = this.look(st[0] * .6 + .2, st[1] - .03, .9, 2700); await this.wait(900); this.say('Your resort pays all the way up', '', 'hi'); await pan; if (this.dead) return;
     this.dir = -1; this.holdDir = false; this.setCat(0); this.catEl.classList.remove('gone'); this.catEl.classList.add('drop'); this.follow = true; PkSnd.boom(.24); await this.wait(330); { const [x, y] = this.scr(...this.at(0)); this.fx.puffs(x, y, 24, 190, 60 * this.s * 1.4); } this.shake = .35; await this.wait(420); this.catEl.classList.remove('drop');
     let left = T.rolls;
     for (let n = 0; n < T.steps.length; n++) {
-      const s = T.steps[n]; el.classList.add('ready'); if (!n) this.say('Roll the dice!', 'Drive up and collect everything you land on'); else this.say(`${left} roll${left === 1 ? '' : 's'} left`, `${end - s.from} spaces to the summit`, 'sm'); await this.ask(n ? 5000 : 9000, n ? 650 : 1100); el.classList.remove('ready'); if (this.dead) return;
+      const s = T.steps[n]; if (!n) this.say('Here we go!', 'Your snowcat drives itself and collects everything it lands on'); else this.say(`${left} roll${left === 1 ? '' : 's'} left`, `${end - s.from} spaces to the summit`, 'sm'); await this.wait(n ? 420 : 1300); if (this.dead) return;
       left--; this.num('.rl', left); await this.roll(s.roll); await this.drive(s.from, Math.min(end, s.from + s.roll)); if (this.dead) return;
       for (const e of s.ev) { await this.event(e, s); if (this.dead) return; if (e.t === 'spring') { left += e.rolls; this.num('.rl', left); } }
       await this.wait(220);
     }
     this.follow = false; await this.wait(300); const total = m2(T.mult * this.B); this.win = total; el.querySelector('.t-win b').textContent = money(total);
     this.msgEl.classList.remove('in'); el.classList.add('over'); Snd.jackpot(T.mult >= 20); const c = h('div', 't-end', `<span>${T.peak ? 'You conquered the mountain!' : 'Trip complete'}</span><b>${money(total)}</b><em>${(Math.round(T.mult * 10) / 10).toLocaleString('en-US')}× your bet</em>`); el.appendChild(c);
-    if (T.mult >= 15) { this.fx.coins(this.W * .3, this.H * .5, 26, 15, 640); this.fx.coins(this.W * .7, this.H * .5, 26, 15, 640); } await this.wait(500); await this.ask(4200, 2200); if (this.dead) return;
+    if (T.mult >= 15) { this.fx.coins(this.W * .3, this.H * .5, 26, 15, 640); this.fx.coins(this.W * .7, this.H * .5, 26, 15, 640); } await this.wait(500); await this.ask(3400, 2200); if (this.dead) return;
     PkSnd.wind(900); this.wipe.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420 * this.k, fill: 'both' }); await this.wait(440); V.el.classList.remove('intrip'); el.classList.add('pre'); c.remove(); this.wipe.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500 * this.k, fill: 'both' }); await this.wait(460);
   }
   async roll(v) { // the die is thrown onto the slope, bounces twice and shows its number
@@ -241,23 +241,28 @@ class PeakTrip {
     await fly((q, t) => { const x = ax + (bx - ax) * q, y = ay + (by - ay) * q - Math.sin(q * Math.PI) * .035; set(x, y, Math.sin(t * 9) * 3.5 * (1 - t)); this.i = i0 + (e.to * PK_ST - i0) * q; }, 900 + 120 * n); if (this.dead) return; this.setCat(e.to * PK_ST); this.catEl.classList.remove('in'); this.catEl.classList.add('drop2'); { const [x, y] = this.scr(...this.at(this.i)); this.fx.puffs(x, y, 12, 130, 30 * this.s * 2); } this.hit(e.to, true); PkSnd.boom(); this.num('.ts', Math.max(0, this.V.M.path.length - e.to)); fly(q => set(bx - q * .25, by - q * .12, -q * 8), 700).then(() => c.classList.remove('on')); await this.wait(480); this.catEl.classList.remove('drop2');
   }
   async festival(e) { // the lights go down, rockets go up and every prize is worth more
-    const first = !this.el.classList.contains('night'); this.el.classList.add('night'); this.say(first ? 'Night festival!' : 'Festival again!', `Every prize now pays ×${e.x}`, 'fest'); const C = ['#ff5a7a', '#5ff0e0', '#ffd24a', '#a98bff', '#7dff9f', '#ff9a3a']; await this.wait(first ? 650 : 200);
-    for (let i = 0; i < 9; i++) { this.fx.firework(this.W * (.12 + Math.random() * .76), this.H * (.14 + Math.random() * .34), C[i % 6], i * .19 * this.k, 44, 150 + this.H * .2); PkSnd.boom(i * .19 * this.k); } this.x = e.x; const b = this.el.querySelector('.t-x'); b.textContent = '×' + e.x; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); await this.wait(900);
-    this.el.querySelectorAll('.tp.k-cash:not(.done)').forEach((p, n) => setTimeout(() => { const v = p.querySelector('.pv'); if (!v) return; v.textContent = slShort(this.T.cash[+p.dataset.k] * this.B * e.x); p.classList.add('up'); }, n * 40 * this.k)); this.el.querySelectorAll('.tb3.k-chalet em').forEach(m => { m.textContent = slShort(this.T.chalet * this.B * e.x); }); this.el.querySelectorAll('.tsg').forEach(m => { m.textContent = '×' + (e.x + 1); }); await this.wait(900);
+    const first = !this.el.classList.contains('night'); this.el.classList.add('night'); this.say(first ? 'Night festival!' : 'Festival again!', `Every prize doubles: ×${e.x}`, 'fest'); const C = ['#ff5a7a', '#5ff0e0', '#ffd24a', '#a98bff', '#7dff9f', '#ff9a3a']; await this.wait(first ? 650 : 200);
+    for (let i = 0; i < 9; i++) { this.fx.firework(this.W * (.12 + Math.random() * .76), this.H * (.14 + Math.random() * .34), C[i % 6], i * .19 * this.k, 44, 150 + this.H * .2); PkSnd.boom(i * .19 * this.k); } this.x = e.x; const b = this.el.querySelector('.t-mx'); b.lastChild.textContent = '×' + e.x; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); await this.wait(900);
+    this.el.querySelectorAll('.tp.k-cash:not(.done)').forEach((p, n) => setTimeout(() => { const v = p.querySelector('.pv'); if (!v) return; v.textContent = slShort(this.T.cash[+p.dataset.k] * this.B * e.x); p.classList.add('up'); }, n * 40 * this.k)); this.el.querySelectorAll('.tb3.k-chalet em').forEach(m => { m.textContent = slShort(this.T.chalet * this.B * e.x); }); await this.wait(900);
   }
   async avalanche(e) { // the slope lets go: back three spaces, but there is gold under the snow
     this.say('Avalanche!', `Back ${e.at - e.to} spaces…`, 'cold'); PkSnd.slide(); this.shake = 1.7 * this.k; this.fx.wind = .9; const n = pkRM() ? 14 : 90; for (let i = 0; i < n; i++) this.fx.add({ k: 'puff', x: Math.random() * this.W * 1.2 - this.W * .1, y: -60 - Math.random() * this.H * .5, vx: (Math.random() - .5) * 120, vy: this.H * (.9 + Math.random() * .7), r: 26 + Math.random() * 60, gr: 1.2, max: 1.1 + Math.random() * .5, a: .85, delay: Math.random() * .7 * this.k }); await this.wait(650);
     this.holdDir = true; this.catEl.classList.add('slide'); const a = e.at * PK_ST, b = e.to * PK_ST, t0 = performance.now(), T = 900 * this.k; await new Promise(done => { const f = now => { if (this.dead) return done(); const t = Math.min(1, (now - t0) / T), q = 1 - (1 - t) ** 2; this.setCat(a + (b - a) * q, Math.sin(t * 3.14) * .1, -360 * q); if (t < 1) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); }); if (this.dead) return;
     this.holdDir = false; this.setCat(b); this.route(e.to); this.catEl.classList.remove('slide'); this.fx.wind = 0; this.num('.ts', this.V.M.path.length - e.to); const [x, y] = this.at(a), g = h('div', 't-gold', `<img src="${ART['pk-gold']}" alt="">`); g.style.cssText = `left:${x * 100}%;top:${y * 100}%;z-index:${Math.round(y * 1000) + 2}`; this.camEl.appendChild(g); const [sx, sy] = this.scr(x, y); this.fx.sparks(sx, sy - 14, 30); this.say('Buried gold!', `The snow uncovered ${money(m2(e.v * this.B))}`, 'gold'); await this.wait(450); await this.add(e.v, [sx, sy]);
   }
+  async topX(e) { // the summit multiplies everything the trip collected
+    const X = this.V.M.top.map(t => t[0]), w = X.indexOf(e.up), n = X.length * 2 + w, d = h('div', 't-top5', `<span>Your whole trip pays</span><div>${X.map(x => `<b>×${x}</b>`).join('')}</div>`), B = d.querySelectorAll('b'); this.msgEl.classList.remove('in'); this.el.appendChild(d); await this.wait(650);
+    for (let i = 0; i <= n && !this.dead; i++) { B.forEach((b, k) => b.classList.toggle('on', k === i % X.length)); PkSnd.step(i % X.length); await this.wait(75 + i * i * 2.1); }
+    if (this.dead) return; B[w].classList.add('won'); Snd.jackpot(w > 1); const [x, y] = this.mid(B[w]); this.fx.sparks(x, y, 60, ['#ffe9a8', '#ffc53a', '#ffffff'], 560, 1.1); for (let i = 0; i < 3 + w * 3; i++) this.fx.firework(this.W * (.1 + Math.random() * .8), this.H * (.1 + Math.random() * .28), i % 2 ? '#ffd24a' : '#ff8a4a', i * .13 * this.k, 44, 160 + this.H * .22); await this.wait(900); await this.add(e.v, [x, y]); d.classList.add('out'); setTimeout(() => d.remove(), 350); await this.wait(250);
+  }
   async summit(e) { // the lodge lights up floor by floor: every floor is a bigger jackpot
-    const el = this.el, J = ['mini', 'minor', 'major', 'grand'], w = J.indexOf(e.j), [x, y] = PEAK_PATH[PEAK_PATH.length - 1], C = ['#5ee88a', '#5ab8ff', '#cf7bff', '#ff5a4a'], on = el.querySelector('.t-lodge .on'), cut = [70.5, 55.5, 40.5, 0], land = el.classList.contains('land'); el.classList.add('top'); this.say('The summit!', 'Open the Grand Lodge', 'fest'); Snd.jackpot(true);
-    for (let i = 0; i < 6; i++) { this.fx.firework(this.W * (.15 + Math.random() * .7), this.H * (.12 + Math.random() * .25), C[i % 4], i * .16 * this.k); PkSnd.boom(i * .16 * this.k); } await this.look(x, y - (land ? .053 : .045), land ? (this.H < 560 ? .92 : 1.02) : Math.min(1.02, this.W / (this.s * 960)), 1500); el.classList.add('night'); await this.wait(700); if (this.dead) return;
+    const el = this.el, J = ['mini', 'minor', 'major', 'grand'], w = J.indexOf(e.j), [x, y] = PEAK_PATH[PEAK_PATH.length - 1], C = ['#5ee88a', '#5ab8ff', '#cf7bff', '#ff5a4a'], on = el.querySelector('.t-lodge .on'), cut = [70.5, 55.5, 40.5, 0], land = el.classList.contains('land'); el.classList.add('top'); this.say('The summit!', 'You made it to the Grand Lodge', 'fest'); Snd.jackpot(true);
+    for (let i = 0; i < 6; i++) { this.fx.firework(this.W * (.15 + Math.random() * .7), this.H * (.12 + Math.random() * .25), C[i % 4], i * .16 * this.k); PkSnd.boom(i * .16 * this.k); } await this.look(x, y - (land ? .053 : .045), land ? (this.H < 560 ? .92 : 1.02) : Math.min(1.02, this.W / (this.s * 960)), 1500); el.classList.add('night'); await this.wait(700); if (this.dead) return; if (e.v > 0) await this.topX(e); if (this.dead) return; this.say('Now the jackpot!', 'The higher the lights go, the bigger it is', 'fest'); await this.wait(900);
     const set = (i, o) => { on.style.clipPath = `inset(${cut[i]}% 0 0 0)`; on.style.opacity = o; }; set(0, 0); const tag = j => el.querySelector(`.t-jp .j-${j}`);
     for (let i = 0; i <= w; i++) { const sus = i > 0 ? 3 + i : 1; if (i) this.say(['', 'Will it reach the Minor?', 'Can it go to the Major?', 'One more floor for the Grand…'][i], '', 'sm'); for (let f = 0; f < sus; f++) { if (i) { on.style.clipPath = `inset(${cut[i]}% 0 0 0)`; await this.wait(70); on.style.clipPath = `inset(${cut[i - 1]}% 0 0 0)`; } PkSnd.flick(); await this.wait(i ? 150 + f * 45 : 200); if (this.dead) return; }
       set(i, 1); PkSnd.floor(i); el.querySelectorAll('.t-jp > div').forEach(d => d.classList.remove('cur')); tag(J[i]).classList.add('lit', 'cur'); this.shake = .25; const [sx, sy] = this.mid(tag(J[i])); this.fx.sparks(sx, sy, 30, [C[i], '#ffffff'], 360); await this.wait(700); }
     if (w < 3) { this.say(['Will it reach the Minor?', 'Can it go to the Major?', 'One more floor for the Grand…'][w], '', 'sm'); for (let f = 0; f < 3 + w; f++) { on.style.clipPath = `inset(${cut[w + 1]}% 0 0 0)`; PkSnd.flick(); await this.wait(70); on.style.clipPath = `inset(${cut[w]}% 0 0 0)`; await this.wait(150 + f * 60); if (this.dead) return; } Snd.lose(); await this.wait(420); }
     tag(e.j).classList.add('won'); this.say(`${SL_JPNAME[e.j]}!`, money(m2(e.amt * this.B)), 'jp j-' + e.j); Snd.jackpot(w >= 1); for (let i = 0; i < 5 + w * 5; i++) this.fx.firework(this.W * (.1 + Math.random() * .8), this.H * (.1 + Math.random() * .3), i % 2 ? C[w] : '#ffd24a', i * .14 * this.k, 44, 160 + this.H * .22); await this.wait(1100 + w * 450); await this.add(e.amt, this.mid(tag(e.j)));
-    if (e.left) { this.say(`${e.left} roll${e.left > 1 ? 's' : ''} left over`, `Pays ${money(m2(e.v * this.B))}`, 'gold'); this.num('.rl', 0); await this.add(e.v, this.mid(el.querySelector('.rl'))); } await this.wait(500);
+    await this.wait(500);
   }
 }

@@ -54,7 +54,7 @@ JOBS2 = {**{f'pfp-{k}': ('pfp2', 320, 320, k, 88, 128, 0, False) for k in PFP_ID
   **{f'mi-{k}': ('mico', 480, 480, k, 90, 56, 0, False) for k in ('chal', 'rew', 'fr', 'cash', 'bank', 'opts', 'save', 'play')},
   'pog-pot': ('pog', 340, 340, 'pot', 90, 72, 0, False), 'pog-coin': ('pog', 120, 120, 'coin', 90, 96, 0, False),
   # Turbo Strikers (2.2)
-  **{f'sl-goal-{k}': ('gssym', 420, 420, k, 88, 36, 0, False) for k in ('W', 'S', 'P1', 'P2', 'P3', 'P4', 'O', 'A', 'K', 'Q', 'J', 'T', 'N')}, 'gs-car': ('gssym', 420, 640, 'car', 88, 40, 0, False), **{f'gs-rank-{i}': ('gssym', 320, 320, f'R{i}', 88, 48, 0, False) for i in range(6)},
+  **{f'sl-goal-{k}': ('gssym', 420, 420, k, 88, 36, 0, False) for k in ('W', 'S', 'P1', 'P2', 'P3', 'P4', 'O', 'A', 'K', 'Q', 'J', 'T', 'N')}, 'gs-car': ('gssym', 420, 640, 'car', 88, 40, 0, False), 'gs-gold': ('gssym', 420, 420, 'G', 90, 48, 0, False), 'pk-catg': ('pkcat', 560, 460, 'catg', 90, 72, 0, False),
   'logo': ('logo', 640, 640, '', 90, 160, 0, False), 'logo-tile': ('logo', 512, 512, 'tile', 92, 128, 0, False), 'wordmark': ('wordmark', 1200, 174, 'ALTITUDE', 92, 128, 0, False),
   **{f'medal-{b}': ('medal', 192, 192, b, 90, 80, 0, True) for b in ('normal', 'high', 'mega', 'pres')},
   **{f'ach-{b}': ('medal', 160, 160, b, 90, 80, 0, True) for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')},

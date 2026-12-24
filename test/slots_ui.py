@@ -3,7 +3,7 @@ forced once, money checked to the cent against what the engine paid, the layout 
 covered, auto play, running out of cash, a reload, and leaving.   python3 test/slots_ui.py [machine ...]"""
 import asyncio, pathlib, sys, json
 from playwright.async_api import async_playwright
-ROOT = pathlib.Path(__file__).resolve().parents[1]; PORT = 8817; URL = f'http://localhost:{PORT}/index.html'
+ROOT = pathlib.Path(__file__).resolve().parents[1]; PORT = 8817 + (len(sys.argv) > 1 and sum(map(ord, sys.argv[1])) % 50); URL = f'http://localhost:{PORT}/index.html'
 # dist/index.html over http, not file://: headless Chrome sometimes loses a file:// page's saved data on reload (it
 # has no real origin), which looked like the game forgetting the save
 MACHINES = [a for a in sys.argv[1:] if a in ('dragon', 'fire', 'goal', 'peak')] or ['dragon', 'fire', 'goal', 'peak']
@@ -13,7 +13,7 @@ def ok(c, msg):
     print(('PASS ' if c else 'FAIL ') + msg)
     if not c: fails += 1
 FORCE = """f => { const o = Engine.__spin || (Engine.__spin = Engine.slotSpin); window.__paid = window.__paid || [];
-  Engine.slotSpin = (...a) => { let r, n = 0; do r = o(...a); while (f && !(f === 'hs' ? r.hs && !r.burst : f === 'fg' ? r.fg : f === 'burst' ? (r.burst && r.hs) : f === 'gold' ? (r.hs && r.hs.cells.some(c => c && c.burst)) : f === 'big' ? r.mult >= 15 : f === 'line' ? r.lineMult > 0 && !r.hs && !r.fg && !r.trail && !r.match && !r.smash : f === 'smash' ? r.smash && !r.match : f === 'orb' ? r.match && r.match.how === 'orb' && !r.match.ot : f === 'kick' ? r.match && r.match.how === 'kick' && !r.match.win : f === 'ot' ? r.match && r.match.trophy : f === 'bp' ? r.orbs.filter(Boolean).length > 1 && !r.trail : f === 'plow' ? r.plow && !r.trail : f === 'trip' ? r.trail && !r.trail.peak : f === 'summit' ? r.trail && r.trail.peak : true) && n++ < 400000); window.__paid.push([a[1], r.win]); return r; }; }"""
+  Engine.slotSpin = (...a) => { let r, n = 0; do r = o(...a); while (f && !(f === 'hs' ? r.hs && !r.burst : f === 'fg' ? r.fg : f === 'burst' ? (r.burst && r.hs) : f === 'gold' ? (r.hs && r.hs.cells.some(c => c && c.burst)) : f === 'big' ? r.mult >= 15 : f === 'line' ? r.lineMult > 0 && !r.hs && !r.fg && !r.trail && !r.match && !r.smash : f === 'smash' ? r.smash && r.smash.length > 1 && !r.match : f === 'orb' ? r.match && r.match.how === 'orb' && !r.match.ot : f === 'kick' ? r.match && r.match.how === 'kick' && !r.match.win : f === 'ot' ? r.match && r.match.trophy : f === 'bp' ? r.orbs.filter(Boolean).length > 1 && !r.trail : f === 'plow' ? r.plow && r.plow.length > 1 && !r.trail : f === 'trip' ? r.trail && !r.trail.peak : f === 'summit' ? r.trail && r.trail.peak : f === 'golden' ? r.trail && r.trail.gold : f === 'rush' ? r.match && r.match.rush : true) && n++ < 400000); window.__paid.push([a[1], r.win]); return r; }; }"""
 async def until_idle(pg, ms=120000):
     t = 0
     while t < ms:
@@ -39,7 +39,7 @@ async def run(p, name, W, H, touch):
         await (tile.tap() if touch else tile.click()); await pg.wait_for_timeout(350)
         room = pg.locator('[data-band="0"]'); await (room.tap() if touch else room.click()); await pg.wait_for_timeout(200); go = pg.locator('#sr-go'); await (go.tap() if touch else go.click()); await pg.wait_for_timeout(700)  # 1.18: pick the Normal room
         ok(await pg.evaluate(f"!!(window.__casino.game && window.__casino.game.m === '{m}')"), f'{label}: the machine opens from the lobby')
-        for sel in ('.screen', '.sbtn.spin', '.jpl.j-grand', '.betbox [data-k="up"]', '#slcash') + (('.pots',) if m == 'fire' else ('.bld.b-l', '.bld.b-h', '.bld.b-c') if m == 'peak' else ('.tsm', '.tsr') if m == 'goal' else ()):
+        for sel in ('.screen', '.sbtn.spin', '.jpl.j-grand', '.betbox [data-k="up"]', '#slcash') + (('.pots',) if m == 'fire' else ('.bld.b-l', '.bld.b-h', '.bld.b-c') if m == 'peak' else ('.tsm') if m == 'goal' else ()):
             v = await visible(pg, sel); ok(v == 'ok', f'{label}: {sel} on screen and uncovered ({v})')
         sz = await pg.evaluate("(() => { const c = document.querySelector('.cell'), s = document.querySelector('.sbtn.spin').getBoundingClientRect(); const r = c.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(s.width)]; })()")
         ok(sz[0] >= 60 and sz[2] >= (64 if H < 500 else 80), f'{label}: symbols {sz[0]}×{sz[1]} px, spin button {sz[2]} px')
@@ -56,7 +56,7 @@ async def run(p, name, W, H, touch):
         for _ in range(3): await (spd.tap() if touch else spd.click()); seen.append(await pg.evaluate("window.__casino.game.speed"))
         ok(sorted(seen) == ['fast', 'normal', 'slow'] and seen[-1] == sp0, f'{label}: the speed switch cycles through Slow, Normal and Fast ({sp0} → {seen})')
         ok(await pg.evaluate("JSON.parse(localStorage.getItem('altcasino.settings')).slotSpeed") == sp0, f'{label}: the speed is remembered')
-        feats = ['line', 'bp', 'plow', 'trip', 'summit'] if m == 'peak' else ['line', 'smash', 'orb', 'kick', 'ot'] if m == 'goal' else ['line', 'hs', 'fg'] + (['burst', 'gold'] if m == 'fire' else [])
+        feats = ['line', 'bp', 'plow', 'trip', 'summit', 'golden'] if m == 'peak' else ['line', 'smash', 'orb', 'kick', 'ot', 'rush'] if m == 'goal' else ['line', 'hs', 'fg'] + (['burst', 'gold'] if m == 'fire' else [])
         for f in feats:
             cash0 = await pg.evaluate("window.__casino.money().cash"); spins0 = await pg.evaluate("(window.__casino.stats().slots || {spins: 0}).spins")
             await pg.evaluate("window.__paid = []"); bonus0 = await pg.evaluate("window.__casino.econ().bonusIn || 0"); await pg.evaluate(FORCE, f)  # rewards paid meanwhile (a challenge this spin finishes) are counted apart

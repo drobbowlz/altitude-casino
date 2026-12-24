@@ -1791,46 +1791,52 @@ const SLOT_MACHINES = {
     pot: { pop: 0.0022, join: 0.4 }, burst: { respins: 3, q: 0.12, start: 3, mult: 1.5 },
     scale: 0.9, vscale: 0.826, seed: 202,
   },
-  // Turbo Strikers (2.2, before: a Hold & Spin machine): any boost orb can go supersonic, or three KICKOFFs land, and a whole match is
-  // played for the bonus: every goal pays, winning doubles the total, a golden goal in overtime adds a jackpot trophy. The match is
-  // decided here, chance by chance; the page plays it back in 3D (src/match3d.js). A smash turns a whole reel wild.
+  // Turbo Strikers (2.3): any boost orb can go supersonic, or three KICKOFFs land, and a whole match plays itself for the bonus (nothing
+  // to press, no leagues: the same chances for everyone, every time). Every goal pays, and each one is worth more than the last: your 1st
+  // goal pays ×1, your 2nd ×2, your 3rd ×3 and so on. A golden ball always goes in and pays 3, 5 or 10 times as much. A win doubles the
+  // lot, a golden goal in overtime adds a jackpot trophy. All of it is decided here; the page plays it back in 3D (src/strikers3d.js).
   goal: {
     name: 'Turbo Strikers', short: 'Turbo Strikers', fg: 0, fgName: 'The Match', match: true,
-    blurb: 'Rocket cars, one ball. Any boost orb can start a real match: every goal pays, a win doubles it all, and a golden goal lifts a jackpot trophy.',
+    blurb: 'Rocket cars, one ball. Every goal pays more than the last, golden balls pay up to 10 times as much, and a win doubles it all.',
     pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
-    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [4, 4, 4, 4, 4] },
+    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [5, 0, 5, 0, 5], orb: [4, 4, 4, 4, 4] },
     free: null,
-    open: 0.0066, // a boost orb goes supersonic and starts the match: how often
-    smash: 0.024, // a car crashes through reel 2, 3 or 4 and leaves it wild: how often
-    result: [['win', 46], ['tie', 36], ['loss', 18]], golden: 0.62, // how matches end, and how often you score the golden goal
+    open: 0.0062, // a boost orb goes supersonic and starts the match: how often
+    smash: 0.036, smashN: [[1, 76], [2, 18], [3, 6]], // cars crash through one, two or all three middle reels and leave them wild
+    result: [['win', 60], ['tie', 28], ['loss', 12]], golden: 0.66, // how matches end, and how often you score the golden goal
     score: { // [you, them] at the end of normal time
-      win: [[[1, 0], 9], [[2, 0], 11], [[2, 1], 24], [[3, 0], 6], [[3, 1], 15], [[3, 2], 19], [[4, 1], 5], [[4, 2], 5], [[4, 3], 4], [[5, 2], 2]],
-      tie: [[[1, 1], 38], [[2, 2], 40], [[3, 3], 18], [[4, 4], 4]],
-      loss: [[[1, 2], 46], [[2, 3], 28], [[1, 3], 14], [[0, 1], 6], [[2, 4], 6]],
+      win: [[[2, 0], 18], [[2, 1], 28], [[3, 0], 10], [[3, 1], 16], [[3, 2], 12], [[4, 1], 6], [[4, 2], 4], [[4, 3], 2], [[5, 2], 2], [[5, 3], 1], [[6, 2], 1]],
+      tie: [[[1, 1], 40], [[2, 2], 40], [[3, 3], 15], [[4, 4], 5]],
+      loss: [[[1, 2], 50], [[2, 3], 36], [[3, 4], 14]],
     },
-    shot: [[2, 30], [3, 28], [5, 22], [8, 12], [12, 6], [25, 2]], save: 1, wreck: 1, wreckP: 0.22, floor: 5, mscale: 1.06, // prizes, × the bet
-    jp: [['mini', 700], ['minor', 265], ['major', 32], ['grand', 2.5]],
-    scale: 0.8, seed: 303,
+    rush: 12, rushN: [[4, 22], [5, 34], [6, 26], [7, 12], [8, 6]], // of every 1,000 matches, how many are a Golden Match (every ball is golden), and how many you score in it
+    shot: [[1, 34], [1.5, 28], [2, 20], [3, 11], [5, 5], [10, 2]], save: 1.6, wreck: 1.6, wreckP: 0.16, floor: 16, mscale: 0.64, // prizes, × the bet
+    gold: 140, goldX: [[3, 52], [5, 32], [10, 14], [25, 2]], // of every 1,000 goals of yours, how many come from a golden ball, and what it multiplies by
+    jp: [['mini', 700], ['minor', 220], ['major', 22], ['grand', 2.2]],
+    scale: 0.485, seed: 303,
   },
   // Powder Peak Tycoon (2.1): no Hold & Spin. Blueprints build three ski resort buildings. How finished a building looks is only for
   // show: any blueprint can finish it, and that starts the trip up the mountain with that building at three stars. Three trail maps
-  // start it too. The snowcat ploughs wilds across a row.
+  // start it too. The snowcat ploughs wilds across one, two or all three rows. 2.3: the trip drives itself, every night festival doubles
+  // the prizes, and the summit multiplies the whole trip and opens a jackpot.
   peak: {
     name: 'Powder Peak Tycoon', short: 'Powder Peak', fg: 0, fgName: 'Mountain Trip', trail: true,
-    blurb: 'Blueprints build your ski resort. Three trail maps send your snowcat up the mountain to collect from everything you’ve built.',
+    blurb: 'Blueprints build your ski resort. Your snowcat climbs the mountain by itself, collecting as it goes, and the summit multiplies it all.',
     pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
-    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [3, 3, 3, 3, 3] },
+    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [5, 0, 5, 0, 5], orb: [3, 3, 3, 3, 3] },
     free: null,
-    open: 0.008, // a blueprint finishes its building: how often
+    open: 0.0066, // a blueprint finishes its building: how often
     stars: [[1, 42], [2, 35], [3, 23]], // what every other building has on the trip
-    plow: 0.022, // the snowcat clears a row: how often
-    rolls: 5, back: 3, tscale: 1.25,
-    // the trail, bottom to top: $ cash, L lift, H hot spring, C chalet, F night festival, A avalanche, P the peak
-    path: '$L$H$C$F$LAC$H$$ALC$FHAC$P',
-    cash: [[0.4, 40], [0.6, 30], [1, 18], [2, 9], [4, 3]], // × (1 + height), so the prizes grow as you climb
-    chalet: [2, 5, 12], gold: [[2, 50], [3, 30], [5, 15], [10, 5]], left: 1.5, spring: [1, 1, 2],
-    jp: [['mini', 1420], ['minor', 540], ['major', 40], ['grand', 3]],
-    scale: 0.735, seed: 404,
+    plow: 0.023, plowN: [[1, 965], [2, 32], [3, 3]], // the snowcat clears a row (or two, or all three): how often
+    rolls: 5, back: 3, tscale: 0.7,
+    // the trail, bottom to top: $ cash, L lift, H hot spring, C chalet, F night festival (prizes double), A avalanche, P the peak
+    path: '$L$H$C$F$LAC$H$FALC$FHAC$P',
+    cash: [[1, 40], [1.5, 30], [2, 18], [4, 9], [10, 3]], // × (1 + height), so the prizes grow as you climb
+    golden: 10, goldX: 10, // of every 1,000 trips, how many are a Golden Trip (prizes start at ×10)
+    chalet: [2, 4, 8], gold: [[2, 50], [3, 30], [5, 15], [10, 5]], spring: [1, 1, 2],
+    top: [[2, 58], [3, 27], [5, 10], [10, 4], [25, 1]], // the summit pays the whole trip this many times over
+    jp: [['mini', 1500], ['minor', 420], ['major', 34], ['grand', 3]],
+    scale: 0.44, seed: 404,
   },
 };
 function slotReels(M) { // build (and keep) the reel strips and per-reel stats
@@ -1868,7 +1874,8 @@ function peakTrail(M, stars, ctx, opening) { // opening: the buildings that were
   const P = M.path, end = P.length, K = M.tscale, r2 = v => Math.round(v * 20) / 20, cash = {};
   for (let i = 0; i < end; i++) if (P[i] === '$') cash[i + 1] = r2(slPick(M.cash) * (1 + i / 12) * K); // what each cash space holds, shown before the first roll
   const pay = r2(M.chalet[stars[2] - 1] * K), T = { stars: stars.slice(), opening: opening && opening.length ? opening : null, cash, chalet: pay, rolls: M.rolls, steps: [], mult: 0, peak: null };
-  let at = 0, left = M.rolls, x = 1, guard = 0;
+  if (slr(1000) < M.golden) T.gold = M.goldX;
+  let at = 0, left = M.rolls, x = T.gold || 1, guard = 0;
   while (left > 0 && at < end && guard++ < 60) {
     left--; const roll = 1 + slr(6), st = { roll, from: at, ev: [] }; at = Math.min(end, at + roll); st.to = at; let go = true;
     while (go) { go = false; const k = P[at - 1];
@@ -1876,9 +1883,9 @@ function peakTrail(M, stars, ctx, opening) { // opening: the buildings that were
       else if (k === 'L') { const to = Math.min(end, at + stars[0] + 1); st.ev.push({ t: 'lift', at, to }); at = to; go = true; } // a ride up: the space at the top counts too
       else if (k === 'H') { const n = M.spring[stars[1] - 1]; left += n; const v = stars[1] === 2 ? sm2(r2(1.5 * K) * x) : 0; T.mult += v; st.ev.push({ t: 'spring', at, rolls: n, v }); }
       else if (k === 'C') { const v = sm2(pay * x); T.mult += v; st.ev.push({ t: 'chalet', at, v }); }
-      else if (k === 'F') { x++; st.ev.push({ t: 'fest', at, x }); }
+      else if (k === 'F') { x *= 2; st.ev.push({ t: 'fest', at, x }); }
       else if (k === 'A') { const v = sm2(r2(slPick(M.gold) * K) * x), to = at - M.back; T.mult += v; st.ev.push({ t: 'slide', at, to, v }); at = to; }
-      else if (k === 'P') { const j = slPick(M.jp), amt = slJp(j, ctx), v = sm2(left * M.left * K * x); T.mult += amt + v; T.peak = { j, amt, left, v }; st.ev.push({ t: 'peak', at, j, amt, left, v }); left = 0; }
+      else if (k === 'P') { const j = slPick(M.jp), amt = slJp(j, ctx), up = slPick(M.top), v = sm2(T.mult * (up - 1)); T.sum = T.mult; T.mult = sm2(T.mult + v + amt); T.peak = { j, amt, up, v }; st.ev.push({ t: 'peak', at, j, amt, up, v }); left = 0; }
     }
     st.end = at; st.left = left; st.x = x; T.steps.push(st);
   }
@@ -1980,9 +1987,10 @@ function peakSpin(key, B, st, meters) {
   for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
   const grid = []; for (let r = 0; r < 5; r++) { const s = R.base[r], p = slr(s.length); for (let y = 0; y < 3; y++) grid.push(s[(p + y) % s.length]); }
   const res = { m: key, bet: B, grid, orbs: Array(15).fill(null) };
-  if (slr(100000) < M.plow * 100000) { // the snowcat drives across a row and leaves wilds behind it (never on reel 1, maps or blueprints)
-    const y = slr(3), can = [1, 2, 3, 4].map(r => r * 3 + y).filter(k => grid[k] !== 'S' && grid[k] !== 'O' && grid[k] !== 'W'); const cells = can.filter(() => slr(100) < 80);
-    if (cells.length >= 2) { res.plow = { y, cells }; res.gridBefore = grid.slice(); for (const k of cells) grid[k] = 'W'; }
+  if (slr(100000) < M.plow * 100000) { // the snowcat drives across a row and leaves wilds behind it (never on reel 1, maps or blueprints); sometimes it does two rows, or all three
+    const ys = [0, 1, 2], before = grid.slice(), did = [];
+    for (let n = slPick(M.plowN); n > 0; n--) { const y = ys.splice(slr(ys.length), 1)[0], cells = [1, 2, 3, 4].map(r => r * 3 + y).filter(k => !'SOW'.includes(grid[k])); if (cells.length < 2) continue; did.push({ y, cells }); for (const k of cells) grid[k] = 'W'; }
+    if (did.length) { res.plow = did; res.gridBefore = before; }
   }
   const done = []; for (let k = 0; k < 15; k++) if (grid[k] === 'O') { const b = slr(3); res.orbs[k] = { b }; if (!done.includes(b) && slr(1000000) < M.open * 1000000) { done.push(b); res.orbs[k].done = true; } }
   const w = slotWays(M, grid, 3); res.wins = w.wins; res.lineMult = w.mult; res.scat = grid.filter(g => g === 'S').length; let mult = w.mult;
@@ -1995,19 +2003,21 @@ function peakSpin(key, B, st, meters) {
 // Your goals pay by how hard they're hit (mph), your saves and wrecks pay a little; prizes are multiples of the bet.
 const STRIKE_MPH = [[44, 57], [58, 70], [71, 84], [85, 97], [98, 111], [112, 131]];
 function strikersMatch(M, ctx) {
-  const K = M.mscale, r2 = v => Math.round(v * 20) / 20, kind = slPick(M.result), [you, them] = slPick(M.score[kind]), shoot = c => { const t = slPick(M.shot.map((x, i) => [i, x[1]])), [a, b] = STRIKE_MPH[t]; c.v = r2(M.shot[t][0] * K); c.t = t; c.mph = a + slr(b - a + 1); return c; };
+  const K = M.mscale, r2 = v => Math.round(v * 20) / 20, rush = slr(1000) < M.rush; let kind = rush ? 'win' : slPick(M.result), [you, them] = rush ? [slPick(M.rushN), slr(3)] : slPick(M.score[kind]), n = 0;
+  const shoot = c => { const t = slPick(M.shot.map((x, i) => [i, x[1]])), [a, b] = STRIKE_MPH[t]; c.base = r2(M.shot[t][0] * K); c.t = t; c.mph = a + slr(b - a + 1); if (rush || slr(1000) < M.gold) c.gold = slPick(M.goldX); return c; };
+  const pay = c => { c.x = ++n; c.v = sm2(c.base * c.x * (c.gold || 1)); }; // the first goal pays ×1, the second ×2, ...
   const stop = () => ({ side: 1, out: 'save', v: r2(M.save * K) }), miss = () => ({ side: 0, out: slr(100) < 45 ? 'post' : 'save' });
   let P = []; for (let i = 0; i < you; i++) P.push(shoot({ side: 0, out: 'goal' })); for (let i = 0; i < them; i++) P.push({ side: 1, out: 'goal' });
-  const more = Math.max(you + them >= 6 ? 0 : 1, 4 - P.length + slr(2)); for (let i = 0; i < more; i++) P.push(slr(100) < 58 ? stop() : miss());
+  const more = Math.max(you + them >= 6 ? 0 : 1, 4 - P.length + slr(2)); for (let i = 0; i < more; i++) P.push(rush || slr(100) < 58 ? stop() : miss());
   for (let i = P.length - 1; i > 0; i--) { const k = slr(i + 1); [P[i], P[k]] = [P[k], P[i]]; }
   if (kind === 'tie' && slr(100) < 45) { const g = P.map((c, i) => c.out === 'goal' ? i : -1).filter(i => i >= 0), last = P.length - 1, q = g.filter(i => P[i].side === 0).pop(); [P[last], P[q]] = [P[q], P[last]]; } // a late equaliser is the best kind of tie
-  for (const c of P) if (c.side === 0 && slr(100) < M.wreckP * 100) c.wreck = r2(M.wreck * K);
+  for (const c of P) { if (c.side === 0 && slr(100) < M.wreckP * 100) c.wreck = r2(M.wreck * K); if (c.side === 0 && c.out === 'goal') pay(c); }
   // the clock: the chances spread over five minutes; a goal in the last chance sometimes beats the buzzer
   let t = 300; P.forEach((c, i) => { const room = t / (P.length - i), gap = Math.max(6, Math.round(room * (.55 + slr(80) / 100))); t = Math.max((P.length - 1 - i) * 7 + 2, t - gap); c.at = t; });
   const L = P[P.length - 1]; if (L.out === 'goal' && slr(100) < 40) L.at = slr(100) < 45 ? 0 : 1 + slr(3);
-  const T = { plays: P, you, them, how: null, ot: false, win: kind === 'win', trophy: null };
+  const T = { plays: P, you, them, how: null, ot: false, win: kind === 'win', trophy: null, rush };
   if (kind === 'tie') { T.ot = true; T.win = slr(1000) < M.golden * 1000; if (slr(100) < 40) P.push(Object.assign(T.win ? stop() : miss(), { ot: true, at: 8 + slr(20) })); // overtime counts up; the next goal wins
-    const g = T.win ? shoot({ side: 0, out: 'goal' }) : { side: 1, out: 'goal' }; g.ot = true; g.at = 31 + slr(60); P.push(g); if (T.win) T.you++; else T.them++;
+    const g = T.win ? shoot({ side: 0, out: 'goal' }) : { side: 1, out: 'goal' }; g.ot = true; g.at = 31 + slr(60); P.push(g); if (T.win) { T.you++; delete g.gold; pay(g); } else T.them++;
     if (T.win) { const j = slPick(M.jp.map(([j, w]) => [j, w * 10])); T.trophy = { j, amt: slJp(j, ctx) }; } }
   let sum = 0; for (const c of P) sum += (c.v || 0) + (c.wreck || 0); T.sum = sm2(sum); T.x = T.win ? 2 : 1; T.cheer = sm2(Math.max(0, r2(M.floor * K) - T.sum * T.x)); // the crowd tops up a short match
   T.mult = sm2(T.sum * T.x + T.cheer + (T.trophy ? T.trophy.amt : 0)); return T;
@@ -2018,8 +2028,8 @@ function strikersSpin(key, B, st, meters) {
   const grid = []; for (let r = 0; r < 5; r++) { const s = R.base[r], p = slr(s.length); for (let y = 0; y < 3; y++) grid.push(s[(p + y) % s.length]); }
   const res = { m: key, bet: B, grid, orbs: Array(15).fill(null) }; let go = false;
   for (let k = 0; k < 15; k++) if (grid[k] === 'O') { res.orbs[k] = { boost: true }; if (!go && slr(1000000) < M.open * 1000000) go = res.orbs[k].go = true; }
-  if (slr(100000) < M.smash * 100000) { // a car smashes through a middle reel: all wild (never through a KICKOFF or an orb)
-    const can = [1, 2, 3].filter(r => ![0, 1, 2].some(y => 'SO'.includes(grid[r * 3 + y]))); if (can.length) { const r = can[slr(can.length)]; res.smash = { r, up: slr(2) === 0 }; res.gridBefore = grid.slice(); for (let y = 0; y < 3; y++) grid[r * 3 + y] = 'W'; } }
+  if (slr(100000) < M.smash * 100000) { // cars smash through one, two or all three middle reels: all wild (never through a KICKOFF or an orb)
+    const can = [1, 2, 3].filter(r => ![0, 1, 2].some(y => 'SO'.includes(grid[r * 3 + y]))); if (can.length) { res.smash = []; res.gridBefore = grid.slice(); for (let n = Math.min(can.length, slPick(M.smashN)); n > 0; n--) { const r = can.splice(slr(can.length), 1)[0]; res.smash.push({ r, up: slr(2) === 0 }); for (let y = 0; y < 3; y++) grid[r * 3 + y] = 'W'; } } }
   const w = slotWays(M, grid, 3); res.wins = w.wins; res.lineMult = w.mult; res.scat = grid.filter(g => g === 'S').length; let mult = w.mult;
   if (go || res.scat >= 3) { res.match = strikersMatch(M, ctx); res.match.how = res.scat >= 3 ? 'kick' : 'orb'; mult += res.match.mult; }
   res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters;

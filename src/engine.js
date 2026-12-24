@@ -1988,6 +1988,7 @@ const PROG = {
   ],
   // the level each game opens at (blackjack games by variant, slot machines by machine)
   games: { 'bj:std': 1, 'slot:dragon': 4, 'bj:free': 5, uth: 6, bac: 7, 'bj:match': 8, craps: 9, 'slot:fire': 10, 'bj:dx': 11, 'bj:ddm': 12, 'slot:goal': 13, poker: 14, tcp: 17, rou: 18, 'slot:peak': 20 },
+  closed: ['bac', 'craps'], // off the floor for now (Danny, Dec 23): no tile, table, challenge, promotion or unlock; empty this list to bring them back
   pokerLevels: [14, 14, 20, 28, 40, 65], // one per poker table, in PK_TIERS order
   pokerTier: [0, 0, 1, 1, 2, 3],          // the stakes level (and XP multiplier) of each poker table
   slotBands: [[0.5, 25], [50, 1000], [2500, 25000], [50000, 250000]],
@@ -2026,7 +2027,7 @@ const slotBandOf = bet => { const B = PROG.slotBands; for (let i = B.length - 1;
 // Everything a level opens, for the level-up card: [{ kind, game, variant, tier, name }]
 function unlocksAt(lv) {
   const out = [];
-  for (const [k, l] of Object.entries(PROG.games)) if (l === lv) { const [g, v] = k.split(':'); out.push({ kind: 'game', game: g, variant: v || '' }); }
+  for (const [k, l] of Object.entries(PROG.games)) if (l === lv) { const [g, v] = k.split(':'); if (!PROG.closed.includes(g)) out.push({ kind: 'game', game: g, variant: v || '' }); }
   PROG.tiers.forEach((t, i) => { if (i && t.level === lv) out.push({ kind: 'tier', tier: i }); });
   PROG.pokerLevels.forEach((l, i) => { if (l === lv) out.push({ kind: 'poker', table: i }); });
   PROG.card.cards.forEach((c, i) => { if (i && c.level === lv) out.push({ kind: 'card', card: i }); });
@@ -2351,6 +2352,7 @@ const chRng = seed => () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0)
 const chLevelK = lvl => 1 + (Math.max(1, lvl) - 1) / 30; // targets grow with level: about ×4.3 at level 100
 function chBand(lvl) { let i = 0; PROG.tiers.forEach((t, k) => { if (lvl >= t.level) i = k; }); return i; }
 function chOpen(t, lvl) {
+  if (PROG.closed.includes(t.g)) return false;
   if (t.g === 'slot') return lvl >= (PROG.games['slot:dragon'] || 1); if (t.g === 'bj' || !t.g) return !t.tier || chBand(lvl) > 0;
   return lvl >= (PROG.games[t.g] || 1);
 }

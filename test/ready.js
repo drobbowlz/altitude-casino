@@ -1,6 +1,7 @@
 // Multiplayer readiness and mid-hand rebuys, on a virtual clock:
 // nothing is dealt until every seated player is Ready (or sits out); late players sit out and get their bets back;
 // chips bought during your turn unlock the moves they pay for.   node test/ready.js
+require('../src/engine.js').PROG.closed.length = 0; // closed games stay tested
 const H = require('../src/host.js');
 let now = 0, tid = 0; const q = [];
 const clock = { now: () => now, set: (fn, ms) => { const id = ++tid; q.push({ at: now + ms, fn, id }); return id; }, clear: id => { const i = q.findIndex(x => x.id === id); if (i >= 0) q.splice(i, 1); } };

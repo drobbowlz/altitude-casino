@@ -360,6 +360,7 @@ const Chal = {
   ensure() {
     const c = this.st(); if (!SLOT) return c; const d = dayNum(), P = { d, w: weekNum(d) }, lv = Prog.level(), pid = profile().pid;
     for (const k of ['d', 'w']) if (!c[k] || c[k].p !== P[k]) c[k] = { p: P[k], lvl: lv, rr: 0, swept: false, list: E.challengesFor(pid, k, P[k], lv, 0).map(x => Object.assign(x, { prog: 0, done: false, seen: [] })) };
+    for (const k of ['d', 'w']) c[k].list.forEach((ch, i) => { const t = E.CH_T.find(x => x.id === ch.t); if (!ch.done && t && E.PROG.closed.includes(t.g)) { const n = E.challengeSwap(c[k].list, i, pid, k, P[k], c[k].lvl, 90 + i); if (n) c[k].list[i] = Object.assign(n, { prog: 0, done: false, seen: [] }); } }); // a challenge at a closed game is swapped for another
     return c;
   },
   bump(key, n = 1, extra) {
@@ -672,7 +673,7 @@ function achCard(a) {
       <div class="achf">${pips}<span class="apts">${a.steps.length === 1 ? `${a.pts || 25} pts` : `${E.achPts(a, Math.min(p.step + 1, 3))} pts next`}</span>${p.step >= 0 ? `<button class="pin${pinned ? ' on' : ''}" data-pin="${a.id}" title="${pinned ? 'Unpin from your profile' : 'Pin to your profile'}">★</button>` : ''}</div>${claimHTML}</div></div>`;
 }
 function openAchievements(cat) {
-  Ach.check(true); const T = Ach.T(), cats = Object.keys(E.ACH_CATS), tab = Math.max(0, cats.indexOf(cat || ''));
+  Ach.check(true); const T = Ach.T(), cats = Object.keys(E.ACH_CATS).filter(c => OPEN(c) || E.ACH.some(a => a.cat === c && T.got[a.id] != null)), tab = Math.max(0, cats.indexOf(cat || ''));
   const total = E.ACH.reduce((n, a) => n + a.steps.length, 0), got = E.ACH.reduce((n, a) => n + ((T.got[a.id] != null ? T.got[a.id] : -1) + 1), 0);
   const wait = Ach.unclaimed(), wt = Ach.total(wait);
   const head = `${wait.length ? `<div class="achall"><div><span class="eyebrow">Rewards waiting</span><b>${wait.length} to claim</b><small>${money(wt.cash)} and ${wt.xp.toLocaleString('en-US')} XP</small></div><button class="btn-g" id="ach-all">Claim all</button></div>` : ''}<div class="achhead"><div><span class="eyebrow">Achievement points</span><b>${T.pts.toLocaleString('en-US')}</b></div><div><span class="eyebrow">Steps earned</span><b>${got} / ${total}</b></div>
@@ -1470,7 +1471,21 @@ function btnGlyph(k, label) {
 const LAYOUT_LOOK = new Set(["rou", "bac", "craps"]); // layout games redraw every chip when a look arrives
 // Chips on a name plate: big amounts are shortened on upright phones so they fit under the name.
 function plateMoney(v) { if (S.orient !== 'P' || v < 100000) return money(v >= 100000 ? Math.floor(v) : v); const m = v >= 1e9 ? [1e9, 'B'] : v >= 1e6 ? [1e6, 'M'] : [1e3, 'K'], x = v / m[0]; return '$' + (Math.floor(x * 100) / 100).toFixed(x >= 100 ? 0 : x >= 10 ? 1 : 2) + m[1]; }
+// Presses on a printed betting layout (roulette, baccarat, craps). A finger is followed by its own press and release and never
+// waits for a "click": an iPhone throws the click away when anything on the page changes while the finger is down (our line of bet
+// info did just that), so no bet ever arrived. Holding a finger on a bet takes it back, like a right-click.
+function layTaps(host, tap, back) {
+  let d = null, at = -1e9; const now = () => performance.now();
+  host.addEventListener('pointerdown', e => { d = e.pointerType === 'mouse' ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: now(), el: e.target }; });
+  host.addEventListener('pointercancel', () => { d = null; });
+  host.addEventListener('pointerup', e => { const q = d; if (!q || e.pointerId !== q.id) return; d = null; at = now(); if (Math.hypot(e.clientX - q.x, e.clientY - q.y) > 18) return; if (at - q.t > 550 && back(q.el)) return; tap(q.el, true); });
+  host.addEventListener('click', e => { if (now() - at > 900) tap(e.target, false); });
+  host.addEventListener('contextmenu', e => { if (now() - at < 900) return e.preventDefault(); if (back(e.target) || d) e.preventDefault(); if (d) { d = null; at = now(); } });
+}
 class TableView {
+  backTip() { return document.documentElement.classList.contains('touch') ? 'Press and hold a bet to take it back' : 'Right-click a bet to take it back'; }
+  // take the bet under a finger or a right-click back; false when there is none (the press then counts as a bet)
+  layBack(el) { const z = el.closest('[data-k]'), i = this.mySeat(), k = z && z.dataset.k, b = i >= 0 && this.bets[i], has = !!(k && b && b[k] > 0) || !!(k && this.myLay && (this.myLay() || {})[k] > 0); if (has) this.takeBack(k); return has; }
   constructor(conn, snap) {
     this.conn = conn; this.solo = conn.kind === 'solo'; this.sel = store.get('chip', 25);
     this.q = []; this.pumping = false; this.disc = 0; this.unread = 0; this.rack = {}; this.ingest(snap);
@@ -2847,10 +2862,9 @@ class RouView extends TableView {
     S.el.append(this.clothHost, this.trayEl, this.wheelEl, this.boardEl, this.layHost);
     this.spotLayer = null; const pl = h('div', 'layer'); pl.style.pointerEvents = 'none'; S.el.appendChild(pl); this.makeSeats(pl); this.plates.forEach(p => p.style.pointerEvents = 'auto');
     S.fx = h('div', 'fx'); S.el.append(this.sayEl, S.fx, this.hud(this.solo ? 'Roulette' : this.t.name), this.panel());
-    this.layHost.addEventListener('click', e => { const t = e.target.closest('[data-nb]'); if (t) return this.neighbours(+t.dataset.nb); const z = e.target.closest('[data-k]'); if (z) this.place(z.dataset.k); });
-    this.layHost.addEventListener('contextmenu', e => { const z = e.target.closest('[data-k]'); if (z) { e.preventDefault(); this.takeBack(z.dataset.k); } });
-    this.layHost.addEventListener('pointerover', e => { const t = e.target.closest('[data-nb]'); if (t) return this.hover('nb:' + t.dataset.nb); const z = e.target.closest('[data-k]'); this.hover(z ? z.dataset.k : null); });
-    this.layHost.addEventListener('pointerleave', () => this.hover(null));
+    layTaps(this.layHost, (el, touch) => { const t = el.closest('[data-nb]'); if (t) return this.neighbours(+t.dataset.nb); const z = el.closest('[data-k]'); if (z) { if (touch) this.infoHover = z.dataset.k; this.place(z.dataset.k); } }, el => this.layBack(el));
+    this.layHost.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const t = e.target.closest('[data-nb]'); if (t) return this.hover('nb:' + t.dataset.nb); const z = e.target.closest('[data-k]'); this.hover(z ? z.dataset.k : null); });
+    this.layHost.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') this.hover(null); });
     let last = performance.now(); const frame = now => { if (this.dead) return; const dt = Math.min(64, now - last); last = now; this.frame(now, dt); requestAnimationFrame(frame); }; requestAnimationFrame(frame);
   }
   seatEls(i) { return [this.plates[i]]; }
@@ -2993,7 +3007,7 @@ class RouView extends TableView {
       const nbk = this.infoHover && this.infoHover.startsWith('nb:') ? rouNeighbours(+this.infoHover.slice(3)) : null;
       const hk = nbk ? `Neighbours of ${R_.label(nbk[2])}: ${nbk.map(R_.label).join(' · ')}, one ${money(this.sel)} chip on each (${money(this.sel * 5)})` : this.infoHover && R_.cover(this.infoHover) ? `${R_.name(this.infoHover)} pays ${R_.pays(this.infoHover)} to 1 · wins ${R_.cover(this.infoHover).length} in 38 (${pct(R_.cover(this.infoHover).length / 38, 1)})` : '';
       this.infoEl.innerHTML = seat < 0 ? '<b>Take a place</b>Click a seat to join the table'
-        : tot ? `<b>Your bets: ${money(tot)}${cd}</b>${pr.length ? `<span class="warn">Table minimum: ${pr[0]}</span>` : hk || 'Right-click a bet to take it back'}`
+        : tot ? `<b>Your bets: ${money(tot)}${cd}</b>${pr.length ? `<span class="warn">Table minimum: ${pr[0]}</span>` : hk || this.backTip()}`
         : `<b>Place your bets${cd}</b>${hk || 'Pick a chip, then click the layout · lines and corners cover more numbers'}`;
       this.tip(null); this.markRack(); return;
     }
@@ -3162,9 +3176,8 @@ class BacView extends TableView {
     S.el.append(this.layHost, this.roadEl, this.cardLayer); this.cardLayer.append(this.ptot, this.btot);
     const pl = h('div', 'layer'); pl.style.pointerEvents = 'none'; S.el.appendChild(pl); this.makeSeats(pl); this.plates.forEach(p => p.style.pointerEvents = 'auto');
     S.fx = h('div', 'fx'); S.el.append(this.sayEl, S.fx, this.hud(this.solo ? E.BAC_VARIANTS[this.variant].name : this.t.name), this.panel());
-    this.layHost.addEventListener('click', e => { const z = e.target.closest('[data-k]'); if (z) this.place(z.dataset.k); });
-    this.layHost.addEventListener('contextmenu', e => { const z = e.target.closest('[data-k]'); if (z) { e.preventDefault(); this.takeBack(z.dataset.k); } });
-    this.layHost.addEventListener('pointerover', e => { const z = e.target.closest('[data-k]'); this.infoHover = z ? z.dataset.k : null; if (!this.inRound()) this.controls(); });
+    layTaps(this.layHost, (el, touch) => { const z = el.closest('[data-k]'); if (z) { if (touch) this.infoHover = z.dataset.k; this.place(z.dataset.k); } }, el => this.layBack(el));
+    this.layHost.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const z = e.target.closest('[data-k]'); this.infoHover = z ? z.dataset.k : null; if (!this.inRound()) this.controls(); });
   }
   seatEls(i) { return [this.plates[i]]; }
   seatXY(i) { return this.L().plates[i]; }
@@ -3296,7 +3309,7 @@ class BacView extends TableView {
       const o = E.bacOdds(8), hk = this.infoHover, he = hk ? (hk === 'banker' ? (this.variant === 'ez' ? o.edge.ezb : o.edge.banker) : o.edge[hk]) : null;
       const hint = hk && he != null ? `${E.BAC_NAME[hk]}${hk === 'tie' ? ': pays 8 to 1' : hk === 'banker' ? `: ${this.variant === 'ez' ? 'pays 1 to 1' : 'pays 19 to 20'} · the best bet on the table` : hk === 'player' ? ': pays 1 to 1' : ''}` : '';
       this.infoEl.innerHTML = seat < 0 ? '<b>Take a seat</b>Click a seat to join the table'
-        : tot ? `<b>Your bets: ${money(tot)}${cd}</b>${pr.length ? `<span class="warn">Table rule: ${pr[0]}</span>` : hint || 'Right-click a bet to take it back'}`
+        : tot ? `<b>Your bets: ${money(tot)}${cd}</b>${pr.length ? `<span class="warn">Table rule: ${pr[0]}</span>` : hint || this.backTip()}`
         : `<b>Place your bets${cd}</b>${hint || 'Player or Banker, then any side bets'}`;
       this.tip(null); this.markRack(); return;
     }
@@ -3834,10 +3847,9 @@ class CrapsView extends TableView {
     const pl = h('div', 'layer'); pl.style.pointerEvents = 'none'; S.el.appendChild(pl); this.makeSeats(pl); this.plates.forEach(p => p.style.pointerEvents = 'auto');
     this.shooterEl = h('div', 'shootmark', '<b>SHOOTER</b>'); pl.appendChild(this.shooterEl);
     S.fx = h('div', 'fx'); S.el.append(this.sayEl, S.fx, this.hud(this.solo ? nm : this.t.name), this.panel());
-    this.layHost.addEventListener('click', e => { const z = e.target.closest('[data-k]'); if (z) this.place(z.dataset.k); });
-    this.layHost.addEventListener('contextmenu', e => { const z = e.target.closest('[data-k]'); if (z) { e.preventDefault(); this.takeBack(z.dataset.k); } });
-    this.layHost.addEventListener('pointerover', e => { const z = e.target.closest('[data-k]'); const k = z ? z.dataset.k : null; if (k !== this.infoHover) { this.infoHover = k; if (this.canBet()) this.controls(); } });
-    this.layHost.addEventListener('pointerleave', () => { this.infoHover = null; if (this.canBet()) this.controls(); });
+    layTaps(this.layHost, (el, touch) => { const z = el.closest('[data-k]'); if (z) { if (touch) this.infoHover = z.dataset.k; this.place(z.dataset.k); } }, el => this.layBack(el));
+    this.layHost.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const z = e.target.closest('[data-k]'); const k = z ? z.dataset.k : null; if (k !== this.infoHover) { this.infoHover = k; if (this.canBet()) this.controls(); } });
+    this.layHost.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; this.infoHover = null; if (this.canBet()) this.controls(); });
   }
   seatEls(i) { return [this.plates[i]]; }
   seatXY(i) { return this.G.plates[i]; }
@@ -4514,7 +4526,7 @@ function promosHTML() {
     <p class="note">A Jackpot hand wins something ${one(Object.values(JP_WAYS).reduce((a, b) => a + b, 0))} times. Exact odds over all 2,598,960 possible hands.</p>
     <p class="note">Promotions pay in <b>cash</b>, on top of the normal payout, at any table limit (capped at ${money(PROMO_CAP)}; Grand Bonuses at ${money(GRAND_CAP)}).</p>
     <div class="hotnum">Today’s hot number: <span class="rn ${R_.color(hot)} big">${R_.label(hot)}</span>${claimed ? '<em>Already hit for you today</em>' : ''}</div>
-    ${sec('bj', 'Blackjack')}${sec('uth', 'Ultimate Texas Hold’em')}${sec('rou', 'Roulette')}${sec('craps', 'Craps')}${sec('bac', 'Baccarat')}${sec('tcp', 'Three Card Poker')}
+    ${sec('bj', 'Blackjack')}${sec('uth', 'Ultimate Texas Hold’em')}${sec('rou', 'Roulette')}${OPEN('craps') ? sec('craps', 'Craps') : ''}${OPEN('bac') ? sec('bac', 'Baccarat') : ''}${sec('tcp', 'Three Card Poker')}
     ${(econ.promoLog || []).length ? `<h4>Your recent wins</h4><div class="scroll"><table class="t">${econ.promoLog.map(l => `<tr><td>${new Date(l.t).toLocaleDateString()}</td><td>${esc(l.name)}</td><td class="pos">+${money(l.amount)}</td></tr>`).join('')}</table></div>` : ''}
     <p class="note">Promotions make winning nights a little more likely, not certain.</p>`;
 }
@@ -4771,7 +4783,7 @@ function rouOddsTabs(r) {
       ${rows.map(([n, k, d]) => { const c = E.ROU.cover(k).length; return `<tr><td><b>${n}</b><br><span class="note">${d}</span></td><td>${c}</td><td>${E.ROU.pays(k)} to 1</td><td>${c} in 38 · ${pct(c / 38, 1)}</td><td class="${k === 'top' ? 'neg' : ''}">${(E.ROU.edge(k, r) * 100).toFixed(2)}%</td></tr>`; }).join('')}</table></div>
       <p>Why 5.26%: a bet on k numbers pays 36/k − 1 to 1. That would be a fair bet on a wheel with 36 pockets; the 0 and the 00 make it 38. Bet $1 on every number and you get $36 back for $38, every spin.</p>
       <p class="note">Verified in our tests: all 161 possible bets settled against all 38 pockets, and 2 million spins through this table’s own engine landed within normal chance of the exact edge.</p>` },
-    { name: 'How to play', html: () => `<h4>A spin</h4><ul><li>Pick a chip from your rack and click the layout. Click inside a number to bet it straight up; click a line or a corner to cover two, three, four or six numbers. Right-click a bet (or press U) to take it back.</li>
+    { name: 'How to play', html: () => `<h4>A spin</h4><ul><li>Pick a chip from your rack and click the layout. Click inside a number to bet it straight up; click a line or a corner to cover two, three, four or six numbers. Right-click a bet, or press and hold it on a phone, to take it back.</li>
       <li>Press <b>Spin</b> (or Space). The dealer calls “no more bets”, spins the wheel one way and the ball the other. When the ball settles, the winning number gets the dolly (the marker), losing bets are swept and winners are paid where they lie.</li>
       <li><b>Rebet</b> repeats your last spin’s bets; <b>Double</b> doubles everything on the layout.</li>
       <li>The <b>racetrack</b> under the layout is the wheel laid out flat. Click a number on it to bet that number and the two pockets on each side of it on the wheel: five straight-up bets of one chip each, what regulars call “17 and the neighbours”. (On a phone, the racetrack is hidden to keep the layout readable.)</li></ul>
@@ -4800,6 +4812,7 @@ function rouStatsHTML() {
 }
 function openStats(first) {
   const tabs = [{ name: 'Blackjack', g: 'bj', html: bjStatsHTML }, { name: "Hold'em", g: 'uth', html: uthStatsHTML }, { name: 'Roulette', g: 'rou', html: rouStatsHTML }, { name: 'Baccarat', g: 'bac', html: bacStatsHTML }, { name: '3 Card Poker', g: 'tcp', html: tcpStatsHTML }, { name: 'Craps', g: 'craps', html: crapsStatsHTML }, { name: 'Slots', g: 'slots', html: slotStatsHTML }, { name: 'Poker', g: 'poker', html: pokerStatsHTML }, { name: 'Bankroll', html: bankChartHTML, after: el => { const b = el.querySelector('#st-reset'); if (b) b.onclick = () => { stats = freshStats(); save(); closeModal(); toast('Statistics reset.', true); renderLobby(); }; } }];
+  for (const g of E.PROG.closed) { const i = tabs.findIndex(t => t.g === g), x = stats[g]; if (i >= 0 && !(x && (x.hands || x.rolls || x.rounds))) tabs.splice(i, 1); } // a closed game keeps its page only if you've played it
   const fi = tabs.findIndex(t => t.g === first); if (fi > 0) tabs.unshift(tabs.splice(fi, 1)[0]);
   if (SLOT) tabs.unshift({ name: 'Graphs', html: () => graphsHTML(), after: wireGraphs });
   openModal('Your statistics', tabs, first && first !== 'bj' ? 1 : 0);
@@ -6215,7 +6228,7 @@ const LOGO = ART.logo ? `<div class="logo r2"><img src="${ART.logo}" alt="">${AR
 // The games on the floor (2.1): every table and machine is its own game, so the only thing left to choose is the stakes.
 // id = what the tile plays, k = engine game, v = variant or slot machine, art = the rendered piece gp-<art>, col = the light behind it.
 const CATS = [{ k: 'bj', name: 'Blackjack' }, { k: 'cards', name: 'Cards' }, { k: 'table', name: 'Wheel & dice' }, { k: 'machines', name: 'Slots' }];
-const GAMES_INFO = [
+const ALL_GAMES = [
   { id: 'bj', k: 'bj', v: 'std', cat: 'bj', name: 'Blackjack', line: 'The classic table', art: 'bj', col: '#0f7a4a' },
   { id: 'bj:free', k: 'bj', v: 'free', cat: 'bj', name: 'Free Bet Blackjack', line: 'Doubles and splits on the house', art: 'free', col: '#0d7fb4' },
   { id: 'bj:match', k: 'bj', v: 'match', cat: 'bj', name: 'Blackjack Match', line: 'Match a suited Ace-King for 10,000 to 1', art: 'match', col: '#b01834' },
@@ -6234,7 +6247,9 @@ const GAMES_INFO = [
   { id: 'slot:goal', k: 'slot', v: 'goal', cat: 'machines', name: 'Turbo Strikers Link', line: 'Overtime free games', art: 'goal', col: '#1c58d0' },
   { id: 'slot:peak', k: 'slot', v: 'peak', cat: 'machines', name: 'Powder Peak Tycoon', line: 'Build a resort, then climb the mountain', art: 'peak', col: '#1a6fc4' },
 ];
-const gameOf = id => GAMES_INFO.find(g => g.id === id), pieceOf = (k, v) => GAMES_INFO.find(g => g.k === k && g.v === v) || GAMES_INFO.find(g => g.k === k) || GAMES_INFO[0], gameLine = g => g.k === 'rou' ? `Hot number ${R_.label(Promos.hotNumber())}` : g.line;
+const OPEN = g => !E.PROG.closed.includes(g), GAMES_INFO = ALL_GAMES.filter(g => OPEN(g.k)); // games taken off the floor stay in ALL_GAMES
+if (!OPEN('craps')) { GAMES_INFO.find(g => g.k === 'rou').cat = 'cards'; CATS.splice(CATS.findIndex(c => c.k === 'table'), 1); CATS.find(c => c.k === 'cards').name = 'Tables'; } // roulette alone doesn't fill a page
+const gameOf = id => GAMES_INFO.find(g => g.id === id), pieceOf = (k, v) => ALL_GAMES.find(g => g.k === k && g.v === v) || ALL_GAMES.find(g => g.k === k) || GAMES_INFO[0], gameLine = g => g.k === 'rou' ? `Hot number ${R_.label(Promos.hotNumber())}` : g.line;
 // How to play, for exactly this game
 const HOW = g => ({ bj: () => bjOddsTabs(presetRules('bj', 0, g.v)), uth: () => uthOddsTabs(Object.assign(presetRules('uth', 0), settings.uth)), rou: () => rouOddsTabs(Object.assign({}, E.ROU.DEFAULT, settings.rou)), bac: () => bacOddsTabs(Object.assign({}, E.BAC_DEFAULT, { variant: g.v })), tcp: () => tcpOddsTabs(Object.assign({}, E.TCP_DEFAULT, settings.tcp)),
   craps: () => crapsOddsTabs(Object.assign({}, E.CRAPS_DEFAULT, presetRules('craps', 0, g.v))), slot: () => slotRulesTabs(g.v, 1), poker: () => pokerRulesTabs(Object.assign({}, Poker.PK_TIERS[0], { tierName: Poker.PK_TIERS[0].name })) })[g.k]();
@@ -6553,7 +6568,7 @@ function renderPlay(L) {
     return `<article class="tile sm-g${locked ? ' locked' : ''}${settings.lastGame === g.id ? ' last' : ''}" style="--gc:${g.col}"><button class="sm-gb" ${locked ? `data-locked="${need}"` : host ? `data-host="${g.id}"` : `data-play="${g.id}"`}>
       <span class="sm-im"><img src="${ART['gp-' + g.art]}" alt="" draggable="false"></span><span class="sm-tx"><b>${g.name}</b><small>${locked ? `${IC_LOCK}Opens at level ${need}` : gameLine(g)}</small></span></button>
       <button class="sm-info" data-odds="${g.id}" title="Rules and odds" aria-label="How to play ${g.name}">${SM_IC.info}</button></article>`; };
-  const page = k => { const G = GAMES_INFO.filter(g => k === 'all' || g.cat === k); const all = k === 'all', cols = G.length > 20 ? 6 : G.length > 16 ? 5 : 4; return `<div class="sm-shelf ${all ? `nall c${cols}` : 'n' + G.length}"${all ? ` style="--cols:${cols}"` : ''} data-page="${k}">${G.map(tile).join('')}</div>`; };
+  const page = k => { const G = GAMES_INFO.filter(g => k === 'all' || g.cat === k); const all = k === 'all', cols = G.length > 20 ? 6 : G.length > 16 || G.length === 13 ? 5 : 4; return `<div class="sm-shelf ${all ? `nall c${cols}` : 'n' + G.length}"${all ? ` style="--cols:${cols}"` : ''} data-page="${k}">${G.map(tile).join('')}</div>`; };
   L.innerHTML = `<div class="lob sum m3 m-play">${menuNav(true)}
     <div class="mp-top"><div class="sm-modes sm-glass" role="tablist">${[['solo', 'Single player'], ['multi', 'Host online'], ['join', '<i class="sm-ld"></i>Join a table']].map(([m, n]) => `<button class="mode${mode === m ? ' on' : ''}" data-mode="${m}" aria-pressed="${mode === m}">${n}</button>`).join('')}</div>
       ${mode === 'join' ? '' : `<div class="sm-chips" role="tablist">${cats.map(c => `<button role="tab" class="cat${cat === c.k ? ' on' : ''}" data-cat="${c.k}" aria-selected="${cat === c.k}">${c.name}</button>`).join('')}</div>`}
@@ -6705,7 +6720,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.__casino = { renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
-const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash) || null;
+const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash && OPEN(g)) || null;
 if (start && SLOT) MENU = 'play'; applyAccess(); showLobby(); if (start && SLOT) openSetup({ game: start, mode: 'solo' });
 if (WEB) { Net.online(); homeScreenTip(); } // connect at once: the shared jackpot and the tables live on the server
 }

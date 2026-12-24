@@ -1,6 +1,6 @@
 // Multiplayer referee stress test: virtual clock, 5 simulated players per table, random disconnects and leaves.
 // Checks: chips are conserved exactly, no player ever sees a hidden card, timers always fire, tables never stall.
-const E = require('../src/engine.js'), H = require('../src/host.js');
+const E = require('../src/engine.js'), H = require('../src/host.js'); E.PROG.closed.length = 0; // closed games stay tested
 let now = 0; const q = []; let tid = 0;
 const clock = { now: () => now, set: (fn, ms) => { const id = ++tid; q.push({ at: now + ms, fn, id }); return id; }, clear: id => { const i = q.findIndex(x => x.id === id); if (i >= 0) q.splice(i, 1); } };
 function runUntilIdle(limit = 1e9) { let n = 0; while (q.length && n++ < 100000) { q.sort((a, b) => a.at - b.at); const x = q.shift(); if (x.at > limit) { q.unshift(x); break; } now = Math.max(now, x.at); x.fn(); } }

@@ -30,13 +30,13 @@ async def main(shots):
             await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(2000)
             # the menu
             ok(await pg.locator('.mode[data-mode="solo"].on').count() == 1, 'single player is the starting mode')
-            ok(await pg.locator('.tile [data-play]').count() == 17, 'seventeen games on the floor, every table and machine its own')
+            ok(await pg.locator('.tile [data-play]').count() == 13, 'thirteen games on the floor, every table and machine its own')
             ok(await pg.locator('.tile.soon').count() == 0, 'nothing left marked coming soon')
-            await pg.click('[data-cat="table"]'); await pg.wait_for_timeout(300)
-            ok(await pg.locator('.tile [data-play]').count() == 3, 'the Wheel & dice tab shows roulette, craps and crapless craps')
+            await pg.click('[data-cat="cards"]'); await pg.wait_for_timeout(300)
+            ok(await pg.locator('.tile [data-play]').count() == 4, 'the Tables tab shows Hold’em, poker, Three Card Poker and roulette')
             await pg.click('[data-cat="all"]'); await pg.click('[data-mode="multi"]'); await pg.wait_for_timeout(500)
             n2 = await pg.locator('.tile [data-host]').count(); await pg.click('[data-mode="join"]'); await pg.wait_for_timeout(300); n1 = await pg.locator('section.online').count(); await pg.click('[data-mode="multi"]'); await pg.wait_for_timeout(300)
-            ok(n1 == 1 and n2 == 12, f'multiplayer shows live tables and Host buttons ({n1}, {n2})')
+            ok(n1 == 1 and n2 == 8, f'multiplayer shows live tables and Host buttons ({n1}, {n2})')
             if shots: await pg.screenshot(path='/tmp/rd-multi.png')
             # host a High Roller blackjack table: public by default
             await pg.click('.tile [data-host="bj"]'); await pg.wait_for_timeout(400)

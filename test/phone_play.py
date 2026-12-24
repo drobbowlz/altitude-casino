@@ -76,7 +76,7 @@ async def main(shots):
                 await ctx.add_init_script("if(!localStorage.getItem('altcasino.saves')) { localStorage.setItem('altcasino.wallet','5000'); localStorage.setItem('altcasino.settings', JSON.stringify({speed:0.3})); localStorage.setItem('a2hs', 'true'); }")
                 pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
                 await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(2000)
-                for game in (sys.argv[2].split(',') if len(sys.argv) > 2 and not sys.argv[2].startswith('-') else ['bj', 'uth', 'tcp', 'bac', 'rou', 'craps']):
+                for game in (sys.argv[2].split(',') if len(sys.argv) > 2 and not sys.argv[2].startswith('-') else ['bj', 'uth', 'tcp', 'rou']):  # baccarat and craps are off the floor (PROG.closed)
                     label = f'{orient} {game}'
                     w0 = await pg.evaluate("(() => { const m = window.__casino.money(); return m.cash + m.chips; })()")
                     await pg.evaluate("window.scrollTo(0, 0)")

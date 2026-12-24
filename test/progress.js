@@ -1,6 +1,6 @@
 // Progression (1.18): the XP formula, the level curve, unlocks, the referee's XP awards at every game, and how fast
 // XP comes in each game (simulated), so tables and slots climb at a similar pace.   node test/progress.js [hands]
-const E = require('../src/engine.js'), H = require('../src/host.js'), P = require('../src/poker.js');
+const E = require('../src/engine.js'), H = require('../src/host.js'), P = require('../src/poker.js'); E.PROG.closed.length = 0; // closed games stay tested
 let now = 0, tid = 0; const q = [];
 const clock = { now: () => now, set: (fn, ms) => { const id = ++tid; q.push({ at: now + ms, fn, id }); return id; }, clear: id => { const i = q.findIndex(x => x.id === id); if (i >= 0) q.splice(i, 1); } };
 const run = (ms = 60000) => { const until = now + ms; for (;;) { q.sort((a, b) => a.at - b.at); if (!q.length || q[0].at > until) break; const x = q.shift(); now = x.at; x.fn(); } now = until; };

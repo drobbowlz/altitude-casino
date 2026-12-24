@@ -50,7 +50,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         for name, vp in [('desktop', (1440, 900)), ('phone', (390, 844)), ('phone with browser bars', (390, 664)), ('sideways phone', (844, 390))]:
-            for game, var in [('bj', 'std'), ('bj', 'free'), ('bj', 'match'), ('bj', 'dx'), ('bj', 'ddm'), ('uth', None), ('tcp', None), ('bac', None), ('rou', None), ('craps', None)]:
+            for game, var in [('bj', 'std'), ('bj', 'free'), ('bj', 'match'), ('bj', 'dx'), ('bj', 'ddm'), ('uth', None), ('tcp', None), ('rou', None)]:
                 pg = await b.new_page(viewport={'width': vp[0], 'height': vp[1]}, device_scale_factor=2 if SHOTS else 1); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
                 await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage['altcasino.wallet']='9000'"); await pg.reload(); await pg.wait_for_timeout(600)
                 await pg.evaluate(f"openSetup({{game:'{game}', variant:'{var or ''}', mode:'solo'}})"); await pg.wait_for_timeout(300)

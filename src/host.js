@@ -1024,6 +1024,7 @@ class Lobby {
         let t;
         if (m.t === 'create') {
           if (m.game === 'poker' && m.solo) return err('Poker tables are online: connect to the casino to play.');
+          if (E.PROG.closed.includes(m.game)) return err('That game is closed for now.');
           const lk = E.lockOf(c.lvl, m.game, m.rules && m.rules.variant, m.limitIdx | 0); if (lk) return err(`Reach level ${lk.level} to open this table.`);
           t = this.makeTable({ game: m.game, name: m.name, isPublic: !!m.isPublic, limitIdx: m.limitIdx | 0, rules: m.rules, solo: !!(this.opts.allowSolo && m.solo) });
           if (!t) return err('The casino is full right now. Try again soon.');

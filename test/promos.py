@@ -71,7 +71,7 @@ async def main():
         await pg.goto(URL); await pg.wait_for_timeout(600)
         ok(await pg.evaluate("document.querySelector('.sm-jp .jpv').textContent") == '$2,500,000', 'lobby shows the shared jackpot meter')
         await pg.click('#lmenu'); await pg.click('[data-dd="promos"]'); await pg.wait_for_timeout(300); await pg.screenshot(path='/tmp/promo_list.png')
-        n = await pg.evaluate("document.querySelectorAll('.pri').length"); ok(n == 16, f'promotions list shows all {n} promos')
+        n = await pg.evaluate("document.querySelectorAll('.pri').length"); ok(n == 12, f'promotions list shows all {n} promos')
         print('page errors:', errs or 'none'); print('ALL PASSED' if not fails and not errs else f'{fails} FAILED')
         await b.close()
 asyncio.run(main())

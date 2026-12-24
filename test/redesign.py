@@ -30,7 +30,7 @@ async def main(shots):
             await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(2000)
             # the menu
             ok(await pg.locator('.mode[data-mode="solo"].on').count() == 1, 'single player is the starting mode')
-            ok(await pg.locator('.tile [data-play]').count() == 16, 'sixteen games on the floor, every table and machine its own')
+            ok(await pg.locator('.tile [data-play]').count() == 17, 'seventeen games on the floor, every table and machine its own')
             ok(await pg.locator('.tile.soon').count() == 0, 'nothing left marked coming soon')
             await pg.click('[data-cat="table"]'); await pg.wait_for_timeout(300)
             ok(await pg.locator('.tile [data-play]').count() == 3, 'the Wheel & dice tab shows roulette, craps and crapless craps')

@@ -59,7 +59,7 @@ ok(true, 'respins count down and reset to 3 whenever an orb lands (20,000 featur
 { const a = JSON.stringify(E.slotReels(E.SLOT_MACHINES.dragon).base); delete E.SLOT_MACHINES.dragon._r; ok(JSON.stringify(E.slotReels(E.SLOT_MACHINES.dragon).base) === a, 'reel strips are built the same way every time'); }
 
 // ---- long-run return: exact line wins plus simulated features, Major and Grand from their meters ----
-for (const key of Object.keys(E.SLOT_MACHINES)) {
+for (const key of Object.keys(E.SLOT_MACHINES).filter(k => !E.SLOT_MACHINES[k].trail)) { // Powder Peak has its own test (test/peak.js)
   const M = E.SLOT_MACHINES[key], line = E.slotLineRtp(M, E.slotReels(M).base); x = 12345 + key.length * 7919;
   const st = {}, m = { major: E.SLOT_SEED.major, grand: E.SLOT_SEED.grand }; let tot = 0, lines = 0, hs = 0, fg = 0, nhs = 0, mini = 0, minor = 0, major = 0, grand = 0; const t0 = Date.now();
   for (let i = 0; i < N; i++) {

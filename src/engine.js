@@ -1772,11 +1772,29 @@ const SLOT_MACHINES = {
     hs: { respins: 3, q: 0.05, qEnd: 0.7, jp: [['mini', 26], ['minor', 6], ['major', 0.22]] },
     scale: 1, vscale: 1.228, seed: 303,
   },
+  // Powder Peak Tycoon (2.1): no Hold & Spin. Blueprints build a ski resort (three buildings, one to three stars, kept per bet
+  // size), the snowcat ploughs wilds across a row, and three trail maps (or a finished resort) start the trip up the mountain.
+  peak: {
+    name: 'Powder Peak Tycoon', short: 'Powder Peak', fg: 0, fgName: 'Mountain Trip', trail: true,
+    blurb: 'Blueprints build your ski resort. Three trail maps send your snowcat up the mountain to collect from everything you’ve built.',
+    pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
+    base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [4, 0, 4, 0, 4], orb: [3, 3, 3, 3, 3] },
+    free: null,
+    need: 14, // blueprints for each star after the first
+    plow: 0.022, // the snowcat clears a row: how often
+    rolls: 5, back: 3, tscale: 1.15,
+    // the trail, bottom to top: $ cash, L lift, H hot spring, C chalet, F night festival, A avalanche, P the peak
+    path: '$L$H$C$F$LAC$H$$ALC$FHAC$P',
+    cash: [[0.4, 40], [0.6, 30], [1, 18], [2, 9], [4, 3]], // × (1 + height), so the prizes grow as you climb
+    chalet: [2, 5, 12], gold: [[2, 50], [3, 30], [5, 15], [10, 5]], left: 1.5, spring: [1, 1, 2],
+    jp: [['mini', 1420], ['minor', 540], ['major', 40], ['grand', 3]],
+    scale: 0.741, seed: 404,
+  },
 };
 function slotReels(M) { // build (and keep) the reel strips and per-reel stats
   if (M._r) return M._r;
   const mk = (o, k) => [0, 1, 2, 3, 4].map(i => slStrip(slRecipe(i, o), M.seed * 31 + k * 7 + i));
-  M._r = { base: mk(M.base, 1), free: mk(M.free, 2) }; return M._r;
+  M._r = { base: mk(M.base, 1), free: M.free ? mk(M.free, 2) : null }; return M._r;
 }
 const SL_PAYING = ['P1', 'P2', 'P3', 'P4', 'A', 'K', 'Q', 'J', 'T', 'N'];
 function slOrb(M, B, jpTab) { // a new orb: a cash value or a jackpot
@@ -1799,6 +1817,31 @@ function slotWays(M, grid, rows, mults) {
     if (p > 0) { const w = p * ways; total += w; wins.push({ s, n, ways, mult: w, cells }); }
   }
   return { wins, mult: total };
+}
+// ---- Powder Peak Tycoon ----
+const PEAK_B = 'LHC'; // the resort's buildings: chairlift, hot springs, chalet
+const peakStars = (M, n) => Math.min(3, 1 + Math.floor(n / M.need)), peakFull = M => M.need * 2;
+// The trip up the mountain, decided in full: every roll, what happens on each space, and what the Grand Lodge gives at the top.
+// stars: [chairlift, hot springs, chalet], 1 to 3 each. Prizes are multiples of the bet.
+function peakTrail(M, stars, ctx, opening) {
+  const P = M.path, end = P.length, K = M.tscale, r2 = v => Math.round(v * 20) / 20, cash = {};
+  for (let i = 0; i < end; i++) if (P[i] === '$') cash[i + 1] = r2(slPick(M.cash) * (1 + i / 12) * K); // what each cash space holds, shown before the first roll
+  const pay = r2(M.chalet[stars[2] - 1] * K), T = { stars: stars.slice(), opening: !!opening, cash, chalet: pay, rolls: M.rolls, steps: [], mult: 0, peak: null };
+  let at = 0, left = M.rolls, x = 1, guard = 0;
+  while (left > 0 && at < end && guard++ < 60) {
+    left--; const roll = 1 + slr(6), st = { roll, from: at, ev: [] }; at = Math.min(end, at + roll); st.to = at; let go = true;
+    while (go) { go = false; const k = P[at - 1];
+      if (k === '$') { const v = sm2(cash[at] * x); T.mult += v; st.ev.push({ t: 'cash', at, v }); }
+      else if (k === 'L') { const to = Math.min(end, at + stars[0] + 1); st.ev.push({ t: 'lift', at, to }); at = to; go = true; } // a ride up: the space at the top counts too
+      else if (k === 'H') { const n = M.spring[stars[1] - 1]; left += n; const v = stars[1] === 2 ? sm2(r2(1.5 * K) * x) : 0; T.mult += v; st.ev.push({ t: 'spring', at, rolls: n, v }); }
+      else if (k === 'C') { const v = sm2(pay * x); T.mult += v; st.ev.push({ t: 'chalet', at, v }); }
+      else if (k === 'F') { x++; st.ev.push({ t: 'fest', at, x }); }
+      else if (k === 'A') { const v = sm2(r2(slPick(M.gold) * K) * x), to = at - M.back; T.mult += v; st.ev.push({ t: 'slide', at, to, v }); at = to; }
+      else if (k === 'P') { const j = slPick(M.jp), amt = slJp(j, ctx), v = sm2(left * M.left * K * x); T.mult += amt + v; T.peak = { j, amt, left, v }; st.ev.push({ t: 'peak', at, j, amt, left, v }); left = 0; }
+    }
+    st.end = at; st.left = left; st.x = x; T.steps.push(st);
+  }
+  T.x = x; return T;
 }
 function slSpinGrid(M, strips, B) {
   const grid = [], orbs = [];
@@ -1856,6 +1899,7 @@ function slJp(j, ctx) {
 // Everything that happens (free games, Hold & Spin, bursts) is decided now, so the money can be settled at once and
 // the screen plays it back.
 function slotSpin(key, B, st, meters) {
+  if (SLOT_MACHINES[key].trail) return peakSpin(key, B, st, meters);
   const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] };
   for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
   const res = { m: key, bet: B, mult: 0 };
@@ -1894,6 +1938,28 @@ function slotSpin(key, B, st, meters) {
   res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters;
   return res;
 }
+// One spin of Powder Peak Tycoon. st.resort[bet] = blueprints put into each building this season.
+function peakSpin(key, B, st, meters) {
+  const M = SLOT_MACHINES[key], R = slotReels(M), ctx = { meters: { major: meters.major, grand: meters.grand }, hits: [] }, pk = String(B);
+  for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
+  const grid = []; for (let r = 0; r < 5; r++) { const s = R.base[r], p = slr(s.length); for (let y = 0; y < 3; y++) grid.push(s[(p + y) % s.length]); }
+  const res = { m: key, bet: B, grid, orbs: Array(15).fill(null) };
+  st.resort = st.resort || {}; const N = (st.resort[pk] || [0, 0, 0]).slice(), full = peakFull(M); res.resortBefore = N.slice();
+  if (slr(100000) < M.plow * 100000) { // the snowcat drives across a row and leaves wilds behind it (never on reel 1, maps or blueprints)
+    const y = slr(3), can = [1, 2, 3, 4].map(r => r * 3 + y).filter(k => grid[k] !== 'S' && grid[k] !== 'O' && grid[k] !== 'W'); const cells = can.filter(() => slr(100) < 80);
+    if (cells.length >= 2) { res.plow = { y, cells }; res.gridBefore = grid.slice(); for (const k of cells) grid[k] = 'W'; }
+  }
+  for (let k = 0; k < 15; k++) if (grid[k] === 'O') { // each blueprint goes to a building that still has room, so none is ever wasted
+    const open = [0, 1, 2].filter(i => N[i] < full); if (!open.length) { res.orbs[k] = { b: slr(3), extra: true }; continue; }
+    const b = open[slr(open.length)]; N[b]++; res.orbs[k] = { b, n: N[b] }; if (N[b] % M.need === 0) res.orbs[k].star = peakStars(M, N[b]);
+  }
+  const w = slotWays(M, grid, 3); res.wins = w.wins; res.lineMult = w.mult; res.scat = grid.filter(g => g === 'S').length; let mult = w.mult;
+  res.resort = N.slice(); const done = N.every(n => n >= full);
+  if (res.scat >= 3 || done) { res.trail = peakTrail(M, N.map(n => peakStars(M, n)), ctx, done); mult += res.trail.mult; N.fill(0); } // a new season starts after every trip
+  st.resort[pk] = N; res.resortAfter = N.slice();
+  res.mult = mult; res.win = sm2(mult * B); res.hits = ctx.hits; res.meters = ctx.meters;
+  return res;
+}
 // Exact line-win return of one set of strips (no features), as a fraction of the bet.
 function slotLineRtp(M, strips, mults) {
   const S = 5, stats = strips.map(st => { const L = st.length, m = {}; for (const s of SL_PAYING) m[s] = { e: 0, z: 0 };
@@ -1921,7 +1987,7 @@ const PROG = {
     { k: 'pres', name: 'Presidential Suite', min: 500000, max: NO_MAX, mult: 10, level: 65, look: 'pres' },
   ],
   // the level each game opens at (blackjack games by variant, slot machines by machine)
-  games: { 'bj:std': 1, 'slot:dragon': 4, 'bj:free': 5, uth: 6, bac: 7, 'bj:match': 8, craps: 9, 'slot:fire': 10, 'bj:dx': 11, 'bj:ddm': 12, 'slot:goal': 13, poker: 14, tcp: 17, rou: 18 },
+  games: { 'bj:std': 1, 'slot:dragon': 4, 'bj:free': 5, uth: 6, bac: 7, 'bj:match': 8, craps: 9, 'slot:fire': 10, 'bj:dx': 11, 'bj:ddm': 12, 'slot:goal': 13, poker: 14, tcp: 17, rou: 18, 'slot:peak': 20 },
   pokerLevels: [14, 14, 20, 28, 40, 65], // one per poker table, in PK_TIERS order
   pokerTier: [0, 0, 1, 1, 2, 3],          // the stakes level (and XP multiplier) of each poker table
   slotBands: [[0.5, 25], [50, 1000], [2500, 25000], [50000, 250000]],
@@ -2319,7 +2385,7 @@ const Engine = {
   allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
   COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,
-  SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, slotLineRtp,
+  SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, peakStars, PEAK_B, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,
   BJ_VARIANTS, BJ_SIDES, MMM_PAYS, DDM_SUITED_BJ, mmmResult, warResult, ddmAdvise, ddmEdge, bjAdvise, bjEdge, BJ_VARIANT_EDGE, bjRules, bjVariant, matchResult, sideOdds, bjSideEdge, bjSolveEdge, bjSolver, dealerDist, dealerFromUp, dealerFinal22,

@@ -27,7 +27,7 @@ async def main():
                 await g.evaluate("l=>{__casino.Prog.set(l);__casino.renderLobby()}", (await g.evaluate("l=>__casino.xpAt(l)", lv))); await g.wait_for_timeout(150)
                 r = await g.evaluate(CHECK.replace('r.height<30&&', 'false&&'), '.ct-c b,.ct-me .av,.mw-card,.mh-daily,.mh-l,.mh-side'); ok(r.isdigit(), f'{name}: the climb at level {lv} ({r})')
             await g.locator('.mh-b.go').click(); await g.wait_for_timeout(2600 if name == '4K' else 1100)
-            n = await g.locator('.tile').count(); cats = await g.eval_on_selector_all('.cat', 'e=>e.map(x=>x.dataset.cat)'); ok(n == 16, f'{name}: sixteen games on the floor ({n})')
+            n = await g.locator('.tile').count(); cats = await g.eval_on_selector_all('.cat', 'e=>e.map(x=>x.dataset.cat)'); ok(n == 17, f'{name}: seventeen games on the floor ({n})')
             for k in cats: # every page of the floor: whole tiles, nothing cut off
                 await g.locator(f'[data-cat="{k}"]').click(); await g.wait_for_timeout(900)
                 r = await g.evaluate(CHECK, f'[data-page="{k}"] .tile,.mode,.cat,.sm-nav>button,.mp-top .sm-jp'); ok(r.isdigit(), f'{name}: {k} games ({r})')
@@ -40,7 +40,7 @@ async def main():
                 await g.locator('[data-mode="solo"]').click(); await g.locator('.tile [data-play="bj"]').click(); await g.wait_for_timeout(300); await g.locator('#su-sit').click(); await g.wait_for_timeout(1500)
                 if await g.locator('[data-x]').count(): await g.locator('[data-x]').first.click()
                 await g.locator('[data-k="lobby"]').first.click(); await g.wait_for_timeout(1800)
-                ok(await g.locator('.tile').count() == 16 and not await g.evaluate('!!__casino.game'), f'{name}: leaving a table returns to the games')
+                ok(await g.locator('.tile').count() == 17 and not await g.evaluate('!!__casino.game'), f'{name}: leaving a table returns to the games')
                 await g.locator('#lback').click(); await g.wait_for_timeout(300)
                 for k, want in (('chal', 'Challenges'), ('rewards', ''), ('prof', ''), ('cash', 'Cashier'), ('bank', ''), ('opts', '')):
                     await g.locator(f'[data-home="{k}"]').click(); await g.wait_for_timeout(200); v = await g.locator('#modal:not(.hidden)').count(); x = await g.locator('#modal').inner_text() if v else ''; ok(v and want.lower() in x.lower(), f'{name}: {k} opens'); await g.keyboard.press('Escape') if v else None; await g.wait_for_timeout(150)

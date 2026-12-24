@@ -17,6 +17,7 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     **{f'sl-{m}-{y}': ('slsym', 220, 220, f'{m}:{y}', 86) for m in ('dragon', 'goal') for y in ('A', 'K', 'Q', 'J', 'T', 'N', 'O')},
     **{f'sl-fire-{y}': ('slsym', 220, 220, f'fire:{y}', 86) for y in ('Or', 'Og', 'Ob', 'Oy')},
     **{f'sl-pot-{c}': ('slpot', 260, 260, c, 86) for c in 'rgb'}, **{f'sl-bg-{m}': ('slbg', 1600, 1000, m, 72) for m in ('dragon', 'fire', 'goal')}, 'cover-slots': ('slcover', 1600, 900, None, 80),
+    **{f'pk-trail-{k}': ('pktrail', 2000, 3200, k, 78) for k in ('day', 'night')}, 'sl-bg-peak': ('pkbg', 1920, 1200, 'day', 76), 'sl-bg-peakn': ('pkbg', 1920, 1200, 'night', 76),
     'cover-poker': ('pkcover', 1600, 900, None, 80),
     'menu-alpine': ('alpine', 2400, 1350, 'L', 80),
     **{f'pk-{t}-{o}': ('pktable', 1500 if o == 'L' else 940, 940 if o == 'L' else 1500, f'{t}:{o}', 74) for t in ('low', 'main', 'high', 'salon', 'pres') for o in 'LP'},
@@ -45,7 +46,11 @@ TROPHY = {'s7': 'cup:bronze:calendar:Week Warrior', 's30': 'cup:silver:calendar:
 JOBS2 = {**{f'pfp-{k}': ('pfp2', 320, 320, k, 88, 128, 0, False) for k in PFP_IDS},
   **{f'pfpa-{k}': ('pfp2', 192, 192, k, 82, 64, 16, False) for k in ('galaxy', 'unicorn', 'griffin', 'jewels')},  # Mythic pictures move
   **{f'tr-{k}': ('trophy2', 300, 375, a, 88, 128, 0, False) for k, a in TROPHY.items()},
-  **{f'gp-{k}': ('gpiece', 760, 700, k, 90, 44, 0, False) for k in ('bj', 'free', 'match', 'dx', 'ddm', 'uth', 'tcp', 'bac', 'ez', 'poker', 'rou', 'craps', 'crapless', 'dragon', 'fire', 'goal', 's0', 's1', 's2', 's3')},
+  **{f'gp-{k}': ('gpiece', 760, 700, k, 90, 44, 0, False) for k in ('bj', 'free', 'match', 'dx', 'ddm', 'uth', 'tcp', 'bac', 'ez', 'poker', 'rou', 'craps', 'crapless', 'dragon', 'fire', 'goal', 'peak', 's0', 's1', 's2', 's3')},
+  # Powder Peak Tycoon (2.1)
+  **{f'pk-b-{k}': ('pkb', 560, 524, k, 88, 22, 0, False) for k in ('L1', 'L2', 'L3', 'H1', 'H2', 'H3', 'C1', 'C2', 'C3')}, 'pk-cat': ('pkcat', 560, 460, 'cat', 90, 56, 0, False), 'pk-car': ('pkcat', 360, 480, 'car', 90, 48, 0, False), 'pk-coin': ('pkcat', 200, 200, 'coin', 90, 64, 0, False), 'pk-gold': ('pkcat', 400, 300, 'gold', 90, 48, 0, False),
+  **{f'sl-peak-{k}': ('pksym', 420, 420, k, 88, 36, 0, False) for k in ('W', 'S', 'Ol', 'Oh', 'Oc', 'P1', 'P2', 'P3', 'P4', 'A', 'K', 'Q', 'J', 'T', 'N')}, **{f'pk-pad-{k}': ('pkpad', 400, 300, k, 88, 18, 0, False) for k in ('cash', 'lift', 'spring', 'chalet', 'fest', 'slide', 'peak', 'start')},
+  **{f'pk-lodge-{k}': ('pklodge', 900, 675, k, 88, 14, 0, False) for k in ('off', 'on')},
   **{f'mi-{k}': ('mico', 480, 480, k, 90, 56, 0, False) for k in ('chal', 'rew', 'fr', 'cash', 'bank', 'opts', 'save', 'play')},
   'logo': ('logo', 640, 640, '', 90, 160, 0, False), 'logo-tile': ('logo', 512, 512, 'tile', 92, 128, 0, False), 'wordmark': ('wordmark', 1200, 174, 'ALTITUDE', 92, 128, 0, False),
   **{f'medal-{b}': ('medal', 192, 192, b, 90, 80, 0, True) for b in ('normal', 'high', 'mega', 'pres')},
@@ -77,6 +82,7 @@ async def main(names):
                         ims.append(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))).convert('RGBA'))
                         await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)
                     if name.startswith('gp-') and '--draft' not in sys.argv: ims = [ims[0].resize((608, 560), Image.LANCZOS)]
+                    if name.startswith(('sl-peak-', 'pk-')) and '--draft' not in sys.argv: ims = [ims[0].resize({'pk-b': (440, 412), 'pk-c': (w * 3 // 4, h * 3 // 4), 'pk-p': (300, 225), 'pk-g': (300, 225), 'pk-l': (900, 675), 'sl-p': (300, 300)}[name[:4]], Image.LANCZOS)]
                     if name.startswith('mi-'): ims = [ims[0].resize((400, 400) if name == 'mi-play' else (208, 208), Image.LANCZOS)]  # rendered large, shrunk: crisp edges, no grain
                     if frames: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6, save_all=True, append_images=ims[1:], duration=int(2400 / frames), loop=0)
                     else: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6)

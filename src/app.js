@@ -5319,8 +5319,8 @@ function wireOnline(L) {
    The engine decides the whole spin at once (free games, Hold & Spin, bursts) and the money is settled straight away;
    this screen then plays it back. Slots are played with cash, like a real machine.
    ===================================================================== */
-const SLOT_KEYS = ['dragon', 'fire', 'goal'];
-const SL_ART = (m, s) => { if (s === 'O') return ART['sl-' + m + '-O']; if (s[0] === 'O') return ART['sl-fire-' + s]; if (m === 'fire' && 'AKQJTN'.includes(s)) return ART['sl-dragon-' + s]; return ART['sl-' + m + '-' + s]; };
+const SLOT_KEYS = ['dragon', 'fire', 'goal', 'peak'];
+const SL_ART = (m, s) => { if (m === 'peak') return ART['sl-peak-' + (s === 'O' ? 'Ol' : s)]; if (s === 'O') return ART['sl-' + m + '-O']; if (s[0] === 'O') return ART['sl-fire-' + s]; if (m === 'fire' && 'AKQJTN'.includes(s)) return ART['sl-dragon-' + s]; return ART['sl-' + m + '-' + s]; };
 const SL_JPNAME = { mini: 'MINI', minor: 'MINOR', major: 'MAJOR', grand: 'GRAND' };
 const SL_SPEEDS = { slow: { name: 'Slow', k: 1.7, tip: 'Wins stay up longer.' }, normal: { name: 'Normal', k: 1, tip: '' }, fast: { name: 'Fast', k: .5, tip: 'Quick spins.' } };
 const SL_MOD = { spin: ['EXTRA SPIN', 'Respins reset to 4'], boost: ['BOOST', 'Every firecracker gets a bonus'], row: ['BIG GRID', 'An extra row: 20 spots'] };
@@ -5338,7 +5338,7 @@ class SlotView {
   mount() {
     S.game = this; Friends.doing('slots'); document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'slotwrap';
     const M = this.M, el = h('div', 'slotroom sm-' + this.m); el.style.setProperty('--bg', `url(${ART['sl-bg-' + this.m]})`); this.el = el; S.el = el; wrap.appendChild(el);
-    el.innerHTML = `<div class="sbar">
+    el.innerHTML = `${this.backHTML()}<div class="sbar">
         <button class="hb" data-k="lobby" aria-label="Back to the lobby">${IC.back}<span class="t">Lobby</span></button>
         <div class="ttl">${esc(M.short)}<span class="slroom">${PROG.tiers[this.band].name} room</span></div>${xpPill()}
         <button class="hb" data-k="rules" aria-label="Rules and pays">${IC.odds}<span class="t">Pays</span></button>
@@ -5347,7 +5347,7 @@ class SlotView {
       <div class="cab">
         <div class="slogo">${esc(M.name)}</div>
         <div class="jps">${E.SLOT_JPS.map(j => `<div class="jpl j-${j}" data-j="${j}"><span>${SL_JPNAME[j]}</span><b></b></div>`).join('')}</div>
-        ${M.pots ? `<div class="pots">${'rgb'.split('').map((c, i) => `<div class="pot p-${c}" data-i="${i}"><img src="${ART['sl-pot-' + c]}" alt=""><i class="fill"><s></s></i><span>${SL_MOD[['spin', 'boost', 'row'][i]][0]}</span></div>`).join('')}</div>` : ''}
+        ${M.pots ? `<div class="pots">${'rgb'.split('').map((c, i) => `<div class="pot p-${c}" data-i="${i}"><img src="${ART['sl-pot-' + c]}" alt=""><i class="fill"><s></s></i><span>${SL_MOD[['spin', 'boost', 'row'][i]][0]}</span></div>`).join('')}</div>` : ''}${this.extraHTML()}
         <div class="screen"><div class="reels"></div><div class="hsg hidden"></div><div class="sfx"></div></div>
         <div class="smsg"><span class="ml"></span><b class="mv"></b></div>
       </div>
@@ -5362,10 +5362,21 @@ class SlotView {
     el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) return this.press(b.dataset.k, b); });
     this.reelsEl = el.querySelector('.reels'); this.hsEl = el.querySelector('.hsg'); this.fxEl = el.querySelector('.sfx');
     this.grid = this.st.last && this.st.last.length === 15 ? this.st.last : this.randomGrid(); this.drawGrid(this.grid, null);
+    this.bgFx = new PeakFX(el.querySelector('.bgsnow'), this.backFx());
     this.renderBet(); this.renderCash(); this.onMeters(); this.renderPots(); this.fit();
     document.title = M.short + ' · Altitude Casino';
     this.msg('Good luck!', '');
   }
+  // The room behind the machine drifts slowly, with embers, sparks or stadium lights in the air (2.1). peak.js has its own.
+  backHTML() { return `<div class="slbgm" aria-hidden="true"><i></i></div><canvas class="bgsnow" aria-hidden="true"></canvas>`; }
+  backFx() { return { dragon: { snow: 34, idle: true, air: { c: ['#ffd66e', '#ff9a3a', '#7dffc0'], up: 1 } }, fire: { snow: 40, idle: true, air: { c: ['#ffb03a', '#ff5a2a', '#ffe9a8'], up: 1.3 }, rockets: ['#ff5a4a', '#ffd24a', '#5ee88a', '#5ab8ff'] }, goal: { snow: 34, idle: true, air: { c: ['#8fe9ff', '#ffffff', '#ffb26a'], up: .7 } } }[this.m] || {}; }
+  // A bonus opens with its own scene: the room goes dark, the machine's symbol bursts out of turning light and the name drops in.
+  async opening(title, sub, sym, ms = 2100) {
+    const o = h('div', 'sopen', `<i class="rays"></i><i class="rays r2"></i><canvas></canvas><img src="${SL_ART(this.m, sym)}" alt=""><b>${title.split(' ').map(w => `<span>${[...w].map(c => `<u>${esc(c)}</u>`).join('')}</span>`).join(' ')}</b><em>${sub || ''}</em>`); o.querySelectorAll('u').forEach((u, i) => u.style.setProperty('--i', i)); this.el.appendChild(o);
+    const fx = new PeakFX(o.querySelector('canvas')), C = { dragon: ['#ffd66e', '#5effb0'], fire: ['#ffd24a', '#ff5a3a'], goal: ['#8fe9ff', '#ffb26a'], peak: ['#ffffff', '#ffd66e'] }[this.m], go = () => { const W = o.clientWidth, H = o.clientHeight; fx.sparks(W / 2, H * .42, 90, C, Math.max(W, H) * .9, 1.3); };
+    requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(() => { if (!this.dead) go(); }, 650 * this.pace); await this.wait(ms); o.classList.add('out'); setTimeout(() => { fx.stop(); o.remove(); }, 450);
+  }
+  extraHTML() { return ''; }
   randomGrid() { const R = E.slotReels(this.M).base, g = []; for (let r = 0; r < 5; r++) { const s = R[r], p = Math.floor(Math.random() * s.length); for (let y = 0; y < 3; y++) g.push(s[(p + y) % s.length] === 'O' ? 'P4' : s[(p + y) % s.length]); } return g; }
   // ---------- layout: the cabinet grows to fit the screen; phones held sideways get side panels ----------
   fit() {
@@ -5373,14 +5384,14 @@ class SlotView {
     // a computer screen: a real cabinet (jackpots across the top, controls along the bottom); a phone on its side has
     // no height to spare, so its jackpots and controls go to the sides
     const cabl = land && vh >= 600, wide = land && !cabl;
-    el.classList.toggle('wide', wide); el.classList.toggle('cabl', cabl); const rows = this.rows || 3, pots = this.M.pots ? 1 : 0; el.style.setProperty('--rows', rows);
+    el.classList.toggle('wide', wide); el.classList.toggle('cabl', cabl); const rows = this.rows || 3, pots = this.M.pots ? 1 : this.M.trail ? 1.5 : 0; el.style.setProperty('--rows', rows);
     const side = wide ? Math.max(150, Math.min(270, vw * .2)) : 0;
     let c, ch;
     const dkz = cabl ? Math.max(1, Math.min(1.45, vh / 960, vw / 1500)) : 1; el.style.setProperty('--dkz', dkz.toFixed(3));
     if (cabl) { c = Math.min((vw - 80) / 5.2, (vh - 66 - 210 * dkz - vh * .04) / (rows + 1.45 + pots)); c = Math.max(40, Math.min(c, 210)); ch = c; }
     else if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
     else { // upright: the reels take the width; symbols grow taller into the spare height
-      c = Math.max(40, Math.min((vw - 14) / 5.2, 150)); const over = c * (.62 + .5 + .5 + .3 + .5 + pots) + 52 + 128 + 30;
+      c = Math.max(40, Math.min((vw - 14) / 5.2, 150)); const over = c * (.62 + .5 + .5 + .3 + .5 + pots - (this.M.trail ? .75 : 0)) + 52 + 128 + 30;
       ch = Math.max(c, Math.min(c * 1.32, (vh - over) / rows));
     }
     el.style.setProperty('--c', c.toFixed(1) + 'px'); el.style.setProperty('--ch', ch.toFixed(1) + 'px'); el.style.setProperty('--side', side + 'px'); el.style.setProperty('--dz', wide ? Math.max(.85, Math.min(1.35, side / 200, vh / 520)).toFixed(2) : 1);
@@ -5388,7 +5399,7 @@ class SlotView {
   // ---------- drawing ----------
   cellHTML(sym, orb, mult) {
     const s = orb ? (this.m === 'fire' ? 'O' + (orb.col || 'r') : 'O') : sym;
-    return `<div class="cell${orb ? ' orb' : ''}${sym === 'W' ? ' wild' : ''}${sym === 'S' ? ' scat' : ''}"><img src="${SL_ART(this.m, s)}" alt="" draggable="false">${orb ? this.orbLabel(orb) : ''}${mult > 1 ? `<i class="wm">×${mult}</i>` : ''}</div>`;
+    return `<div class="cell y-${orb ? 'O' : sym}${orb ? ' orb' : ''}${sym === 'W' ? ' wild' : ''}${sym === 'S' ? ' scat' : ''}"><img src="${SL_ART(this.m, s)}" alt="" draggable="false">${orb ? this.orbLabel(orb) : ''}${mult > 1 ? `<i class="wm">×${mult}</i>` : ''}</div>`;
   }
   orbInner(o) { return `<img src="${SL_ART(this.m, this.m === 'fire' ? 'O' + (o.col || 'r') : 'O')}" alt="" draggable="false">${this.orbLabel(o)}`; }
   orbLabel(o) { return o.j ? `<b class="ov jp j-${o.j}">${SL_JPNAME[o.j]}</b>` : o.burst ? `<b class="ov">${slShort(o.burst.mult * this.bet)}</b>` : `<b class="ov">${slShort(o.v * this.bet)}</b>`; }
@@ -5399,7 +5410,7 @@ class SlotView {
   renderBet() { const b = this.el.querySelector('#slbet'); if (b) b.textContent = money(this.bet); this.onMeters(); this.renderPots(); }
   renderCash() {
     const c = this.el && this.el.querySelector('#slcash'); if (c) c.textContent = money(this.shownCash);
-    const s = this.el && this.el.querySelector('#slsess'); if (s) { const d = m2(this.shownCash - this.sess.start); s.textContent = this.sess.spins ? (d >= 0 ? '+' : '−') + money(Math.abs(d)) + ' this session' : ''; s.className = d > 0 ? 'up' : d < 0 ? 'down' : ''; }
+    const s = this.el && this.el.querySelector('#slsess'); if (s) { const d = m2(this.shownCash - this.sess.start); s.innerHTML = this.sess.spins ? (d >= 0 ? '+' : '−') + money(Math.abs(d)) + '<i class="ss"> this session</i>' : ''; s.className = d > 0 ? 'up' : d < 0 ? 'down' : ''; }
   }
   onMeters() {
     if (!this.el) return; const mt = SlotMeters.get(this.m), B = this.bet;
@@ -5432,8 +5443,8 @@ class SlotView {
   }
   syncAuto() { const a = this.el.querySelector('[data-k="auto"]'); if (a) { a.classList.toggle('on', this.auto); a.setAttribute('aria-pressed', this.auto); } }
   onKey(e) { if (e.key === ' ' || e.key === 'Enter') { if (e.target.closest && e.target.closest('input,#modal')) return; e.preventDefault(); this.press('spin'); } else if (e.key === 'Escape') closeModal(); }
-  leave() { if (this.busy) { this.hurry = true; this.leaving = true; return; } this.dead = true; this.auto = false; save(); hideTable(); showLobby(); }
-  destroy() { this.dead = true; }
+  leave() { if (this.busy) { this.hurry = true; this.leaving = true; return; } this.dead = true; this.auto = false; if (this.bgFx) this.bgFx.stop(); save(); hideTable(); showLobby(); }
+  destroy() { this.dead = true; if (this.bgFx) this.bgFx.stop(); }
   // ---------- one spin ----------
   async spin() {
     if (this.busy || this.dead) return; const B = this.bet;
@@ -5454,11 +5465,11 @@ class SlotView {
     this.paid = 0;
     try { await this.play(res); } catch (e) { console.error(e); }
     this.shownCash = wallet; this.renderCash(); this.onMeters(); this.renderPots();
-    Rw.played('slot'); Chal.bump('slot.spin', 1); if (res.hs || (res.fg && res.fg.spins.some(x => x.hs))) Chal.bump('slot.hs', 1); if (res.fg) Chal.bump('slot.fg', 1);
+    Rw.played('slot'); Chal.bump('slot.spin', 1); if (res.hs || (res.fg && res.fg.spins.some(x => x.hs))) Chal.bump('slot.hs', 1); if (res.fg || res.trail) Chal.bump('slot.fg', 1);
     if (xp && !this.dead) { Prog.add(xp, { game: 'slot', machine: this.m, profit: m2(res.win - B), tier: this.band }); xpFloat(xp); }
     this.busy = false; this.el.classList.remove('busy');
     if (this.leaving) return this.leave();
-    if (this.auto && !this.dead) setTimeout(() => { if (this.auto && !this.busy && !this.dead) this.spin(); }, (res.win <= 0 ? 350 : res.hs || res.fg || res.mult >= 15 ? 2600 : 1500) * this.pace); // time to see a win before auto play spins again
+    if (this.auto && !this.dead) setTimeout(() => { if (this.auto && !this.busy && !this.dead) this.spin(); }, (res.win <= 0 ? 350 : res.hs || res.fg || res.trail || res.mult >= 15 ? 2600 : 1500) * this.pace); // time to see a win before auto play spins again
   }
   record(res) {
     const s = slotStats(), B = res.bet; s.spins++; s.wagered = m2(s.wagered + B); s.won = m2(s.won + res.win); if (res.win > s.best) s.best = res.win;
@@ -5466,6 +5477,7 @@ class SlotView {
     const hsAll = [res.hs].concat(res.fg ? res.fg.spins.map(x => x.hs) : []).filter(Boolean);
     s.hs += hsAll.length; if (res.fg) s.fg++; if (res.burst) s.bursts++;
     for (const H of hsAll) { for (const j of H.jps) s.jp[j]++; for (const o of H.cells) if (o && o.burst) { s.gold++; for (const j of o.burst.jps) s.jp[j]++; } }
+    if (res.trail) { s.trips = (s.trips | 0) + 1; const k = res.trail.peak; if (k) { s.peaks = (s.peaks | 0) + 1; s.jp[k.j]++; } if (k && k.j !== 'mini') SlotMeters.big(this.m, SL_JPNAME[k.j], res.win, res.mult, k.j); else if (res.mult >= 25) SlotMeters.big(this.m, 'Mountain Trip', res.win, res.mult); return; }
     // tell the slot floor about the big ones
     const top = ['grand', 'major', 'minor'].find(j => hsAll.some(H => H.jps.includes(j) || H.cells.some(o => o && o.burst && o.burst.jps.includes(j))));
     const mult = res.mult;
@@ -5500,7 +5512,7 @@ class SlotView {
       const fin = [0, 1, 2].map(y => this.cellHTML(grid[r * 3 + y], s.orbs[r * 3 + y], s.wmult && s.wmult[r * 3 + y])).join('');
       const strip = reel.querySelector('.strip'); strip.innerHTML = fin + rand.join('') + old;
       const rows = 3 + rand.length; strip.style.transition = 'none'; strip.style.transform = `translateY(${-rows * c}px)`; strip.classList.add('blur');
-      const ant = (r === 4 && scatBy(4) >= 2) || (r >= 3 && orbBy(r) >= 3 && orbBy(r) < 6);
+      const ant = (r === 4 && scatBy(4) >= 2) || (!this.M.trail && r >= 3 && orbBy(r) >= 3 && orbBy(r) < 6);
       const dur = (650 + r * 230) * Math.max(.6, this.pace) + (ant ? 1200 : 0); t = Math.max(t, dur);
       return new Promise(done => {
         requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -5517,7 +5529,7 @@ class SlotView {
   async showWins(s, mult, keep) {
     if (!s.wins || !s.wins.length) { if (s.scat >= 3) { this.cells().forEach((c, k) => c.classList.toggle('hit', s.grid[k] === 'S')); this.reelsEl.classList.add('show'); await this.wait(900); this.reelsEl.classList.remove('show'); } return; }
     const set = new Set(); s.wins.forEach(w => w.cells.forEach(k => set.add(k)));
-    this.cells().forEach((c, k) => c.classList.toggle('hit', set.has(k))); this.reelsEl.classList.add('show');
+    this.cells().forEach((c, k) => { const on = set.has(k); c.classList.toggle('hit', on); const im = on && c.querySelector('img'); if (im) c.style.setProperty('--sy', `url(${im.src})`); }); this.reelsEl.classList.add('show');
     const amt = mult * this.bet; const best = s.wins.slice().sort((a, b) => b.mult - a.mult)[0];
     this.msg(`${best.n} × ${slName(this.m, best.s)}${s.wins.length > 1 ? ` + ${s.wins.length - 1} more` : ''}`, '');
     await this.countUp(amt, mult);
@@ -5546,7 +5558,7 @@ class SlotView {
   // Hold & Spin: the orbs lock, every empty spot spins on its own.
   async holdSpin(s, H) {
     if (s.added) { this.msg('The pot adds firecrackers', ''); }
-    Snd.jackpot(false); await this.banner('HOLD & SPIN', H.mods && Object.keys(H.mods).length ? Object.keys(H.mods).map(k => SL_MOD[k][0]).join(' · ') : `${H.respins} respins · every new ${this.orbWord()} resets them`, 'hs', 1700);
+    Snd.jackpot(false); await this.opening('HOLD & SPIN', H.mods && Object.keys(H.mods).length ? Object.keys(H.mods).map(k => SL_MOD[k][0]).join(' · ') : `${H.respins} respins · every new ${this.orbWord()} resets them`, this.m === 'fire' ? 'Or' : 'O', 2100);
     const rows = H.rows, g = this.hsEl; this.rows = rows; this.fit();
     g.style.setProperty('--rows', rows); g.classList.remove('hidden'); this.reelsEl.classList.add('dim'); this.el.classList.add('inhs');
     const cells = H.init.slice(); const put = (k, o, fall) => { const c = g.children[k]; c.className = 'hcell full' + (o.j ? ' jpc j-' + o.j : '') + (o.burst ? ' goldc' : ''); c.innerHTML = `<div class="hdrop">${this.orbInner(o)}</div>`; if (fall) this.drop(c); };
@@ -5621,7 +5633,7 @@ class SlotView {
   }
   async freeGames(res) {
     const F = res.fg, n = this.M.fg; this.cells().forEach((c, k) => c.classList.toggle('hit', res.grid[k] === 'S')); this.reelsEl.classList.add('show'); Snd.jackpot(false);
-    await this.banner(`${n} FREE GAMES`, this.M.fgName, 'fg', 1900); this.reelsEl.classList.remove('show');
+    await this.wait(900); await this.opening(`${n} FREE GAMES`, this.M.fgName, 'W', 2300); this.reelsEl.classList.remove('show');
     this.el.classList.add('infg'); let total = n, i = 0; const startPaid = this.paid;
     for (const s of F.spins) {
       i++; this.msg(`Free game ${i} of ${total}`, money(this.paid - startPaid));
@@ -5641,10 +5653,13 @@ class SlotView {
     this.fxEl.appendChild(ov); Snd.jackpot(true); await this.wait(3400); ov.classList.add('out'); setTimeout(() => ov.remove(), 500);
   }
 }
-const SL_NAMES = { dragon: { P1: 'Tiger', P2: 'Turtle', P3: 'Pagoda', P4: 'Lantern' }, fire: { P1: 'Lotus', P2: 'Fan', P3: 'Gold coin', P4: 'Lantern' }, goal: { P1: 'Orange car', P2: 'Blue car', P3: 'Ball', P4: 'Boost gauge' } };
+/*PEAK*/
+const slotViewOf = m => m === 'peak' ? PeakView : SlotView;
+const SL_NAMES = { peak: { P1: 'Snow globe', P2: 'Goggles', P3: 'Race skis', P4: 'Cocoa' }, dragon: { P1: 'Tiger', P2: 'Turtle', P3: 'Pagoda', P4: 'Lantern' }, fire: { P1: 'Lotus', P2: 'Fan', P3: 'Gold coin', P4: 'Lantern' }, goal: { P1: 'Orange car', P2: 'Blue car', P3: 'Ball', P4: 'Boost gauge' } };
 function slName(m, s) { return SL_NAMES[m][s] || { A: 'A', K: 'K', Q: 'Q', J: 'J', T: '10', N: '9', W: 'Wild' }[s] || s; }
 // Rules and pays for one machine (house odds live only here, by Danny's call).
 function slotRulesTabs(m, bet) {
+  if (m === 'peak') return peakRulesTabs(bet);
   const M = E.SLOT_MACHINES[m], img = s => `<img class="psym" src="${SL_ART(m, s)}" alt="">`, row = s => `<tr><td>${img(s)} ${slName(m, s)}</td>${[3, 4, 5].map(n => `<td>${money(M.pays[s][n - 1] * M.scale * bet)}</td>`).join('')}</tr>`;
   const orb = m === 'fire' ? 'Or' : 'O', word = { dragon: 'fireballs', fire: 'firecrackers', goal: 'boost orbs' }[m];
   return [
@@ -5660,6 +5675,19 @@ function slotRulesTabs(m, bet) {
     { name: 'Odds', html: () => `<p>This machine pays back <b>${Math.round(E.SLOT_RTP * 100)}%</b> of what's bet over the long run (house edge ${Math.round((1 - E.SLOT_RTP) * 100)}%), including the jackpots. Most of that comes from the features: Hold &amp; Spin about once every ${{ dragon: 95, fire: 105, goal: 85 }[m]} spins, free games about once every ${{ dragon: 155, fire: 145, goal: 160 }[m]}, a Mini about every ${{ dragon: 90, fire: 80, goal: 80 }[m]} spins and a Minor about every ${{ dragon: 380, fire: 340, goal: 340 }[m]}. The Grand comes about once in ${{ dragon: '250,000', fire: '130,000', goal: '220,000' }[m]} spins, so balances swing a lot: plenty of sessions end with nothing left.</p><p class="note">Checked with tens of millions of simulated spins (test/slots.js); the line wins are worked out exactly from the reel strips. Symbol shapes: game-icons.net (CC BY 3.0).</p>` },
   ];
 }
+function peakRulesTabs(bet) {
+  const M = E.SLOT_MACHINES.peak, img = s => `<img class="psym" src="${SL_ART('peak', s)}" alt="">`, row = s => `<tr><td>${img(s)} ${slName('peak', s)}</td>${[3, 4, 5].map(n => `<td>${money(M.pays[s][n - 1] * M.scale * bet)}</td>`).join('')}</tr>`;
+  const li = (im, name, txt) => `<li><img class="psym" src="${im}" alt=""><div><b>${name}</b><br>${txt}</div></li>`, bl = b => li(ART['pk-b-' + PK_KEY[b] + '3'], PK_NAME[b], [1, 2, 3].map(s => `<span class="pk-l">${pkStarsHTML(s)} ${pkDoes(b, s)}</span>`).join(''));
+  return [
+    { name: 'How it works', html: () => `<ol class="pk-how"><li>${img('Ol')}<div><b>Build your resort.</b> Every blueprint on the reels adds to your chairlift, hot springs or chalet. ${M.need} blueprints earn a building its next star.</div></li><li>${img('S')}<div><b>Find 3 trail maps</b> (reels 1, 3 and 5) and your snowcat heads up the mountain. Finish all three buildings and the trip starts by itself.</div></li><li>${img('W')}<div><b>Roll the dice.</b> Collect what you land on. Your buildings stand along the trail and pay more the more stars they have.</div></li><li><img class="psym" src="${ART['pk-pad-peak']}" alt=""><div><b>Reach the summit</b> and the Grand Lodge lights up floor by floor. The highest floor that lights is your jackpot.</div></li></ol>
+      <p class="note">Your resort is saved for each bet size, even when you leave. After every trip a new season starts and you build it again.</p>` },
+    { name: 'Mountain trip', html: () => `<p>You start with ${M.rolls} rolls. There are ${M.path.length} spaces to the summit.</p><h4>Your buildings</h4><ul class="pk-how">${[0, 1, 2].map(bl).join('')}</ul>
+      <h4>The other spaces</h4><ul class="pk-how">${li(ART['pk-pad-cash'], 'Cash', 'Pays the amount shown. Higher up the mountain pays more.')}${li(ART['pk-pad-fest'], 'Night festival', 'Every prize after it pays double. A second festival makes it triple.')}${li(ART['pk-pad-slide'], 'Avalanche', `Slides you back ${M.back} spaces and uncovers buried gold.`)}${li(ART['pk-pad-peak'], 'Summit', `Pays a jackpot, plus ${Math.round(M.left * M.tscale * 20) / 20}× your bet for each roll you have left.`)}</ul><p class="note">Festivals raise every prize except the jackpots.</p>` },
+    { name: 'Pays', html: () => `<p class="note">Pays at your bet of ${money(bet)}, per way. Matching symbols on adjacent reels from the left, on any row: 243 ways. Wilds (${img('W')}) stand in for every symbol except maps and blueprints, on reels 2, 3 and 4. The snowcat can also drive across a row and leave wilds behind it.</p><table class="t paytab"><tr><th>Symbol</th><th>3</th><th>4</th><th>5</th></tr>${['P1', 'P2', 'P3', 'P4', 'A', 'K', 'Q', 'J', 'T', 'N'].map(row).join('')}</table>` },
+    { name: 'Jackpots', html: () => { const mt = SlotMeters.get('peak'), row = (j, amt, t) => `<li class="pk-j j-${j}"><div><b>${SL_JPNAME[j]}</b> <strong>${money(m2(amt * bet))}</strong><br>${t}</div></li>`; return `<p>Reach the summit and the Grand Lodge lights up from the bottom. Every floor is a bigger jackpot. At your bet of ${money(bet)}:</p><ul class="pk-how">${row('grand', mt.grand, `All four floors. Grows with every spin, shared by everyone online; starts again at ${E.SLOT_SEED.grand.toLocaleString('en-US')}× the bet.`)}${row('major', mt.major, `Three floors. Shared and growing; starts at ${E.SLOT_SEED.major}×.`)}${row('minor', E.SLOT_FIXED.minor, `Two floors: ${E.SLOT_FIXED.minor}× the bet.`)}${row('mini', E.SLOT_FIXED.mini, `One floor: ${E.SLOT_FIXED.mini}× the bet. Every trip that reaches the summit pays at least this.`)}</ul>`; } },
+    { name: 'Odds', html: () => `<p>This machine pays back <b>${Math.round(E.SLOT_RTP * 100)}%</b> of what's bet over the long run (house edge ${Math.round((1 - E.SLOT_RTP) * 100)}%), including the jackpots. A trip up the mountain comes about once every 73 spins and pays about 20× your bet on a typical trip; about one trip in three reaches the summit. The snowcat drives across about once every 50 spins. The Mini comes about every 300 spins, the Minor about every 790, the Major about every 10,000 and the Grand about once in 140,000 spins, so balances swing a lot.</p><p>Each bet size has its own resort, and what you've built only pays when a trip starts.</p><p class="note">Checked with tens of millions of simulated spins (test/peak.js). Icons on the trail: game-icons.net (CC BY 3.0).</p>` },
+  ];
+}
 // The slot floor: pick a machine. Shows the live jackpots and the latest big wins from everyone online.
 // A slot machine: pick the room (its bets follow the stakes levels, like a casino's high-limit slot room), then play.
 function openSlotRoom(m) {
@@ -5668,7 +5696,7 @@ function openSlotRoom(m) {
   const wins = SlotMeters.wins.slice(0, 5), feed = wins.length ? `<div class="slotfeed"><h4>Latest big wins</h4>${wins.map(w => `<p><b>${esc(w.name)}</b> ${w.jp ? `hit the <i class="j-${w.jp}">${esc(w.what)}</i>` : `won ${esc(w.what)}`} on ${E.SLOT_MACHINES[w.m] ? E.SLOT_MACHINES[w.m].short : ''}: <b>${money(w.amount)}</b></p>`).join('')}</div>` : '';
   let drawn = false; const draw = () => { openModal('Pick your stakes', [{ name: 'Rooms', html: () => `${setHero(g)}<div class="stakes">${PROG.slotBands.map(([a, b], i) => { const T = PROG.tiers[i]; return stakeCard({ i, on: i === on, lk: lv < T.level ? T : null, attr: `data-band="${i}"`, range: `${money(a)} – ${money(b)}`, name: T.name, mult: T.mult, line: `A spin · Grand pays ${Math.round(mt.grand).toLocaleString('en-US')}×, Major ${Math.round(mt.major)}× your bet` }); }).join('')}</div>${feed}
       <div class="su-foot"><p class="note">Slots play with cash. You have ${money(wallet)}.</p><button class="btn-g" id="sr-go">Play</button></div>`,
-    after: tb => { tb.querySelector('#st-how').onclick = () => openHow(g); tb.querySelectorAll('[data-band]').forEach(b => b.onclick = () => { on = +b.dataset.band; Snd.chip(1); draw(); }); tb.querySelector('#sr-go').onclick = () => { settings.slotBand[m] = on; save(); closeModal(); new SlotView(m, on).mount(); }; } }]); if (drawn) $('#modal .sheet').style.animation = 'none'; drawn = true; };
+    after: tb => { tb.querySelector('#st-how').onclick = () => openHow(g); tb.querySelectorAll('[data-band]').forEach(b => b.onclick = () => { on = +b.dataset.band; Snd.chip(1); draw(); }); tb.querySelector('#sr-go').onclick = () => { settings.slotBand[m] = on; save(); closeModal(); new (slotViewOf(m))(m, on).mount(); }; } }]); if (drawn) $('#modal .sheet').style.animation = 'none'; drawn = true; };
   draw();
 }
 function pokerStatsHTML() {
@@ -5677,7 +5705,7 @@ function pokerStatsHTML() {
 }
 function slotStatsHTML() {
   const s = slotStats(), net = m2(s.won - s.wagered);
-  return `<div class="tiles">${tile(s.spins.toLocaleString(), 'Spins')}${tile(signed(net), 'Net result', sgn(net))}${tile(money(s.wagered), 'Total bet')}${tile(signed(-s.wagered * (1 - E.SLOT_RTP)), 'Expected result', sgn(-1))}${tile(money(s.best), 'Biggest win')}${tile(s.hs, 'Hold & Spin')}${tile(s.fg, 'Free games')}${tile(s.bursts + ' / ' + s.gold, 'Pot bursts / Fortune Bursts')}</div>
+  return `<div class="tiles">${tile(s.spins.toLocaleString(), 'Spins')}${tile(signed(net), 'Net result', sgn(net))}${tile(money(s.wagered), 'Total bet')}${tile(signed(-s.wagered * (1 - E.SLOT_RTP)), 'Expected result', sgn(-1))}${tile(money(s.best), 'Biggest win')}${tile(s.hs, 'Hold & Spin')}${tile(s.fg, 'Free games')}${tile(s.bursts + ' / ' + s.gold, 'Pot bursts / Fortune Bursts')}${s.trips ? tile(`${s.trips} / ${s.peaks | 0}`, 'Mountain trips / summits') : ''}</div>
     <h4>Jackpots hit</h4><div class="tiles">${E.SLOT_JPS.map(j => tile(s.jp[j], SL_JPNAME[j])).join('')}</div>`;
 }
 /* =====================================================================
@@ -6204,6 +6232,7 @@ const GAMES_INFO = [
   { id: 'slot:dragon', k: 'slot', v: 'dragon', cat: 'machines', name: 'Jade Dragon Link', line: 'Hold & Spin, dragon free games', art: 'dragon', col: '#0d8a5c' },
   { id: 'slot:fire', k: 'slot', v: 'fire', cat: 'machines', name: 'Firecracker Festival', line: 'Three pots, Fortune Burst', art: 'fire', col: '#c0280f' },
   { id: 'slot:goal', k: 'slot', v: 'goal', cat: 'machines', name: 'Turbo Strikers Link', line: 'Overtime free games', art: 'goal', col: '#1c58d0' },
+  { id: 'slot:peak', k: 'slot', v: 'peak', cat: 'machines', name: 'Powder Peak Tycoon', line: 'Build a resort, then climb the mountain', art: 'peak', col: '#1a6fc4' },
 ];
 const gameOf = id => GAMES_INFO.find(g => g.id === id), pieceOf = (k, v) => GAMES_INFO.find(g => g.k === k && g.v === v) || GAMES_INFO.find(g => g.k === k) || GAMES_INFO[0], gameLine = g => g.k === 'rou' ? `Hot number ${R_.label(Promos.hotNumber())}` : g.line;
 // How to play, for exactly this game
@@ -6524,7 +6553,7 @@ function renderPlay(L) {
     return `<article class="tile sm-g${locked ? ' locked' : ''}${settings.lastGame === g.id ? ' last' : ''}" style="--gc:${g.col}"><button class="sm-gb" ${locked ? `data-locked="${need}"` : host ? `data-host="${g.id}"` : `data-play="${g.id}"`}>
       <span class="sm-im"><img src="${ART['gp-' + g.art]}" alt="" draggable="false"></span><span class="sm-tx"><b>${g.name}</b><small>${locked ? `${IC_LOCK}Opens at level ${need}` : gameLine(g)}</small></span></button>
       <button class="sm-info" data-odds="${g.id}" title="Rules and odds" aria-label="How to play ${g.name}">${SM_IC.info}</button></article>`; };
-  const page = k => { const G = GAMES_INFO.filter(g => k === 'all' || g.cat === k); return `<div class="sm-shelf n${G.length}" data-page="${k}">${G.map(tile).join('')}</div>`; };
+  const page = k => { const G = GAMES_INFO.filter(g => k === 'all' || g.cat === k); const all = k === 'all', cols = G.length > 20 ? 6 : G.length > 16 ? 5 : 4; return `<div class="sm-shelf ${all ? `nall c${cols}` : 'n' + G.length}"${all ? ` style="--cols:${cols}"` : ''} data-page="${k}">${G.map(tile).join('')}</div>`; };
   L.innerHTML = `<div class="lob sum m3 m-play">${menuNav(true)}
     <div class="mp-top"><div class="sm-modes sm-glass" role="tablist">${[['solo', 'Single player'], ['multi', 'Host online'], ['join', '<i class="sm-ld"></i>Join a table']].map(([m, n]) => `<button class="mode${mode === m ? ' on' : ''}" data-mode="${m}" aria-pressed="${mode === m}">${n}</button>`).join('')}</div>
       ${mode === 'join' ? '' : `<div class="sm-chips" role="tablist">${cats.map(c => `<button role="tab" class="cat${cat === c.k ? ' on' : ''}" data-cat="${c.k}" aria-selected="${cat === c.k}">${c.name}</button>`).join('')}</div>`}

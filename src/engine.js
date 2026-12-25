@@ -2105,27 +2105,27 @@ const SLOT_MACHINES = {
     jp: [['mini', 1500], ['minor', 420], ['major', 34], ['grand', 3]],
     scale: 0.44, seed: 404,
   },
-  // Big Bad Blowdown (2.4): the three little pigs, built like the house-building slots Danny likes. 6 saws start 6 building spins: every
-  // saw that lands puts a straw house frame on its spot, the next one there makes it brick, the third a mansion (a saw on a finished
-  // mansion upgrades another house). 3 saws in one spin give an extra spin. Then the wolf blows every house open for its prize.
-  // 3 windmills spin the wheel: a jackpot, or building spins with a head start (Twister, Big Saw, Mansions). A golden windmill opens the
+  // Big Bad Blowdown (2.4): the three little pigs, built like the house-building slots Danny likes. 6 hard hats start 6 building spins:
+  // every hat that lands puts a straw house frame on its spot, the next one there makes it brick, the third a mansion (a hat on a finished
+  // mansion upgrades another house). 3 hats in one spin give an extra spin. Then the wolf blows every house open for its prize.
+  // 3 saws spin the wheel: a jackpot, or building spins with a head start (Ripsaw, Big Hat, Mansion Row). A golden saw opens the
   // golden wheel, whose features play on six rows.
   blow: {
     name: 'Big Bad Blowdown', short: 'Blowdown', fg: 6, fgName: 'Building Spins', build: true,
-    blurb: 'Saws build houses: straw, then brick, then a mansion. The wolf huffs, puffs and blows them open for prizes and jackpots.',
+    blurb: 'Hard hats build houses: straw, then brick, then a mansion. The wolf huffs, puffs and blows them open for prizes and jackpots.',
     pays: { P1: [0, 0, 0.5, 1.5, 4], P2: [0, 0, 0.4, 1.2, 3], P3: [0, 0, 0.3, 0.8, 2], P4: [0, 0, 0.25, 0.6, 1.5], A: [0, 0, 0.12, 0.3, 0.8], K: [0, 0, 0.12, 0.3, 0.8], Q: [0, 0, 0.1, 0.25, 0.6], J: [0, 0, 0.1, 0.25, 0.6], T: [0, 0, 0.08, 0.2, 0.5], N: [0, 0, 0.08, 0.2, 0.5] },
     base: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [2, 2, 3, 2, 2], orb: [9, 9, 10, 9, 9] },
     free: { prem: [['P1', [3, 3, 3, 3, 3], 2], ['P2', [3, 3, 3, 3, 3], 2], ['P3', [4, 4, 4, 4, 4], 1], ['P4', [4, 4, 4, 4, 4], 1]], low: [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]], wild: [0, 7, 7, 7, 0], scat: [0, 0, 0, 0, 0], orb: [4, 4, 4, 4, 4] },
-    goldS: 14, // of every 1,000 windmills, how many are golden
+    goldS: 14, // of every 1,000 saws, how many are golden
     wheel: [['twister', 330], ['hammer', 330], ['mansion', 60], ['mini', 195], ['minor', 65], ['up', 18], ['major', 8], ['grand', 1]],
     gwheel: [['twister', 380], ['hammer', 330], ['mansion', 200], ['minor', 60], ['major', 25], ['grand', 5]],
-    big: [['2x2', 40], ['2x2+2x2', 28], ['3x3', 24], ['3x5', 8]], // the big saw ('hammer' in the code): what it covers
+    big: [['2x2', 40], ['2x2+2x2', 28], ['3x3', 24], ['3x5', 8]], // the big hat ('hammer' in the code; 'twister' is the ripsaw): what it covers
     house: [null, // what the houses hold (× the bet), or a jackpot
       [[0.5, 52], [1, 30], [1.5, 12], [2, 6]],
       [[2, 430], [2.5, 220], [3, 155], [4, 95], [5, 55], [8, 25], ['mini', 14], ['mini2', 4], ['minor', 2]],
       [[10, 480], [12, 195], [15, 130], [20, 72], [25, 40], [30, 21], [50, 13], [100, 5], [250, 1], ['mini', 30], ['mini2', 9], ['minor', 8], ['major', 1], ['grand', 0.1]]],
-    orbM: [2, 2, 2, 2, 2], // saws are rarer when every one of them builds a mansion
-    over: 10, wayK: 0.12, // a saw with nothing left to build pays this; what a way pays on the six-row screen
+    orbM: [2, 2, 2, 2, 2], // hard hats are rarer when every one of them builds a mansion
+    over: 10, wayK: 0.12, // a hat with nothing left to build pays this; what a way pays on the six-row screen
     hscale: 1, scale: 0.735, seed: 505,
   },
   // Black Gold Gusher (2.6): three royalty checks and the boss writes you one on the spot; three derricks and the crew drills the field. Every
@@ -2353,8 +2353,8 @@ function strikersSpin(key, B, st, meters) {
   return res;
 }
 // ---- Big Bad Blowdown ----
-// One set of building spins, decided in full. kind: 'free' (6 saws), 'twister', 'hammer' (the big saw), 'mansion'; gold: six rows. from: the spots the
-// saws or windmills were on (three-row numbering: reel × 3 + row). Frames: 0 none, 1 straw, 2 brick, 3 mansion. Every saw writes down
+// One set of building spins, decided in full. kind: 'free' (6 hard hats), 'twister' (ripsaw), 'hammer' (big hat), 'mansion'; gold: six rows. from: the spots the
+// hats or saws were on (three-row numbering: reel × 3 + row). Frames: 0 none, 1 straw, 2 brick, 3 mansion. Every hat writes down
 // what it did: [the spot it landed on, the spot that changed, its new level] (level 0: nothing left to build, it pays the overtime prize).
 function blowFeature(M, kind, gold, from, ctx) {
   const rows = gold ? 6 : 3, N = 5 * rows, fr = Array(N).fill(0), at = k => { const r = Math.floor(k / 3), y = k % 3; return gold ? [r * 6 + y + 3, r * 6 + y] : [k]; }, F = { kind, gold, rows, from: from.slice(), spins: [], over: 0, line: 0 };
@@ -2380,7 +2380,7 @@ function blowSpin(key, B, st, meters) {
   for (const j of ['major', 'grand']) ctx.meters[j] += SLOT_GROW[j];
   const grid = []; for (let r = 0; r < 5; r++) { const s = R.base[r], p = slr(s.length); for (let y = 0; y < 3; y++) grid.push(s[(p + y) % s.length]); }
   const res = { m: key, bet: B, grid, orbs: Array(15).fill(null) }, ham = [], mill = []; grid.forEach((g, k) => { if (g === 'O') { ham.push(k); res.orbs[k] = { h: true }; } if (g === 'S') mill.push(k); });
-  res.gold = mill.filter(() => slr(1000) < M.goldS); if (res.gold.length > 1) res.gold.length = 1; // one golden windmill at most
+  res.gold = mill.filter(() => slr(1000) < M.goldS); if (res.gold.length > 1) res.gold.length = 1; // one golden saw at most
   const w = slotWays(M, grid, 3); res.wins = w.wins; res.lineMult = w.mult; res.scat = mill.length; let mult = w.mult; res.build = [];
   if (mill.length >= 3) { // the wheel first
     const W = { spins: [] }; let gold = res.gold.length > 0; for (let n = 0; n < 2; n++) { const seg = slPick(gold ? M.gwheel : M.wheel); W.spins.push({ gold, seg }); if (seg !== 'up') { W.seg = seg; W.gold = gold; break; } gold = true; }

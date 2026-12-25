@@ -2474,8 +2474,12 @@ function gameLevel(game, variant) {
   if (game === 'slot') return G['slot:' + variant] || 1; return G[game] || 1;
 }
 // What stops a player of `level` sitting at this table: null when they can, else { level, why }.
-function lockOf(level, game, variant, tier) {
-  const g = game === 'poker' ? PROG.pokerLevels[tier | 0] || 1 : gameLevel(game, variant), t = game === 'poker' ? 0 : (PROG.tiers[tier | 0] || PROG.tiers[0]).level, need = Math.max(g, t);
+// keys: locks opened for good with prestige keys ('uth', 'bj:free', 'slot:blow', 'poker', 'tier:1'…)
+function lockOf(level, game, variant, tier, keys) {
+  const K = keys || [], ti = tier | 0, has = id => K.includes(id); let g, t;
+  if (game === 'poker') { const pt = PROG.pokerTier[ti] | 0, L = PROG.pokerLevels[ti] || 1; g = has('poker') ? 1 : PROG.pokerLevels[0]; t = ti < 2 ? 1 : has('tier:' + pt) && pt ? 1 : L; if (t > g) g = t; }
+  else { g = has(game === 'bj' ? 'bj:' + (variant || 'std') : game === 'slot' ? 'slot:' + variant : game) ? 1 : gameLevel(game, variant); t = has('tier:' + ti) ? 1 : (PROG.tiers[ti] || PROG.tiers[0]).level; }
+  const need = Math.max(g, t);
   return (level || 1) >= need ? null : { level: need, why: g >= t ? 'game' : 'stakes' };
 }
 const slotBandOf = bet => { const B = PROG.slotBands; for (let i = B.length - 1; i >= 0; i--) if (bet >= B[i][0] - 1e-9) return i; return 0; };
@@ -2611,8 +2615,11 @@ const ACH = [
   { id: 'slot-jp', cat: 'slot', name: 'Jackpot Jar', desc: 'Win slot jackpots of any size', key: 'slot.jp', steps: [1, 10, 100, 500] },
   { id: 'slot-big', cat: 'slot', name: 'Monster Spin', desc: 'Win this many times your bet on one spin', kind: 'max', key: 'slot.best', steps: [20, 100, 500, 2000] },
   { id: 'slot-all', cat: 'slot', name: 'Grand Tour', desc: 'Play every slot machine on the floor', kind: 'set', key: 'slot.machines', steps: [7], pts: 25 },
+  // The climb (2.8): levels gained over every climb, and prestiges
+  { id: 'climb-lv', cat: 'climb', name: 'One More Level', desc: 'Gain levels, on every climb together', key: 'climb.lv', steps: [50, 250, 1000, 2500] },
+  { id: 'climb-pr', cat: 'climb', name: 'Back to Base Camp', desc: 'Prestige', key: 'climb.pr', steps: [1, 5, 10, 25], top: true },
 ];
-const ACH_CATS = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', tcp: 'Three Card Poker', rou: 'Roulette', bac: 'Baccarat', craps: 'Craps', cards: 'Card tables', slot: 'Slots' };
+const ACH_CATS = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', tcp: 'Three Card Poker', rou: 'Roulette', bac: 'Baccarat', craps: 'Craps', cards: 'Card tables', slot: 'Slots', climb: 'The climb' };
 // Progress of one achievement from a player's tallies: { n, step (reached, -1 none), next, of, done }
 function achProgress(a, T) {
   const v = a.kind === 'set' ? ((T.set && T.set[a.key]) || []).length : a.kind === 'max' ? (T.mx && T.mx[a.key]) || 0 : a.kind === 'streak' ? ((T.sk && T.sk[a.key]) || {}).best || 0 : (T.c && T.c[a.key]) || 0;
@@ -2624,12 +2631,45 @@ const achPts = (a, step) => a.steps.length === 1 ? (a.pts || 25) : ACH_PTS[step]
 // at the level you had when you earned it (so saving claims for later doesn't pay more): XP as a share of that level's cost, and cash in
 // allowances (the challenges' unit; dailies pay 1-2.6, weeklies 5-12). Feats pay by their points (25 or 50).
 const ACH_REWARD = { lvl: [.25, .5, 1, 2], cash: [1, 3, 8, 20], feat: { 25: [.5, 4], 50: [1, 8] } };
-function achReward(a, step, lvl) {
+function achReward(a, step, lvl, pr) {
   lvl = Math.max(1, Math.min(LEVEL_MAX, lvl | 0) || 1);
   const [lk, ck] = a.steps.length === 1 ? (ACH_REWARD.feat[a.pts || 25] || ACH_REWARD.feat[25]) : [ACH_REWARD.lvl[step], ACH_REWARD.cash[step]];
   const cost = xpToReach(Math.min(LEVEL_MAX, lvl + 1)) - xpToReach(lvl) || xpToReach(LEVEL_MAX) - xpToReach(LEVEL_MAX - 1); // a level's XP (the top level uses the one before)
-  return { xp: Math.round(cost * (lk || 0)), cash: tidy(allowance(lvl) * (ck || 0)) };
+  return { xp: Math.round(cost * (lk || 0)), cash: tidy(allowance(a.top ? LEVEL_MAX : lvl, pr) * (ck || 0)) }; // top: always paid at the level-100 rate (prestiges)
 }
+
+/* ---- Prestige (2.8, roadmap phase 4; Danny, Dec 25: "as many times as you can", 25 designed ranks, "rewarding for grinding levels") ----
+   At level 100 a player may prestige: the level goes back to 1 and the locks with it. Money, chips, the Vault, the card, rewards, achievements
+   and friends stay. Every prestige is one more for good: XP and bonus-cash boosts, a key, a cash prize, and a rank whose six rewards open
+   along that climb (levels 1, 20, 40, 60, 80 and 100). After the 25th there is no end: the count, the keys, the prizes and the boosts go on.
+   Ranks: name, title, family (0 metals, 1 gems, 2 elements, 3 sky, 4 legends), colours [main, light, dark]. */
+const PRESTIGE = {
+  xp: 0.25, xpAfter: 0.05,      // +25% XP for each of the first 25, +5% for every one after
+  cash: 0.10, cashAfter: 0.02,  // the same for every cash reward (allowance, login, challenges, milestones, level-ups, achievements)
+  floor: 4,                     // the allowance never pays less than a level (4 × prestige) one, so Prestige 25 always gets the level-100 amount
+  prize: 25e6,                  // cash for prestiging: this × the new prestige number
+  at: { p: 1, t: 20, n: 40, b: 60, g: 80, w: 100 }, // when each piece of a rank's set opens
+  tierKeys: [0, 2, 3, 5],       // keys for a stakes level (in order); a game costs one
+  ranks: [
+    ['Bronze', 'First Ascent', 0, '#d08a50', '#ffd0a0', '#4a2410'], ['Silver', 'Silver Lining', 0, '#b9c4d4', '#ffffff', '#2c3442'], ['Gold', 'Gold Standard', 0, '#f0b83e', '#fff0b0', '#4a3006'], ['Rose Gold', 'Rose Royalty', 0, '#eaa08c', '#ffe4da', '#4a1c18'], ['Platinum', 'Platinum Status', 0, '#a8d0e4', '#f4fcff', '#1a3644'],
+    ['Amethyst', 'Violet Hour', 1, '#9a4cf0', '#e2c4ff', '#250650'], ['Sapphire', 'Blue Chip', 1, '#2f6cff', '#b4d0ff', '#061c56'], ['Emerald', 'Emerald Eyes', 1, '#12b866', '#b0ffd4', '#033a20'], ['Ruby', 'Red Hot', 1, '#f0243c', '#ffb8c0', '#4c0410'], ['Diamond', 'Diamond Hands', 1, '#bfe8ff', '#ffffff', '#1a3a56'],
+    ['Frost', 'Ice in the Veins', 2, '#7ed4ff', '#f0fbff', '#0c3452'], ['Storm', 'Storm Chaser', 2, '#7c9cff', '#e4ecff', '#0e1638'], ['Ember', 'Playing with Fire', 2, '#ff6a1c', '#ffd890', '#3a0e04'], ['Tide', 'High Tide', 2, '#2cd0d0', '#dcfffa', '#033a48'], ['Eclipse', 'Total Eclipse', 2, '#ffa43a', '#ffe8c0', '#1a0608'],
+    ['Comet', 'Shooting Star', 3, '#5cb4ff', '#eaf8ff', '#06183c'], ['Nebula', 'Stardust', 3, '#f05cd8', '#ffd4f4', '#2a0838'], ['Aurora', 'Northern Light', 3, '#3cf0a0', '#d4ffe8', '#042c2c'], ['Solar', 'Solar Flare', 3, '#ffae1c', '#fff4b8', '#4a1000'], ['Galaxy', 'Out of This World', 3, '#a58cff', '#f0e4ff', '#120a34'],
+    ['Champion', 'Grand Champion', 4, '#f0283c', '#ffe08a', '#3c0408'], ['Titan', 'Titan of the Tables', 4, '#ffc24a', '#fff0c0', '#0e0e12'], ['Mythic', 'The Myth', 4, '#ff3c78', '#ffd0a8', '#34041c'], ['Ascendant', 'Above It All', 4, '#ffd98a', '#ffffff', '#5a4420'], ['Immortal', 'The Immortal', 4, '#c8b4ff', '#ffffff', '#0a0614'],
+  ].map(([name, title, fam, c, l, d], i) => ({ n: i + 1, name, title, fam, c, l, d })),
+};
+const PR_MAX = PRESTIGE.ranks.length, prCount = pr => Math.max(0, Math.floor(+pr || 0));
+const prRank = pr => prCount(pr) ? PRESTIGE.ranks[Math.min(prCount(pr), PR_MAX) - 1] : null; // the rank you wear; past the 25th you stay Immortal
+const prXp = pr => 1 + PRESTIGE.xp * Math.min(prCount(pr), PR_MAX) + PRESTIGE.xpAfter * Math.max(0, prCount(pr) - PR_MAX);
+const prCash = pr => 1 + PRESTIGE.cash * Math.min(prCount(pr), PR_MAX) + PRESTIGE.cashAfter * Math.max(0, prCount(pr) - PR_MAX);
+const prPrize = pr => PRESTIGE.prize * prCount(pr);
+// Keys: one per prestige. Each opens a lock for good, whatever your level: a game (one key) or a stakes level (two, three, five; in order).
+const keyCost = id => { const m = /^tier:([123])$/.exec(id); return m ? PRESTIGE.tierKeys[+m[1]] : PROG.games[id] > 1 && !PROG.closed.includes(id.split(':')[0]) ? 1 : 0; };
+const keyList = () => Object.keys(PROG.games).filter(id => keyCost(id)).sort((a, b) => PROG.games[a] - PROG.games[b]).concat(['tier:1', 'tier:2', 'tier:3']);
+function cleanKeys(list, pr) { // known locks only, stakes levels in order, never more than the prestiges paid for
+  const out = []; let left = prCount(pr); for (const id of Array.isArray(list) ? list.slice(0, 60) : []) { const c = keyCost(String(id)); if (!c || c > left || out.includes(id)) continue; const m = /^tier:([23])$/.exec(id); if (m && !out.includes('tier:' + (m[1] - 1))) continue; out.push(id); left -= c; } return out;
+}
+const keysLeft = (list, pr) => prCount(pr) - cleanKeys(list, pr).reduce((t, id) => t + keyCost(id), 0);
 
 // ---- Cosmetics (2.0, roadmap phase 3): things you earn and show off, never an advantage ----
 // how: { lvl } a level, { ach, step } an achievement step (0 Bronze .. 3 Platinum, 0 for a one-time feat), { pts } achievement points.
@@ -2741,6 +2781,10 @@ const COS = {
     { id: 'supernova', name: 'Supernova', r: 4, how: { lvl: 100 } }, { id: 'midas', name: 'Midas rain', r: 4, how: { big: 1e6 } },
   ],
 };
+for (const R of PRESTIGE.ranks) { // each rank's set: how { pr, at } = the prestige it belongs to and the level it opens on that climb
+  const rar = [1, 2, 3, 3, 4][R.fam], add = (k, name) => COS[k].push({ id: 'x' + R.n, name, r: rar, rk: R.n, how: { pr: R.n, at: PRESTIGE.at[k] } });
+  add('p', R.name + ' badge'); add('t', R.title); add('n', R.name); add('b', R.name + ' frame'); add('g', R.name); add('w', R.name + ' burst');
+}
 const COS_DEFAULT = { p: 'none', b: 'none', t: 'new', n: 'classic', g: 'summit', w: 'none' };
 const cosItem = (type, id) => (COS[type] || []).find(x => x.id === id) || null;
 // own = { level, got (achievement id -> step reached), pts }
@@ -2749,9 +2793,9 @@ function cosOwned(it, own) {
 }
 // What a seat may show: known ids only, and nothing above the level the player reports (achievement items are trusted
 // like the level itself until accounts exist). Bots and anyone without a choice get the defaults.
-function cleanCos(c, lvl) {
-  const out = {}; c = c && typeof c === 'object' ? c : {};
-  for (const k of Object.keys(COS)) { const it = cosItem(k, String(c[k] || '')); out[k] = it && !(it.how && it.how.lvl > (lvl || 1)) ? it.id : COS_DEFAULT[k]; }
+function cleanCos(c, lvl, pr) {
+  const out = {}, own = { level: lvl || 1, pr: prCount(pr) }; c = c && typeof c === 'object' ? c : {};
+  for (const k of Object.keys(COS)) { const it = cosItem(k, String(c[k] || '')); out[k] = it && !(it.how && (it.how.lvl || it.how.pr) && !howOK(it.how, own)) ? it.id : COS_DEFAULT[k]; }
   return out;
 }
 // The best level rewards for a level (bots dress by their level)
@@ -2760,12 +2804,14 @@ function cosForLevel(lvl) {
   return out;
 }
 // Cosmetic rewards that open exactly at a level (for the level-up banner and the climb)
-const cosAt = lvl => { const o = []; for (const k of Object.keys(COS)) for (const it of COS[k]) if (it.how && it.how.lvl === lvl) o.push({ type: k, id: it.id, name: it.name }); return o; };
+// (once you've prestiged the ordinary level rewards are already yours, and the levels open that rank's set instead)
+const cosAt = (lvl, pr) => { const o = [], n = prCount(pr); for (const k of Object.keys(COS)) for (const it of COS[k]) if (it.how && (n ? it.how.pr === n && it.how.at === lvl : it.how.lvl === lvl)) o.push({ type: k, id: it.id, name: it.name }); return o; };
 
 // Allowance and comeback cash grow with your level: $250 at level 1, about $1,000 at 15, $2,500 at 25 (x10 every 24 levels),
 // rounded to tidy amounts. Same amount for both.
-function allowance(level) {
-  const L = Math.max(1, Math.min(LEVEL_MAX, level | 0)), raw = PROG.daily * Math.pow(10, (L - 1) / 24);
+// Prestige (pr): never less than a level 4 × pr allowance, and 10% more for every prestige.
+function allowance(level, pr) {
+  const L = Math.max(1, Math.min(LEVEL_MAX, Math.max(level | 0, PRESTIGE.floor * prCount(pr)))), raw = PROG.daily * Math.pow(10, (L - 1) / 24) * prCash(pr);
   const step = raw < 1000 ? 50 : raw < 10000 ? 250 : raw < 100000 ? 2500 : raw < 1e6 ? 25000 : 250000;
   return Math.max(PROG.daily, Math.round(raw / step) * step);
 }
@@ -2777,7 +2823,8 @@ const RARITY = [{ k: 'common', name: 'Common' }, { k: 'rare', name: 'Rare' }, { 
 // { big } biggest profit in one round, { wins } winning rounds, { games } different games played.
 function howOK(h, own) {
   if (!h) return true; own = own || {};
-  if (h.lvl) return (own.level || 1) >= h.lvl;
+  if (h.pr) return (own.pr || 0) > h.pr || ((own.pr || 0) === h.pr && (own.level || 1) >= h.at);
+  if (h.lvl) return (own.pr || 0) > 0 || (own.level || 1) >= h.lvl; // a prestige keeps everything the first climb opened
   if (h.pts) return (own.pts || 0) >= h.pts;
   if (h.ach) { const at = (id, st) => { const g = own.got && own.got[id]; return g != null && g >= (st || 0); }; return at(h.ach, h.step) || !!(h.or && at(h.or[0], h.or[1])); } // or: the same reward earned at a game that has left the floor
   for (const k of ['streak', 'dch', 'wch', 'big', 'wins', 'games']) if (h[k] != null) return (own[k] || 0) >= h[k];
@@ -2797,14 +2844,17 @@ const TROPHIES = [
   { id: 'd10', name: 'Daily Grind', r: 1, how: { dch: 10 } }, { id: 'd100', name: 'Hundred Days', r: 3, how: { dch: 100 } }, { id: 'w10', name: 'Weekly Warrior', r: 2, how: { wch: 10 } }, { id: 'w52', name: 'Season Champion', r: 4, how: { wch: 52 } },
   { id: 'm1', name: 'Millionaire', r: 3, how: { big: 1e6 } }, { id: 'm100', name: 'Midas', r: 4, how: { big: 1e8 } },
   { id: 'p1500', name: 'Collector', r: 2, how: { pts: 1500 } }, { id: 'p4000', name: 'Hall of Fame', r: 3, how: { pts: 4000 } }, { id: 'all', name: 'Grand Tour', r: 2, how: { games: 8 } },
+  { id: 'x1', name: 'First Ascent', r: 2, how: { pr: 1, at: 1 } }, { id: 'x10', name: 'Ten Times Up', r: 3, how: { pr: 10, at: 1 } }, { id: 'x25', name: 'Immortal', r: 4, how: { pr: 25, at: 1 } },
 ];
 // Login streak: a reward every day you come back, growing through each week; day 7 is the big one. Scales with level.
 const LOGIN_DAYS = [1, 1.5, 2, 2.5, 3, 4, 8];
 const tidy = v => { const st = v < 1000 ? 25 : v < 10000 ? 250 : v < 100000 ? 2500 : v < 1e6 ? 25000 : 250000; return Math.max(st, Math.round(v / st) * st); };
-const loginReward = (streak, level) => tidy(allowance(level) * LOGIN_DAYS[(Math.max(1, streak) - 1) % 7]);
+const loginReward = (streak, level, pr) => tidy(allowance(level, pr) * LOGIN_DAYS[(Math.max(1, streak) - 1) % 7]);
 // Milestone levels: a celebration, a cash prize (in allowances at that level) and the rewards that open there.
 const MILESTONES = { 5: 3, 10: 5, 15: 8, 25: 10, 35: 15, 50: 20, 65: 25, 75: 30, 90: 40, 100: 60 };
-const milestoneCash = lvl => MILESTONES[lvl] ? tidy(allowance(lvl) * MILESTONES[lvl]) : 0;
+const milestoneCash = (lvl, pr) => MILESTONES[lvl] ? tidy(allowance(lvl, pr) * MILESTONES[lvl]) : 0; // paid once on every climb
+// Every level pays too (Dec 25): one allowance at the level you just reached.
+const levelCash = (lvl, pr) => tidy(allowance(lvl, pr));
 // ---- Challenges: three daily and three weekly, picked for each player from the games they have unlocked.
 // The higher your level, the bigger the targets and the bigger the cash. Progress comes from the same facts as achievements.
 const CH_T = [
@@ -2832,35 +2882,36 @@ function chOpen(t, lvl) {
   if (t.g === 'slot') return lvl >= (PROG.games['slot:dragon'] || 1); if (t.g === 'bj' || !t.g) return !t.tier || chBand(lvl) > 0;
   return lvl >= (PROG.games[t.g] || 1);
 }
-function chMake(t, slot, kind, lvl) {
+function chMake(t, slot, kind, lvl, pr) {
   const [tx, rx] = CH_DIFF[kind][slot], k = chLevelK(lvl), band = chBand(lvl), T = PROG.tiers[band];
   const rare = t.n <= 2; // rare events (a blackjack, Hold & Spin, a natural) grow more slowly than everyday ones
   let n = t.n * (rare ? Math.pow(tx, .75) : tx) * (t.set ? 1 : rare ? Math.sqrt(k) : k); if (t.xp) n *= T.mult; if (t.cash) n *= T.min;
   if (t.set) n = Math.min(8, Math.max(2, Math.round(t.n + slot + (kind === 'w' ? 2 : 0))));
   else n = t.cash ? tidy(n) : n >= 100 ? Math.round(n / 25) * 25 : Math.max(1, Math.round(n));
   const txt = t.txt.replace(/\{s\}/g, n === 1 ? '' : 's').replace('{n}', n.toLocaleString('en-US')).replace('{$}', '$' + n.toLocaleString('en-US')).replace('{tier}', T.name);
-  return { t: t.id, key: t.key, n, txt, cash: tidy(allowance(lvl) * rx), tier: t.tier ? band : undefined, set: !!t.set, slot };
+  return { t: t.id, key: t.key, n, txt, cash: tidy(allowance(lvl, pr) * rx), tier: t.tier ? band : undefined, set: !!t.set, slot };
 }
 // The challenges for one day (kind 'd', period = day number) or week (kind 'w', period = week number). Same input, same list.
-function challengesFor(pid, kind, period, lvl, rerolls) {
+function challengesFor(pid, kind, period, lvl, rerolls, pr) {
   const rnd = chRng(chHash(`${pid}|${kind}|${period}|${rerolls || 0}`)), open = CH_T.filter(t => chOpen(t, lvl)), out = [], used = new Set();
   for (let slot = 0; slot < 3; slot++) {
     const generic = out.filter(o => !CH_T.find(x => x.id === o.t).g).length, pool = open.filter(t => !used.has(t.id) && !(t.g === '' && generic >= 1));
-    const t = pool[Math.floor(rnd() * pool.length)] || open[0]; used.add(t.id); out.push(chMake(t, slot, kind, lvl));
+    const t = pool[Math.floor(rnd() * pool.length)] || open[0]; used.add(t.id); out.push(chMake(t, slot, kind, lvl, pr));
   }
   return out;
 }
 // Swap one challenge for another the player doesn't have (a reroll)
-function challengeSwap(list, i, pid, kind, period, lvl, nth) {
+function challengeSwap(list, i, pid, kind, period, lvl, nth, pr) {
   const rnd = chRng(chHash(`${pid}|${kind}|${period}|swap${nth}`)), have = new Set(list.map(c => c.t));
   const pool = CH_T.filter(t => chOpen(t, lvl) && !have.has(t.id)); if (!pool.length) return null;
-  return chMake(pool[Math.floor(rnd() * pool.length)], list[i].slot, kind, lvl);
+  return chMake(pool[Math.floor(rnd() * pool.length)], list[i].slot, kind, lvl, pr);
 }
-const chSweep = (kind, lvl) => tidy(allowance(lvl) * (kind === 'w' ? 10 : 2)); // a bonus for finishing all three
+const chSweep = (kind, lvl, pr) => tidy(allowance(lvl, pr) * (kind === 'w' ? 10 : 2)); // a bonus for finishing all three
 
 const Engine = {
   achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts, ACH_REWARD, achReward,
   allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
+  PRESTIGE, PR_MAX, prRank, prXp, prCash, prPrize, keyCost, keyList, cleanKeys, keysLeft, levelCash,
   COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, gameLevel, lockOf, slotBandOf, unlocksAt,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, strikersMatch, blowFeature, PEAK_B, slotLineRtp,

@@ -13,6 +13,7 @@ const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // Mega Millionaire $25,000-$1M and the Presidential Suite from $500,000 with no maximum (E.NO_MAX).
 const LIMITS = {}; for (const g of ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps', 'djw', 'hcf', 'pgp', 'smt']) LIMITS[g] = E.PROG.tiers.map(t => [t.min, t.max]);
 const cleanLvl = v => Math.max(1, Math.min(E.LEVEL_MAX, Math.floor(+v || 1)));
+const cleanPr = v => Math.max(0, Math.min(9999, Math.floor(+v || 0))); // times prestiged
 // A player's public card (what others see when they click your name): achievements and a few totals. Reported by the
 // player's own game and trusted like their level until accounts exist; anything unknown is dropped.
 const ACH_IDS = new Map(E.ACH.map(a => [a.id, a.steps.length - 1])), CARD_GAMES = ['bj', 'uth', 'tcp', 'djw', 'hcf', 'pgp', 'smt', 'rou', 'bac', 'craps', 'poker', 'slot'];
@@ -117,7 +118,7 @@ class Table {
       players: [...this.players.values()].map(p => p.name).slice(0, SEATS) };
   }
   inRound() { return !['idle', 'betting'].includes(this.phase); }
-  playerView(p) { return { pid: p.pid, name: p.name, avatar: p.avatar, lvl: p.lvl || 1, cos: p.cos || E.COS_DEFAULT, chips: money(p.chips), connected: p.connected }; }
+  playerView(p) { return { pid: p.pid, name: p.name, avatar: p.avatar, lvl: p.lvl || 1, pr: p.pr || 0, cos: p.cos || E.COS_DEFAULT, chips: money(p.chips), connected: p.connected }; }
   pendingOf(pid) {
     let t = 0;
     this.bets.forEach((b, i) => { if (b && this.seats[i] === pid) t += this.game === 'bj' ? b : LAYOUT_GAMES.includes(this.game) ? Object.values(b).reduce((x, y) => x + y, 0) : this.game === 'tcp' ? (b.ante || 0) * 2 + (b.pp || 0) + (b.six || 0) : SIDE_KINDS[this.game] ? SIDE_KINDS[this.game].reduce((x, k) => x + (b[k] || 0), (b.ante || 0) * ANTE_X[this.game]) : b.ante * 2 + (b.trips || 0); });
@@ -184,7 +185,7 @@ class Table {
     buyIn = money(+buyIn || 0);
     if (!(buyIn >= 0) || buyIn > 1e9) return { err: 'Bad buy-in amount.' }; // you may sit with no chips and buy in at the table
     const free = this.freeSeat(); if (free < 0) return { err: 'That table is full.' };
-    const p = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), cos: E.cleanCos(info.cos, cleanLvl(info.lvl)), chips: buyIn, connected: true, leaving: false, discoAt: 0 };
+    const p = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), pr: cleanPr(info.pr), cos: E.cleanCos(info.cos, cleanLvl(info.lvl), cleanPr(info.pr)), chips: buyIn, connected: true, leaving: false, discoAt: 0 };
     this.players.set(pid, p); this.seats[free] = pid; this.emptySince = 0;
     this.broadcast([{ t: 'player', p: this.playerView(p) }, { t: 'seat', seat: free, pid }]);
     return { ok: true, snap: this.snapshot(pid) };
@@ -704,7 +705,7 @@ class PokerTable {
   }
   inRound() { return !!(this.hand && !this.hand.done); }
   stackOf(i) { const s = this.seats[i]; if (!s) return 0; const hp = this.hand && !this.hand.done && this.hand.p[i] && this.hand.p[i].id === s.pid ? this.hand.p[i] : null; return hp ? hp.stack : s.stack; }
-  seatView(i) { const s = this.seats[i]; return s && { seat: i, pid: s.pid, name: s.name, avatar: s.avatar, lvl: s.bot ? Math.min(E.LEVEL_MAX, botLvl(s.bot, this.tierIdx)) : s.lvl || 1, cos: s.bot ? E.cosForLevel(Math.min(E.LEVEL_MAX, botLvl(s.bot, this.tierIdx))) : s.cos || E.COS_DEFAULT, stack: dl(this.stackOf(i)), bot: !!s.bot, connected: s.connected, sitout: !!s.sitout, post: !!s.mustPost, rebuy: dl(s.pendingRebuy || 0) }; }
+  seatView(i) { const s = this.seats[i]; return s && { seat: i, pid: s.pid, name: s.name, avatar: s.avatar, lvl: s.bot ? Math.min(E.LEVEL_MAX, botLvl(s.bot, this.tierIdx)) : s.lvl || 1, pr: s.bot ? 0 : s.pr || 0, cos: s.bot ? E.cosForLevel(Math.min(E.LEVEL_MAX, botLvl(s.bot, this.tierIdx))) : s.cos || E.COS_DEFAULT, stack: dl(this.stackOf(i)), bot: !!s.bot, connected: s.connected, sitout: !!s.sitout, post: !!s.mustPost, rebuy: dl(s.pendingRebuy || 0) }; }
   handView(pid) {
     const H = this.hand; if (!H) return null; const mine = this.seats.findIndex(s => s && s.pid === pid);
     const bets = H.p.map(p => p ? dl(p.bet) : 0), total = H.p.reduce((a, p) => a + (p ? p.total : 0), 0), cur = H.p.reduce((a, p) => a + (p ? p.bet : 0), 0);
@@ -733,7 +734,7 @@ class PokerTable {
     if (!(buyIn === 0 || (buyIn >= T.min - 1e-9 && buyIn <= T.max + 1e-9))) return { err: `The buy-in at this table is $${T.min.toLocaleString('en-US')} to $${T.max.toLocaleString('en-US')}.` }; // 0: sit first, buy in at the table
     const free = this.freeSeats(); if (!free.length) return { err: 'That table is full.' };
     const want = info.seat != null && free.includes(info.seat) ? info.seat : free[this.rnd(free.length)];
-    const s = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), cos: E.cleanCos(info.cos, cleanLvl(info.lvl)), bot: null, stack: ct(buyIn), seat: want, connected: true, sitout: !buyIn, mustPost: this.handN > 0, timeouts: 0, sitHands: 0, pendingRebuy: 0, discoAt: 0 };
+    const s = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), pr: cleanPr(info.pr), cos: E.cleanCos(info.cos, cleanLvl(info.lvl), cleanPr(info.pr)), bot: null, stack: ct(buyIn), seat: want, connected: true, sitout: !buyIn, mustPost: this.handN > 0, timeouts: 0, sitHands: 0, pendingRebuy: 0, discoAt: 0 };
     this.seats[want] = s; this.players.set(pid, s); this.emptySince = 0;
     this.broadcast([{ t: 'seat', seat: want, p: this.seatView(want) }]);
     if (!this.started) { this.started = true; this.fill(true); } else this.fill(false);
@@ -969,7 +970,7 @@ class Lobby {
     if (known && known !== secret) return { err: 'That player id belongs to someone else.' };
     this.secrets.set(pid, secret);
     const prev = this.conns.get(pid); if (prev && prev.send !== send) prev.send({ t: 'kicked', msg: 'You connected from another window.' });
-    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl), cos: E.cleanCos(m.cos, cleanLvl(m.lvl)), card: cleanCard(m.card), friends: prev ? prev.friends : null, doing: null });
+    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl), pr: cleanPr(m.pr), keys: E.cleanKeys(m.keys, cleanPr(m.pr)), cos: E.cleanCos(m.cos, cleanLvl(m.lvl), cleanPr(m.pr)), card: cleanCard(m.card), friends: prev ? prev.friends : null, doing: null });
     const refund = this.refunds.get(pid) || 0; this.refunds.delete(pid);
     const tid = this.where.get(pid); const t = tid && this.tables.get(tid);
     send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, jp: this.jpView(), hot: this.hot }); send(this.slView());
@@ -1016,19 +1017,19 @@ class Lobby {
         return reply({ t: 'adminAuth', ok });
       }
       case 'adm': if (!c.admin) return err('Not allowed.'); return reply(Object.assign({ t: 'adm', re: m.op }, this.adminCmd(pid, m)));
-      case 'profile': { c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); if (m.lvl != null) c.lvl = cleanLvl(m.lvl); if (m.cos) c.cos = E.cleanCos(m.cos, c.lvl); if (m.card) c.card = cleanCard(m.card);
+      case 'profile': { c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); if (m.lvl != null) c.lvl = cleanLvl(m.lvl); if (m.pr != null) { c.pr = cleanPr(m.pr); c.keys = E.cleanKeys(m.keys, c.pr); } if (m.cos) c.cos = E.cleanCos(m.cos, c.lvl, c.pr); if (m.card) c.card = cleanCard(m.card);
         const p = cur && cur.players.get(pid), cosNew = p && m.cos && JSON.stringify(p.cos) !== JSON.stringify(c.cos);
-        if (p && ((m.lvl != null && p.lvl !== c.lvl) || cosNew)) { p.lvl = c.lvl; if (m.cos) p.cos = c.cos; cur.broadcast(cur.game === 'poker' ? [{ t: 'seat', seat: p.seat, p: cur.seatView(p.seat) }] : [{ t: 'player', p: cur.playerView(p) }]); }
+        if (p && ((m.lvl != null && p.lvl !== c.lvl) || (p.pr || 0) !== (c.pr || 0) || cosNew)) { p.lvl = c.lvl; p.pr = c.pr || 0; if (m.cos) p.cos = c.cos; cur.broadcast(cur.game === 'poker' ? [{ t: 'seat', seat: p.seat, p: cur.seatView(p.seat) }] : [{ t: 'player', p: cur.playerView(p) }]); }
         this.frPush(pid); return; }
       case 'fr': return this.frMsg(pid, c, m);
       case 'emote': { // a reaction over your name plate, seen by everyone at your table
-        const it = E.EMOTES.find(x => x.id === m.e), now = this.clock.now(); if (!it || !cur || (it.how && it.how.lvl > c.lvl)) return;
+        const it = E.EMOTES.find(x => x.id === m.e), now = this.clock.now(); if (!it || !cur || (it.how && it.how.lvl > c.lvl && !c.pr)) return;
         if (c.emoteAt != null && now - c.emoteAt < 1200) return; c.emoteAt = now;
         const to = cur.game === 'poker' ? cur.humans().filter(x => x.connected).map(x => x.pid) : [...cur.players.values()].filter(x => x.connected).map(x => x.pid);
         for (const q of to) this.send(q, { t: 'emote', pid, e: it.id }); return; }
       case 'pcard': { // another player's public card: someone at your table, a friend, or yourself
         const q = String(m.pid || ''), qc = this.conns.get(q), sameT = cur && this.where.get(q) === cur.id;
-        if (qc && (q === pid || sameT || this.mutual(pid, q))) return reply({ t: 'pcard', pid: q, name: qc.name, avatar: qc.avatar, lvl: qc.lvl, cos: qc.cos, card: qc.card, code: friendCode(q), friend: this.mutual(pid, q) });
+        if (qc && (q === pid || sameT || this.mutual(pid, q))) return reply({ t: 'pcard', pid: q, name: qc.name, avatar: qc.avatar, lvl: qc.lvl, pr: qc.pr || 0, cos: qc.cos, card: qc.card, code: friendCode(q), friend: this.mutual(pid, q) });
         const bs = cur && cur.game === 'poker' && cur.seats.findIndex(x => x && x.bot && x.pid === q);
         if (bs != null && bs >= 0) { const v = cur.seatView(bs); return reply({ t: 'pcard', pid: q, bot: true, name: v.name, avatar: v.avatar, lvl: v.lvl, cos: v.cos }); }
         return reply({ t: 'pcard', pid: q, gone: true }); }
@@ -1038,16 +1039,16 @@ class Lobby {
         if (m.t === 'create') {
           if (m.game === 'poker' && m.solo) return err('Poker tables are online: connect to the casino to play.');
           if (E.PROG.closed.includes(m.game)) return err('That game is closed for now.');
-          const lk = E.lockOf(c.lvl, m.game, m.rules && m.rules.variant, m.limitIdx | 0); if (lk) return err(`Reach level ${lk.level} to open this table.`);
+          const lk = E.lockOf(c.lvl, m.game, m.rules && m.rules.variant, m.limitIdx | 0, c.keys); if (lk) return err(`Reach level ${lk.level} to open this table.`);
           t = this.makeTable({ game: m.game, name: m.name, isPublic: !!m.isPublic, limitIdx: m.limitIdx | 0, rules: m.rules, solo: !!(this.opts.allowSolo && m.solo) });
           if (!t) return err('The casino is full right now. Try again soon.');
         } else {
           const id = m.code ? this.byCode.get(String(m.code).toUpperCase().replace(/[^A-Z0-9]/g, '')) : m.id;
           t = this.tables.get(id);
           if (!t || t.solo || (!t.isPublic && !m.code)) return err(m.code ? 'No table has that code.' : 'That table has closed.');
-          const lk = t.players.has(pid) ? null : E.lockOf(c.lvl, t.game, t.rules && t.rules.variant, t.game === 'poker' ? t.tierIdx : t.limitIdx); if (lk) return err(`Reach level ${lk.level} to join this table.`);
+          const lk = t.players.has(pid) ? null : E.lockOf(c.lvl, t.game, t.rules && t.rules.variant, t.game === 'poker' ? t.tierIdx : t.limitIdx, c.keys); if (lk) return err(`Reach level ${lk.level} to join this table.`);
         }
-        const r = t.join({ pid, name: c.name, avatar: c.avatar, lvl: c.lvl, cos: c.cos, seat: m.seat == null ? null : m.seat | 0 }, m.buyIn);
+        const r = t.join({ pid, name: c.name, avatar: c.avatar, lvl: c.lvl, pr: c.pr, cos: c.cos, seat: m.seat == null ? null : m.seat | 0 }, m.buyIn);
         if (r.err) { if (!t.players.size && m.t === 'create') this.drop(t); return err(r.err); }
         this.where.set(pid, t.id); this.frPush(pid); return reply({ t: 'joined', snap: r.snap });
       }
@@ -1072,7 +1073,7 @@ class Lobby {
   // each other (online, where they are, their table's join code) when both lists hold the other. Requests and invites
   // only reach players who are online; nothing is kept on disk.
   mutual(a, b) { const A = this.conns.get(a), B = this.conns.get(b); return !!(A && B && A.friends && B.friends && A.friends.has(b) && B.friends.has(a)); }
-  frInfo(pid) { const c = this.conns.get(pid); return c ? { pid, code: friendCode(pid), name: c.name, avatar: c.avatar, lvl: c.lvl, cos: c.cos } : null; }
+  frInfo(pid) { const c = this.conns.get(pid); return c ? { pid, code: friendCode(pid), name: c.name, avatar: c.avatar, lvl: c.lvl, pr: c.pr || 0, cos: c.cos } : null; }
   tableInfo(t) { return Object.assign({}, t.summary(), { code: t.code, players: undefined }); }
   frView(pid, viewer) {
     if (!this.mutual(pid, viewer)) return { pid, on: false };

@@ -30,6 +30,7 @@ async def main():
             n = await g.locator('.tile').count(); cats = await g.eval_on_selector_all('.cat', 'e=>e.map(x=>x.dataset.cat)'); ok(n == 20, f'{name}: twenty games on the floor ({n})')
             for k in cats: # every page of the floor: whole tiles, nothing cut off
                 await g.locator(f'[data-cat="{k}"]').click(); await g.wait_for_timeout(900)
+                await g.evaluate("async()=>{const e=document.querySelector('.mp-pages');if(!e)return;let a=-1,n=0;for(let i=0;i<60&&n<4;i++){await new Promise(r=>setTimeout(r,60));n=e.scrollLeft===a?n+1:0;a=e.scrollLeft}}") # the swipe has come to rest
                 r = await g.evaluate(CHECK, f'[data-page="{k}"] .tile,.mode,.cat,.sm-nav>button,.mp-top .sm-jp'); ok(r.isdigit(), f'{name}: {k} games ({r})')
                 cut = await g.evaluate("k=>[...document.querySelectorAll(`[data-page='${k}'] .tile`)].filter(t=>{const T=t.getBoundingClientRect(),i=t.querySelector('.sm-im').getBoundingClientRect(),x=t.querySelector('.sm-tx').getBoundingClientRect();return x.bottom>T.bottom+1||x.right>T.right+1||i.height<44||t.querySelector('.sm-tx').scrollWidth>x.width+2}).map(t=>t.innerText)", k); ok(not cut, f'{name}: {k}: every name and picture fits ({cut})')
             await g.locator(f'[data-cat="{cats[0]}"]').click(); await g.wait_for_timeout(700); await g.locator('[data-play="bj:ddm"]').click(); await g.wait_for_timeout(500)

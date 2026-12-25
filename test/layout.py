@@ -9,11 +9,11 @@ fails = 0; ONLY = [a for a in sys.argv[1:] if a in ('bj', 'uth', 'tcp', 'djw', '
 def ok(c, m):
     global fails; fails += (not c); print(('PASS ' if c else 'FAIL ') + m)
 
-CHECK = r"""(n) => {
+CHECK = r"""([n, rk]) => {
   const g = window.__casino.game, real = g.seats.slice(), me = g.me, mine = real.indexOf(me), CW = window.__casino.CW, CH = window.__casino.CH;
   const near = mine < 4 ? mine + 1 : mine - 1, NAMES = ['Hollywood Hank', 'Nightshift Nora', 'Wilhelmina W', 'Old Man Pete', 'Big Slick Sam'];
   const seats = n === 2 ? [0, 1, 2, 3, 4].map(i => i === mine ? me : i === near ? 'other' + i : null) : n === 1 ? [0, 1, 2, 3, 4].map(i => i === mine ? me : null) : [0, 1, 2, 3, 4].map(i => i === mine ? me : 'other' + i);
-  seats.forEach((p, i) => { if (p && p !== me) g.players.set(p, { pid: p, name: NAMES[i], avatar: { c: i, i }, chips: 1234567.5, lvl: 88, connected: true, cos: { b: 'none', t: 'none', n: 'classic' } }); });
+  seats.forEach((p, i) => { if (p && p !== me) g.players.set(p, { pid: p, name: NAMES[i], avatar: { c: i, i }, chips: 1234567.5, lvl: 88, connected: true, cos: rk ? { b: 'x' + (rk + i), t: 'x23', n: 'x' + (rk + i), p: 'x' + (rk + i) } : { b: 'none', t: 'none', n: 'classic' }, pr: rk ? rk + i : 0 }); });
   const mp = g.players.get(me), was = mp && mp.name; if (mp) mp.name = 'Wilhelmina Q';
   g.seats = seats; g._nSeated = null; g._box = {}; g.relayout(); window.__casino.S.fit(); g.relayout(); g.renderSeats();
   const st = document.querySelector('#stage'), sr = st.getBoundingClientRect(), sc = window.__casino.S.scale;
@@ -21,6 +21,7 @@ CHECK = r"""(n) => {
     if (!r.width || !r.height) return null; return { x: (r.left - sr.left) / sc, y: (r.top - sr.top) / sc, w: r.width / sc, h: r.height / sc }; };
   const used = [0, 1, 2, 3, 4].filter(i => seats[i]);
   const statics = {}; for (const i of used) statics[i] = g.seatEls(i).map(e => ({ r: R(e), what: (e.className || '').toString().split(' ').slice(0, 2).join('.') })).filter(o => o.r);
+  if (rk) for (const i of used) for (const e of new Set(g.seatEls(i).flatMap(e => [...e.querySelectorAll('.rkr')]))) { const r = R(e); if (r) statics[i].push({ r: { x: r.x + r.w * .1, y: r.y + r.h * .1, w: r.w * .8, h: r.h * .8 }, what: 'prestige frame' }); } // the frames reach outside the picture
   const cards = {};
   const us0 = g.us; if (g.game === 'pgp') g.us = [0, 1, 2, 3, 4].map(i => (us0 && us0[i]) || { ord: [0, 1, 2, 3, 4, 5, 6], hole: [], vals: [] }); // the wider look of a hand that is already set
   for (const i of used) {
@@ -59,10 +60,10 @@ async def main():
                 await pg.evaluate(f"openSetup({{game:'{game}', variant:'{var or ''}', mode:'solo'}})"); await pg.wait_for_timeout(300)
                 await pg.evaluate("document.querySelector('#su-sit').click()"); await pg.wait_for_timeout(1200)
                 if await pg.locator('#bc-amt').count(): await pg.fill('#bc-amt', '500'); await pg.click('#bc-go'); await pg.wait_for_timeout(900)
-                for n in (1, 2, 5):
-                    bad = await pg.evaluate(CHECK, n); size = await pg.evaluate('window.__size')
-                    ok(not bad, f"{name} {game}{'/' + var if var else ''}, {n} player{'s' if n > 1 else ''}: nothing touches{f', your cards {size} px wide' if size else ''}" + ('' if not bad else ': ' + '; '.join(bad[:6]) + (f' (+{len(bad) - 6})' if len(bad) > 6 else '')))
-                if SHOTS and var in (None, 'std'): await pg.evaluate('window.__keep = 1'); await pg.evaluate(CHECK, 5); await pg.wait_for_timeout(300); await pg.screenshot(path=f"{SHOTS}/{name.replace(' ', '-')}-{game}.png")
+                for n, rk in ((1, 0), (2, 0), (5, 0), (5, 1), (5, 21)): # the last two: a full table wearing prestige sets
+                    bad = await pg.evaluate(CHECK, [n, rk]); size = await pg.evaluate('window.__size')
+                    ok(not bad, f"{name} {game}{'/' + var if var else ''}, {n} player{'s' if n > 1 else ''}{' in prestige sets' if rk else ''}: nothing touches{f', your cards {size} px wide' if size else ''}" + ('' if not bad else ': ' + '; '.join(bad[:6]) + (f' (+{len(bad) - 6})' if len(bad) > 6 else '')))
+                if SHOTS and var in (None, 'std'): await pg.evaluate('window.__keep = 1'); await pg.evaluate(CHECK, [5, 21]); await pg.wait_for_timeout(300); await pg.screenshot(path=f"{SHOTS}/{name.replace(' ', '-')}-{game}.png")
                 if errs: ok(False, 'page errors: ' + '; '.join(errs[:2]))
                 await pg.close()
         await b.close()

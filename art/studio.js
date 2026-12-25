@@ -3,6 +3,7 @@
 import { buildWolf, buildPig, tint, skin, melt, cut, limb, egg, ball, ring } from './clay.js';
 import { eastScenes } from './east.js';
 import { wildScenes } from './wild.js';
+import { rankScenes } from './ranks.js';
 import { buildDragon, buildLion, buildBison, buildArmadillo } from './creatures.js';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -985,6 +986,7 @@ Object.assign(SCENES, {
       const ink = B.rim; g.save(); g.translate(256, 262); g.shadowColor = 'rgba(0,0,0,.75)'; g.shadowBlur = 10; g.shadowOffsetY = 6; g.fillStyle = ink; g.strokeStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
       const txt = (t, size, font = 'Cinzel, Georgia, serif') => { g.font = `700 ${size}px ${font}`; g.fillText(t, 0, 8); };
       if (emblem === 'bj') txt('21', 190); else if (emblem === 'uth') txt('\u2660', 230, 'DejaVu Sans, serif'); else if (emblem === 'tcp') txt('\u2666', 230, 'DejaVu Sans, serif'); else if (emblem === 'bac') txt('9', 230); else if (emblem === 'cards') txt('\u2663', 230, 'DejaVu Sans, serif'); else if (emblem === 'slot') txt('7', 236);
+      else if (emblem === 'climb') { g.lineJoin = 'round'; g.beginPath(); g.moveTo(-140, 100); g.lineTo(-42, -52); g.lineTo(-6, 2); g.lineTo(44, -104); g.lineTo(146, 100); g.closePath(); g.fill(); g.shadowColor = 'transparent'; g.fillStyle = B.face; g.beginPath(); g.moveTo(44, -62); g.lineTo(16, -4); g.lineTo(36, 14); g.lineTo(52, -8); g.lineTo(72, 16); g.lineTo(86, 22); g.closePath(); g.fill(); }
       else if (emblem === 'rou') { g.lineWidth = 22; g.beginPath(); g.arc(0, 0, 120, 0, Math.PI * 2); g.stroke(); g.lineWidth = 12; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(Math.cos(a) * 30, Math.sin(a) * 30); g.lineTo(Math.cos(a) * 112, Math.sin(a) * 112); g.stroke(); } g.beginPath(); g.arc(0, 0, 34, 0, Math.PI * 2); g.fill(); }
       else if (emblem === 'craps') { const r = 26; g.lineWidth = 18; g.beginPath(); g.roundRect(-120, -120, 240, 240, 36); g.stroke(); for (const [x, y] of [[-62, -62], [62, -62], [0, 0], [-62, 62], [62, 62]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); } }
       else txt(emblem.slice(0, 2).toUpperCase(), 170);
@@ -1825,4 +1827,6 @@ window.studioReady = true;
 // ---- Jade Dragon and Firecracker Festival (2.5): east.js, creatures.js ----
 Object.assign(SCENES, eastScenes({ loadSla, cv, tex, fbm, ridged, lamp, softbox, pathTrace, finish, stage, pkStudio, pkKit, iconMesh, textMesh, banner, bbNormal, setRng: v => { rng = v; }, rnd, PT_MODE }));
 // ---- Thunder Plains and Black Gold Gusher (2.6): wild.js, creatures.js ----
+// ---- Prestige (2.8): ranks.js ----
+Object.assign(SCENES, rankScenes({ loadSla, cv, tex, stage, hdri, iconMesh, heightNormal, gemMat, softbox, pathTrace, PT_MODE }));
 Object.assign(SCENES, wildScenes({ loadSla, cv, tex, fbm, ridged, lamp, softbox, pathTrace, finish, stage, pkStudio, pkKit, iconMesh, textMesh, banner, bbFace, bbBox, bbWood, setRng: v => { rng = v; }, rnd, PT_MODE }));

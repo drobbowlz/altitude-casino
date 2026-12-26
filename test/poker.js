@@ -87,15 +87,15 @@ function human(pid, name) {
   humans[pid] = me; return me;
 }
 const a = human('dannyplayer1', 'Danny'), b = human('mayaplayer22', 'Maya');
-L.handle(a.pid, { t: 'create', game: 'poker', name: 'Test table', isPublic: true, limitIdx: 1, rules: { bots: 5 }, buyIn: 1000 });
+L.handle(a.pid, { t: 'create', game: 'poker', name: 'Test table', isPublic: true, limitIdx: 1, rules: { bots: 5 }, buyIn: 1000, worth: 5000 });
 const T = [...L.tables.values()][0]; ok(T && T.game === 'poker' && T.rules.bb === 10, 'a $5/$10 poker table opens on the server');
 { const z = human('zoeplayer001', 'Zoe'); L.handle(z.pid, { t: 'create', game: 'poker', solo: true, buyIn: 500 }); ok(z.inbox.some(m => m.t === 'error' && /online/.test(m.msg)), 'a poker table can\'t be opened offline'); }
-L.handle(b.pid, { t: 'join', id: T.id, buyIn: 1500 });
+L.handle(b.pid, { t: 'join', id: T.id, buyIn: 1500, worth: 5000 });
 run(60000); ok(T.botsSeated() === 5 && T.seats.filter(Boolean).length === 7, `five bots fill seats within a minute (${T.botsSeated()} bots, ${T.seats.filter(Boolean).length} seated)`);
 ok(T.handN >= 1, `hands are being played (${T.handN} in the first minute, while the bots sit down)`);
-const c = human('third0player', 'Theo'); L.handle(c.pid, { t: 'join', id: T.id, buyIn: 800 }); run(2000);
+const c = human('third0player', 'Theo'); L.handle(c.pid, { t: 'join', id: T.id, buyIn: 800, worth: 5000 }); run(2000);
 ok(T.seats.filter(Boolean).length === 8 && T.botsSeated() <= 5, 'a third player still finds a seat; the table is full at eight');
-ok(L.handle('nobody00001', { t: 'join', id: T.id, buyIn: 800 }) === undefined, 'a ninth is turned away (no crash)');
+ok(L.handle('nobody00001', { t: 'join', id: T.id, buyIn: 800, worth: 5000 }) === undefined, 'a ninth is turned away (no crash)');
 let botMax = 0, seenBots = new Set(), handsBefore = T.handN;
 const target = +process.argv[2] || 3000; let lastN = T.handN, steps = 0;
 while (T.handN < handsBefore + target && steps++ < 200000) {
@@ -112,18 +112,18 @@ ok(T.hist.length && T.hist[0].winners.length, 'every hand goes into the hand his
 let probs = 0; for (const h of T.hist) { const net = h.players.reduce((s, p) => s + p.net, 0); if (Math.abs(net + h.rake) > .001) probs++; }
 ok(probs === 0, 'in every recent hand the winnings equal the losses minus the rake, to the cent');
 // a player times out: checks if they can, folds otherwise, and is sat out
-if (!T.players.has(a.pid)) { L.handle(a.pid, { t: 'join', id: T.id, buyIn: 1000 }); run(2000); }
+if (!T.players.has(a.pid)) { L.handle(a.pid, { t: 'join', id: T.id, buyIn: 1000, worth: 5000 }); run(2000); }
 if (T.players.get(a.pid).stack <= 0) L.handle(a.pid, { t: 'act', a: 'rebuy', amount: 1000 }); L.handle(a.pid, { t: 'act', a: 'sitout', on: false }); run(1000);
 a.auto = false; run(300000); const sa = T.players.get(a.pid); ok(sa && sa.sitout, 'a player who stops acting is sat out after timing out');
 ok(T.handN > 0 && !T.inRound() || T.inRound(), 'the game goes on without them');
 // leaving in the middle of a hand folds you and pays your stack back
-if (!T.players.has(b.pid)) { L.handle(b.pid, { t: 'join', id: T.id, buyIn: 1000 }); run(2000); }
+if (!T.players.has(b.pid)) { L.handle(b.pid, { t: 'join', id: T.id, buyIn: 1000, worth: 5000 }); run(2000); }
 if (T.players.get(b.pid).stack < 300) L.handle(b.pid, { t: 'act', a: 'rebuy', amount: 600 }); L.handle(b.pid, { t: 'act', a: 'sitout', on: false }); run(30000);
 let tries = 0; while (!(T.inRound() && T.hand.p[T.players.get(b.pid).seat] && !T.hand.p[T.players.get(b.pid).seat].folded && T.hand.street >= 1) && tries++ < 1200) run(500); b.auto = false; // keep playing until b is in a hand past the flop
 const sb0 = T.stackOf(T.players.get(b.pid).seat); L.handle(b.pid, { t: 'leave' }); run(100);
 ok(b.left === sb0 / 100 && b.left > 0 && !T.players.has(b.pid), `leaving mid-hand folds and pays back the stack behind ($${b.left})`);
 // a disconnected player comes back to their seat
-if (!T.players.has(c.pid)) { L.handle(c.pid, { t: 'join', id: T.id, buyIn: 800 }); run(3000); }
+if (!T.players.has(c.pid)) { L.handle(c.pid, { t: 'join', id: T.id, buyIn: 800, worth: 5000 }); run(3000); }
 L.disconnect(c.pid, null); run(3000); const back = []; L.hello({ lvl: 100, pid: c.pid, secret: 'x'.repeat(20), name: 'Theo' }, m => back.push(m)); run(10);
 ok(back.some(m => m.t === 'joined' && m.snap.table.game === 'poker' && m.snap.seats.some(s => s && s.pid === c.pid)), 'a player who drops out gets their seat back when they reconnect');
 const snap = back.find(m => m.t === 'joined').snap; ok(!snap.hand || snap.hand.hole === null || T.hand.p[T.players.get(c.pid).seat], 'the snapshot holds only their own cards');

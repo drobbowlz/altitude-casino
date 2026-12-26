@@ -19,8 +19,8 @@ async def main():
         await pg.evaluate("(()=>{const C=__casino; C.Prog.set(C.E ? 0 : 0)})()")
         need=await pg.evaluate("__casino.Prog.info().need")
         await pg.evaluate(f"__casino.Prog.set({need}-1)")
-        await pg.evaluate("openSetup({game:'bj',mode:'solo'})"); await pg.wait_for_timeout(600)
-        await pg.click('#su-sit'); await pg.wait_for_timeout(1800)
+        await pg.evaluate("__casino.sit('bj')")
+        await pg.wait_for_timeout(1800)
         if await pg.query_selector('#bc-go'): await pg.click('#bc-go'); await pg.wait_for_timeout(1500)
         v="__casino.Net.view"
         for r in range(25):

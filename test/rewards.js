@@ -23,21 +23,23 @@ let unl = true; for (let d = 0; d < 300; d++) for (const c of E.challengesFor('p
 ok(unl, 'a level-1 player only gets blackjack or general challenges (300 days checked)');
 let grows = true, cash = true;
 for (let d = 0; d < 200; d++) { const lo = E.challengesFor('pgrow' + d + 'zzzz', 'w', 3000 + d, 20, 0), hi = E.challengesFor('pgrow' + d + 'zzzz', 'w', 3000 + d, 80, 0);
-  for (let i = 0; i < 3; i++) { if (lo[i].t === hi[i].t && !lo[i].set && hi[i].n < lo[i].n) grows = false; if (!(hi[i].cash > lo[i].cash)) cash = false; } }
+  for (let i = 0; i < 3; i++) { if (lo[i].t === hi[i].t && !lo[i].set && hi[i].n < lo[i].n) grows = false; for (let s = 1; s < E.STAGES; s++) if (!(E.chCash(lo[i], s) > E.chCash(lo[i], s - 1))) cash = false; } }
 ok(grows, 'the same challenge has a bigger target at a higher level');
-ok(cash, 'higher levels always pay more cash');
+ok(cash, 'the same challenge always pays more at a bigger stage');
+{ let bad = null; for (let d = 0; d < 400; d++) for (let s = 0; s < E.STAGES; s++) for (const c of E.challengesFor('pstage' + d + 'zzzz', d % 2 ? 'w' : 'd', 3000 + d, 80, 0, s)) if (c.tier != null && c.tier > Math.max(1, s)) bad = [d, s, c.txt, c.tier]; ok(!bad, 'no challenge asks for a stage the player has no money for' + (bad ? ' ' + JSON.stringify(bad) : '')); }
 const w1 = E.challengesFor('pq1qqqqqqq', 'w', 2900, 40, 0), d1 = E.challengesFor('pq1qqqqqqq', 'd', 20300, 40, 0);
-ok(w1.every((c, i) => c.cash > d1[i].cash), 'weekly challenges pay more than daily ones');
+ok(w1.every((c, i) => E.chCash(c, 3) > E.chCash(d1[i], 3)), 'weekly challenges pay more than daily ones');
 ok(a.every(c => !/\{|\}/.test(c.txt) && c.n >= 1), 'challenge text is filled in and targets are at least 1');
 const sw = E.challengeSwap(a, 1, 'ptestplayer1', 'd', 20500, 30, 1);
 ok(sw && !a.some(c => c.t === sw.t) && sw.slot === a[1].slot, 'a swap gives a challenge you don’t already have, at the same difficulty');
 
 // --- login streak and milestones
-const lr = [1, 2, 3, 4, 5, 6, 7].map(d => E.loginReward(d, 20));
+const lr = [1, 2, 3, 4, 5, 6, 7].map(d => E.loginReward(d, 2));
 ok(lr.every((v, i) => !i || v >= lr[i - 1]) && lr[6] >= lr[0] * 6, `login rewards grow through the week (${lr.join(', ')})`);
-ok(E.loginReward(8, 20) === E.loginReward(1, 20), 'the week starts again on day 8');
-ok(E.loginReward(1, 80) > E.loginReward(1, 20), 'login rewards grow with level');
-const ms = Object.keys(E.MILESTONES).map(Number); ok(ms.every((l, i) => !i || E.milestoneCash(l) > E.milestoneCash(ms[i - 1])) && E.milestoneCash(11) === 0, 'milestone prizes grow and only milestone levels pay');
+ok(E.loginReward(8, 2) === E.loginReward(1, 2), 'the week starts again on day 8');
+ok(E.loginReward(1, 5) > E.loginReward(1, 2) && E.allowance(5) > E.allowance(2) && E.comeback(5) > E.comeback(2), 'login rewards, the allowance and comeback cash go by the highest stage you’ve had the money for');
+const ms = Object.keys(E.MILESTONES).map(Number); ok(ms.every((l, i) => !i || E.milestoneCash(l, 3) > E.milestoneCash(ms[i - 1], 3)) && E.milestoneCash(11, 3) === 0 && E.milestoneCash(50, 6) > E.milestoneCash(50, 3), 'milestone prizes grow, pay by the stage, and only milestone levels pay');
+ok(Array.from({ length: 98 }, (_, i) => i + 2).every(l => E.levelCash(l + 1, 4) >= E.levelCash(l, 4)) && E.levelCash(40, 4, true) > E.levelCash(40, 4), 'every level-up pays at least as much as the last, and more on the slots');
 
 // --- the server: emotes and player cards
 const clock = { t: 0, now() { return this.t; }, set: () => 0, clear: () => {} };
@@ -57,14 +59,13 @@ ok(pc && pc.name === 'Danny' && pc.card && pc.card.pts === 500 && pc.card.got['b
 ok(pc.card.got.fake === undefined && pc.card.pins.length === 1, 'unknown achievements are dropped from a card');
 L.handle(C, { t: 'pcard', pid: A }); ok(box[C].filter(m => m.t === 'pcard').pop().gone, 'a stranger elsewhere can’t look up your card');
 
-// Claimed achievement rewards (Dec 5): each tier pays more, in allowances and a share of a level, at the level the step was earned
+// Claimed achievement rewards (Dec 5): each tier pays more, in cash by the stage and a share of a level, at the level the step was earned
 { const a = E.ACH.find(x => x.steps.length === 4), f25 = E.ACH.find(x => x.steps.length === 1 && (x.pts || 25) === 25), f50 = E.ACH.find(x => x.pts === 50);
-  for (const L of [1, 15, 40, 80, 100]) { const r = [0, 1, 2, 3].map(s => E.achReward(a, s, L));
-    ok(r.every((x, i) => !i || (x.cash > r[i - 1].cash && x.xp > r[i - 1].xp)), `level ${L}: Bronze < Silver < Gold < Platinum in cash and XP`);
-    ok(r[0].cash === E.allowance(L) || Math.abs(r[0].cash - E.allowance(L)) / E.allowance(L) < .1, `level ${L}: Bronze pays about one allowance (${r[0].cash})`); }
+  for (const S of [0, 2, 5, 9]) { const r = [0, 1, 2, 3].map(s => E.achReward(a, s, 30, S));
+    ok(r.every((x, i) => !i || (x.cash > r[i - 1].cash && x.xp > r[i - 1].xp)), `Stage ${S + 1}: Bronze < Silver < Gold < Platinum in cash and XP`); }
   const lc = L => E.xpToReach(L + 1) - E.xpToReach(L);
   ok(E.achReward(a, 2, 20).xp === lc(20) && E.achReward(a, 3, 20).xp === 2 * lc(20), 'Gold pays a whole level of XP, Platinum two');
-  ok(E.achReward(a, 3, 60).cash > E.achReward(a, 3, 20).cash, 'rewards grow with the level they were earned at');
+  ok(E.achReward(a, 3, 30, 5).cash > E.achReward(a, 3, 30, 2).cash, 'rewards grow with the stage they were earned at');
   ok(Math.abs(E.achReward(f50, 0, 30).cash / E.achReward(f25, 0, 30).cash - 2) < .2, 'a 50-point feat pays about twice a 25-point one (rounded to tidy amounts)');
   ok(E.achReward(a, 3, 100).xp > 0, 'the top level still shows an XP reward'); ok(E.PROG.achXp === 0, 'points no longer pay XP on their own'); }
 

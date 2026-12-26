@@ -20,7 +20,7 @@ async def main(shots):
             pl = await pc.new_page(); pl.on('pageerror', lambda e: errs.append('player: ' + str(e)))
             await pl.goto(f'http://localhost:{PORT}/'); await pl.wait_for_timeout(2000)
             # Danny sits at a solo blackjack table
-            await pl.evaluate("openSetup({ game: 'bj', mode: 'solo' })"); await pl.wait_for_timeout(400); await pl.click('#su-sit'); await pl.wait_for_timeout(1200)
+            await pl.evaluate("__casino.sit('bj')"); await pl.wait_for_timeout(1200)
             if await pl.locator('#bc-amt').count(): await pl.fill('#bc-amt', '500'); await pl.click('#bc-go'); await pl.wait_for_timeout(1200)
             G = "window.__casino.game"
             async def hand():
@@ -34,7 +34,7 @@ async def main(shots):
                 await pl.wait_for_timeout(900)
             await hand(); await hand()
             # someone else opens an online roulette table
-            await pl.evaluate(f"""new Promise(r => {{ const w = new WebSocket('ws://localhost:{PORT}/ws'); window.__maya = w; w.onopen = () => {{ w.send(JSON.stringify({{ t: 'hello', v: 3, lvl: 100, pid: 'pmayatest00001', secret: 'm'.repeat(20), name: 'Maya' }})); w.send(JSON.stringify({{ t: 'create', game: 'rou', name: 'Maya’s Roulette', isPublic: true, buyIn: 300 }})); setTimeout(() => r(1), 400); }}; }})""")
+            await pl.evaluate(f"""new Promise(r => {{ const w = new WebSocket('ws://localhost:{PORT}/ws'); window.__maya = w; w.onopen = () => {{ w.send(JSON.stringify({{ t: 'hello', v: 4, lvl: 100, pid: 'pmayatest00001', secret: 'm'.repeat(20), name: 'Maya' }})); w.send(JSON.stringify({{ t: 'create', game: 'rou', name: 'Maya’s Roulette', isPublic: true, buyIn: 300 }})); setTimeout(() => r(1), 400); }}; }})""")
             await pl.wait_for_timeout(5500)  # games report every 5 seconds
             # the console
             dc = await b.new_context(viewport={'width': 1440, 'height': 900}); dv = await dc.new_page(); dv.on('pageerror', lambda e: errs.append('dev: ' + str(e)))

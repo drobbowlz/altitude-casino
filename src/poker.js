@@ -5,15 +5,18 @@
 'use strict';
 const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : G.Engine;
 
-// Six tables since 1.18, each on one of the casino's four stakes levels (E.PROG.pokerTier). Blinds and buy-ins in dollars
-// (40 to 150 big blinds); the rake is 5% of a pot that sees a flop, capped ("no flop, no drop").
+// One table per stage (E.PROG.tiers). Blinds and buy-ins in dollars: 40 to 150 big blinds, and the most the house takes from a pot (cap).
 const PK_TIERS = [
-  { name: 'Low Stakes', sb: 1, bb: 2, min: 80, max: 300, cap: 4, look: 'low' },
-  { name: 'Main Room', sb: 5, bb: 10, min: 400, max: 1500, cap: 15, look: 'main' },
-  { name: 'High Stakes', sb: 25, bb: 50, min: 2000, max: 7500, cap: 60, look: 'high' },
-  { name: 'High Roller', sb: 250, bb: 500, min: 20000, max: 75000, cap: 500, look: 'high' },
-  { name: 'Mega Millionaire', sb: 2500, bb: 5000, min: 200000, max: 750000, cap: 3750, look: 'salon' },
-  { name: 'Presidential', sb: 12500, bb: 25000, min: 1000000, max: 3750000, cap: 12500, look: 'pres' },
+  { name: 'Main Floor', sb: 1, bb: 2, min: 80, max: 300, cap: 4, look: 's1' },
+  { name: 'Gold Room', sb: 5, bb: 10, min: 400, max: 1500, cap: 15, look: 's2' },
+  { name: 'High Roller', sb: 50, bb: 100, min: 4000, max: 15000, cap: 100, look: 's3' },
+  { name: 'VIP Lounge', sb: 250, bb: 500, min: 20000, max: 75000, cap: 500, look: 's4' },
+  { name: 'Platinum Room', sb: 1000, bb: 2000, min: 80000, max: 300000, cap: 2000, look: 's5' },
+  { name: 'Mega Millionaire', sb: 5000, bb: 10000, min: 400000, max: 1500000, cap: 7500, look: 's6' },
+  { name: 'Penthouse', sb: 50000, bb: 100000, min: 4000000, max: 15000000, cap: 60000, look: 's7' },
+  { name: 'Presidential Suite', sb: 250000, bb: 500000, min: 20000000, max: 75000000, cap: 250000, look: 's8' },
+  { name: 'Diamond Room', sb: 2500000, bb: 5000000, min: 200000000, max: 750000000, cap: 2500000, look: 's9' },
+  { name: 'The Summit', sb: 10000000, bb: 20000000, min: 800000000, max: 3000000000, cap: 10000000, look: 's10' },
 ];
 const PK_SEATS = 8, PK_MAX_BOTS = 5, PK_RAKE = 0.05;
 const STREET = ['preflop', 'flop', 'turn', 'river', 'showdown'];

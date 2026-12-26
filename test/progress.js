@@ -9,21 +9,19 @@ const PROG = E.PROG;
 
 // ---- formula and curve ----
 ok(E.xpFor(0, 0) === 0 && E.xpFor(-50, 3) === 0, 'no XP for a loss or a push');
-ok(E.xpFor(100, 0) === 125 && E.xpFor(100, 1) === 250, '$100 profit: 125 XP at Normal, 250 at High Roller');
-ok(E.xpFor(25000, 2) === 4111 && E.xpFor(1e6, 3) === 13538, '$25,000 at Mega and $1M at the Presidential Suite match the plan');
-const cps = { 1: 250, 2: 275, 3: 303, 4: 333, 5: 366, 10: 589, 15: 948, 20: 1526, 25: 2455, 30: 3951, 35: 6358, 40: 10228, 45: 16454, 50: 26463, 60: 68339, 70: 176512, 80: 455719, 90: 1176351, 99: 2767802 };
-ok(Object.entries(cps).every(([l, x]) => E.LEVEL_COST[l - 1] === x), 'the level curve hits every roadmap checkpoint exactly');
-ok(E.LEVEL_COST.every((x, i) => !i || x > E.LEVEL_COST[i - 1]), 'every level costs more than the one before');
-ok(E.levelInfo(0).level === 1 && E.levelInfo(249).level === 1 && E.levelInfo(250).level === 2 && E.levelInfo(E.xpToReach(100)).level === 100 && E.levelInfo(1e12).level === 100, 'levels from lifetime XP, capped at 100');
-ok(E.xpToReach(15) === 6992 && E.xpToReach(65) === 1100401, 'XP to reach High Roller and the Presidential Suite');
+ok(E.xpFor(5, 0) === 50 && E.xpFor(35, 0) === 100 && E.xpFor(5000, 4) === 60, 'a win of one table minimum earns 50 XP at Stage 1, 60 at Stage 5; every doubling adds 25');
+ok(E.xpFor(500, 0) === E.xpFor(1e9, 0), 'XP stops growing at 100 times the minimum');
+ok(E.LEVEL_COST.length === 99 && E.xpToReach(100) === 270780 && E.xpToReach(75) === 131680, 'the level curve is the one the plan was simulated with');
+ok(E.LEVEL_COST.every((x, i) => !i || x >= E.LEVEL_COST[i - 1]), 'no level costs less than the one before');
+ok(E.levelInfo(0).level === 1 && E.levelInfo(229).level === 1 && E.levelInfo(230).level === 2 && E.levelInfo(E.xpToReach(100)).level === 100 && E.levelInfo(1e12).level === 100, 'levels from lifetime XP, capped at 100');
 
 // ---- unlocks ----
-ok(!E.lockOf(1, 'bj', 'std', 0) && E.lockOf(1, 'bj', 'free', 0).level === 5 && E.lockOf(4, 'uth', '', 0).level === 6, 'games open at their levels');
-ok(E.lockOf(30, 'bj', 'std', 2).level === 35 && !E.lockOf(35, 'bj', 'std', 2) && E.lockOf(64, 'rou', '', 3).level === 65, 'stakes levels open at 15, 35 and 65');
-ok(E.lockOf(16, 'rou', '', 0).level === 18 && E.lockOf(18, 'rou', '', 1) === null, 'roulette opens with Normal and High Roller together');
-ok(E.lockOf(13, 'poker', '', 0).level === 14 && E.lockOf(30, 'poker', '', 4).level === 40 && !E.lockOf(65, 'poker', '', 5), 'poker tables open at 14, 14, 20, 28, 40 and 65');
-ok(P.PK_TIERS.length === 6 && P.PK_TIERS[5].bb === 25000 && P.PK_TIERS[5].min === 1e6, 'six poker tables, the top one at a $25,000 big blind');
-ok(H.LIMITS.bj.length === 4 && H.LIMITS.uth[0][0] === 5 && H.LIMITS.tcp[0][1] === 2500 && H.LIMITS.craps[3][1] >= E.NO_MAX, 'four stakes levels at every table game; the Presidential Suite has no max');
+ok(!E.lockOf(1, 'bj', 'std') && E.lockOf(1, 'bj', 'free').level === 9 && E.lockOf(5, 'uth', '').level === 6 && !E.lockOf(6, 'uth', ''), 'games open at their levels');
+{ const ls = Object.values(PROG.games); ok(Math.max(...ls) === 75 && new Set(ls).size === ls.length && !E.lockOf(75, 'slot', 'peak'), 'one unlock at a time, the last at level 75'); }
+ok(E.STAGES === 10 && [0, 1500, 8000, 50000, 250000, 1.5e6, 8e6, 5e7, 4e8, 2.5e9].every((n, i) => E.stageNeed(i) === n && E.canSit(i, n) && (i === 0 || !E.canSit(i, n - 1))), 'ten stages, each asking for its money and nothing else');
+ok([0, 1499, 1500, 9e3, 1.6e6, 1e12].map(E.stageFor).join() === '0,0,1,2,5,9' && E.canSit(1, 1.6e6), 'anyone with the money for Stage 6 can play Stage 2');
+ok(P.PK_TIERS.length === 10 && P.PK_TIERS[9].bb === 2e7 && P.PK_TIERS.every((t, i) => t.min === 40 * t.bb && (i === 0 || t.min <= E.stageNeed(i))), 'ten poker tables; whoever may sit can always pay the smallest buy-in');
+ok(H.LIMITS.bj.length === 10 && H.LIMITS.uth[0][0] === 5 && H.LIMITS.tcp[0][1] === 500 && H.LIMITS.rou[9][0] === 5e7 && H.LIMITS.rou[9][1] >= E.NO_MAX, 'ten stages at every table game; the Summit has no max');
 
 // ---- the lobby refuses tables a player hasn't reached (join codes too) ----
 {
@@ -31,16 +29,32 @@ ok(H.LIMITS.bj.length === 4 && H.LIMITS.uth[0][0] === 5 && H.LIMITS.tcp[0][1] ==
   const hi = (pid, lvl) => { inbox[pid] = []; L.hello({ lvl, pid, secret: 's'.repeat(20), name: pid }, m => inbox[pid].push(m)); };
   hi('lowplayer1', 3); hi('highplayer', 70);
   L.handle('lowplayer1', { t: 'create', game: 'rou', limitIdx: 0, rules: {}, buyIn: 100 });
-  ok(inbox.lowplayer1.some(m => m.t === 'error' && /level 18/.test(m.msg)), 'a level 3 player cannot open a roulette table');
+  ok(inbox.lowplayer1.some(m => m.t === 'error' && /level 12/.test(m.msg)), 'a level 3 player cannot open a roulette table');
   L.handle('highplayer', { t: 'create', game: 'rou', isPublic: true, limitIdx: 0, rules: {}, buyIn: 100 });
   const T = [...L.tables.values()][0]; ok(T && T.game === 'rou', 'a level 70 player can');
   L.handle('lowplayer1', { t: 'join', code: T.code });
-  ok(inbox.lowplayer1.some(m => m.t === 'error' && /level 18/.test(m.msg)) && !T.players.has('lowplayer1'), 'the level 3 player cannot join it, even with the join code');
-  L.handle('lowplayer1', { t: 'profile', name: 'low', lvl: 18 }); L.handle('lowplayer1', { t: 'join', code: T.code });
-  ok(T.players.has('lowplayer1') && T.players.get('lowplayer1').lvl === 18, 'after reaching level 18 they can, and their plate shows it');
+  ok(inbox.lowplayer1.some(m => m.t === 'error' && /level 12/.test(m.msg)) && !T.players.has('lowplayer1'), 'the level 3 player cannot join it, even with the join code');
+  L.handle('lowplayer1', { t: 'profile', name: 'low', lvl: 12 }); L.handle('lowplayer1', { t: 'join', code: T.code });
+  ok(T.players.has('lowplayer1') && T.players.get('lowplayer1').lvl === 12, 'after reaching level 12 they can, and their plate shows it');
   for (const p of ['lowplayer1', 'highplayer']) L.handle(p, { t: 'leave' });
   T.clearTimer && T.clearTimer();
 }
+
+// ---- money is the only thing a stage asks for, and only when you sit down ----
+{
+  const L = new H.Lobby(H.realClock, {}), box = {}, at = (pid, s) => !!(L.where.get(pid) && L.tables.get(L.where.get(pid)).limitIdx === s);
+  const hi = (pid, o) => { box[pid] = []; L.hello(Object.assign({ lvl: 1, pid, secret: 's'.repeat(20), name: pid }, o), m => box[pid].push(m)); }, last = pid => box[pid][box[pid].length - 1], go = (pid, m) => { L.handle(pid, m); return last(pid); };
+  hi('richplayer', {}); hi('poorplayer', {}); hi('thirdplayer', {});
+  ok(/Stage 6 needs \$1,500,000/.test(go('poorplayer', { t: 'create', game: 'bj', limitIdx: 5, rules: {}, buyIn: 100, worth: 1499999 }).msg) && !at('poorplayer', 5), 'a dollar short of Stage 6: the table is refused, and says what it needs');
+  go('poorplayer', { t: 'create', game: 'bj', isPublic: true, limitIdx: 5, rules: {}, buyIn: 100, worth: 1500000 }); ok(at('poorplayer', 5), 'with the money, a level 1 player sits at Stage 6, whatever they bring to the table');
+  const T = [...L.tables.values()][0], code = T.code; ok(/needs/.test(go('thirdplayer', { t: 'join', id: T.id, buyIn: 0, worth: 9000 }).msg) && /needs/.test(go('thirdplayer', { t: 'join', code, buyIn: 0, worth: 9000 }).msg), 'joining asks the same, with a join code too');
+  const f = go('thirdplayer', { t: 'find', code }); ok(f.t === 'found' && f.table.tier === 5 && f.table.code === code, 'a join code tells you the stage before any chips move');
+  T.players.get('poorplayer').chips = 5; go('poorplayer', { t: 'join', id: T.id }); ok(at('poorplayer', 5) && T.players.size === 1, 'losing almost everything never moves anyone from their table'); L.disconnect('poorplayer'); hi('poorplayer', {}); ok(at('poorplayer', 5), 'not even after losing the connection');
+  go('richplayer', { t: 'create', game: 'bj', limitIdx: 1, rules: {}, buyIn: 5000, worth: 3e9 }); ok(at('richplayer', 1), 'a player with the money for Stage 10 plays Stage 2'); go('richplayer', { t: 'leave' });
+  go('richplayer', { t: 'create', game: 'bj', limitIdx: 9, rules: {}, buyIn: 3e9, worth: 3e9 }); ok(at('richplayer', 9) && L.tables.get(L.where.get('richplayer')).players.get('richplayer').chips === 3e9, 'three billion in chips sits at the Summit');
+  hi('oldplayer1', { lvl: 3, open: ['rou', 'nonsense', 'tier:3'] }); go('oldplayer1', { t: 'create', game: 'rou', limitIdx: 0, rules: {}, buyIn: 100 }); ok(at('oldplayer1', 0), 'a game a player already had open before the ten stages stays open');
+  for (const t of L.tables.values()) t.clearTimer(); }
+{ const o = E.fromOldXp(6992); ok(o.level === 15 && E.levelInfo(o.xp).level === 15 && o.open.includes('bj:match') === !(E.PROG.games['bj:match'] <= 15), 'an older save keeps its level'); }
 
 // ---- the referee's XP awards: profit only, once per round ----
 function solo(game, rules, limitIdx = 0) {
@@ -50,15 +64,15 @@ function solo(game, rules, limitIdx = 0) {
   return { L, T: [...L.tables.values()][0], out, xp: () => out.filter(m => m.t === 'ev').flatMap(m => m.evs).filter(e => e.t === 'xp') };
 }
 { // roulette: red and black together never earn XP; one side does when it wins
-  const S = solo('rou'); let both = 0, one = 0, wins = 0;
+  const S = solo('rou'), want = E.xpFor(100, 0); let both = 0, one = 0, wins = 0;
   for (let i = 0; i < 300; i++) {
     S.T.forcePocket = undefined; S.out.length = 0;
     S.L.handle('tester0001', { t: 'act', a: 'bet', seat: S.T.seats.indexOf('tester0001'), key: 'red', amount: 100 }); S.L.handle('tester0001', { t: 'act', a: 'bet', seat: S.T.seats.indexOf('tester0001'), key: 'black', amount: 100 });
     S.L.handle('tester0001', { t: 'act', a: 'deal' }); run(); both += S.xp().length;
   }
-  for (let i = 0; i < 300; i++) { S.out.length = 0; S.L.handle('tester0001', { t: 'act', a: 'bet', seat: S.T.seats.indexOf('tester0001'), key: 'red', amount: 100 }); S.L.handle('tester0001', { t: 'act', a: 'deal' }); run(); const x = S.xp(); one += x.length; wins += x.filter(e => e.awards.tester0001 && e.awards.tester0001.profit === 100 && e.awards.tester0001.xp === 125).length; }
+  for (let i = 0; i < 300; i++) { S.out.length = 0; S.L.handle('tester0001', { t: 'act', a: 'bet', seat: S.T.seats.indexOf('tester0001'), key: 'red', amount: 100 }); S.L.handle('tester0001', { t: 'act', a: 'deal' }); run(); const x = S.xp(); one += x.length; wins += x.filter(e => e.awards.tester0001 && e.awards.tester0001.profit === 100 && e.awards.tester0001.xp === want).length; }
   ok(both === 0, 'roulette: betting red and black together earns no XP in 300 spins');
-  ok(one > 100 && wins === one, `roulette: a winning $100 red bet earns exactly 125 XP (${one} wins in 300 spins)`);
+  ok(one > 100 && wins === one, `roulette: a winning $100 red bet earns exactly ${want} XP (${one} wins in 300 spins)`);
   const ids = S.out.filter(m => m.t === 'ev').flatMap(m => m.evs).filter(e => e.t === 'xp').map(e => e.id); ok(new Set(ids).size === ids.length, 'every award has its own round id');
 }
 
@@ -92,6 +106,6 @@ for (const m of Object.keys(E.SLOT_MACHINES)) for (const b of [1, 5]) {
 // rounds an hour at a normal pace: blackjack ~70 hands, baccarat ~80, roulette ~45 spins, craps ~100 rolls, slots ~600 spins on Normal speed
 const PACE = { bj: 70, uth: 50, tcp: 60, bac: 80, rou: 45, craps: 100 };
 console.log('\nXP per hour at Normal stakes (simulated):');
-for (const [g, b, R] of rows) { const pace = g.startsWith('slot') ? 600 : PACE[g]; console.log(`  ${g.padEnd(12)} $${String(b).padEnd(4)} ${R.perRound.toFixed(1).padStart(7)} XP a round × ${pace}/h = ${Math.round(R.perRound * pace).toLocaleString().padStart(7)} XP an hour${R.winRate != null ? `  (XP on ${(R.winRate * 100).toFixed(0)}% of rounds)` : ''}`); }
+for (const [g, b, R] of rows) { const pace = g.startsWith('slot') ? 600 : PACE[g] || 60; console.log(`  ${g.padEnd(12)} $${String(b).padEnd(4)} ${R.perRound.toFixed(1).padStart(7)} XP a round × ${pace}/h = ${Math.round(R.perRound * pace).toLocaleString().padStart(7)} XP an hour${R.winRate != null ? `  (XP on ${(R.winRate * 100).toFixed(0)}% of rounds)` : ''}`); }
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

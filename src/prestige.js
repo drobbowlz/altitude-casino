@@ -23,7 +23,7 @@ function rankFx(r, n, big) {
 
 // ---------- prestiging ----------
 const Prestige = {
-  can() { return !!SLOT && Prog.level() >= E.LEVEL_MAX; },
+  can() { return E.PRESTIGE.open && !!SLOT && Prog.level() >= E.LEVEL_MAX; }, // closed until the perk tree is built (Dec 26)
   // the next piece of this climb's set: { k, it, l } or null
   next(n = Prog.pr(), lv = Prog.level()) { if (!n || n > E.PR_MAX) return null; for (const k of PR_TYPES) if (PR.at[k] > lv) return { k, it: prItem(n, k), l: PR.at[k] }; return null; },
   go() {
@@ -81,16 +81,15 @@ function prListHTML() {
     ${F.map((f, i) => `<h4>${f}</h4><div class="prgrid">${PR.ranks.filter(x => x.fam === i).map(x => `<button class="prr${pr >= x.n ? ' got' : ''}${Math.min(pr, E.PR_MAX) === x.n ? ' me' : ''}${sel === x.n ? ' sel' : ''}" data-rank="${x.n}" style="--c:${x.c};--l:${x.l}"><img src="${ART['pfp-x' + x.n]}" alt="" loading="lazy"><b>${esc(x.name)}</b><small>${x.n}</small></button>`).join('')}</div>`).join('')}
     <div class="prinf"><b>∞</b><span><b>26 and beyond</b><small>There’s no last prestige. You stay Immortal with your number beside it, and every one still pays a key, a bigger prize (${prBig(PR.prize)} × your number) and more XP and cash.</small></span></div>`;
 }
-const keyInfo = id => { const m = /^tier:(\d)$/.exec(id); if (m) { const T = PROG.tiers[+m[1]]; return { name: T.name, sub: `${T.mult}× XP tables, slots and poker`, img: ART['gp-s' + m[1]], l: T.level }; } const [k, v] = id.split(':'), g = pieceOf(k, v || ''); return { name: g ? g.name : id, sub: g ? gameLine(g) : '', img: g ? ART['gp-' + g.art] : '', l: PROG.games[id] }; };
+const keyInfo = id => { const [k, v] = id.split(':'), g = pieceOf(k, v || ''); return { name: g ? g.name : id, sub: g ? gameLine(g) : '', img: g ? ART['gp-' + g.art] : '', l: PROG.games[id] }; };
 function prKeysHTML() {
   const pr = Prog.pr(), mine = Prog.keys(), left = E.keysLeft(econ.keys, pr);
-  return `<div class="prky"><i class="ky">${PR_KEY}</i><div><b>${left} key${left === 1 ? '' : 's'} to use</b><p>Every prestige gives you a key. A key opens a game for good: it stays open at level 1 on every climb after. High Roller takes 2 keys, Mega 3 and the Presidential Suite 5.</p></div></div>
-    <div class="prkg">${E.keyList().map(id => { const i = keyInfo(id), c = E.keyCost(id), has = mine.includes(id), m = /^tier:([23])$/.exec(id), need = m && !mine.includes('tier:' + (m[1] - 1)), ok = !has && !need && left >= c; return `<button class="prk${has ? ' has' : ''}${ok ? '' : ' no'}" data-key="${id}" ${has ? 'disabled' : ''}><img src="${i.img}" alt="" loading="lazy"><span><b>${i.name}</b><small>${has ? 'Open for good ✓' : need ? `Open ${PROG.tiers[m[1] - 1].name} first` : `Opens at level ${i.l}`}</small></span>${has ? '' : `<em>${c}<i class="ky">${PR_KEY}</i></em>`}</button>`; }).join('')}</div>`;
+  return `<div class="prky"><i class="ky">${PR_KEY}</i><div><b>${left} key${left === 1 ? '' : 's'} to use</b><p>Every prestige gives you a key. A key opens a game for good: it stays open at level 1 on every climb after.</p></div></div>
+    <div class="prkg">${E.keyList().map(id => { const i = keyInfo(id), c = E.keyCost(id), has = mine.includes(id), ok = !has && left >= c; return `<button class="prk${has ? ' has' : ''}${ok ? '' : ' no'}" data-key="${id}" ${has ? 'disabled' : ''}><img src="${i.img}" alt="" loading="lazy"><span><b>${i.name}</b><small>${has ? 'Open for good ✓' : `Opens at level ${i.l}`}</small></span>${has ? '' : `<em>${c}<i class="ky">${PR_KEY}</i></em>`}</button>`; }).join('')}</div>`;
 }
 const prHowHTML = () => `<ul class="prhow"><li><b>Climb to level 100, then prestige.</b> Your level goes back to 1 and the games lock again. Your money, chips, card, rewards, achievements and friends all stay.</li>
-  <li><b>Every level pays.</b> Each time you level up you get cash: ${money(E.levelCash(10, Prog.pr()))} at level 10, ${money(E.levelCash(50, Prog.pr()))} at level 50, ${money(E.levelCash(100, Prog.pr()))} at level 100. Milestone prizes pay again on every climb.</li>
+  <li><b>Every level pays.</b> Each time you level up you get cash, by the stage you’re playing. Milestone prizes pay again on every climb.</li>
   <li><b>Boosts add up and never go away.</b> +25% XP and +10% on every cash reward for each prestige. At Prestige 4 you level twice as fast, and at Prestige 25 more than seven times as fast. After 25 it’s +5% XP and +2% cash each time.</li>
-  <li><b>A better allowance.</b> It never drops below a level ${PR.floor} allowance for each prestige you have, so at Prestige 10 you always get at least the level 40 amount.</li>
   <li><b>25 ranks, six rewards each.</b> A badge, title, nameplate, picture frame, profile background and win effect. The badge is yours at once; the rest open at levels 20, 40, 60, 80 and 100 of that climb.</li>
   <li><b>Miss nothing.</b> Prestige again before you’ve collected a set? You need level 100 to prestige, so every set is always finished.</li></ul>`;
 function openPrestige(tab = 0) {
@@ -99,7 +98,7 @@ function openPrestige(tab = 0) {
   const tabs = [
     { name: 'Your rank', html: prRankHTML, after: el => { const b = el.querySelector('#pr-ask'); if (b) b.onclick = askPrestige; const k = el.querySelector('[data-keys]'); if (k) k.onclick = () => openPrestige(2); wireSet(el, () => again(0)); } },
     { name: 'All ranks', html: prListHTML, after: el => { el.querySelectorAll('[data-rank]').forEach(b => b.onclick = () => { prSel = +b.dataset.rank; Snd.chip(1); again(1); const p = document.querySelector('#modal .tb'); if (p) p.scrollTo({ top: 0, behavior: 'smooth' }); }); const w = el.querySelector('[data-wear]'); if (w) w.onclick = () => { Prestige.wear(+w.dataset.wear); toast('Wearing the set.', true); again(1); }; wireSet(el, () => again(1)); } },
-    { name: 'Keys', html: prKeysHTML, after: el => el.querySelectorAll('[data-key]').forEach(b => b.onclick = () => { if (b.disabled) return; const id = b.dataset.key, i = keyInfo(id), c = E.keyCost(id), left = E.keysLeft(econ.keys, Prog.pr()), m = /^tier:([23])$/.exec(id); if (m && !Prog.keys().includes('tier:' + (m[1] - 1))) return toast(`Open ${PROG.tiers[m[1] - 1].name} first.`); if (left < c) return toast(left ? `That takes ${c} keys. You have ${left}.` : 'You get a key every time you prestige.');
+    { name: 'Keys', html: prKeysHTML, after: el => el.querySelectorAll('[data-key]').forEach(b => b.onclick = () => { if (b.disabled) return; const id = b.dataset.key, i = keyInfo(id), c = E.keyCost(id), left = E.keysLeft(econ.keys, Prog.pr()); if (left < c) return toast(left ? `That takes ${c} keys. You have ${left}.` : 'You get a key every time you prestige.');
         if (!b.classList.contains('ask')) { el.querySelectorAll('.ask').forEach(x => again(2)); const q = document.querySelector(`#modal [data-key="${id}"]`); q.classList.add('ask'); q.querySelector('small').textContent = `Tap again to open it for good`; return; }
         econ.keys = Prog.keys().concat(id); save(); Prog.sendLvl(); Snd.jackpot && Snd.jackpot(false); burst(b, 'gold'); toast(`${i.name.replace(/&amp;/g, '&')} is open for good.`, true); setTimeout(() => again(2), 260); }) },
     { name: 'Rules', html: prHowHTML, after: () => {} } ];

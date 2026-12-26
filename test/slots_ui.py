@@ -37,7 +37,7 @@ async def run(p, name, W, H, touch):
         if await pg.locator('#modal:not(.hidden)').count(): await pg.keyboard.press('Escape')
         tile = pg.locator(f'[data-play="slot:{m}"]'); await tile.scroll_into_view_if_needed()
         await (tile.tap() if touch else tile.click()); await pg.wait_for_timeout(350)
-        room = pg.locator('[data-band="0"]'); await (room.tap() if touch else room.click()); await pg.wait_for_timeout(200); go = pg.locator('#sr-go'); await (go.tap() if touch else go.click()); await pg.wait_for_timeout(700)  # 1.18: pick the Normal room
+        await pg.wait_for_timeout(700)
         ok(await pg.evaluate(f"!!(window.__casino.game && window.__casino.game.m === '{m}')"), f'{label}: the machine opens from the lobby')
         for sel in ('.screen', '.sbtn.spin', '.jpl.j-grand', '.betbox [data-k="up"]', '#slcash') + (('.pots',) if m == 'fire' else ('.bld.b-l', '.bld.b-h', '.bld.b-c') if m == 'peak' else ('.tsm',) if m == 'goal' else ('.bbs',) if m in ('blow', 'plains', 'oil') and H >= 500 else ()):
             v = await visible(pg, sel); ok(v == 'ok', f'{label}: {sel} on screen and uncovered ({v})')
@@ -82,7 +82,7 @@ async def run(p, name, W, H, touch):
     cash = await pg.evaluate("window.__casino.money().cash"); await pg.reload(); await pg.wait_for_timeout(900)
     after = await pg.evaluate("window.__casino.money().cash"); ok(abs(after - cash) < 0.005, f'{name}: cash survives a reload ({cash} → {after})')
     sv = await pg.evaluate("window.__casino.money().save"); await pg.evaluate(f"localStorage.setItem('altcasino.s.{sv}.wallet', '0.3'); Storage.prototype.setItem = () => {{}}"); await pg.reload(); await pg.wait_for_timeout(900)
-    await pg.evaluate("document.querySelector('[data-play=\"slot:dragon\"]').click()"); await pg.wait_for_timeout(300); await pg.evaluate("document.querySelector('[data-band=\"0\"]').click(), document.querySelector('#sr-go').click()"); await pg.wait_for_timeout(500)
+    await pg.evaluate("document.querySelector('[data-play=\"slot:dragon\"]').click()"); await pg.wait_for_timeout(500)
     await pg.evaluate("document.querySelector('.sbtn.spin').click()"); await pg.wait_for_timeout(300)
     if await pg.evaluate("window.__casino.game.bet") > 0.3: await pg.evaluate("document.querySelector('.sbtn.spin').click()"); await pg.wait_for_timeout(300)
     ok(await pg.evaluate("!window.__casino.game.busy && window.__casino.money().cash === 0.3 && /cash/i.test(document.querySelector('#toast').textContent)"), f'{name}: with 30¢ the machine won\'t spin and says why: ' + await pg.evaluate("document.querySelector('#toast').textContent"))

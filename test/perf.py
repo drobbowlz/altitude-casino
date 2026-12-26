@@ -58,7 +58,7 @@ async def main():
             await pg.evaluate("document.querySelectorAll('.lvup').forEach(x=>x.remove())")
             G = "__casino.Net.view"
             async def sit(game):
-                await pg.evaluate(f"openSetup({{game:'{game}',mode:'solo'}})"); await pg.wait_for_timeout(600); await pg.click('#su-sit'); await pg.wait_for_timeout(1500)
+                await pg.evaluate(f"__casino.sit('{game}')"); await pg.wait_for_timeout(1500)
                 if await pg.query_selector('#bc-go'): await pg.click('#bc-go'); await pg.wait_for_timeout(1200)
             async def leave():
                 await pg.evaluate(f"(()=>{{ const v={G}; if (v) {{ __casino.Net.leaveLocal ? 0 : 0; }} }})()"); await pg.goto(f'http://127.0.0.1:{PORT}/{pathlib.Path(PAGE).name}'); await pg.wait_for_timeout(1500)

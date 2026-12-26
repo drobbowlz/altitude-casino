@@ -11,7 +11,7 @@ async def main():
         for name, W, H in (('upright', 390, 664), ('sideways', 844, 390)):
             c = await b.new_context(viewport={'width': W, 'height': H}, has_touch=True, is_mobile=True, device_scale_factor=2); g = await c.new_page(); er = []; g.on('pageerror', lambda e: er.append(str(e)))
             await g.add_init_script("for (const k of ['altcasino', 'altcasino-test']) { localStorage[k + '.wallet'] = '5000'; localStorage[k + '.settings'] = JSON.stringify({ sound: false }); } addEventListener('click', e => { if (e.isTrusted && e.target.closest && e.target.closest('.rlay')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);")
-            await g.goto((ROOT / 'dist/test.html').as_uri()); await g.wait_for_timeout(1000); await g.evaluate("document.querySelector('[data-play=\"rou\"]').click()"); await g.wait_for_timeout(600); await g.evaluate("document.querySelector('#su-sit').click()"); await g.wait_for_timeout(1500); await g.evaluate("(document.querySelector('#bc-go') || { click() {} }).click()"); await g.wait_for_timeout(1500)
+            await g.goto((ROOT / 'dist/test.html').as_uri()); await g.wait_for_timeout(1000); await g.evaluate("__casino.sit('rou', 0)"); await g.wait_for_timeout(1500); await g.evaluate("(document.querySelector('#bc-go') || { click() {} }).click()"); await g.wait_for_timeout(1500)
             cdp = await c.new_cdp_session(g)
             async def press(key, ms=70, dx=0):
                 x, y = await g.evaluate("k => { const r = document.querySelector(`.rlay [data-k='${k}']`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }", key)

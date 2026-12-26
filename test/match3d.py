@@ -30,7 +30,7 @@ async def main():
         for name, W, H, t, kinds in [('phone', 390, 664, True, ['win', 'gold', 'ot', 'loss']), ('computer', 1000, 640, False, ['ot'])]:
             b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']); c = await b.new_context(viewport={'width': W, 'height': H}, has_touch=t, is_mobile=t); pg = await c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); match.b = 0
             await pg.add_init_script("if (!sessionStorage.s) { sessionStorage.s = 1; localStorage['altcasino.wallet'] = '5000'; localStorage['altcasino.settings'] = JSON.stringify({ sound: false, slotSpeed: 'fast' }); }"); await pg.goto(URL); await pg.wait_for_timeout(900)
-            await pg.evaluate("document.querySelector('[data-play=\"slot:goal\"]').click()"); await pg.wait_for_timeout(400); await pg.evaluate("document.querySelector('#sr-go').click()"); await pg.wait_for_timeout(1500)
+            await pg.evaluate("document.querySelector('[data-play=\"slot:goal\"]').click()"); await pg.wait_for_timeout(1500)
             for k in kinds:
                 seen = await match(pg, f'{name}, {k}', k); ok(('YOU WIN!' in seen) if k != 'loss' else ('RIVALS WIN' in seen), f'{name}, {k}: the result is announced'); 
                 if k == 'gold': ok(any('GOLDEN BALL' in x for x in seen), 'a golden ball drops in')

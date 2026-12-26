@@ -7,7 +7,7 @@ const { WebSocketServer } = require('ws');
 const Host = require('../src/host.js');
 
 const PORT = +process.env.PORT || 8787;
-const PROTOCOL = 3;
+const PROTOCOL = 4;
 // The developer console signs in with a secret key. Only its SHA-256 fingerprint is kept here (or set ADMIN_KEY_HASH on
 // Render to use another key); the key itself lives only in Danny's developer tool.
 const ADMIN_HASH = process.env.ADMIN_KEY_HASH || '83a3bcc2da5d7a237528f57de155f4ea1a97872373debcd50fad23113b1bbe83';
@@ -66,7 +66,8 @@ wss.on('connection', ws => {
     if (!m || typeof m !== 'object') return;
     if (!pid) {
       if (m.t !== 'hello') return;
-      if (m.v !== PROTOCOL) { send({ t: 'error', fatal: true, msg: 'Your casino is out of date. Restart it to update.' }); return ws.close(); }
+      if (m.v !== PROTOCOL && !/^devconsole/.test(String(m.pid))) { // Danny's own program speaks to every version of the server
+        send({ t: 'server', version: VERSION }); send({ t: 'error', fatal: true, msg: 'Your casino is out of date. Refresh the page, or restart the app, to update.' }); return ws.close(); }
       const r = lobby.hello(m, send);
       if (r.err) { send({ t: 'error', fatal: true, msg: r.err }); return ws.close(); }
       pid = r.pid; clearTimeout(helloTimer); send({ t: 'server', version: VERSION }); return;

@@ -17,7 +17,7 @@ POKER = r"""(mode) => {
   const show = mode === 'showdown', B = [12, 25, 6, 33, 47], hole = [11, 24];
   const hand = { n: 1, button: +mode.slice(-1) || 0, sbSeat: 3, bbSeat: 4, board: B, street: 1, done: false, pot: 236, bets: show ? Array(8).fill(0) : [1310, 1240, 1240, 1125, 1240, 1125, 1240, 1240], dealt: Array(8).fill(true), folded: Array(8).fill(false), allin: Array(8).fill(false), hole, cur: show ? -1 : 0, shown: {},
     turn: show ? null : { seat: 0, toCall: 115, high: 125, minTo: 210, maxTo: 422.5, canRaise: true, pot: 751 } };
-  const v = new PokerView({ send() {}, status: 'online', pid: me }, { table: { name: "Danny's table", code: 'ABCD', isPublic: true, rules: { look: 'main', tierName: 'Main Floor', sb: 1, bb: 2 } }, you: me, seats, hand, button: 2, chat: [], hist: [] });
+  const v = new PokerView({ send() {}, status: 'online', pid: me }, { table: { name: "Danny's table", code: 'ABCD', isPublic: true, rules: { look: 's3', tierName: 'Main Floor', sb: 1, bb: 2 } }, you: me, seats, hand, button: 2, chat: [], hist: [] });
   if (S.game) S.game.destroy(); document.querySelector('#lobby').classList.add('hidden'); v.mount();
   const st = document.createElement('style'); st.textContent = '*{transition:none!important;animation:none!important}'; document.head.appendChild(st);
   if (show) { [hole, [0, 13], [1, 14], [2, 15], [3, 16], [4, 17], [5, 18], [7, 20]].forEach((c, i) => { v.hand.shown[i] = c; v.cardEl[i].classList.add('shown'); v.cardEl[i].innerHTML = c.map(x => v.cardHTML(x, 'up')).join(''); }); v.setPot(12360, [{ amt: 9000 }, { amt: 3360 }]); }
@@ -69,7 +69,7 @@ async def main():
                     if SHOTS and mode in ('betting2', 'showdown'): await pg.screenshot(path=f'{SHOTS}/{name.replace(" ", "-")}-{mode}.png')
                     if r['bad'] or r['off'] or not r['shape'] or mode in ('betting2', 'showdown'): ok(not r['bad'] and not r['off'] and r['shape'], f"{name}: poker {mode}: nothing overlaps, buttons on screen, {r['n']} cards the right shape, yours {r['card']} px wide" + (' | ' + '; '.join(r['bad'][:6]) if r['bad'] else '') + (f" | off: {r['off']}" if r['off'] else ''))
                 await pg.context.close(); pg = await page(w, h)
-                await pg.evaluate("openSetup({game:'bj',mode:'solo'})"); await pg.wait_for_timeout(300); await pg.evaluate("document.querySelector('#su-sit').click()")
+                await pg.evaluate("__casino.sit('bj')")
                 try: await pg.wait_for_selector('#bc-amt', timeout=6000)  # the buy-in sheet comes up once you're seated
                 except Exception: pass
                 if await pg.locator('#bc-amt').count(): await pg.fill('#bc-amt', '500'); await pg.evaluate("document.querySelector('#bc-go').click()"); await pg.wait_for_timeout(1200)

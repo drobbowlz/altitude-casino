@@ -127,7 +127,7 @@ async def main():
             await pg.wait_for_timeout(250); t = await pg.inner_text('#toast')
             if 'Checking' not in t: break
         ok('try again later' in t or 'available' in t, 'offline check handled: ' + t)
-        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('#su-sit'); await pg.wait_for_timeout(1300)
+        await pg.click('[data-stage="0"]'); await pg.wait_for_timeout(120); await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(1300)
         if await pg.query_selector('#bc-amt'): await pg.fill('#bc-amt', '2000'); await pg.click('#bc-go')
         await pg.wait_for_timeout(800)
         ok(await pg.evaluate('!!window.__casino.game'), 'game still playable offline')

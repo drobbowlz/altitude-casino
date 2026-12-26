@@ -19,8 +19,8 @@ try:
     for name, W, H in (('phone upright', 390, 664), ('phone sideways', 844, 390), ('computer', 1280, 850)):
         d.set_window_size(W, H); d.get(f'http://localhost:{PORT}/test.html'); time.sleep(1)
         d.execute_script("localStorage.clear(); for (const k of ['altcasino', 'altcasino-test']) { localStorage[k + '.wallet'] = '5000'; localStorage[k + '.settings'] = JSON.stringify({ sound: false }); }"); d.get(f'http://localhost:{PORT}/test.html'); time.sleep(1.5)
-        d.execute_script("window.__err = []; addEventListener('error', e => __err.push(e.message)); document.querySelector('[data-play=\"rou\"]').click()"); time.sleep(.8)
-        d.execute_script("document.querySelector('#su-sit').click()"); time.sleep(1.8)
+        d.execute_script("window.__err = []; addEventListener('error', e => __err.push(e.message)); __casino.sit('rou', 0)"); time.sleep(.8)
+        time.sleep(1.8)
         d.execute_script("const b = document.querySelector('#bi-go,#buygo,#bc-go') || [...document.querySelectorAll('#modal .btn-g')].find(x => !x.disabled); b && b.click()"); time.sleep(1.5)
         size = d.execute_script('return [innerWidth, innerHeight]'); st = d.execute_script("const g = window.__casino.game; return [g && g.game, g && g.canBet(), g && g.sel, g && g.avail()]"); print(' ', name, size, st)
         for kind in ('mouse', 'touch'):

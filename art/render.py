@@ -10,7 +10,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from clean import clean, strip
 from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parents[1]; OUT = ROOT / 'src' / 'img'; OUT.mkdir(exist_ok=True)
-JOBS = {  # name: (scene, width, height, arg, webp quality)
+ST = [f's{i}' for i in range(1, 11)]  # the ten stages
+JOBS = {**{f'room-{t}': ('room', 1920, 1080, t, 80) for t in ST}, **{f'pk-{t}-{o}': ('pktable', 1500 if o == 'L' else 940, 940 if o == 'L' else 1500, f'{t}:{o}', 76) for t in ST for o in 'LP'}, **{f'chip{q}-{v}': ('chip' + ('view' if q else 'top'), 320, 295 if q else 320, v, 88) for v in (50000000, 100000000, 500000000) for q in ('v', '')},  # name: (scene, width, height, arg, webp quality)
     'hero': ('hero', 2400, 1000, None, 80), 'hero-wide': ('hero', 2800, 880, 'wide', 78), 'cover-bj': ('bj', 1600, 900, None, 80), 'cover-uth': ('uth', 1600, 900, None, 80), 'cover-rou': ('rou', 1600, 900, None, 80),
     'tray': ('tray', 1200, 216, None, 82), 'wheel-bowl': ('wheelBowl', 1024, 1024, None, 84), 'wheel-rotor': ('wheelRotor', 1024, 1024, None, 86), **{f'room-{t}': ('room', 1920, 1080, t, 72) for t in ('low', 'main', 'high', 'salon', 'pres')},
     **{f'chipv-{v}': ('chipview', 320, 295, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000)}, 'shuffler': ('shuffler', 440, 330, None, 86),
@@ -21,7 +22,6 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     **{f'pk-trail-{k}': ('pktrail', 2000, 3200, k, 78) for k in ('day', 'night')}, 'sl-bg-peak': ('pkbg', 1920, 1200, 'day', 76), 'sl-bg-peakn': ('pkbg', 1920, 1200, 'night', 76), 'sl-bg-blow': ('bbbg', 1920, 1200, '', 78),
     'cover-poker': ('pkcover', 1600, 900, None, 80),
     'menu-alpine': ('alpine', 2400, 1350, 'L', 80),
-    **{f'pk-{t}-{o}': ('pktable', 1500 if o == 'L' else 940, 940 if o == 'L' else 1500, f'{t}:{o}', 74) for t in ('low', 'main', 'high', 'salon', 'pres') for o in 'LP'},
     **{f'card-{k}': ('ccard', 1200, 800, k, 88) for k in ('silver', 'gold', 'platinum', 'black')}, **{f'medal-{b}': ('medal', 192, 192, b, 90) for b in ('normal', 'high', 'mega', 'pres')}, **{f'ach-{b}': ('medal', 160, 160, b, 90) for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')}, **{f'ach-{c}-{b}': ('medal', 160, 160, f'{b}:{c}', 90) for c in ('bj', 'uth', 'tcp', 'rou', 'bac', 'craps') for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')},
     **{f'pfp-{k}': ('pfp', 256, 256, k, 88) for k in ('ace', 'dice', 'chest', 'bandit', 'crown', 'lion', 'wolf', 'shark', 'eagle', 'rocket', 'royal', 'dragon', 'diamond', 'whale', 'skull', 'pegasus', 'galaxy', 'unicorn', 'griffin', 'jewels')},
     **{f'tr-{k}': ('trophy', 240, 300, a, 88) for k, a in {'s7': 'cup:bronze:calendar', 's30': 'cup:silver:calendar', 's100': 'cup:gold:laurel-crown', 's365': 'cup:crystal:aztec-calendar-sun',
@@ -32,8 +32,8 @@ JOBS = {  # name: (scene, width, height, arg, webp quality)
     **{f'btn-{c}': ('button', 256, 256, c, 90) for c in ('green', 'red', 'gold', 'blue', 'slate', 'teal', 'ivory', 'violet')}, 'mode-solo': ('modesolo', 1400, 820, None, 80), 'mode-multi': ('modemulti', 1400, 820, None, 80), 'puck-on': ('puck', 128, 128, 'on', 90), 'puck-off': ('puck', 128, 128, 'off', 90),
 }
 # 4K versions of the big pictures (--4k writes them to src/img4k; the pages pick them up, see build.py)
-K4 = {'menu-alpine': (3840, 2160), 'hero': (3840, 1600), 'hero-wide': (3840, 1207), **{f'room-{t}': (3840, 2160) for t in ('low', 'main', 'high', 'salon', 'pres')},
-  **{f'sl-bg-{m}': (3840, 2400) for m in ('dragon', 'fire', 'blow', 'plains', 'oil')}, **{f'pk-{t}-L': (3000, 1880) for t in ('low', 'main', 'high', 'salon', 'pres')}, **{f'pk-{t}-P': (1880, 3000) for t in ('low', 'main', 'high', 'salon', 'pres')},
+K4 = {'menu-alpine': (3840, 2160), 'hero': (3840, 1600), 'hero-wide': (3840, 1207), 
+  **{f'sl-bg-{m}': (3840, 2400) for m in ('dragon', 'fire', 'blow', 'plains', 'oil')}, **{f'pk-{t}-L': (3000, 1880) for t in ST}, **{f'pk-{t}-P': (1880, 3000) for t in ST},
   **{f'cover-{g}': (2560, 1440) for g in ('bj', 'uth', 'rou', 'craps', 'bac', 'tcp', 'slots', 'poker')}, 'mode-solo': (2400, 1406), 'mode-multi': (2400, 1406),
   'tray': (2400, 432), 'shuffler': (880, 660),
   'wheel-bowl': (2048, 2048), 'wheel-rotor': (2048, 2048), **{f'card-{k}': (1800, 1200) for k in ('silver', 'gold', 'platinum', 'black')}}

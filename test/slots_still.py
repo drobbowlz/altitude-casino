@@ -14,7 +14,7 @@ async def main():
             c = await b.new_context(viewport={'width': 1280, 'height': 760}); pg = await c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200])); got = []; pg.on('request', lambda r: got.append(r.url))
             await pg.add_init_script("localStorage['altcasino.wallet']='50000';localStorage['altcasino.settings']=JSON.stringify({sound:false,slotSpeed:'fast'})")
             await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_selector(f'[data-play="slot:{m}"]', state='attached', timeout=60000); early = [u for u in got if re.search(r'/s[aw]-', u)]
-            await pg.evaluate("m=>document.querySelector('[data-play=\"slot:'+m+'\"]').click()", m); await pg.wait_for_timeout(700); await pg.evaluate("document.querySelector('#sr-go').click()"); await pg.wait_for_timeout(5000)
+            await pg.evaluate("m=>document.querySelector('[data-play=\"slot:'+m+'\"]').click()", m); await pg.wait_for_timeout(5000)
             reg = lambda s: re.match(r'P\d$', s['sym'])
             def still(S, when): ok(S and all(s['pre'] == 'sl' for s in S if reg(s)), f'{m}: {when}, the {sum(1 for s in S if reg(s))} regular pictures are still'); mv = [s for s in S if re.match(r'(W|S|O)', s['sym'])]; ok(all(s['pre'] != 'sl' for s in mv), f'{m}: {when}, {len(mv)} wild, bonus or prize symbols move')
             ok(not early, f'{m}: the menu downloads no moving pictures'); still(await pg.evaluate(SHOT), 'when you sit down')

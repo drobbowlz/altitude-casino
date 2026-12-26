@@ -43,16 +43,15 @@ async def main():
             d = await player(b, 1440, 900, 'Danny', 5000); m = await player(b, 390, 844, 'Maya', 3000)
             d0, m0 = await d.evaluate(money), await m.evaluate(money)
             # Danny opens a table
-            await d.evaluate("document.querySelector('[data-play=\"poker\"]').click()"); await d.wait_for_timeout(400)
-            await d.locator('.tab', has_text='Open a table').click(); await d.wait_for_timeout(200)
+            await d.click('[data-stage="0"]'); await d.wait_for_timeout(200); await d.evaluate("document.querySelector('[data-play=\"poker\"]').click()"); await d.wait_for_timeout(500)
             await d.evaluate("document.querySelector('.sheet details.adv').open = true"); await d.locator('#pbots').fill('3'); await d.locator('#pbuy').fill('200'); await d.locator('#pgo').click()
             await d.wait_for_function("window.__casino.game && window.__casino.game.game === 'poker'", timeout=15000)
             ok(await d.evaluate("window.__casino.game.myChips()") == 200, 'Danny sits down with a $200 buy-in')
             ok(abs(await d.evaluate(money) - d0) < .005, "his buy-in is held for him (cash + chips + at the table = before)")
             # Maya finds it in the list and joins
-            await m.evaluate("openPoker(0)"); await m.wait_for_timeout(1500); await m.evaluate("openPoker(0)"); await m.wait_for_timeout(500)
-            ok(await m.locator('[data-pjoin]').count() >= 1, 'Maya sees the table in the poker room list')
-            await m.locator('[data-pjoin]').first.tap(); await m.wait_for_timeout(300); await m.locator('#pjb').fill('150'); await m.locator('#pjgo').tap()
+            await m.tap('[data-mode="join"]'); await m.wait_for_timeout(1500)
+            ok(await m.locator('[data-join]').count() >= 1, 'Maya sees the table in the list of live tables')
+            await m.locator('[data-join]').first.tap(); await m.wait_for_timeout(300); await m.locator('#pjb').fill('150'); await m.locator('#pjgo').tap()
             await m.wait_for_function("window.__casino.game && window.__casino.game.game === 'poker'", timeout=15000)
             ok(await m.evaluate("window.__casino.game.myChips()") == 150, 'Maya joins with $150')
             for _ in range(40):
@@ -105,6 +104,7 @@ async def main():
                 if not await m.evaluate("window.__casino.game.inHand()"): break
                 await autoplay(m, rnd); await m.wait_for_timeout(500)
             mb = await m.evaluate("window.__casino.game.myChips()"); mc = await m.evaluate("(() => { const x = window.__casino.money(); return Math.round((x.cash + x.chips) * 100) / 100; })()")
+            if await m.locator('#modal:not(.hidden)').count(): print('   a window was open for Maya:', (await m.locator('#modal').inner_text())[:80].replace('\n', ' | ')); await m.evaluate("document.querySelector('#modal [data-x]').click()")  # she ran out of chips: the table offers to add some
             await m.locator('.pkbar [data-k="leave"]').tap(); await m.wait_for_function("!window.__casino.game", timeout=15000); await m.wait_for_timeout(600)
             ma = await m.evaluate(money)
             ok(abs(ma - (mc + mb)) < .005, f'Maya leaves between hands with her ${mb} stack: cash + chips {mc} → {ma}')

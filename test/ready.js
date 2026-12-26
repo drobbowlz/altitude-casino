@@ -76,8 +76,8 @@ function table(game, rules) {
   const { t, who: [a, b, c], seat, act, inbox } = table('bj');
   const chips = q => t.players.get(q).chips, tot = () => [...t.players.values()].reduce((x, p) => x + p.chips, 0), t0 = tot();
   act(a, { a: 'gift', to: b, amount: 250 }); ok(chips(a) === 750 && chips(b) === 1250, 'between hands: Danny gives Maya $250');
-  act(a, { a: 'bet', seat: seat(a), amount: 700 });
-  act(a, { a: 'gift', to: c, amount: 100 }); ok(chips(a) === 750 && chips(c) === 1000, 'he can’t give away chips he has on a bet');
+  act(a, { a: 'bet', seat: seat(a), amount: 500 });
+  act(a, { a: 'gift', to: c, amount: 300 }); ok(chips(a) === 750 && chips(c) === 1000, 'he can’t give away chips he has on a bet');
   act(a, { a: 'gift', to: a, amount: 10 }); act(a, { a: 'gift', to: 'nobody', amount: 10 }); ok(chips(a) === 750, 'no gifts to yourself or to someone not at the table');
   act(b, { a: 'bet', seat: seat(b), amount: 100 }); act(a, { a: 'deal' }); act(b, { a: 'deal' }); act(c, { a: 'deal' });
   ok(t.inRound(), 'a hand starts');

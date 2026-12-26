@@ -45,7 +45,7 @@ class OneBetView extends DJView { // this.C = {game, main: name of the main bet,
   addMain(i, amt) { const a = this.takeAmount(amt, 'ante'); if (!a) return; const b = Object.assign(this.zero(), this.bets[i]); b.ante = m2(b.ante + amt); this.bets[i] = b; this.act('bet', { seat: i, amount: amt, kind: 'ante' }); flyStack(amt, this.rackPt(), S.pt(this.cl[i].el.ante), 280, a).then(() => this.renderBets()); }
   betControls(hint) { // between hands
     const seat = this.mySeat(), b = this.bets[seat], tot = this.betCost(b), last = this.last, lastTot = last ? this.betCost(last) : 0;
-    this.setActs([{ k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' }, { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot || !!tot, key: 'B', sub: lastTot ? money(lastTot) : '' }, ...this.quickActs(tot, lastTot), { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
+    this.setActs([{ k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' }, { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot || !!tot, key: 'B', sub: lastTot ? btn$(lastTot) : '' }, ...this.quickActs(tot, lastTot), { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
     const cd = this.phase === 'betting' && this.deadline ? ` · dealing in <span id="cd">${this.secsLeft()}</span>s` : ''; this.infoEl.innerHTML = seat < 0 ? '<b>Take a seat</b>Click a seat to sit down' : tot ? `<b>${this.C.main} ${money(b.ante)}${this.C.sides.map(([k, , n]) => b[k] ? ` + ${n} ${money(b[k])}` : '').join('')}${cd}</b>${hint}` : `<b>Place your bet${cd}</b>${hint}`; this.tip(null); this.markRack();
   }
   myTurn() { return this.phase === 'turn' && this.turn && this.turn.pid === this.me; }

@@ -20,7 +20,7 @@ async def main():
         plate = lambda: pg.evaluate("document.querySelector('.plate.me .pc').textContent")
         bank = lambda: pg.evaluate("document.querySelector('#bankv').textContent")
         # ---- blackjack, $5 table, a rack with $1, $5 and $25 chips
-        await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(300); await pg.click('.stake[data-li="0"]'); await pg.click('#su-sit'); await pg.wait_for_timeout(1300)
+        await pg.click('[data-stage="0"]'); await pg.wait_for_timeout(120); await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(1300)
         await pg.fill('#bc-amt', '500'); await pg.click('#bc-go'); await pg.wait_for_timeout(1500)
         await pg.evaluate(f"(()=>{{const g={G}; g.rack={{1:50,5:40,25:10}}; g.renderRack();}})()")
         async def bj_round(chips, cards, label):
@@ -46,7 +46,7 @@ async def main():
         await pg.screenshot(path='/tmp/inkind_bj.png')
         await pg.click('[data-k="lobby"]'); await pg.wait_for_timeout(1500)
         # ---- roulette: $10 in $1 chips on red, ball forced to 1 (red)
-        await pg.click('[data-play="rou"]'); await pg.wait_for_timeout(300); await pg.click('.stake[data-li="0"]'); await pg.click('#su-sit'); await pg.wait_for_timeout(1500)
+        await pg.click('[data-stage="0"]'); await pg.wait_for_timeout(120); await pg.click('[data-play="rou"]'); await pg.wait_for_timeout(1500)
         if await pg.query_selector('#bc-later'): await pg.click('#bc-later')
         await pg.evaluate(f"(()=>{{const g={G}; const t=Object.entries(g.rack).reduce((a,[d,n])=>a+d*n,0); g.rack={{1:50,5:Math.floor((t-50)/5)}}; addChipsRest: {{ const left=t-50-5*Math.floor((t-50)/5); if(left) g.rack[1]+=left; }} g.renderRack();}})()")
         r0 = await rack(); b0 = await plate()

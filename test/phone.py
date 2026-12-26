@@ -24,15 +24,15 @@ async def main(shots):
             ok(await pg.evaluate("window.__casino.Net.server()") == f'ws://localhost:{PORT}/ws', 'the game server address is the page’s own')
             # the shared jackpot: another player adds to it, this page sees it
             j0 = await pg.evaluate("window.__casino.money().jackpot"); ok(j0 >= 2500000, f'the shared jackpot is on the page ({j0})')
-            ws = f"""new Promise(r => {{ const w = new WebSocket('ws://localhost:{PORT}/ws'); w.onopen = () => {{ w.send(JSON.stringify({{ t: 'hello', v: 3, pid: 'otherplayer01', secret: 'x'.repeat(20), name: 'Other' }})); setTimeout(() => {{ w.send(JSON.stringify({{ t: 'jp', add: 1234 }})); setTimeout(() => r(1), 300); }}, 300); }}; }})"""
+            ws = f"""new Promise(r => {{ const w = new WebSocket('ws://localhost:{PORT}/ws'); w.onopen = () => {{ w.send(JSON.stringify({{ t: 'hello', v: 4, pid: 'otherplayer01', secret: 'x'.repeat(20), name: 'Other' }})); setTimeout(() => {{ w.send(JSON.stringify({{ t: 'jp', add: 1234 }})); setTimeout(() => r(1), 300); }}, 300); }}; }})"""
             await pg.evaluate(ws); await pg.wait_for_timeout(3200)
             j1 = await pg.evaluate("window.__casino.money().jackpot"); ok(abs(j1 - j0 - 1234) < 0.01, f'another player’s bets grow the jackpot on this page ({j0} -> {j1})')
             # play a solo hand, then close the tab: the money stays
             await pg.evaluate("window.__casino.Promos.feed(0)")
             m0 = await pg.evaluate("window.__casino.money()")
             if shots: await pg.screenshot(path='/tmp/ph-lobby.png')
-            await pg.evaluate("window.openSetup && openSetup({ game: 'bj', mode: 'solo' })"); await pg.wait_for_timeout(500)
-            await pg.click('#su-sit'); await pg.wait_for_timeout(1200)
+            await pg.evaluate("__casino.sit('bj')")
+            await pg.wait_for_timeout(1200)
             if await pg.locator('#bc-amt').count(): await pg.fill('#bc-amt', '200'); await pg.click('#bc-go'); await pg.wait_for_timeout(1200)
             G = "window.__casino.game"
             await pg.evaluate(f"(() => {{ const g = {G}; g.sel = 25; g.addChip(g.seats.indexOf(g.me)); }})()"); await pg.wait_for_timeout(300)

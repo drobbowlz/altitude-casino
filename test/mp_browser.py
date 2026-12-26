@@ -29,8 +29,8 @@ async def main():
             pages.append((name, ctx, pg))
         d = pages[0][2]
         st = await d.inner_text('#onl-status'); print('Danny status:', st)
-        await d.click('#chost'); await d.wait_for_timeout(300); await d.click(f'[data-host="{GAME}{":" + VARIANT if VARIANT else ""}"]'); await d.wait_for_timeout(300)
-        await d.wait_for_timeout(1); await d.click('#su-sit'); await d.wait_for_timeout(1300); await d.fill('#bc-amt', '1500'); await d.click('#bc-go'); await d.wait_for_timeout(1500)
+        await d.click('[data-mode="multi"]'); await d.wait_for_timeout(300); await d.click(f'[data-play="{GAME}{":" + VARIANT if VARIANT else ""}"]'); await d.wait_for_timeout(300)
+        await d.wait_for_timeout(1); await d.click('#hs-go'); await d.wait_for_timeout(1300); await d.fill('#bc-amt', '1500'); await d.click('#bc-go'); await d.wait_for_timeout(1500)
         code = await d.evaluate('window.__casino.game && window.__casino.game.t.code'); print('table code', code)
         for name, ctx, pg in pages[1:]:
             await pg.fill('#jcode', code); await pg.click('#jjoin'); await pg.wait_for_timeout(1500); await pg.fill('#bc-amt', '1000'); await pg.click('#bc-go'); await pg.wait_for_timeout(1200)

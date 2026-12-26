@@ -57,8 +57,8 @@ async def main():
                 if ONLY and game not in ONLY: continue
                 pg = await b.new_page(viewport={'width': vp[0], 'height': vp[1]}, device_scale_factor=2 if SHOTS else 1); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
                 await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage['altcasino.wallet']='9000'"); await pg.reload(); await pg.wait_for_timeout(600)
-                await pg.evaluate(f"openSetup({{game:'{game}', variant:'{var or ''}', mode:'solo'}})"); await pg.wait_for_timeout(300)
-                await pg.evaluate("document.querySelector('#su-sit').click()"); await pg.wait_for_timeout(1200)
+                await pg.evaluate(f"__casino.sit('{game}{':' + var if var and var not in ('std', 'pb', 'six') else ''}')")
+                await pg.wait_for_timeout(1200)
                 if await pg.locator('#bc-amt').count(): await pg.fill('#bc-amt', '500'); await pg.click('#bc-go'); await pg.wait_for_timeout(900)
                 for n, rk in ((1, 0), (2, 0), (5, 0), (5, 1), (5, 21)): # the last two: a full table wearing prestige sets
                     bad = await pg.evaluate(CHECK, [n, rk]); size = await pg.evaluate('window.__size')

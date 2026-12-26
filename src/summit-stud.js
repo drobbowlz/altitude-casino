@@ -47,7 +47,7 @@ class SMView extends OneBetView {
   controls() {
     if (this.dead || !this.actsEl) return; if (!this.inRound()) return this.betControls('Five camps. Cash out after any of them');
     if (this.myTurn()) { const a = this.turn.acts || {}, u = this.us[this.mySeat()], R = this.road, c = this.dealer[this.camp] && this.dealer[this.camp]._c; if (!u || !R || c == null) { this.setActs([]); return; } const n = smRank(c), v = u.val || 1, sub = q => `${Math.round(q.n / q.of * 100)}% · ${money(E.smtRound(Math.min(E.SMT.cap, v * q.x) * u.ante))}`, lab = d => R[d].n === R[d].of ? 'Any card' : d === 'up' ? (n === 'Ace' ? 'Another ace' : `${n} or higher`) : (n === 'Two' ? 'Another two' : `${n} or lower`);
-      this.setActs([...(a.cash ? [{ k: 'cash', label: 'Cash out', sub: money(E.smtRound(v * u.ante)), cls: 'a-stand', key: 'C' }] : []), { k: 'dn', label: lab('dn'), sub: sub(R.dn), cls: 'a-hit', off: !a.dn, key: 'L' }, { k: 'up', label: lab('up'), sub: sub(R.up), cls: 'a-dbl', off: !a.up, key: 'H' }]);
+      this.setActs([...(a.cash ? [{ k: 'cash', label: 'Cash out', sub: btn$(E.smtRound(v * u.ante)), cls: 'a-stand', key: 'C' }] : []), { k: 'dn', label: lab('dn'), sub: sub(R.dn), cls: 'a-hit', off: !a.dn, key: 'L' }, { k: 'up', label: lab('up'), sub: sub(R.up), cls: 'a-dbl', off: !a.up, key: 'H' }]);
       this.infoEl.innerHTML = `<b>${this.camp === 4 ? 'Last step to the summit' : 'Camp ' + (this.camp + 1)}: ${n}${this.deadline ? ` · <span id="cd">${this.secsLeft()}</span>s` : ''}</b>${a.cash ? `You have ${money(E.smtRound(v * u.ante))} (${smX(v)})` : 'High road or low road?'}`; this.tip(null); return; }
     this.setActs([]); this.infoEl.innerHTML = this.waitingInfo(); this.tip(null);
   }

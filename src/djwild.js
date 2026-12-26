@@ -84,10 +84,10 @@ class DJView extends TCPView {
   controls() {
     if (this.dead || !this.actsEl) return; const seat = this.mySeat();
     if (!this.inRound()) { const b = this.bets[seat], tot = this.betCost(b), last = this.last, lastTot = last ? this.betCost(last) : 0;
-      this.setActs([{ k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' }, { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot || !!tot, key: 'B', sub: lastTot ? money(lastTot) : '' }, ...this.quickActs(tot, lastTot), { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
+      this.setActs([{ k: 'clear', label: 'Clear', cls: 'a-clear', off: !tot, key: 'C' }, { k: 'rebet', label: 'Rebet', cls: 'a-clear', off: !lastTot || !!tot, key: 'B', sub: lastTot ? btn$(lastTot) : '' }, ...this.quickActs(tot, lastTot), { k: 'deal', label: this.solo ? 'Deal' : 'Ready', cls: 'a-deal', off: !tot && !lastTot, key: 'Space' }]);
       const cd = this.phase === 'betting' && this.deadline ? ` · dealing in <span id="cd">${this.secsLeft()}</span>s` : '';
       this.infoEl.innerHTML = seat < 0 ? '<b>Take a seat</b>Click a seat to sit down' : tot ? `<b>Ante ${money(b.ante)} + Blind ${money(b.ante)}${b.trips ? ' + Trips ' + money(b.trips) : ''}${b.bad ? ' + Bad Beat ' + money(b.bad) : ''}${cd}</b>Keep ${money(b.ante * 2)} back to Play` : `<b>Place your Ante${cd}</b>Deuces and the joker are wild`; this.tip(null); this.markRack(); return; }
-    if (this.phase === 'turn' && this.turn && this.turn.pid === this.me) { const a = this.turn.acts || {}, A = this.us[seat] ? this.us[seat].ante * 2 : 0, adv = this.advice(); this.setActs([{ k: 'fold', label: 'Fold', cls: 'a-stand', key: 'F' }, { k: 'play', label: 'Play', sub: money(A), cls: 'a-dbl', off: !a.play, key: 'P' }]);
+    if (this.phase === 'turn' && this.turn && this.turn.pid === this.me) { const a = this.turn.acts || {}, A = this.us[seat] ? this.us[seat].ante * 2 : 0, adv = this.advice(); this.setActs([{ k: 'fold', label: 'Fold', cls: 'a-stand', key: 'F' }, { k: 'play', label: 'Play', sub: btn$(A), cls: 'a-dbl', off: !a.play, key: 'P' }]);
       this.infoEl.innerHTML = `<b>Play or fold?${this.deadline ? ` · <span id="cd">${this.secsLeft()}</span>s` : ''}</b>${settings.coach && adv ? 'Coach: ' + adv.why : `Play puts ${money(A)} down · folding gives up the Ante and Blind`}`; this.tip(adv && adv.act); return; }
     this.setActs([]); this.infoEl.innerHTML = this.waitingInfo(); this.tip(null);
   }

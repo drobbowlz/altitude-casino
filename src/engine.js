@@ -2453,8 +2453,8 @@ const PROG = {
   closed: ['bac', 'craps'], // off the floor for now (Danny, Dec 23): no tile, table, challenge, promotion or unlock; empty this list to bring them back
   // the spins at each stage: a tenth of the table bets
   slotBands: [[0.5, 50], [2.5, 250], [20, 2000], [100, 10000], [500, 50000], [2500, 250000], [20000, 2000000], [100000, 10000000], [1000000, 100000000], [5000000, 1000000000]],
-  card: { // the Altitude Card: the casino's credit line, counted in the reward unit of the highest stage you've had the money for
-    cards: [{ name: 'Silver', level: 1, x: 20 }, { name: 'Gold', level: 15, x: 30 }, { name: 'Platinum', level: 35, x: 45 }, { name: 'Black', level: 65, x: 60 }],
+  card: { // the Altitude Card: the casino's credit line, counted in the reward unit of the highest stage you've had your own money for
+    cards: [{ name: 'Silver', level: 1, x: 100 }, { name: 'Gold', level: 15, x: 175 }, { name: 'Platinum', level: 35, x: 300 }, { name: 'Black', level: 65, x: 500 }], // five to eight times as much since Dec 26 (Danny: tables for $50 million need a real line)
     draw: 0.2, wait: 5 * 60000, fee: 0.05, collect: 0.02, resume: 0.8, upgradeUnder: 0.5, onTime: 24 * 3600000, streak: 5, boost: 0.1, boostCap: 0.5,
   },
   start: 1000,
@@ -2856,10 +2856,10 @@ const LOGIN_DAYS = [1, 1.5, 2, 2.5, 3, 4, 8];
 const tidy = v => { const st = v < 1000 ? 5 : v < 10000 ? 50 : v < 100000 ? 500 : v < 1e6 ? 5000 : v < 1e7 ? 50000 : v < 1e8 ? 500000 : 5e6; return Math.max(5, Math.round(v / st) * st); };
 const loginReward = (streak, stage) => tidy(stageAt(stage).u * 1.5 * LOGIN_DAYS[(Math.max(1, streak) - 1) % 7]); // day 1 is half an allowance, day 7 four of them
 // Milestone levels: a celebration, a cash prize (in the stage's reward unit) and the rewards that open there.
-const MILESTONES = { 5: 2, 10: 3, 15: 4, 25: 6, 35: 8, 50: 12, 65: 15, 75: 20, 90: 25, 100: 40 };
+const MILESTONES = { 5: 5, 10: 8, 15: 11, 25: 16, 35: 22, 50: 32, 65: 42, 75: 52, 90: 65, 100: 110 }; // paid on top of the level's own cash
 const milestoneCash = (lvl, stage, slot) => MILESTONES[lvl] ? tidy(cashAt(stage, slot) * MILESTONES[lvl]) : 0; // paid once on every climb
-// Every level pays too (Dec 25), a little more the higher you are.
-const levelCash = (lvl, stage, slot) => { const v = cashAt(stage, slot) * (1 + Math.min(LEVEL_MAX, lvl) / 25), s = v < 1000 ? 5 : v < 10000 ? 50 : v < 100000 ? 500 : v < 1e6 ? 5000 : v < 1e7 ? 50000 : 500000; return Math.round(v / s) * s; };
+// Every level pays too (Dec 25), more the higher you are: at Stage 1 $300 for level 20 and $960 for level 75 (Dec 26, it was $110 and $240).
+const levelCash = (lvl, stage, slot) => { const v = cashAt(stage, slot) * (1 + Math.min(LEVEL_MAX, lvl) / 5), s = v < 1000 ? 5 : v < 10000 ? 50 : v < 100000 ? 500 : v < 1e6 ? 5000 : v < 1e7 ? 50000 : 500000; return Math.round(v / s) * s; };
 // ---- Challenges: three daily and three weekly, picked for each player from the games they have unlocked.
 // The higher your level, the bigger the targets. The cash is paid by the stage you're playing when you finish one. Progress comes from the same facts as achievements.
 const CH_T = [

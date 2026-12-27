@@ -181,7 +181,8 @@ const Stage = {
   // the stage you're playing: rewards for level-ups, challenges and achievements are paid by it
   now() { const v = typeof S !== 'undefined' && S.game; if (v && SLOT) { const i = v.game === 'slot' ? v.band : v.game === 'poker' ? v.t.rules.tier : v.r ? E.tierIdxOf(v.r.min) : null; if (i != null) { econ.rm = i | 0; econ.rmS = v.game === 'slot'; } } return { i: (econ.rm | 0), slot: !!econ.rmS }; },
   // the highest one you've ever had the money for: the allowance and the login streak follow it, and it never goes down
-  best() { if (SLOT) { const h = this.high(); if (h > (econ.best | 0)) econ.best = h; } return econ.best | 0; },
+  own: () => SLOT ? m2(wallet + chipsTotal(chips) + (econ.savings || 0) - (econ.debt || 0)) : 0, // without what you owe: borrowing opens tables, but it can't raise your own credit line or allowance
+  best() { if (SLOT) { const h = E.stageFor(this.own()); if (h > (econ.best | 0)) econ.best = h; } return econ.best | 0; },
 };
 // The allowance (every hour) and comeback cash (every 5 minutes, when you're down to under $5) grow with the highest stage you've had the money for
 const ALLOW = () => E.allowance(Stage.best()), COMEBACK = () => E.comeback(Stage.best());
@@ -734,7 +735,7 @@ function openAchievements(cat) {
 // Unclaimed achievement rewards: a count on the menu's Achievements tile and a dot on the menu button
 function achBadges() { const n = SLOT ? Ach.unclaimed().length : 0;
   document.querySelectorAll('.achn').forEach(e => { e.textContent = n || ''; e.classList.toggle('hidden', !n); });
-  document.querySelectorAll('#lmenu, #lme, .sm-tabbar [data-go="menu"]').forEach(b => b.classList.toggle('dotted', !!n));
+  document.querySelectorAll('#lmenu, .sm-tabbar [data-go="menu"]').forEach(b => b.classList.toggle('dotted', !!n));
 }
 // A new reward: a card with its picture and rarity
 function rwToast(k, it) {
@@ -843,7 +844,7 @@ function openWelcome() {
     <ul class="welc"><li><b>Ten stages, and money is all they ask for.</b> Stage 1 is open to everyone. Stage 2 needs ${money(E.stageNeed(1))}, Stage 3 ${money(E.stageNeed(2))}, all the way to Stage 10 on the Summit.</li>
       <li><b>Games open as you level up.</b> Blackjack first, then a new one every few levels up to level 75.</li>
       <li><b>The Bank has your Altitude Card.</b> Borrow when you need to, ${money(cardLine(0))} to start, and pay it back to grow your line.</li>
-      <li><b>${money(ALLOW())} free every hour</b> at the Cashier (it grows with the highest stage you’ve had the money for), so you can always play.</li></ul>
+      <li><b>${money(ALLOW())} free every hour</b> at the Cashier (it grows with the highest stage you’ve had your own money for), so you can always play.</li></ul>
     <div class="row end"><button class="btn-g" id="wl-go">Let’s go</button></div>`, after: el => el.querySelector('#wl-go').onclick = () => closeModal() }]);
 }
 // Test build only: jump around the climb without playing it.
@@ -887,7 +888,7 @@ function testPal() {
 function renderLobbyIfOpen() { if (!S.game && !$('#lobby').classList.contains('hidden') && $('#modal').classList.contains('hidden')) renderLobby(); }
 
 /* ---------- the Altitude Card: the casino's credit line (replaces the ATM) ---------- */
-const CARD = PROG.card, cardLine = i => CARD.cards[i].x * E.cashAt(Stage.best()); // a credit line grows with the card and with the highest stage you've had the money for
+const CARD = PROG.card, cardLine = i => CARD.cards[i].x * E.cashAt(Stage.best()); // a credit line grows with the card and with the highest stage you've had your own money for
 const Card = {
   st() { return econ.card || (econ.card = { tier: 0 }); },
   tier() { return Math.min(this.st().tier | 0, CARD.cards.length - 1); },
@@ -5285,7 +5286,7 @@ function openCashier(first) {
       const aw = allowWait(), worth = m2(wallet + chipsTotal(chips) + (escrow() ? escrow().amount : 0) + (econ.savings || 0)); // money in the Vault counts: comeback cash is for players who are really out
       const broke = worth < 5, bw = backWait(), cool = bw > 0;
       return `<div class="tiles">
-        <div><b>${money(ALLOW())}</b><span>Allowance, every hour. It goes by the highest stage you’ve had the money for${Stage.best() < E.STAGES - 1 ? ` (Stage ${Stage.best() + 2}: ${money(E.allowance(Stage.best() + 1))})` : ''} and never goes down</span><button class="btn-g" id="rw-day" ${aw ? 'disabled' : ''}>${aw ? `Back in ${waitTxt(aw)}` : 'Claim'}</button></div>
+        <div><b>${money(ALLOW())}</b><span>Allowance, every hour. It goes by the highest stage you’ve had your own money for${Stage.best() < E.STAGES - 1 ? ` (Stage ${Stage.best() + 2}: ${money(E.allowance(Stage.best() + 1))})` : ''} and never goes down</span><button class="btn-g" id="rw-day" ${aw ? 'disabled' : ''}>${aw ? `Back in ${waitTxt(aw)}` : 'Claim'}</button></div>
         <div><b>${money(econ.comps)}</b><span>Comps earned: about $1 for every $100 you bet</span><button class="btn-g" id="rw-comp" ${econ.comps >= 1 ? '' : 'disabled'}>Cash in comps</button></div>
         <div><b>${money(COMEBACK())}</b><span>Comeback cash when you’re down to under $5 (your Vault counts), every 5 minutes</span><button class="btn-g" id="rw-back" ${broke && !cool ? '' : 'disabled'}>${broke ? (cool ? `Back in ${waitTxt(bw)}` : 'Claim') : 'Not needed'}</button></div></div>
         <p class="note">All of this is play money. Nothing here can be bought, won or cashed out for real.</p>
@@ -5317,7 +5318,7 @@ function openBank(tab = 0) {
         <div class="buyin">${draws().map(v => `<button class="bi" data-draw="${v}" ${Card.why() ? 'disabled' : ''}><b>${money(v)}</b><span>Owe ${money(m2(v * (1 + CARD.fee)))}</span></button>`).join('')}</div>
         ${Card.owed() > 0 ? `<h4>Pay it back</h4><p class="note">Pay a draw off within 24 hours to grow your on-time streak: every ${CARD.streak} on time raise your line ${CARD.boost * 100}%. While you owe, ${CARD.collect * 100}% of every chip cash-out goes to the card.</p>
         <div class="buyin">${[...new Set([Math.min(Card.owed(), depositable()), Math.min(Math.ceil(Card.owed() / 2), depositable())])].filter(v => v >= 0.01).map(v => `<button class="bi" data-pay="${v}"><b>${money(v)}</b><span>${v >= Card.owed() ? 'Pay in full' : 'Pay half'}</span></button>`).join('')}</div>${amtRow('pay-amt', `Up to ${money(Math.min(Card.owed(), depositable()))}`)}` : ''}
-        <p class="note">Cards grow with you: ${CARD.cards.map(c => `${c.name} ${money(c.line)} (level ${c.level})`).join(' · ')}. An upgrade needs your balance under half your line.</p></div>`,
+        <p class="note">Cards grow with you: ${CARD.cards.map((c, i) => `${c.name} ${money(cardLine(i))} (level ${c.level})`).join(' · ')}. ${Stage.best() < E.STAGES - 1 ? `Every line grows again once you have your own money for Stage ${Stage.best() + 2}. ` : ''}An upgrade needs your balance under half your line.</p></div>`,
       after: el => {
         el.querySelectorAll('[data-draw]').forEach(b => b.onclick = () => { const got = Card.draw(+b.dataset.draw); if (!got) return toast(Card.why() || 'You can’t draw that now.'); Snd.cash(); toast(`${money(got)} in cash on your ${Card.info().name} card. You owe ${money(Card.owed())}.`, true); openBank(0); renderLobby(); });
         el.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => { const p = Card.pay(+b.dataset.pay); if (!p) return; Snd.chip(2); toast(Card.owed() ? `${money(p)} paid. ${money(Card.owed())} to go.` : 'Card paid off in full.', true); openBank(0); renderLobby(); });
@@ -6595,8 +6596,8 @@ function renderHome(L) {
   const pr = Prog.pr(), me = curSave(), I = Prog.info(), lv = I.level, pct = I.max ? 100 : Math.floor(I.into / I.need * 100), nx = smNext(lv), cd = Chal.ensure(), ach = Ach.unclaimed().length, day = allowWait() <= 0, login = Login.due();
   const last = GAMES_INFO.find(g => g.id === settings.lastGame && tileLevel(g) <= lv) || GAMES_INFO[0], chalN = cd.d.list.filter(x => x.done).length;
   const wk = cd.w.list.filter(x => x.done).length, pips = n => `<em class="pips" aria-label="${n} of 3 done today">${[0, 1, 2].map(k => `<u${k < n ? ' class="on"' : ''}></u>`).join('')}</em>`, on = Friends.count();
-  const rows = [['chal', 'Challenges', `${wk} of 3 weekly done`, pips(chalN)], ['rewards', 'Rewards', 'Borders, plates and trophies', ''], ['prof', 'Profile', ach ? `${ach} achievement${ach > 1 ? 's' : ''} to claim` : 'Stats and achievements', ach ? `<em class="mh-n">${ach}</em>` : ''], ['friends', 'Friends', on ? `${on} online now` : 'See who’s playing', '<em class="frn hidden"></em>']];
-  const tiles = [['cash', 'Cashier', day ? '<em class="mh-n dot" title="Allowance ready"></em>' : ''], ['bank', 'Bank', ''], ['opts', 'Settings', ''], ['title', 'Saves', '']], MI = { chal: 'chal', rewards: 'rew', friends: 'fr', cash: 'cash', bank: 'bank', opts: 'opts', title: 'save' };
+  const rows = [['chal', 'Challenges', `${wk} of 3 weekly done`, pips(chalN)], ['prof', 'Profile', 'Borders, plates and trophies', ''], ['ach', 'Achievements', ach ? `${ach} reward${ach > 1 ? 's' : ''} to claim` : `${(Ach.T().pts || 0).toLocaleString('en-US')} points so far`, ach ? `<em class="mh-n">${ach}</em>` : ''], ['friends', 'Friends', on ? `${on} online now` : 'See who’s playing', '<em class="frn hidden"></em>']];
+  const tiles = [['cash', 'Cashier', day ? '<em class="mh-n dot" title="Allowance ready"></em>' : ''], ['bank', 'Bank', ''], ['opts', 'Settings', ''], ['title', 'Saves', '']], MI = { chal: 'chal', ach: 'ach', friends: 'fr', cash: 'cash', bank: 'bank', opts: 'opts', title: 'save' };
   const ic = k => k === 'prof' ? `<i class="mi av-i">${avatarHTML(me.avatar, 'big', Cos.mine())}</i>` : `<i class="mi"><img src="${ART['mi-' + MI[k]]}" alt="" draggable="false"></i>`;
   L.innerHTML = `<div class="lob sum m3 m-home">${menuNav(false)}
     <div class="mh"><nav class="mh-l" aria-label="Main menu"><div class="mh-brand">${brandHTML(true)}</div>
@@ -6614,7 +6615,7 @@ function renderHome(L) {
             <div class="sm-row"><i class="sm-ri"><img src="${ART['mi-rew']}" alt=""></i><span><b>Login streak</b><small>${login ? `Day ${Login.next()} reward is ready` : `${Login.st().streak} day${Login.st().streak === 1 ? '' : 's'}`}</small></span><button class="sm-claim${login ? '' : ' ghost'}" id="llogin">${login ? 'Claim' : 'View'}</button></div>
             ${chalMiniHTML().replace(/<i class="sm-ri b">.*?<\/i>/, `<i class="sm-ri"><img src="${ART['mi-chal']}" alt=""></i>`)}</div></div></div></div>
     ${DESKTOP && APP.version ? `<div class="mh-foot"><button class="linkbtn" id="lcheck">Version ${APP.version} · check for updates</button></div>` : ''}</div>`;
-  const go = { play: () => goMenu('play'), title: () => goMenu('title'), chal: () => openChallenges(), rewards: () => openProfile(1), prof: () => ach ? openAchievements() : openProfile(0), friends: () => openFriends(), cash: () => openCashier(day ? 2 : 0), bank: () => openBank(), opts: () => openOptions() };
+  const go = { play: () => goMenu('play'), title: () => goMenu('title'), chal: () => openChallenges(), prof: () => openProfile(0), ach: () => openAchievements(), friends: () => openFriends(), cash: () => openCashier(day ? 2 : 0), bank: () => openBank(), opts: () => openOptions() };
   L.querySelectorAll('[data-home]').forEach(b => b.onclick = () => go[b.dataset.home](b));
   L.querySelector('#lcont').onclick = () => { MENU = 'play'; renderLobby(); playGame(last.id); }; // back to the stage that's picked
   { const x = L.querySelector('#lday'); if (x) x.onclick = () => openCashier(2); } L.querySelector('#llogin').onclick = openLogin; { const x = L.querySelector('#ldaily'); if (x) x.onclick = openLogin; }
@@ -6624,7 +6625,7 @@ function renderHome(L) {
 function menuNav(back) {
   const me = curSave(), lv = Prog.level(), es = escrow();
   return `<header class="sm-nav">${back ? `<button class="mn-back" id="lback" aria-label="Back to the main menu"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><b>Play</b></button>` : ''}
-      <button class="mn-me${back ? ' hb' : ''}" id="lme" data-menu title="Menu" aria-haspopup="true"><span class="sm-me">${avatarHTML(me.avatar, 'big', Cos.mine())}${lvBadge(lv, 'corner', Prog.pr())}</span><span class="mn-n"><b>${esc(me.name)}</b><small>${Prog.pr() ? esc(prName(Prog.pr())) + ' · ' : ''}Level ${lv}</small></span></button>
+      <button class="mn-me${back ? ' hb' : ''}" id="lme" title="Your profile"><span class="sm-me">${avatarHTML(me.avatar, 'big', Cos.mine())}${lvBadge(lv, 'corner', Prog.pr())}</span><span class="mn-n"><b>${esc(me.name)}</b><small>${Prog.pr() ? esc(prName(Prog.pr())) + ' · ' : ''}Level ${lv}</small></span></button>
       <div class="sm-sp"></div>
       ${es ? `<div class="sm-cur esc" title="Chips you left at a table"><span>At a table</span><b>${money(es.amount)}</b>${es.where !== 'solo' && Net.status !== 'online' ? '<button class="linkbtn" id="lesc">bring back</button>' : ''}</div>` : ''}
       <button class="sm-cur" id="cashier" title="Cashier: buy chips, cash out, daily bonus"><img src="${ART['chip-1000']}" alt=""><span><small>Cash</small><b>${money(wallet)}</b></span><i>${SM_IC.plus}</i></button>
@@ -6643,7 +6644,7 @@ function renderLobby() {
   (MENU === 'home' ? renderHome : renderPlay)(L); World.fit(jump); drawClimb(); if (moved) LB.classList.add('mv');
   const me = curSave();
   L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#cashier2').onclick = () => openCashier(1);
-  L.querySelector('#lme').onclick = e => openMenu(e.currentTarget); L.querySelector('#lmenu').onclick = e => openMenu(e.currentTarget); L.querySelector('#lfr').onclick = () => openFriends(); { const f = L.querySelector('#lfull'); if (f) f.onclick = toggleFull; }
+  L.querySelector('#lme').onclick = () => openProfile(0); L.querySelector('#lmenu').onclick = e => openMenu(e.currentTarget); L.querySelector('#lfr').onclick = () => openFriends(); { const f = L.querySelector('#lfull'); if (f) f.onclick = toggleFull; }
   if (settings.mode && settings.mode !== 'solo' && (DESKTOP || WEB || settings.server)) Net.online(); // someone who plays online is reachable from every menu screen
   if (Friends.data().list.length || Friends.reqCount()) Friends.ensure(); frBadges(); achBadges(); Rw.snap(); wireLvlChip();
   setTimeout(() => Ach.show(), 400); addTestBtn();

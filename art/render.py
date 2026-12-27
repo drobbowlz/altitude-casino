@@ -51,7 +51,7 @@ JOBS2 = {**{f'pfp-{k}': ('pfp2', 320, 320, k, 88, 128, 0, False) for k in PFP_ID
   **{f'pk-b-{k}': ('pkb', 560, 524, k, 88, 22, 0, False) for k in ('L1', 'L2', 'L3', 'H1', 'H2', 'H3', 'C1', 'C2', 'C3')}, 'pk-cat': ('pkcat', 560, 460, 'cat', 90, 56, 0, False), 'pk-car': ('pkcat', 360, 480, 'car', 90, 48, 0, False), 'pk-coin': ('pkcat', 200, 200, 'coin', 90, 64, 0, False), 'pk-gold': ('pkcat', 400, 300, 'gold', 90, 48, 0, False),
   **{f'sl-peak-{k}': ('pksym', 420, 420, k, 88, 36, 0, False) for k in ('W', 'S', 'Ol', 'Oh', 'Oc', 'P1', 'P2', 'P3', 'P4', 'A', 'K', 'Q', 'J', 'T', 'N')}, **{f'pk-pad-{k}': ('pkpad', 400, 300, k, 88, 18, 0, False) for k in ('cash', 'lift', 'spring', 'chalet', 'fest', 'slide', 'peak', 'start')},
   **{f'pk-lodge-{k}': ('pklodge', 900, 675, k, 88, 14, 0, False) for k in ('off', 'on')},
-  **{f'mi-{k}': ('mico', 480, 480, k, 90, 56, 0, False) for k in ('chal', 'rew', 'fr', 'cash', 'bank', 'opts', 'save', 'play')},
+  **{f'mi-{k}': ('mico', 480, 480, k, 90, 56, 0, False) for k in ('chal', 'rew', 'ach', 'fr', 'cash', 'bank', 'opts', 'save', 'play')},
   'pog-pot': ('pog', 340, 340, 'pot', 90, 72, 0, False), 'pog-coin': ('pog', 120, 120, 'coin', 90, 96, 0, False),
   # Turbo Strikers (2.2)
   **{f'sl-goal-{k}': ('gssym', 420, 420, k, 88, 36, 0, False) for k in ('W', 'S', 'P1', 'P2', 'P3', 'P4', 'O', 'A', 'K', 'Q', 'J', 'T', 'N')}, 'gs-car': ('gssym', 420, 640, 'car', 88, 40, 0, False), 'gs-gold': ('gssym', 420, 420, 'G', 90, 48, 0, False), 'pk-catg': ('pkcat', 560, 460, 'catg', 90, 72, 0, False),

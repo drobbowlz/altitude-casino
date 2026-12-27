@@ -39,6 +39,9 @@ ok(lr.every((v, i) => !i || v >= lr[i - 1]) && lr[6] >= lr[0] * 6, `login reward
 ok(E.loginReward(8, 2) === E.loginReward(1, 2), 'the week starts again on day 8');
 ok(E.loginReward(1, 5) > E.loginReward(1, 2) && E.allowance(5) > E.allowance(2) && E.comeback(5) > E.comeback(2), 'login rewards, the allowance and comeback cash go by the highest stage you’ve had the money for');
 const ms = Object.keys(E.MILESTONES).map(Number); ok(ms.every((l, i) => !i || E.milestoneCash(l, 3) > E.milestoneCash(ms[i - 1], 3)) && E.milestoneCash(11, 3) === 0 && E.milestoneCash(50, 6) > E.milestoneCash(50, 3), 'milestone prizes grow, pay by the stage, and only milestone levels pay');
+ok(E.levelCash(20, 0) === 300 && E.levelCash(75, 0) === 960 && Object.keys(E.MILESTONES).every(l => E.milestoneCash(+l, 2) > E.levelCash(+l, 2)), 'level 20 pays $300 at Stage 1, and a milestone always pays more than the level itself');
+{ // the credit line can't pull itself up: borrowing never counts as your own money, and every stage's line is worth having there
+  const L = i => E.PROG.card.cards.map(c => c.x * E.cashAt(i)); ok(E.PROG.tiers.every((t, i) => L(i)[0] >= t.min * 40 && L(i)[3] >= t.min * 200), 'a Silver line is at least 40 smallest bets at every stage, a Black one 200'); }
 ok(Array.from({ length: 98 }, (_, i) => i + 2).every(l => E.levelCash(l + 1, 4) >= E.levelCash(l, 4)) && E.levelCash(40, 4, true) > E.levelCash(40, 4), 'every level-up pays at least as much as the last, and more on the slots');
 
 // --- the server: emotes and player cards

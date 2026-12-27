@@ -70,7 +70,7 @@ JOBS2 = {**{f'pfp-{k}': ('pfp2', 320, 320, k, 88, 128, 0, False) for k in PFP_ID
   'logo': ('logo', 640, 640, '', 90, 160, 0, False), 'logo-tile': ('logo', 512, 512, 'tile', 92, 128, 0, False), 'wordmark': ('wordmark', 1200, 174, 'ALTITUDE', 92, 128, 0, False),
   **{f'medal-{b}': ('medal', 192, 192, b, 90, 80, 0, True) for b in ('normal', 'high', 'mega', 'pres')},
   **{f'ach-{b}': ('medal', 160, 160, b, 90, 80, 0, True) for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')},
-  **{f'ach-{c}-{b}': ('medal', 160, 160, f'{b}:{c}', 90, 80, 0, True) for c in ('bj', 'uth', 'tcp', 'rou', 'bac', 'craps', 'cards', 'slot', 'climb') for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')}}
+  **{f'ach-{c}-{b}': ('medal', 160, 160, f'{b}:{c}', 90, 80, 0, True) for c in ('bj', 'uth', 'tcp', 'rou', 'bac', 'craps', 'cards', 'slot', 'climb', 'bingo') for b in ('bronze', 'silver', 'gold', 'platinum', 'feat', 'locked')}}
 JOBS2.update({f'tr-{k}': ('trophy2', 300, 375, a, 88, 128, 0, False) for k, a in {'x1': 'cup:bronze:mountains:First Ascent', 'x10': 'obelisk:crystal:cut-diamond:Ten Times Up', 'x25': 'cup:crystal:infinity:Immortal'}.items()})
 # Prestige: pfp-x<n> the badge, rkb-x<n> the badge with a clear middle for the level, rkr-x<n> the picture frame (art/ranks.js; faces from art/ranks/tex.py)
 JOBS2.update({**{f'pfp-x{n}': ('rank', 368, 368, str(n), 88, 48, 0, False) for n in range(1, 26)}, **{f'rkb-x{n}': ('rank', 168, 168, f'{n}:b', 86, 44, 0, False) for n in range(1, 26)}, **{f'rkr-x{n}': ('rkring', 288, 288, str(n), 86, 44, 0, False) for n in range(1, 26)}})

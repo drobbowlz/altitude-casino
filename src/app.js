@@ -63,10 +63,10 @@ function addTestBtn() { if (!toolsOn || $('#testbtn')) return; const t = h('butt
 function toolsLink() {
   if (!(WEB && window.__PLAYTEST && /[#&]tools=/.test(location.hash))) return;
   const code = decodeURIComponent(location.hash.match(/[#&]tools=([^&]*)/)[1]); history.replaceState(null, '', location.pathname + location.search);
-  if (code === 'off') { raw.del('tools'); toolsOn = false; setTimeout(() => { const b = $('#testbtn'); if (b) b.remove(); showBingo(); renderLobbyIfOpen(); }, 0); }
+  if (code === 'off') { raw.del('tools'); toolsOn = false; setTimeout(() => { const b = $('#testbtn'); if (b) b.remove(); renderLobbyIfOpen(); }, 0); }
   else if (crypto.subtle) crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)).then(d => {
     if ([...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('') !== TOOLS_HASH) return;
-    raw.set('tools', true); toolsOn = true; addTestBtn(); showBingo(); renderLobbyIfOpen(); toast('Test tools are on in this browser.', true); });
+    raw.set('tools', true); toolsOn = true; addTestBtn(); renderLobbyIfOpen(); toast('Test tools are on in this browser.', true); });
 }
 toolsLink(); addEventListener('hashchange', toolsLink); // the link also works pasted into a tab that already has the casino open
 const settings = Object.assign({ sound: true, volume: 0.6, speed: 1, coach: false, count: false, fourColor: false }, raw.get('settings', {}));
@@ -269,12 +269,13 @@ const LevelUp = {
   },
 };
 // a lock you opened with a prestige key isn't news when you climb past it again
-const keyOpen = o => o.kind === 'game' && Prog.keys().concat(Prog.open()).includes(E.gameId(o.game, o.variant));
+const keyOpen = o => o.kind === 'game' && (L => L.includes(E.gameId(o.game, o.variant)) || (o.game === 'bingo' && !!o.variant && L.includes('bingo')))(Prog.keys().concat(Prog.open()));
 function unlockName(o) {
   if (o.kind === 'cos') return `New ${E.COS_TYPES[o.type].toLowerCase().replace(/s$/, '')}: <b>${esc(o.name)}</b>`;
   if (o.kind === 'card') return `${o.fresh ? `The <b>${PROG.card.cards[o.card].name} card</b>, with a` : 'A'} <b>${money(o.line)}</b> credit line`;
   if (o.game === 'bj') return `<b>${E.BJ_VARIANTS[o.variant].name}</b>`;
   if (o.game === 'slot') return `Slots: <b>${E.SLOT_MACHINES[o.variant].name}</b>`;
+  if (o.game === 'bingo') return o.variant ? `Bingo: <b>${Bingo.SESSIONS[o.variant].name}</b>` : '<b>Summit Bingo</b>';
   return `<b>${({ uth: 'Ultimate Texas Hold’em', bac: 'Baccarat', craps: 'Craps', tcp: 'Three Card Poker', djw: 'Deuces &amp; Joker Wild', hcf: 'High Card Flush', pgp: 'Pai Gow Poker', smt: 'Summit Stud', rou: 'Roulette', poker: 'Texas Hold’em poker' })[o.game] || o.game}</b>`;
 }
 
@@ -756,7 +757,7 @@ function openProfile(tab = 0) {
   for (const [k, l] of Object.entries(PROG.games)) { const [g, v] = k.split(':'); rows.push({ l, name: unlockName({ kind: 'game', game: g, variant: v || '' }) }); }
   for (const [l] of PROG.card.lines) for (const o of E.unlocksAt(l)) if (o.kind === 'card') rows.push({ l, name: unlockName(o) });
   rows.sort((a, b) => a.l - b.l);
-  const GN = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card', djw: 'Joker Wild', hcf: 'Card Flush', pgp: 'Pai Gow', smt: 'Summit Stud', craps: 'Craps', poker: 'Poker', slot: 'Slots', ach: 'Achievement' };
+  const GN = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card', djw: 'Joker Wild', hcf: 'Card Flush', pgp: 'Pai Gow', smt: 'Summit Stud', craps: 'Craps', poker: 'Poker', slot: 'Slots', bingo: 'Bingo', ach: 'Achievement' };
   openModal('Your profile', [
     { name: 'Overview', html: () => `${profCard()}<div class="prof">${lvBadge(lv, 'huge', Prog.pr())}<div><span class="eyebrow">${Prog.pr() ? `${esc(prName(Prog.pr()))} · Prestige ${Prog.pr()}` : 'Your level'}</span><h2>Level ${lv}</h2><i class="xpb big"><i style="width:${pct}%"></i></i>
         <p class="note">${I.max ? (E.PRESTIGE.open ? 'You reached the top level: you can prestige.' : 'You reached the top level.') : `${I.into.toLocaleString('en-US')} of ${I.need.toLocaleString('en-US')} XP to level ${lv + 1}`}</p></div></div>
@@ -802,6 +803,7 @@ function wireRewards(el) {
 // What opens at each level, as a card (the climb itself is in src/prestige.js, with the perk tree and the unlock tokens)
 function unlockCard(o) {
   const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', bac: 'Baccarat', craps: 'Craps', tcp: 'Three Card Poker', djw: 'Deuces & Joker Wild', hcf: 'High Card Flush', pgp: 'Pai Gow Poker', smt: 'Summit Stud', rou: 'Roulette', poker: 'Texas Hold’em poker' };
+  if (o.kind === 'game' && o.game === 'bingo' && o.variant) { const S = Bingo.SESSIONS[o.variant]; return { kind: 'Bingo session', title: S.name, sub: S.line, img: ART['room-s2'], over: ART['gp-bingo'], cls: 'cl-tier' }; }
   if (o.kind === 'game') { const g = pieceOf(o.game, o.variant || (o.game === 'bj' ? 'std' : '')); return { kind: g.k === 'slot' ? 'Slot machine' : 'New game', title: g.name, sub: gameLine(g), img: ART['room-s1'], over: ART['gp-' + g.art], cls: 'cl-tier' }; }
   if (o.kind === 'card') { const C = PROG.card.cards[o.card]; return { kind: `Milestone · ${money(E.milestoneCash(o.lvl, Prog.perks()))}`, title: o.fresh ? `${C.name} card` : `${big$(o.line)} credit line`, sub: o.fresh ? `${money(o.line)} credit line` : `Your credit line grows to ${money(o.line)}`, img: null, over: ART['card-' + C.name.toLowerCase()], cls: 'cl-cc' }; }
   return { kind: '', title: '', sub: '' };
@@ -814,7 +816,7 @@ function openWelcome() {
   openModal(reset ? 'Welcome to the new Altitude' : 'How the climb works', [{ name: 'Start', html: () => `<div class="prof">${lvBadge(1, 'huge')}<div><span class="eyebrow">${reset ? 'Fresh start' : 'Base camp'}</span><h2>Level 1 · ${money(START_CASH)}</h2></div></div>
     <p>${reset ? 'Everyone starts over in this update. ' : ''}Win rounds to earn XP, level up and open new games. Win money to sit at bigger tables.</p>
     <ul class="welc"><li><b>Ten stages, and money is all they ask for.</b> Stage 1 is open to everyone. Stage 2 needs ${money(E.stageNeed(1))}, Stage 3 ${money(E.stageNeed(2))}, all the way to Stage 10 on the Summit.</li>
-      <li><b>Games open as you level up.</b> Blackjack first, then a new one every few levels up to level 75.</li>
+      <li><b>Games open as you level up.</b> Blackjack and bingo are open from the start, then a new one every few levels up to level 75.</li>
       <li><b>The Bank has your Altitude Card.</b> Borrow up to ${money(E.creditLine(1))} to start; the line grows at every milestone level.</li>
       <li><b>${money(ALLOW())} free every hour</b> at the Cashier (it grows with every level), so you can always play.</li></ul>
     <div class="row end"><button class="btn-g" id="wl-go">Let’s go</button></div>`, after: el => el.querySelector('#wl-go').onclick = () => closeModal() }]);
@@ -6207,10 +6209,7 @@ const ALL_GAMES = [
   { id: 'slot:oil', k: 'slot', v: 'oil', name: 'Black Gold Gusher', line: 'Drill the field, every well pays', art: 'oil', col: '#1f7a86' },
   { id: 'slot:peak', k: 'slot', v: 'peak', name: 'Powder Peak Tycoon', line: 'Build a resort, then climb the mountain', art: 'peak', col: '#1a6fc4' },
 ];
-const OPEN = g => !E.PROG.closed.includes(g), GAMES_INFO = ALL_GAMES.filter(g => OPEN(g.k) && g.k !== 'bingo'); // games taken off the floor stay in ALL_GAMES
-// Summit Bingo is being tested (Danny, Dec 27): its tile shows only in browsers with the Test tools on. Take the condition out to open it to everyone.
-function showBingo() { const i = GAMES_INFO.findIndex(g => g.k === 'bingo'), G = ALL_GAMES.find(g => g.k === 'bingo'); if (toolsOn && i < 0) GAMES_INFO.splice(GAMES_INFO.findIndex(g => g.k === 'rou') + 1, 0, G); else if (!toolsOn && i >= 0) GAMES_INFO.splice(i, 1); }
-showBingo();
+const OPEN = g => !E.PROG.closed.includes(g), GAMES_INFO = ALL_GAMES.filter(g => OPEN(g.k)); // games taken off the floor stay in ALL_GAMES
 const gameOf = id => GAMES_INFO.find(g => g.id === id), pieceOf = (k, v) => ALL_GAMES.find(g => g.k === k && g.v === v) || ALL_GAMES.find(g => g.k === k) || GAMES_INFO[0], gameLine = g => g.k === 'rou' ? `Hot number ${R_.label(Promos.hotNumber())}` : g.line;
 // How to play, for exactly this game
 const HOW = g => ({ bj: () => bjOddsTabs(rulesFor(g, Stage.sel())), uth: () => uthOddsTabs(rulesFor(g, Stage.sel())), rou: () => rouOddsTabs(Object.assign({}, E.ROU.DEFAULT, rulesFor(g, Stage.sel()))), bac: () => bacOddsTabs(Object.assign({}, E.BAC_DEFAULT, { variant: g.v })), tcp: () => tcpOddsTabs(Object.assign({}, E.TCP_DEFAULT, rulesFor(g, Stage.sel()))), djw: () => djwOddsTabs(rulesFor(g, Stage.sel())), hcf: () => hcfOddsTabs(), pgp: () => pgOddsTabs(), smt: () => smOddsTabs(),

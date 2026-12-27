@@ -27,14 +27,14 @@ async def main():
                 await g.evaluate("l=>{__casino.Prog.set(l);__casino.renderLobby()}", (await g.evaluate("l=>__casino.xpAt(l)", lv))); await g.wait_for_timeout(150)
                 r = await g.evaluate(CHECK.replace('r.height<30&&', 'false&&'), '.ct-c b,.ct-me .av,.mw-card,.mh-daily,.mh-l,.mh-side'); ok(r.isdigit(), f'{name}: the climb at level {lv} ({r})')
             await g.locator('.mh-b.go').click(); await g.wait_for_timeout(2600 if name == '4K' else 1100)
-            D = await g.evaluate('__casino.doors()'); ok(sum(len(x[1]) for x in D) == 20 and await g.locator('.ps-door').count() == len(D) == 4, f'{name}: four doors, twenty games behind them ({[(x[0], len(x[1])) for x in D]})')
+            D = await g.evaluate('__casino.doors()'); ok(sum(len(x[1]) for x in D) == 21 and await g.locator('.ps-door').count() == len(D) == 5, f'{name}: five doors, twenty-one games behind them ({[(x[0], len(x[1])) for x in D]})')
             CUT = "s=>[...document.querySelectorAll(s)].filter(t=>{const T=t.getBoundingClientRect(),i=t.querySelector('.ps-im,.im').getBoundingClientRect(),x=t.querySelector('.ps-tx,.tx').getBoundingClientRect(),w=[...t.querySelectorAll('.tx b,.tx small')];return x.bottom>T.bottom+1||x.right>T.right+1||i.height<34||x.top<T.top||w.some(e=>e.scrollWidth>e.clientWidth+1)||t.querySelector('.ps-tx,.tx').scrollWidth>t.querySelector('.ps-tx,.tx').clientWidth+1}).map(t=>t.innerText)"
             r = await g.evaluate(CHECK, '.ps-door,.ps-mode,.ps-stg,.ps-hd,.sm-nav>button'); ok(r.isdigit(), f'{name}: the doors ({r})'); cut = await g.evaluate(CUT, '.ps-door'); ok(not cut, f'{name}: every door shows its name and pictures ({cut})')
             for k, games in D: # behind every door: whole tiles, nothing cut off; a door with one game goes straight to it
                 if len(games) == 1: ok(await g.locator(f'.ps-door[data-play="{games[0]}"]').count() == 1, f'{name}: {k} is one tap away'); continue
                 await g.locator(f'[data-door="{k}"]').click(); await g.wait_for_timeout(700)
                 r = await g.evaluate(CHECK, '.ps-tile,.ps-mode,.ps-stg,.ps-hd,.sm-nav>button'); ok(r.isdigit() and await g.locator('.ps-tile').count() == len(games), f'{name}: {k} games ({r})'); cut = await g.evaluate(CUT, '.ps-tile'); ok(not cut, f'{name}: {k}: every name and picture fits ({cut})')
-                await g.locator('#lback').click(); await g.wait_for_timeout(300); ok(await g.locator('.ps-door').count() == 4, f'{name}: back from {k} to the doors')
+                await g.locator('#lback').click(); await g.wait_for_timeout(300); ok(await g.locator('.ps-door').count() == 5, f'{name}: back from {k} to the doors')
             # every stage: its sign, its room, and what it needs when you can't afford it yet; the picked one stays picked
             bad = []
             for s in range(9, -1, -1):

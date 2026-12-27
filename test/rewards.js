@@ -19,8 +19,8 @@ const a = E.challengesFor('ptestplayer1', 'd', 20500, 30, 0), b = E.challengesFo
 ok(JSON.stringify(a) === JSON.stringify(b), 'the same player, day and level always get the same challenges');
 ok(JSON.stringify(a) !== JSON.stringify(E.challengesFor('ptestplayer1', 'd', 20501, 30, 0)), 'a new day brings new challenges');
 ok(a.length === 3 && new Set(a.map(c => c.t)).size === 3, 'three different daily challenges');
-let unl = true; for (let d = 0; d < 300; d++) for (const c of E.challengesFor('pq' + d + 'xxxxxxx', 'd', 20000 + d, 1, 0)) { const t = E.CH_T.find(x => x.id === c.t); if (t.g && t.g !== 'bj') unl = false; }
-ok(unl, 'a level-1 player only gets blackjack or general challenges (300 days checked)');
+let unl = true; for (let d = 0; d < 300; d++) for (const c of E.challengesFor('pq' + d + 'xxxxxxx', 'd', 20000 + d, 1, 0)) { const t = E.CH_T.find(x => x.id === c.t); if (t.g && t.g !== 'bj' && t.g !== 'bingo') unl = false; }
+ok(unl, 'a level-1 player only gets blackjack, bingo or general challenges (300 days checked)');
 let grows = true, cash = true;
 for (let d = 0; d < 200; d++) { const lo = E.challengesFor('pgrow' + d + 'zzzz', 'w', 3000 + d, 20, 0), hi = E.challengesFor('pgrow' + d + 'zzzz', 'w', 3000 + d, 80, 0);
   for (let i = 0; i < 3; i++) { if (lo[i].t === hi[i].t && !lo[i].set && hi[i].n < lo[i].n) grows = false; for (let l = 5; l <= 100; l += 5) if (!(E.chCash(lo[i], l) > E.chCash(lo[i], l - 4))) cash = false; } }

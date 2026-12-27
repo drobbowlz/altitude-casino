@@ -13,14 +13,14 @@ async def main():
             b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
             ctx = await b.new_context(viewport={'width': 1280, 'height': 800}); await ctx.add_init_script("if (!localStorage.getItem('altcasino.saves')) localStorage.setItem('altcasino.wallet', '5000')"); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
             n = lambda: pg.locator('#testbtn').count()
-            await pg.goto(URL); await pg.wait_for_timeout(2000); ok(await n() == 0, 'players see no Test tools'); bg = lambda: pg.evaluate("(() => { __casino.goMenu('play'); return document.querySelectorAll('[data-play=\"bingo\"]').length; })()"); ok(await bg() == 0, 'and no bingo tile while it is being tested')
+            await pg.goto(URL); await pg.wait_for_timeout(2000); ok(await n() == 0, 'players see no Test tools'); bg = lambda: pg.evaluate("(() => { __casino.goMenu('play'); return document.querySelectorAll('[data-play=\"bingo\"]').length; })()"); ok(await bg() == 1, 'and everyone sees Summit Bingo'); await pg.click('[data-play="bingo"]'); await pg.wait_for_timeout(900); ok(await pg.locator('.bgdesk').count() == 1 and 'Tools' not in await pg.evaluate("[...document.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.textContent.trim()).join('|')"), 'whose hall opens without a Tools button'); await pg.goto(URL); await pg.wait_for_timeout(1200)
             for _ in range(20):
                 if await pg.evaluate("window.__casino.Net.status") == 'online': break
                 await pg.wait_for_timeout(250)
             ok(await pg.evaluate("window.__casino.Net.status") == 'online', 'the page connects to its own server')
             await pg.goto(URL + '#tools=wrong'); await pg.wait_for_timeout(1000); ok(await n() == 0 and '#tools' not in pg.url, 'a wrong code does nothing')
             if code:
-                await pg.goto(URL + '#tools=' + code); await pg.wait_for_timeout(1000); ok(await n() == 1 and '#tools' not in pg.url, 'the secret link turns them on'); ok(await bg() == 1, 'and shows the bingo tile'); await pg.click('[data-play="bingo"]'); await pg.wait_for_timeout(700); ok(await pg.locator('.bgdesk').count() == 1, 'which opens the hall')
+                await pg.goto(URL + '#tools=' + code); await pg.wait_for_timeout(1000); ok(await n() == 1 and '#tools' not in pg.url, 'the secret link turns them on'); ok(await bg() == 1, 'bingo is still there'); await pg.click('[data-play="bingo"]'); await pg.wait_for_timeout(700); ok(await pg.locator('.bgdesk').count() == 1, 'which opens the hall')
                 await pg.reload(); await pg.wait_for_timeout(1500); ok(await n() == 1, 'and they stay on')
                 await pg.goto(URL + '#tools=off'); await pg.wait_for_timeout(1000); await pg.reload(); await pg.wait_for_timeout(1500); ok(await n() == 0, '#tools=off turns them off')
             else: print('(no code: the real link was not checked)')

@@ -19,7 +19,7 @@ async def walk(b, name, w, h, touch):
     ok(await pg.locator('#climb .cl-c').count() > 20 and await pg.locator('[data-mt]').count() == 4, f'{name}: the mountain opens the climb, with the perk tree, the unlocks and the ranks beside it')
     await press('[data-mt="tree"]'); await settle(700); ok(await pg.locator('.pk-n').count() == 24 and await pg.locator('.pk-n.lock').count() == 20 and await pg.locator('.pk-n.next').count() == 4 and await pg.is_disabled('#pk-go') and 'Prestige' in await pg.inner_text('#pk-go'), f'{name}: 24 perks to look at before the first prestige, none for sale')
     await press('[data-perk="C6"]'); ok('Master Key' in await pg.inner_text('.mt-p') and 'Sharp Mind first' in await pg.inner_text('#pk-go'), f'{name}: a higher perk says what comes before it')
-    await press('[data-mt="keys"]'); await settle(300); ok(await pg.locator('.uk').count() == 20 and await pg.is_disabled('#uk-go'), f'{name}: every game stands on the unlocks page')
+    await press('[data-mt="keys"]'); await settle(300); ok(await pg.locator('.uk').count() == 21 and await pg.is_disabled('#uk-go'), f'{name}: every game stands on the unlocks page')
     await press('[data-mt="climb"]'); await settle(200); await press('#mt-go'); await settle(300); ok(await pg.locator('#ma-go').count() == 0 and 'Vault' in await pg.inner_text('.ma'), f'{name}: how it works, without a way to do it early'); await press('#ma-no')
     # level 100, with money everywhere it can be
     await js("""(() => { const c = __casino, e = c.econ(); c.Prog.set(c.xpAt(100)); e.savings = 123456.5; e.debt = 9999; e.card = e.card || {}; e.card.open = [{ at: Date.now(), owed: 9999 }]; e.card.boost = .2; c.save(); })()""")

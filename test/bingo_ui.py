@@ -72,7 +72,7 @@ async def main():
             await until(pg, f"__casino.game.i > {i}", 15000); await pg.wait_for_timeout(300)
             # another player's bingo, then on through the whole book as fast as it goes
             other = False
-            for k in range(160):
+            for k in range(420):
                 s = await pg.evaluate("(() => { const g = __casino.game; return { night: !!document.querySelector('.bgnight'), big: !!g.bigSheet, els: !!document.querySelector('.bgelse'), gate: !!g.openGate, skip: !!g.skip, i: g.i }; })()")
                 if s['night']: break
                 if s['els'] and not other: other = True; await pg.wait_for_timeout(420); await look('somebody else wins')

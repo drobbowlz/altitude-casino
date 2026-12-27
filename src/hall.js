@@ -158,7 +158,7 @@ class HallView {
   act(a, x) { this.conn.send(Object.assign({ t: 'act', a }, x || {})); }
   netStatus() { /* a hall of your own runs in the page */ }
   onError(m) { toast(m.msg); if (this.paying) { wallet = m2(wallet + this.paying); this.paying = 0; setEscrow(0); save(); this.updBank(); } this.asked = false; if (this.desk) this.renderDesk(); }
-  open(k) { const S = Bingo.SESSIONS[k]; return Prog.level() >= S.lvl || Prog.pr() > 0 || (toolsOn && this.allOpen); }
+  open(k) { const S = Bingo.SESSIONS[k]; return !Prog.lock('bingo', S.k) || (toolsOn && this.allOpen); }
   // ---------- building the room ----------
   mount() {
     S.game = this; Friends.doing('solo'); document.body.classList.add('attable'); const wrap = $('#tableWrap'); wrap.innerHTML = ''; wrap.classList.remove('hidden'); wrap.className = 'bgwrap'; const T = TIERS[this.look], el = this.el = S.el = h('div', 'bgroom look-' + this.look); el.style.setProperty('--tr', T.trim); wrap.appendChild(el);
@@ -286,6 +286,7 @@ class HallView {
       case 'game': return this.intro(e);
       case 'ball': return this.ball(e);
       case 'bingo': return this.bingo(e);
+      case 'ach': { creditRewards([e]); setTimeout(() => Ach.show(), 900); return this.breathe(); }
       case 'xp': { creditRewards([e]); const a = e.awards && e.awards[this.me]; if (a) { const xp = Prog.shown(e.id, a.xp); this.xpGot += xp; xpFloat(xp); } return this.breathe(); }
       case 'over': return this.night();
       case 'coming': toast('Coming up: ' + e.list.map(n => Bingo.callOf(n)).join(', '), true); return;

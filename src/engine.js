@@ -2459,7 +2459,8 @@ const PROG = {
     ['Mega Millionaire', 25000, 2500000, 1500000, 4], ['Penthouse', 200000, 20000000, 8000000, 5], ['Presidential Suite', 1000000, 100000000, 50000000, 6.5], ['Diamond Room', 10000000, 1000000000, 400000000, 8], ['The Summit', 50000000, NO_MAX, 2500000000, 10],
   ].map(([name, min, max, need, mult], i) => ({ n: i + 1, k: 's' + (i + 1), look: 's' + (i + 1), name, min, max, need, mult })),
   // the level each game opens at (blackjack games by variant, slot machines by machine)
-  games: { 'bj:std': 1, 'slot:dragon': 3, uth: 6, 'bj:free': 9, rou: 12, 'slot:fire': 16, tcp: 20, 'slot:blow': 24, 'bj:match': 28, poker: 32, 'slot:goal': 36, hcf: 40, 'bj:dx': 44, 'slot:plains': 48, djw: 52, pgp: 56, 'slot:oil': 60, 'bj:ddm': 65, smt: 70, 'slot:peak': 75, bac: 18, craps: 22 },
+  games: { 'bj:std': 1, 'slot:dragon': 3, uth: 6, 'bj:free': 9, rou: 12, 'slot:fire': 16, tcp: 20, 'slot:blow': 24, 'bj:match': 28, poker: 32, 'slot:goal': 36, hcf: 40, 'bj:dx': 44, 'slot:plains': 48, djw: 52, pgp: 56, 'slot:oil': 60, 'bj:ddm': 65, smt: 70, 'slot:peak': 75, bac: 18, craps: 22,
+    bingo: 1, 'bingo:action': 4, 'bingo:triple': 14, 'bingo:shapes': 22, 'bingo:big': 30, 'bingo:grand': 42 }, // the bingo hall opens at once, its bigger sessions on the way up (the same levels as SESSIONS in bingo.js)
   closed: ['bac', 'craps'], // off the floor for now (Danny, Dec 23): no tile, table, challenge, promotion or unlock; empty this list to bring them back
   // the spins at each stage: a tenth of the table bets
   slotBands: [[0.5, 50], [2.5, 250], [20, 2000], [100, 10000], [500, 50000], [2500, 250000], [20000, 2000000], [100000, 10000000], [1000000, 100000000], [5000000, 1000000000]],
@@ -2501,14 +2502,14 @@ function fromXp1(xp) { const o = levelInfo(xp, LEVEL_COST_1); return xpToReach(o
 const cardAt = lv => { let i = 0; PROG.card.cards.forEach((c, k) => { if ((lv || 1) >= c.level) i = k; }); return i; };
 const creditLine = (lv, perks) => { let v = 0; for (const [l, x] of PROG.card.lines) if ((lv || 1) >= l) v = x; return v * (hasPerk(perks, 'B5') ? 4 : hasPerk(perks, 'B2') ? 2 : 1); };
 const cardFee = perks => hasPerk(perks, 'B5') ? 0 : hasPerk(perks, 'B2') ? .05 : PROG.card.fee;
-const gameId = (game, variant) => game === 'bj' ? 'bj:' + (variant || 'std') : game === 'slot' ? 'slot:' + variant : game;
+const gameId = (game, variant) => game === 'bj' ? 'bj:' + (variant || 'std') : game === 'slot' ? 'slot:' + variant : game === 'bingo' && variant ? 'bingo:' + variant : game;
 // The level a game (and blackjack variant / slot machine) opens at.
 const gameLevel = (game, variant) => PROG.games[gameId(game, variant)] || 1;
 const cleanOpen = list => (Array.isArray(list) ? list.slice(0, 60) : []).map(String).filter((id, i, a) => PROG.games[id] && a.indexOf(id) === i); // games a player keeps from before
 // What stops a player of `level` playing this game: null when they can, else { level }. The stage is only ever a question of money (canSit).
 // keys: games that are open for good whatever the level ('uth', 'bj:free', 'slot:blow', 'poker'…)
 function lockOf(level, game, variant, keys) {
-  const need = (keys || []).includes(gameId(game, variant)) ? 1 : gameLevel(game, variant);
+  const need = (keys || []).includes(gameId(game, variant)) || (game === 'bingo' && (keys || []).includes('bingo')) ? 1 : gameLevel(game, variant); // one unlock opens the whole bingo hall
   return (level || 1) >= need ? null : { level: need };
 }
 // Everything a level opens, for the level-up card: [{ kind, game, variant }]
@@ -2635,6 +2636,12 @@ const ACH = [
   { id: 'pgp-won', cat: 'cards', name: 'Both Hands', desc: 'Win both hands at Pai Gow Poker', key: 'pgp.won', steps: [10, 100, 1000, 5000] },
   { id: 'smt-won', cat: 'cards', name: 'Safe Descent', desc: 'Come down from Summit Stud with a profit', key: 'smt.won', steps: [10, 100, 1000, 5000] },
   { id: 'smt-top', cat: 'cards', name: 'Summiteer', desc: 'Reach the summit in Summit Stud', key: 'smt.summit', steps: [1, 10, 100, 500] },
+  // Summit Bingo (Dec 27): counted by the hall's referee, one game at a time
+  { id: 'bingo-won', cat: 'bingo', name: 'Bingo!', desc: 'Win games at Summit Bingo', key: 'bingo.won', steps: [5, 50, 500, 2500] },
+  { id: 'bingo-game', cat: 'bingo', name: 'Regular at the Hall', desc: 'Play games of bingo', key: 'bingo.game', steps: [25, 250, 2500, 10000] },
+  { id: 'bingo-solo', cat: 'bingo', name: 'All Mine', desc: 'Win a bingo you don’t have to share', key: 'bingo.solo', steps: [3, 30, 300, 1500] },
+  { id: 'bingo-cover', cat: 'bingo', name: 'Blackout', desc: 'Win a coverall', key: 'bingo.cover', steps: [1, 5, 25, 100] },
+  { id: 'bingo-all', cat: 'bingo', name: 'Paper Trail', desc: 'Play every kind of bingo session', kind: 'set', key: 'bingo.sessions', steps: [7], pts: 25 },
   // Slots (2.6): counted by the page after each spin (Ach.slot)
   { id: 'slot-spin', cat: 'slot', name: 'One More Spin', desc: 'Spin the slot machines', key: 'slot.spins', steps: [100, 1000, 10000, 50000] },
   { id: 'slot-bonus', cat: 'slot', name: 'Bonus Hunter', desc: 'Set off slot machine bonuses', key: 'slot.bonus', steps: [5, 50, 500, 2500] },
@@ -2645,7 +2652,7 @@ const ACH = [
   { id: 'climb-lv', cat: 'climb', name: 'One More Level', desc: 'Gain levels, on every climb together', key: 'climb.lv', steps: [50, 250, 1000, 2500] },
   { id: 'climb-pr', cat: 'climb', name: 'Back to Base Camp', desc: 'Prestige', key: 'climb.pr', steps: [1, 5, 10, 25], top: true },
 ];
-const ACH_CATS = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', tcp: 'Three Card Poker', rou: 'Roulette', bac: 'Baccarat', craps: 'Craps', cards: 'Card tables', slot: 'Slots', climb: 'The climb' };
+const ACH_CATS = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', tcp: 'Three Card Poker', rou: 'Roulette', bac: 'Baccarat', craps: 'Craps', cards: 'Card tables', bingo: 'Summit Bingo', slot: 'Slots', climb: 'The climb' };
 // Progress of one achievement from a player's tallies: { n, step (reached, -1 none), next, of, done }
 function achProgress(a, T) {
   const v = a.kind === 'set' ? ((T.set && T.set[a.key]) || []).length : a.kind === 'max' ? (T.mx && T.mx[a.key]) || 0 : a.kind === 'streak' ? ((T.sk && T.sk[a.key]) || {}).best || 0 : (T.c && T.c[a.key]) || 0;
@@ -2703,7 +2710,7 @@ const PERKS = [
   { id: 'C', name: 'Trail', line: 'Climb faster and open games sooner', col: '#45b8ff', perks: [
     ['Quick Study', 'You earn 20% more XP from everything.'],
     ['Extra Token', 'One more unlock token, the moment you buy it.'],
-    ['Local Guide', 'Every climb starts at level 20, with seven games already open.', 'Below level 20 when you buy it? You move up right away. Skipped levels don’t pay their cash.'],
+    ['Local Guide', 'Every climb starts at level 20, with eight games already open.', 'Below level 20 when you buy it? You move up right away. Skipped levels don’t pay their cash.'],
     ['Warm-up', 'Your first 20 wins each day pay double XP.'],
     ['Sharp Mind', 'You earn 40% more XP from everything.', 'This replaces Quick Study’s 20%.'],
     ['Master Key', 'Three more unlock tokens, the moment you buy it.']] },
@@ -2739,7 +2746,9 @@ const shareAway = perks => hasPerk(perks, 'D4') ? 6 : hasPerk(perks, 'D2') ? 3 :
 // Unlock tokens: one per prestige, and four more from the Trail bough. Each keeps one game open for good, whatever your level (saved in `keys`).
 // Once every game is open, a token gives one of them a gold sign ('gold:<game>'), just for looks. (Stages have no locks: they only ask for money.)
 const tokenCount = (pr, perks) => prCount(pr) + (hasPerk(perks, 'C2') ? 1 : 0) + (hasPerk(perks, 'C6') ? 3 : 0);
-const canUnlock = id => PROG.games[id] > 1 && !PROG.closed.includes(id.split(':')[0]);
+// Bingo is one unlock: a single token keeps every session of the hall open.
+const canUnlock = id => id === 'bingo' || (PROG.games[id] > 1 && !id.startsWith('bingo:') && !PROG.closed.includes(id.split(':')[0]));
+const BINGO_ALL = Math.max(...Object.keys(PROG.games).filter(k => k.startsWith('bingo:')).map(k => PROG.games[k])); // the level that has every session open
 const keyList = () => Object.keys(PROG.games).filter(canUnlock).sort((a, b) => PROG.games[a] - PROG.games[b]);
 function cleanKeys(list, pr, perks) { // known games only, never more than the tokens earned
   const out = [], n = tokenCount(pr, perks), all = keyList(); for (const x of Array.isArray(list) ? list.slice(0, 80) : []) { if (out.length >= n) break; const id = String(x); if (out.includes(id)) continue; if (canUnlock(id) || (id.startsWith('gold:') && all.includes(id.slice(5)) && all.every(k => out.includes(k)))) out.push(id); } return out;
@@ -2938,6 +2947,7 @@ const CH_T = [
   { id: 'bac-win', g: 'bac', key: 'bac.won', txt: 'Win {n} baccarat coup{s}', n: 5 }, { id: 'bac-nat', g: 'bac', key: 'bac.nat', txt: 'Win {n} baccarat bet{s} on a natural', n: 2 },
   { id: 'craps-pass', g: 'craps', key: 'craps.pass', txt: 'Win {n} Pass Line bet{s} at craps', n: 3 }, { id: 'craps-win', g: 'craps', key: 'craps.won', txt: 'Win {n} craps roll{s}', n: 5 },
   { id: 'poker-win', g: 'poker', key: 'poker.won', txt: 'Win {n} pot{s} at Texas Hold’em poker', n: 3 },
+  { id: 'bingo-play', g: 'bingo', key: 'bingo.game', txt: 'Play {n} game{s} of bingo', n: 4 }, { id: 'bingo-win', g: 'bingo', key: 'bingo.won', txt: 'Win {n} game{s} of bingo', n: 1 },
   { id: 'slot-spin', g: 'slot', key: 'slot.spin', txt: 'Spin the slot machines {n} time{s}', n: 60 }, { id: 'slot-hs', g: 'slot', key: 'slot.hs', txt: 'Trigger Hold & Spin {n} time{s}', n: 1 },
   { id: 'slot-fg', g: 'slot', key: 'slot.fg', txt: 'Trigger a slot machine bonus {n} time{s}', n: 1 },
   { id: 'any-win', g: '', key: 'any.won', txt: 'Win {n} round{s} of anything', n: 12 }, { id: 'xp', g: '', key: 'xp', txt: 'Earn {n} XP', n: 1000, xp: true },
@@ -2984,7 +2994,7 @@ const chSweep = (kind, lvl) => tidy(rewardUnit(lvl) * (kind === 'w' ? 10 : 2)); 
 const Engine = {
   achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts, ACH_REWARD, achReward,
   allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
-  PRESTIGE, PR_MAX, prRank, PERKS, PERK_IDS, hasPerk, cleanPerks, perkOpen, coinsLeft, perkInfo, startCash, needOff, maxMul, xpMul, startLevel, warmWins, sharePay, shareAway, tokenCount, keyList, cleanKeys, keysLeft, levelCash, limR, cardFee,
+  PRESTIGE, PR_MAX, prRank, PERKS, PERK_IDS, BINGO_ALL, hasPerk, cleanPerks, perkOpen, coinsLeft, perkInfo, startCash, needOff, maxMul, xpMul, startLevel, warmWins, sharePay, shareAway, tokenCount, keyList, cleanKeys, keysLeft, levelCash, limR, cardFee,
   COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, fromOldXp, fromXp1, cardAt, creditLine, rewardUnit, gameId, gameLevel, cleanOpen, lockOf, unlocksAt, STAGES, stageAt, stageNeed, canSit, stageFor, comeback, chCash,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, strikersMatch, blowFeature, PEAK_B, slotLineRtp,

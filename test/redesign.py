@@ -30,13 +30,13 @@ async def main(shots):
             await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(2000)
             # the menu
             ok(await pg.locator('.ps-mode[data-mode="solo"].on').count() == 1, 'single player is the starting mode')
-            D = await pg.evaluate('__casino.doors()'); ok([d[0] for d in D] == ['bj', 'poker', 'carn', 'slots'] and sum(len(d[1]) for d in D) == 20, f'four doors (bingo is still being tested) with twenty games behind them ({[(d[0], len(d[1])) for d in D]})')
+            D = await pg.evaluate('__casino.doors()'); ok([d[0] for d in D] == ['bj', 'poker', 'carn', 'bingo', 'slots'] and sum(len(d[1]) for d in D) == 21, f'five doors with twenty-one games behind them ({[(d[0], len(d[1])) for d in D]})')
             ok(await pg.locator('[data-stage]').count() == 10, 'ten stages on the side')
             await pg.click('[data-door="carn"]'); await pg.wait_for_timeout(300)
-            ok(await pg.locator('.ps-tile [data-play]').count() == 7, 'Carnival has Ultimate Hold’em, Deuces, High Card Flush, Pai Gow, Summit Stud, Three Card Poker and roulette'); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200); ok(await pg.locator('.ps-door').count() == 4, 'Escape goes back to the doors')
+            ok(await pg.locator('.ps-tile [data-play]').count() == 7, 'Carnival has Ultimate Hold’em, Deuces, High Card Flush, Pai Gow, Summit Stud, Three Card Poker and roulette'); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200); ok(await pg.locator('.ps-door').count() == 5, 'Escape goes back to the doors')
             await pg.click('[data-mode="multi"]'); await pg.wait_for_timeout(500)
             n2 = await pg.locator('.ps-door').count(); await pg.click('[data-mode="join"]'); await pg.wait_for_timeout(300); n1 = await pg.locator('section.online').count(); await pg.click('[data-mode="multi"]'); await pg.wait_for_timeout(300)
-            ok(n1 == 1 and n2 == 4, f'multiplayer shows live tables and games to host ({n1}, {n2})')
+            ok(n1 == 1 and n2 == 5, f'multiplayer shows live tables and games to host ({n1}, {n2})')
             if shots: await pg.screenshot(path='/tmp/rd-multi.png')
             # host a High Roller blackjack table: public by default
             await pg.click('[data-stage="2"]'); await pg.wait_for_timeout(200); await pg.click('[data-door="bj"]'); await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(400)

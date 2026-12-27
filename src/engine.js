@@ -2455,7 +2455,7 @@ const PROG = {
   slotBands: [[0.5, 50], [2.5, 250], [20, 2000], [100, 10000], [500, 50000], [2500, 250000], [20000, 2000000], [100000, 10000000], [1000000, 100000000], [5000000, 1000000000]],
   card: { // the Altitude Card: the casino's credit line, counted in the reward unit of the highest stage you've had your own money for
     cards: [{ name: 'Silver', level: 1, x: 100 }, { name: 'Gold', level: 15, x: 175 }, { name: 'Platinum', level: 35, x: 300 }, { name: 'Black', level: 65, x: 500 }], // five to eight times as much since Dec 26 (Danny: tables for $50 million need a real line)
-    draw: 0.2, wait: 5 * 60000, fee: 0.05, collect: 0.02, resume: 0.8, upgradeUnder: 0.5, onTime: 24 * 3600000, streak: 5, boost: 0.1, boostCap: 0.5,
+    draw: 0.2, wait: 5 * 60000, fee: 0.10, collect: 0.02, resume: 0.8, upgradeUnder: 0.5, onTime: 24 * 3600000, streak: 5, boost: 0.1, boostCap: 0.5,
   },
   start: 1000,
   allowanceMs: 3600e3, comebackMs: 300e3, // the allowance comes back every hour, comeback cash (when you're down to under $5) every 5 minutes

@@ -86,11 +86,11 @@ async def main():
         allow = await pg.evaluate("Engine.allowance(__casino.Stage.best())")
         await pg.click('#rw-day'); await pg.wait_for_timeout(300)
         w3 = await pg.evaluate(WORTH); ok(abs(w3['cash'] - w2['cash'] - allow) < 0.01 and await pg.is_disabled('#rw-day'), f'allowance: {allow} at the highest stage they had the money for, then a wait of an hour (per save)')
-        # the Altitude Card: a draw adds the 5% fee to what you owe; paying it back clears it
+        # the Altitude Card: a draw adds the 10% fee to what you owe; paying it back clears it
         await pg.click('[data-x]'); await pg.evaluate("__casino.Prog.set(0)"); await pg.click('#lmenu'); await pg.click('#atm'); await pg.wait_for_timeout(300)  # level 1: the Silver card
         await pg.click('[data-draw]'); await pg.wait_for_timeout(300)
         c = await pg.evaluate("({cash: __casino.money().cash, owed: __casino.econ().debt})"); drawn = round(c['cash'] - w3['cash'], 2)
-        ok(drawn >= 1 and abs(c['owed'] - drawn * 1.05) < 0.01, f"a card draw gives cash and adds a 5% fee ({c}, drew {drawn})")
+        ok(drawn >= 1 and abs(c['owed'] - drawn * 1.1) < 0.01, f"a card draw gives cash and adds a 10% fee ({c}, drew {drawn})")
         ok(await pg.evaluate("!!__casino.Card.why()"), 'a second draw has to wait five minutes')
         await pg.click('[data-pay]'); await pg.wait_for_timeout(300)
         c2 = await pg.evaluate("({cash: __casino.money().cash, owed: __casino.econ().debt, streak: __casino.econ().card.streak})")

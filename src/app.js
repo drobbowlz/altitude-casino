@@ -909,7 +909,7 @@ const Card = {
     return null;
   },
   limit() { return Math.min(this.maxDraw(), this.room()); },
-  // Draw cash on the card. A 5% fee goes on top of what you owe.
+  // Draw cash on the card. The one-time fee (CARD.fee, 10% since Dec 26) goes on top of what you owe.
   draw(amount, why = 'Card draw') {
     if (this.why()) return 0; amount = Math.floor(Math.min(amount, this.limit())); if (!(amount >= 1)) return 0;
     const owed = m2(amount * (1 + CARD.fee)), c = this.st(); econ.debt = m2(this.owed() + owed); wallet = m2(wallet + amount); c.last = Date.now();

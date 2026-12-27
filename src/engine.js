@@ -2460,7 +2460,7 @@ const PROG = {
   ].map(([name, min, max, need, mult], i) => ({ n: i + 1, k: 's' + (i + 1), look: 's' + (i + 1), name, min, max, need, mult })),
   // the level each game opens at (blackjack games by variant, slot machines by machine)
   games: { 'bj:std': 1, 'slot:dragon': 3, uth: 6, 'bj:free': 9, rou: 12, 'slot:fire': 16, tcp: 20, 'slot:blow': 24, 'bj:match': 28, poker: 32, 'slot:goal': 36, hcf: 40, 'bj:dx': 44, 'slot:plains': 48, djw: 52, pgp: 56, 'slot:oil': 60, 'bj:ddm': 65, smt: 70, 'slot:peak': 75, bac: 18, craps: 22,
-    bingo: 1, 'bingo:action': 4, 'bingo:triple': 14, 'bingo:shapes': 22, 'bingo:big': 30, 'bingo:grand': 42 }, // the bingo hall opens at once, its bigger sessions on the way up (the same levels as SESSIONS in bingo.js)
+    bingo: 1, 'bingo:action': 4, 'bingo:lb': 8, 'bingo:triple': 14, 'bingo:dn': 18, 'bingo:shapes': 22, 'bingo:sp': 26, 'bingo:big': 30, 'bingo:grand': 42 }, // the bingo hall opens at once, its bigger sessions on the way up (the same levels as SESSIONS in bingo.js)
   closed: ['bac', 'craps'], // off the floor for now (Danny, Dec 23): no tile, table, challenge, promotion or unlock; empty this list to bring them back
   // the spins at each stage: a tenth of the table bets
   slotBands: [[0.5, 50], [2.5, 250], [20, 2000], [100, 10000], [500, 50000], [2500, 250000], [20000, 2000000], [100000, 10000000], [1000000, 100000000], [5000000, 1000000000]],
@@ -2641,7 +2641,17 @@ const ACH = [
   { id: 'bingo-game', cat: 'bingo', name: 'Regular at the Hall', desc: 'Play games of bingo', key: 'bingo.game', steps: [25, 250, 2500, 10000] },
   { id: 'bingo-solo', cat: 'bingo', name: 'All Mine', desc: 'Win a bingo you don’t have to share', key: 'bingo.solo', steps: [3, 30, 300, 1500] },
   { id: 'bingo-cover', cat: 'bingo', name: 'Blackout', desc: 'Win a coverall', key: 'bingo.cover', steps: [1, 5, 25, 100] },
+  { id: 'bingo-hard', cat: 'bingo', name: 'The Hard Way', desc: 'Win hardway games', key: 'bingo.hard', steps: [5, 25, 100, 400] },
+  { id: 'bingo-book', cat: 'bingo', name: 'Full Book', desc: 'Play a whole session, all six pages', key: 'bingo.book', steps: [5, 25, 100, 300] },
+  { id: 'bingo-hand', cat: 'bingo', name: 'By Hand', desc: 'Stamp numbers yourself', key: 'bingo.hand', steps: [500, 5000, 25000, 100000] },
+  { id: 'bingo-lucky', cat: 'bingo', name: 'Lucky Number', desc: 'Get paid by your Lucky Ball ticket', key: 'bingo.lucky', steps: [1, 10, 50, 200] },
   { id: 'bingo-all', cat: 'bingo', name: 'Paper Trail', desc: 'Play every kind of bingo session', kind: 'set', key: 'bingo.sessions', steps: [7], pts: 25 },
+  { id: 'bingo-pats', cat: 'bingo', name: 'Every Pattern', desc: 'Win once with every pattern in the book', kind: 'set', key: 'bingo.pats', steps: [15], pts: 75 },
+  { id: 'bingo-four', cat: 'bingo', name: 'Hot Book', desc: 'Win four games in one session', key: 'bingo.four', steps: [1], pts: 50 },
+  { id: 'bingo-quick', cat: 'bingo', name: 'Quick Draw', desc: 'Win the first game on a page in 12 balls or fewer', key: 'bingo.quick', steps: [1], pts: 25 },
+  { id: 'bingo-c56', cat: 'bingo', name: 'Lights Out', desc: 'Win a coverall in 56 balls or fewer', key: 'bingo.c56', steps: [1], pts: 100 },
+  { id: 'bingo-pot', cat: 'bingo', name: 'Pot Winner', desc: 'Win one of the hall’s growing pots', key: 'bingo.pot', steps: [1], pts: 100 },
+  { id: 'bingo-pots', cat: 'bingo', name: 'Both Pots', desc: 'Win the Double Numbers pot and the Summit Pot', kind: 'set', key: 'bingo.pots', steps: [2], pts: 150 },
   // Slots (2.6): counted by the page after each spin (Ach.slot)
   { id: 'slot-spin', cat: 'slot', name: 'One More Spin', desc: 'Spin the slot machines', key: 'slot.spins', steps: [100, 1000, 10000, 50000] },
   { id: 'slot-bonus', cat: 'slot', name: 'Bonus Hunter', desc: 'Set off slot machine bonuses', key: 'slot.bonus', steps: [5, 50, 500, 2500] },
@@ -2758,7 +2768,7 @@ const keysLeft = (list, pr, perks) => tokenCount(pr, perks) - cleanKeys(list, pr
 // ---- Cosmetics (2.0, roadmap phase 3): things you earn and show off, never an advantage ----
 // how: { lvl } a level, { ach, step } an achievement step (0 Bronze .. 3 Platinum, 0 for a one-time feat), { pts } achievement points.
 // Items without `how` are owned from the start. Ids are short because they travel with every seat ({b, t, n, g}).
-const COS_TYPES = { p: 'Profile pictures', b: 'Avatar borders', t: 'Titles', n: 'Nameplates', g: 'Profile backgrounds', w: 'Win effects' };
+const COS_TYPES = { p: 'Profile pictures', b: 'Avatar borders', t: 'Titles', n: 'Nameplates', g: 'Profile backgrounds', w: 'Win effects', k: 'Bingo ink', s: 'Bingo stamps' };
 const COS = {
   b: [
     { id: 'none', name: 'No border', r: 0 },
@@ -2864,12 +2874,20 @@ const COS = {
     { id: 'lightning', name: 'Lightning', r: 3, how: { wins: 2500 } }, { id: 'jade', name: 'Dragon’s breath', r: 3, how: { lvl: 60 } }, { id: 'aurora', name: 'Aurora', r: 3, how: { streak: 30 } },
     { id: 'supernova', name: 'Supernova', r: 4, how: { lvl: 100 } }, { id: 'midas', name: 'Midas rain', r: 4, how: { big: 1e6 } },
   ],
+  // the bingo dauber: its ink and the shape it stamps (Dec 27). Everybody at the hall sees yours on your cards when you win
+  k: [
+    { id: 'blue', name: 'Blue ink', r: 0 }, { id: 'red', name: 'Red ink', r: 0, how: { lvl: 5 } }, { id: 'green', name: 'Green ink', r: 0, how: { lvl: 15 } }, { id: 'violet', name: 'Violet ink', r: 1, how: { lvl: 25 } }, { id: 'orange', name: 'Orange ink', r: 1, how: { lvl: 35 } }, { id: 'teal', name: 'Teal ink', r: 1, how: { lvl: 50 } },
+    { id: 'glitter', name: 'Glitter ink', r: 3, how: { ach: 'bingo-cover', step: 2 } }, { id: 'gold', name: 'Gold ink', r: 4, how: { ach: 'bingo-pot', step: 0 } }, { id: 'prism', name: 'Every-ball ink', r: 4, how: { ach: 'bingo-pats', step: 0 } },
+  ],
+  s: [
+    { id: 'round', name: 'Round stamp', r: 0 }, { id: 'star', name: 'Star stamp', r: 1, how: { ach: 'bingo-won', step: 1 } }, { id: 'peak', name: 'Mountain stamp', r: 2, how: { ach: 'bingo-cover', step: 1 } }, { id: 'paw', name: 'Paw print stamp', r: 2, how: { ach: 'bingo-hand', step: 1 } }, { id: 'flake', name: 'Snowflake stamp', r: 3, how: { ach: 'bingo-won', step: 2 } },
+  ],
 };
 for (const R of PRESTIGE.ranks) { // each rank's set: how { pr, at } = the prestige it belongs to and the level it opens on that climb
   const rar = [1, 2, 3, 3, 4][R.fam], add = (k, name) => COS[k].push({ id: 'x' + R.n, name, r: rar, rk: R.n, how: { pr: R.n, at: PRESTIGE.at[k] } });
   add('p', R.name + ' badge'); add('t', R.title); add('n', R.name); add('b', R.name + ' frame'); add('g', R.name); add('w', R.name + ' burst');
 }
-const COS_DEFAULT = { p: 'none', b: 'none', t: 'new', n: 'classic', g: 'summit', w: 'none' };
+const COS_DEFAULT = { p: 'none', b: 'none', t: 'new', n: 'classic', g: 'summit', w: 'none', k: 'blue', s: 'round' };
 const cosItem = (type, id) => (COS[type] || []).find(x => x.id === id) || null;
 // own = { level, got (achievement id -> step reached), pts }
 function cosOwned(it, own) {
@@ -2920,6 +2938,7 @@ const EMOTES = [
   { id: 'champ', name: 'Champion', r: 4, how: { wch: 52 } }, { id: 'ggm', name: 'Mythic GG', r: 4, how: { lvl: 100 } },
 ];
 const TROPHIES = [
+  { id: 'bg56', name: 'The Golden Dauber', r: 3, how: { ach: 'bingo-c56', step: 0 } }, { id: 'bgpots', name: 'Both Pots', r: 4, how: { ach: 'bingo-pots', step: 0 } },
   { id: 's7', name: 'Week Warrior', r: 1, how: { streak: 7 } }, { id: 's30', name: 'Monthly Regular', r: 2, how: { streak: 30 } }, { id: 's100', name: 'Centurion', r: 3, how: { streak: 100 } }, { id: 's365', name: 'A Year at the Summit', r: 4, how: { streak: 365 } },
   { id: 'l25', name: 'Base Camp', r: 1, how: { lvl: 25 } }, { id: 'l50', name: 'Halfway Up', r: 2, how: { lvl: 50 } }, { id: 'l75', name: 'Above the Clouds', r: 3, how: { lvl: 75 } }, { id: 'l100', name: 'The Summit', r: 4, how: { lvl: 100 } },
   { id: 'd10', name: 'Daily Grind', r: 1, how: { dch: 10 } }, { id: 'd100', name: 'Hundred Days', r: 3, how: { dch: 100 } }, { id: 'w10', name: 'Weekly Warrior', r: 2, how: { wch: 10 } }, { id: 'w52', name: 'Season Champion', r: 4, how: { wch: 52 } },
@@ -2947,7 +2966,7 @@ const CH_T = [
   { id: 'bac-win', g: 'bac', key: 'bac.won', txt: 'Win {n} baccarat coup{s}', n: 5 }, { id: 'bac-nat', g: 'bac', key: 'bac.nat', txt: 'Win {n} baccarat bet{s} on a natural', n: 2 },
   { id: 'craps-pass', g: 'craps', key: 'craps.pass', txt: 'Win {n} Pass Line bet{s} at craps', n: 3 }, { id: 'craps-win', g: 'craps', key: 'craps.won', txt: 'Win {n} craps roll{s}', n: 5 },
   { id: 'poker-win', g: 'poker', key: 'poker.won', txt: 'Win {n} pot{s} at Texas Hold’em poker', n: 3 },
-  { id: 'bingo-play', g: 'bingo', key: 'bingo.game', txt: 'Play {n} game{s} of bingo', n: 4 }, { id: 'bingo-win', g: 'bingo', key: 'bingo.won', txt: 'Win {n} game{s} of bingo', n: 1 },
+  { id: 'bingo-play', g: 'bingo', key: 'bingo.game', txt: 'Play {n} game{s} of bingo', n: 4 }, { id: 'bingo-win', g: 'bingo', key: 'bingo.won', txt: 'Win {n} game{s} of bingo', n: 1 }, { id: 'bingo-hard', g: 'bingo', key: 'bingo.hard', txt: 'Win {n} hardway game{s} of bingo', n: 1 }, { id: 'bingo-book', g: 'bingo', key: 'bingo.book', txt: 'Play {n} full bingo session{s}', n: 1 },
   { id: 'slot-spin', g: 'slot', key: 'slot.spin', txt: 'Spin the slot machines {n} time{s}', n: 60 }, { id: 'slot-hs', g: 'slot', key: 'slot.hs', txt: 'Trigger Hold & Spin {n} time{s}', n: 1 },
   { id: 'slot-fg', g: 'slot', key: 'slot.fg', txt: 'Trigger a slot machine bonus {n} time{s}', n: 1 },
   { id: 'any-win', g: '', key: 'any.won', txt: 'Win {n} round{s} of anything', n: 12 }, { id: 'xp', g: '', key: 'xp', txt: 'Earn {n} XP', n: 1000, xp: true },

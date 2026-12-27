@@ -98,50 +98,106 @@ const valueFrom = (s, p, i, min) => { let t = 0; for (let j = Math.max(0, i); j 
 // What a pack gives back over time. Every card in the room has the same chance at every prize, and a tie shares it, so this is exact.
 function payback(s, c) { const S = sessOf(s), mix = mixOf(s, c); return mix.reduce((t, x) => t + S.games.reduce((q, _, i) => q + prizeP(s, i, x), 0), 0) / S.room / packP(s, c); }
 
+/* ---------- the special games: two strips with a growing pot, and one ticket for the whole hall ---------- */
+// dn, Double Numbers: a strip of three cards with two numbers in every square, played as Game 8. sp, the Summit Pot: a strip of three ordinary
+// cards that plays along with page 6. In both the first full card of all strips in the hall wins `prize`, and in `balls` balls or fewer a real
+// player's card also takes the pot. The hall always holds `strips` strips, so the odds are exact: test/bingo_extras.c simulates them (pot = 1 in
+// how many strips, half-points are rounding). Prices, prizes and pots are in minimums: one pot serves all ten stages.
+const SPECIAL = {
+  dn: { k: 'dn', name: 'Double Numbers', p: 2, prize: 90, balls: 40, strips: 60, max: 4, seed: 120, grow: .22, one: 808, dual: true, g: 8, col: 'violet', line: 'Game 8: two numbers in every square' },
+  sp: { k: 'sp', name: 'The Summit Pot', p: 2, prize: 90, balls: 56, strips: 60, max: 4, seed: 300, grow: .22, one: 1993, dual: false, g: 13, col: 'gold', line: 'Plays along with the last page' },
+  lb: { k: 'lb', name: 'Lucky Ball', p: 1, max: 1, line: 'One number for the whole hall' },
+};
+const POTS = ['dn', 'sp'], POT_MAX = 1e5;
+const hasDn = s => sessOf(s).pages.length > 1; // the Last Page is only page 6
+const luckyPays = s => { const n = sessOf(s).games.length; return n < 6 ? 17.5 : n < 14 ? 5.4 : 5; }; // what a ticket pays each time a game is won on the lucky number: 1 in 75 a game
+function cleanX(s, x, open) { const o = {}; for (const k in SPECIAL) { if (k === 'dn' && !hasDn(s)) continue; if (open && !open(k)) continue; const n = Math.max(0, Math.min(SPECIAL[k].max, Math.floor(+(x && x[k]) || 0))); if (n) o[k] = n; } return o; }
+const xCost = (x, min) => m2(Object.entries(x || {}).reduce((t, [k, n]) => t + SPECIAL[k].p * n, 0) * min);
+const xBack = (s, k) => k === 'lb' ? sessOf(s).games.length / 75 * luckyPays(s) : (SPECIAL[k].prize / SPECIAL[k].strips + SPECIAL[k].seed / SPECIAL[k].one + SPECIAL[k].grow) / SPECIAL[k].p; // what each gives back over time
+const cleanPots = p => { const o = {}; for (const k of POTS) { const v = +(p && p[k]); o[k] = v >= SPECIAL[k].seed && v <= POT_MAX ? v : SPECIAL[k].seed; } return o; };
+// The order a session is played in: the numbers of its games, 'dn' between Games 7 and 9, and 'sp' at the end if that race is still on.
+const planOf = (s, dn, sp) => { const G = sessOf(s).games, o = []; G.forEach((g, i) => { if (dn && g.g === 9) o.push('dn'); o.push(i); }); if (sp) o.push('sp'); return o; };
+// What your paper and extras are still worth from step k of the plan on: what you get back if the hall disappears. spOver = the Summit strips are settled.
+function worthFrom(s, packs, x, plan, k, min, spOver) {
+  let t = 0; const n = sessOf(s).games.length; x = x || {};
+  for (let j = Math.max(0, k); j < plan.length; j++) { const i = plan[j]; if (typeof i === 'number') t += shareOf(s, packs, i, min) + (x.lb ? SPECIAL.lb.p * min / n : 0); else if (i === 'dn') t += (x.dn || 0) * SPECIAL.dn.p * min; }
+  if (x.sp && !spOver && (k < plan.length)) t += x.sp * SPECIAL.sp.p * min; return m2(t);
+}
+
 /* ---------- one session ---------- */
-// hands: [{ id, packs }], everyone in the room, players first. Every call of step() is one beat: a game begins, a ball comes up, or it's over.
+// The strips of one special game: three cards a strip, everybody's strips together, the first full card wins.
+class Race {
+  constructor(k, hands, rnd) { const D = this.D = SPECIAL[k]; this.k = k; this.own = []; this.idx = []; hands.forEach((H, h) => { const n = ((H.x && H.x[k]) || 0) * 3; for (let i = 0; i < n; i++) { this.own.push(h); this.idx.push(i); } }); this.N = this.own.length; this.nums = new Uint8Array(this.N * 25); this.alt = D.dual ? new Uint8Array(this.N * 25) : null; this.pos = new Int8Array(this.N * 76).fill(-1); this.mask = new Int32Array(this.N).fill(FREE); this.over = false; this.rnd = rnd; this.balls = 0; deal(this.N, rnd, this.nums, this.alt, this.pos); }
+  cardAt(c) { const o = { col: this.D.col, nums: Array.from(this.nums.subarray(c * 25, c * 25 + 25)) }; if (this.alt) o.alt = Array.from(this.alt.subarray(c * 25, c * 25 + 25)); return o; }
+  cards(h) { const o = []; for (let c = 0; c < this.N; c++) if (this.own[c] === h) o.push(this.cardAt(c)); return o; }
+  near(h) { let b = 99; for (let c = 0; c < this.N; c++) if (this.own[c] === h) b = Math.min(b, 25 - pop(this.mask[c])); return b; }
+  mark(n) { for (let c = 0; c < this.N; c++) { const q = this.pos[c * 76 + n]; if (q >= 0) this.mask[c] |= 1 << q; } }
+  full() { const w = []; for (let c = 0; c < this.N; c++) if (this.mask[c] === FULL) w.push(c); return w; }
+}
+// prints N cards: five numbers a column (ten when every square holds two), and where each number sits
+function deal(N, rnd, nums, alt, pos) {
+  const p = new Uint8Array(15), need = alt ? 10 : 5;
+  for (let c = 0; c < N; c++) for (let L = 0; L < 5; L++) {
+    for (let i = 0; i < 15; i++) p[i] = i;
+    for (let i = 0; i < need; i++) { const j = i + rnd(15 - i), t = p[i]; p[i] = p[j]; p[j] = t; const r = i % 5, q = r * 5 + L, n = L * 15 + p[i] + 1; if (q === 12) continue; if (i < 5) nums[c * 25 + q] = n; else alt[c * 25 + q] = n; pos[c * 76 + n] = q; }
+  }
+}
+// hands: [{ id, packs, x, real }], everyone in the room, players first. Every call of step() is one beat: a game begins, a ball comes up, or it's over.
 class BingoGame {
   constructor(o) {
     this.s = o.sess; this.S = sessOf(o.sess); this.min = o.min; this.rnd = o.rnd || E.getRng(); this.hands = o.hands;
     this.col = []; this.own = []; this.idx = []; o.hands.forEach((H, h) => { H.from = this.col.length; cardsOf(this.s, H.packs).forEach((c, i) => { this.col.push(c); this.own.push(h); this.idx.push(i); }); H.n = this.col.length - H.from; });
     const N = this.N = this.col.length; this.nums = new Uint8Array(N * 25); this.alt = this.S.dual ? new Uint8Array(N * 25) : null; this.pos = new Int8Array(N * 76); this.mask = new Int32Array(N); this.done = new Uint8Array(N);
-    this.i = -1; this.phase = 'ready'; this.called = []; this.bag = []; this.balls = 0;
+    this.i = -1; this.k = -1; this.phase = 'ready'; this.called = []; this.bag = []; this.balls = 0;
+    const real = k => o.hands.some(h => h.real && h.x && h.x[k]); this.plan = planOf(this.s, real('dn'), real('sp')); this.pots = cleanPots(o.pots); this.lucky = o.hands.some(h => h.x && h.x.lb) ? 1 + this.rnd(75) : 0; this.race = null; // a strip nobody holds isn't played
   }
-  get game() { return this.S.games[this.i] || null; }
+  get game() { const i = this.plan[this.k]; return i == null ? null : typeof i === 'number' ? this.S.games[i] : { g: SPECIAL[i].g, page: i === 'dn' ? 'dn' : 6, pat: 'cover', cont: i !== 'dn', wild: false, x: 1, cov: -1, name: SPECIAL[i].name, strip: i }; }
+  get isStrip() { return typeof this.plan[this.k] === 'string'; }
   deal() {
     const { N, rnd, nums, alt, pos } = this; pos.fill(-1); this.mask.fill(FREE); this.done.fill(0); this.called = []; this.wild = -1;
-    const p = new Uint8Array(15), need = alt ? 10 : 5;
-    for (let c = 0; c < N; c++) for (let L = 0; L < 5; L++) {
-      for (let i = 0; i < 15; i++) p[i] = i;
-      for (let i = 0; i < need; i++) { const j = i + rnd(15 - i), t = p[i]; p[i] = p[j]; p[j] = t; const r = i % 5, q = r * 5 + L, n = L * 15 + p[i] + 1; if (q === 12) continue; if (i < 5) nums[c * 25 + q] = n; else alt[c * 25 + q] = n; pos[c * 76 + n] = q; }
-    }
+    deal(N, rnd, nums, alt, pos);
+    this.shuffle();
+  }
+  shuffle() {
+    const rnd = this.rnd;
     const b = this.bag = Array.from({ length: 75 }, (_, i) => i + 1); for (let i = 74; i > 0; i--) { const j = rnd(i + 1), t = b[i]; b[i] = b[j]; b[j] = t; }
   }
   cardAt(c) { const o = { col: this.col[c], nums: Array.from(this.nums.subarray(c * 25, c * 25 + 25)) }; if (this.alt) o.alt = Array.from(this.alt.subarray(c * 25, c * 25 + 25)); return o; }
   cardsFor(id) { const H = this.hands.find(h => h.id === id); return H ? Array.from({ length: H.n }, (_, i) => this.cardAt(H.from + i)) : []; }
   mark(n) { for (let c = 0; c < this.N; c++) { const q = this.pos[c * 76 + n]; if (q >= 0) this.mask[c] |= 1 << q; } }
-  prizes() { const o = {}; for (const c of new Set(this.col.concat(COLORS.filter(x => this.S.cover[x])))) o[c] = prizeOf(this.s, this.i, c, this.min); return o; }
+  stripsFor(id) { const h = this.hands.findIndex(q => q.id === id); return this.race && h >= 0 ? this.race.cards(h) : []; }
+  prizes() { if (this.isStrip) { const D = SPECIAL[this.plan[this.k]]; return { [D.col]: m2(D.prize * this.min) }; } const o = {}; for (const c of new Set(this.col.concat(COLORS.filter(x => this.S.cover[x])))) o[c] = prizeOf(this.s, this.i, c, this.min); return o; }
   // the fewest numbers any card of this player still needs, and which
-  near(id) { const H = this.hands.find(h => h.id === id), g = this.game; if (!H || !g) return null; let b = { n: 99 }; for (let i = 0; i < H.n; i++) { const c = H.from + i; if (this.done[c]) continue; const a = away(g.pat, this.mask[c]); if (a.n < b.n) b = { n: a.n, card: i, way: a.way }; } return b; }
+  near(id) { const H = this.hands.find(h => h.id === id), g = this.game; if (!H || !g) return null; if (this.isStrip) return { n: this.race ? this.race.near(this.hands.indexOf(H)) : 99 }; let b = { n: 99 }; for (let i = 0; i < H.n; i++) { const c = H.from + i; if (this.done[c]) continue; const a = away(g.pat, this.mask[c]); if (a.n < b.n) b = { n: a.n, card: i, way: a.way }; } return b; }
   step() {
     if (this.phase === 'over') return [];
     if (this.phase !== 'call') { // the next game: a new page, or the same one playing on
-      if (this.i + 1 >= this.S.games.length) { this.phase = 'over'; return [{ t: 'over' }]; }
-      this.i++; const g = this.game, evs = []; if (!g.cont || !this.bag.length) { this.deal(); evs.push({ t: 'page', page: g.page }); }
+      this.k++; if (this.plan[this.k] === 'sp' && (!this.race || this.race.over || !this.bag.length)) this.k++; if (this.k >= this.plan.length) { this.phase = 'over'; return [{ t: 'over' }]; }
+      const id = this.plan[this.k], g = this.game, evs = []; if (typeof id === 'number') this.i = id;
+      if (id === 'dn') { this.race = new Race('dn', this.hands, this.rnd); this.called = []; this.wild = -1; this.shuffle(); evs.push({ t: 'page', page: 'dn' }); }
+      else if (id !== 'sp' && (!g.cont || !this.bag.length)) { this.deal(); this.race = g.page === 6 && this.plan.includes('sp') ? new Race('sp', this.hands, this.rnd) : null; evs.push({ t: 'page', page: g.page }); }
       if (g.cov > 0) for (let c = 0; c < this.N; c++) if (this.mask[c] === FULL) this.done[c] = 1; // a card that has had its coverall is finished
-      this.phase = 'call'; this.at = this.called.length; evs.push({ t: 'game', i: this.i, g: g.g, pat: g.pat, name: g.name, page: g.page, cont: g.cont, wild: g.wild, x: g.x, cov: g.cov, prizes: this.prizes() }); return evs;
+      this.phase = 'call'; this.at = this.called.length; const e = { t: 'game', i: id, k: this.k, g: g.g, pat: g.pat, name: g.name, page: g.page, cont: g.cont, wild: g.wild, x: g.x, cov: g.cov, prizes: this.prizes() }; if (g.strip) { e.strip = id; e.pot = m2(this.pots[id] * this.min); } evs.push(e); return evs;
     }
     const n = this.bag.shift(), g = this.game, ev = { t: 'ball', n, k: this.called.length + 1 }; this.balls++;
     if (g.wild && this.wild < 0) { // the first ball's last digit is wild: every number that ends in it counts as called
       this.wild = n % 10; const also = []; for (let x = 1; x <= 75; x++) if (x % 10 === this.wild) { this.mark(x); this.called.push(x); if (x !== n) also.push(x); } this.bag = this.bag.filter(x => x % 10 !== this.wild); ev.wild = this.wild; ev.also = also; return [ev];
     }
-    this.called.push(n); this.mark(n); const w = []; for (let c = 0; c < this.N; c++) if (!this.done[c] && has(g.pat, this.mask[c])) w.push(c);
-    if (!w.length) return [ev];
-    this.phase = 'won'; return [ev, { t: 'bingo', i: this.i, g: g.g, pat: g.pat, cov: g.cov, ball: n, balls: this.called.length - this.at, wins: w.map(c => Object.assign(this.cardAt(c), { id: this.hands[this.own[c]].id, card: this.idx[c], way: wayOf(g.pat, this.mask[c]), marks: this.mask[c], full: prizeOf(this.s, this.i, this.col[c], this.min), pay: cents(prizeOf(this.s, this.i, this.col[c], this.min) / w.length) })) }];
+    this.called.push(n); const out = [ev], R = this.race; if (R && !R.over) { R.mark(n); const w = R.full(); if (w.length) out.push(this.stripWon(R, w, n)); } if (this.isStrip) { if (R.over) this.phase = 'won'; return out; }
+    this.mark(n); const w = []; for (let c = 0; c < this.N; c++) if (!this.done[c] && has(g.pat, this.mask[c])) w.push(c);
+    if (!w.length) return out;
+    this.phase = 'won'; const e = { t: 'bingo', i: this.i, k: this.k, g: g.g, pat: g.pat, cov: g.cov, ball: n, balls: this.called.length - this.at, wins: w.map(c => Object.assign(this.cardAt(c), { id: this.hands[this.own[c]].id, card: this.idx[c], way: wayOf(g.pat, this.mask[c]), marks: this.mask[c], full: prizeOf(this.s, this.i, this.col[c], this.min), pay: cents(prizeOf(this.s, this.i, this.col[c], this.min) / w.length) })) };
+    if (this.lucky && n === this.lucky) e.lucky = m2(luckyPays(this.s) * this.min); out.push(e); return out;
+  }
+  // the first full card on a strip: the prize, and the pot if it was quick enough and a real player has it (split between real players on a tie)
+  stripWon(R, w, n) {
+    R.over = true; const D = R.D, full = m2(D.prize * this.min), balls = this.called.length, quick = balls <= D.balls, real = w.filter(c => this.hands[R.own[c]].real), e = { t: 'bingo', i: R.k, k: this.k, strip: R.k, mid: !this.isStrip, g: D.g, pat: 'cover', cov: -1, ball: n, balls, quick, wins: w.map(c => Object.assign(R.cardAt(c), { id: this.hands[R.own[c]].id, card: R.idx[c], way: FULL, marks: FULL, full, pay: cents(full / w.length) })) };
+    if (quick && real.length) { const amt = m2(this.pots[R.k] * this.min); e.pot = amt; for (const x of e.wins) if (this.hands.find(h => h.id === x.id).real) x.pot = cents(amt / real.length); this.pots[R.k] = D.seed; } return e;
   }
   // ---------- the test tools: choose what comes up next (only ever in a hall of your own) ----------
   first(list) { const L = list.filter(n => this.bag.includes(n)); this.bag = L.concat(this.bag.filter(n => !L.includes(n))); }
-  needs(id) { const a = this.near(id); if (!a || a.n > 30) return []; const H = this.hands.find(h => h.id === id), c = H.from + a.card, o = []; for (let q = 0; q < 25; q++) if ((a.way >> q) & 1 && !((this.mask[c] >> q) & 1)) o.push(this.nums[c * 25 + q]); return o; }
+  needs(id) { if (this.isStrip) return this.stripNeeds(id); const a = this.near(id); if (!a || a.n > 30) return []; const H = this.hands.find(h => h.id === id), c = H.from + a.card, o = []; for (let q = 0; q < 25; q++) if ((a.way >> q) & 1 && !((this.mask[c] >> q) & 1)) o.push(this.nums[c * 25 + q]); return o; }
+  stripNeeds(id) { const R = this.race, h = this.hands.findIndex(q => q.id === id), o = []; if (!R || R.over) return o; let b = -1; for (let c = 0; c < R.N; c++) if (R.own[c] === h && (b < 0 || pop(R.mask[c]) > pop(R.mask[b]))) b = c; if (b >= 0) for (let q = 0; q < 25; q++) if (!((R.mask[b] >> q) & 1)) o.push(R.nums[b * 25 + q]); return o; }
 }
 // Everyone else in the room: packs for the simulated regulars until every card is held by somebody.
 function crowd(s, left, rnd) {
@@ -150,7 +206,9 @@ function crowd(s, left, rnd) {
     while (k < want) { let c = rnd(10) < 7 ? fav : S.papers[rnd(S.papers.length)]; if (mixOf(s, c).length > want - k) c = 'blue'; packs[c] = (packs[c] || 0) + 1; k += mixOf(s, c).length; } out.push(packs); left -= k; }
   return out;
 }
+// ...and the strips: `left` = how many of each are still to be held. Some regulars like a ticket too.
+function crowdX(out, left, rnd) { for (const k of POTS) for (let n = left[k] || 0, i = rnd(out.length), g = 0; n > 0 && g < 4000; i = (i + 1 + rnd(3)) % out.length, g++) { const o = out[i]; o.x = o.x || {}; if ((o.x[k] || 0) >= SPECIAL[k].max) continue; o.x[k] = (o.x[k] || 0) + 1; n--; } return out; }
 
-const Bingo = { PATTERNS, SESSIONS, PAPER, PAPERS, COLORS, PRIZE, MAX_CARDS, LETTERS, CHANCE, FULL, FREE, BingoGame, has, away, wayOf, pop, letterOf, callOf, sessOf, packP, packPrice, mixOf, prizeP, prizeOf, cleanPacks, cardsOf, costOf, shareOf, valueFrom, payback, crowd };
+const Bingo = { PATTERNS, SESSIONS, PAPER, PAPERS, COLORS, PRIZE, MAX_CARDS, LETTERS, CHANCE, FULL, FREE, BingoGame, Race, has, away, wayOf, pop, letterOf, callOf, sessOf, packP, packPrice, mixOf, prizeP, prizeOf, cleanPacks, cardsOf, costOf, shareOf, valueFrom, payback, crowd, SPECIAL, POTS, POT_MAX, hasDn, luckyPays, cleanX, xCost, xBack, cleanPots, planOf, worthFrom, crowdX };
 if (typeof module !== 'undefined' && module.exports) module.exports = Bingo; else G.Bingo = Bingo;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -275,7 +275,7 @@ function unlockName(o) {
   if (o.kind === 'card') return `${o.fresh ? `The <b>${PROG.card.cards[o.card].name} card</b>, with a` : 'A'} <b>${money(o.line)}</b> credit line`;
   if (o.game === 'bj') return `<b>${E.BJ_VARIANTS[o.variant].name}</b>`;
   if (o.game === 'slot') return `Slots: <b>${E.SLOT_MACHINES[o.variant].name}</b>`;
-  if (o.game === 'bingo') return o.variant ? `Bingo: <b>${Bingo.SESSIONS[o.variant].name}</b>` : '<b>Summit Bingo</b>';
+  if (o.game === 'bingo') return o.variant ? `Bingo: <b>${(Bingo.SESSIONS[o.variant] || Bingo.SPECIAL[o.variant]).name}</b>` : '<b>Summit Bingo</b>';
   return `<b>${({ uth: 'Ultimate Texas Hold’em', bac: 'Baccarat', craps: 'Craps', tcp: 'Three Card Poker', djw: 'Deuces &amp; Joker Wild', hcf: 'High Card Flush', pgp: 'Pai Gow Poker', smt: 'Summit Stud', rou: 'Roulette', poker: 'Texas Hold’em poker' })[o.game] || o.game}</b>`;
 }
 
@@ -295,6 +295,7 @@ const Ach = {
     const k0 = Object.keys(Object.assign({}, f.c, f.mx, f.st))[0]; if (k0) Rw.played(k0.split('.')[0]); for (const k in f.c || {}) Chal.bump(k, f.c[k]);
     this.check(); save();
   },
+  hand(n) { if (!SLOT) return; const T = this.T(); T.c['bingo.hand'] = (T.c['bingo.hand'] || 0) + n; this.check(); }, // squares stamped by hand at bingo: only your own page sees them
   slot(m, res, jps) { // one spin of a slot machine: no referee here, the page counts it
     if (!SLOT) return; Share.beat(); const T = this.T(), up = (k, n) => { if (n) T.c[k] = (T.c[k] || 0) + n; }; up('slot.spins', 1); up('slot.jp', jps); if (res.hs || res.fg || res.burst || res.trail || res.match || res.wheel || res.herd || res.thunder || res.check || res.field || (res.build && res.build.length)) up('slot.bonus', 1); T.mx['slot.best'] = Math.max(T.mx['slot.best'] || 0, Math.floor(res.mult)); if (!(T.set['slot.machines'] || []).includes(m)) T.set['slot.machines'] = (T.set['slot.machines'] || []).concat(m); this.check();
   },
@@ -565,6 +566,7 @@ function rwPreview(k, it, small) {
   if (k === 'g') return `<span class="rwbg bgfx-${it.id}" style="background-image:url(${cosBg(it.id)})"><i class="bgo"></i></span>`;
   if (k === 'w') return `<span class="rwfx" data-fx="${it.id}">${it.id === 'none' ? '—' : '<b>▶</b><small>Preview</small>'}</span>`;
   if (k === 'e') return `<img class="rwemo" src="${ART['emo-' + it.id]}" alt="">`;
+  if (k === 'k' || k === 's') return `<span class="rwink"><img src="${inkPic(k === 'k' ? it.id : c.k, k === 's' ? it.id : c.s)}" alt=""><b>42</b></span>`;
   if (k === 'tr') return `<img class="rwtro" src="${ART['tr-' + it.id]}" alt="">`;
   return '';
 }
@@ -789,7 +791,7 @@ function rewardsHTML() {
   const sec = k => { const items = (k === 'e' ? E.EMOTES : k === 'tr' ? E.TROPHIES : E.COS[k]).filter(it => !it.rk || E.howOK(it.how, own)), n = items.filter(it => E.howOK(it.how, own)).length;
     return `<h4 id="rw-${k}">${E.COS_TYPES[k] || RW_TYPE[k]} <i class="frc">${n}/${items.length}</i></h4><div class="rwgrid">${items.slice().sort((a, b) => (a.r || 0) - (b.r || 0)).map(it => card(k, it)).join('')}</div>`; };
   return profCard(c) + `<div class="rwsum"><p class="note">${got} of ${all.length} rewards earned. Rewards are only for show: they never change the games.${E.PRESTIGE.open ? ' Prestige ranks have 150 more. <button class="linkbtn" data-prs>See the ranks</button>' : ''}</p><div class="rcounts">${byR}</div></div>` +
-    ['p', 'b', 't', 'n', 'g', 'w', 'e', 'tr'].map(sec).join('');
+    ['p', 'b', 't', 'n', 'g', 'w', 'k', 's', 'e', 'tr'].map(sec).join('');
 }
 function wireRewards(el) {
   { const b = el.querySelector('[data-prs]'); if (b) b.onclick = () => openMountain('ranks'); }
@@ -803,7 +805,7 @@ function wireRewards(el) {
 // What opens at each level, as a card (the climb itself is in src/prestige.js, with the perk tree and the unlock tokens)
 function unlockCard(o) {
   const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', bac: 'Baccarat', craps: 'Craps', tcp: 'Three Card Poker', djw: 'Deuces & Joker Wild', hcf: 'High Card Flush', pgp: 'Pai Gow Poker', smt: 'Summit Stud', rou: 'Roulette', poker: 'Texas Hold’em poker' };
-  if (o.kind === 'game' && o.game === 'bingo' && o.variant) { const S = Bingo.SESSIONS[o.variant]; return { kind: 'Bingo session', title: S.name, sub: S.line, img: ART['room-s2'], over: ART['gp-bingo'], cls: 'cl-tier' }; }
+  if (o.kind === 'game' && o.game === 'bingo' && o.variant) { const S = Bingo.SESSIONS[o.variant], X = Bingo.SPECIAL[o.variant]; if (X) return { kind: 'Bingo special', title: X.name, sub: X.line, img: ART['bg-hall'], over: ART['bg-x-' + o.variant], cls: 'cl-tier' }; return { kind: 'Bingo session', title: S.name, sub: S.line, img: ART['bg-hall'], over: ART['gp-bingo'], cls: 'cl-tier' }; }
   if (o.kind === 'game') { const g = pieceOf(o.game, o.variant || (o.game === 'bj' ? 'std' : '')); return { kind: g.k === 'slot' ? 'Slot machine' : 'New game', title: g.name, sub: gameLine(g), img: ART['room-s1'], over: ART['gp-' + g.art], cls: 'cl-tier' }; }
   if (o.kind === 'card') { const C = PROG.card.cards[o.card]; return { kind: `Milestone · ${money(E.milestoneCash(o.lvl, Prog.perks()))}`, title: o.fresh ? `${C.name} card` : `${big$(o.line)} credit line`, sub: o.fresh ? `${money(o.line)} credit line` : `Your credit line grows to ${money(o.line)}`, img: null, over: ART['card-' + C.name.toLowerCase()], cls: 'cl-cc' }; }
   return { kind: '', title: '', sub: '' };
@@ -1429,6 +1431,7 @@ const Net = {
       case 'kicked': toast(m.msg); return;
       case 'pong': return;
       case 'sl': if (conn === this.conn) SlotMeters.onMsg(m); return;
+      case 'bp': if (conn === this.conn) BingoPots.onMsg(m); return;
       case 'admin': if (conn === this.conn) House.apply(m); return;
       case 'notice': if (conn === this.conn) House.notice(m.text); return;
       case 'hot': if (conn === this.conn) House.hot(m.hot); return;
@@ -1473,7 +1476,7 @@ const Net = {
   onLeft(m, conn) {
     if (this.dropping === this.whereOf(conn) && !(this.view && this.view.conn === conn)) { this.dropping = null; return; } // already paid back when you left on your own
     if (m.cash != null) { if (m.cash > 0) { wallet = m2(wallet + m.cash); save(); toast(`${m.won > 0 ? `Your page was played out and won ${money(m.won)}. ` : ''}${m.refund > 0 ? `${money(m.refund)} for the pages you didn’t play is back in your cash.` : ''}`, true); } }
-    else creditChips(m.chips, m.chips > 0 ? `You colored up and carried ${money(m.chips)} in chips back to the lobby.` : ''); setEscrow(0);
+    else creditChips(m.chips, m.chips > 0 ? `You colored up and carried ${money(m.chips)} in chips back to the lobby.` : ''); setEscrow(0); for (const x of m.hits || []) BingoPots.hit(x.k, x.amount);
     if (this.view && this.view.conn === conn) { this.view.destroy(); this.view = null; hideTable(); }
     if (conn.kind === 'solo') conn.close(); else conn.send({ t: 'list' });
     showLobby();
@@ -4557,7 +4560,7 @@ function openModal(title, tabs, first = 0, opts = {}) {
   const show = i => { tb.innerHTML = tabs[i].html(); m.querySelectorAll('.tab').forEach((b, j) => b.classList.toggle('on', i === j)); if (tabs[i].after) tabs[i].after(tb); };
   m.querySelectorAll('.tab').forEach(b => b.onclick = () => show(+b.dataset.i));
   const x = m.querySelector('[data-x]'); if (x) x.onclick = () => closeModal(); m.onclick = e => { if (e.target === m) closeModal(); };
-  show(Math.min(first, tabs.length - 1)); (x || m.querySelector('input,button')).focus();
+  show(Math.min(first, tabs.length - 1)); if (first) { const q = m.querySelector('.tab.on'); if (q) q.parentNode.scrollLeft = q.offsetLeft - 40; } (x || m.querySelector('input,button')).focus();
 }
 function closeModal(force) { const m = $('#modal'); if (m.dataset.locked && !force) return; m.dataset.locked = ''; m.classList.add('hidden'); m.innerHTML = ''; }
 const upName = v => v === 11 ? 'A' : v;
@@ -4834,7 +4837,7 @@ function rouStatsHTML() {
     <h4>Your most frequent numbers</h4><p>${hot.map(p => `<span class="rn ${E.ROU.color(p)}">${E.ROU.label(p)}</span> ×${s.hits[p]}`).join(' &nbsp; ')}</p>` : '<p class="note">Play a few spins to see your numbers here.</p>'}`;
 }
 function openStats(first) {
-  const tabs = [{ name: 'Blackjack', g: 'bj', html: bjStatsHTML }, { name: "Hold'em", g: 'uth', html: uthStatsHTML }, { name: 'Roulette', g: 'rou', html: rouStatsHTML }, { name: 'Baccarat', g: 'bac', html: bacStatsHTML }, { name: '3 Card Poker', g: 'tcp', html: tcpStatsHTML }, { name: 'Joker Wild', g: 'djw', html: djwStatsHTML }, { name: 'Card Flush', g: 'hcf', html: hcfStatsHTML }, { name: 'Pai Gow', g: 'pgp', html: pgStatsHTML }, { name: 'Summit Stud', g: 'smt', html: smStatsHTML }, { name: 'Craps', g: 'craps', html: crapsStatsHTML }, { name: 'Slots', g: 'slots', html: slotStatsHTML }, { name: 'Poker', g: 'poker', html: pokerStatsHTML }, { name: 'Bankroll', html: bankChartHTML, after: el => { const b = el.querySelector('#st-reset'); if (b) b.onclick = () => { stats = freshStats(); save(); closeModal(); toast('Statistics reset.', true); renderLobby(); }; } }];
+  const tabs = [{ name: 'Blackjack', g: 'bj', html: bjStatsHTML }, { name: "Hold'em", g: 'uth', html: uthStatsHTML }, { name: 'Roulette', g: 'rou', html: rouStatsHTML }, { name: 'Baccarat', g: 'bac', html: bacStatsHTML }, { name: '3 Card Poker', g: 'tcp', html: tcpStatsHTML }, { name: 'Joker Wild', g: 'djw', html: djwStatsHTML }, { name: 'Card Flush', g: 'hcf', html: hcfStatsHTML }, { name: 'Pai Gow', g: 'pgp', html: pgStatsHTML }, { name: 'Summit Stud', g: 'smt', html: smStatsHTML }, { name: 'Craps', g: 'craps', html: crapsStatsHTML }, { name: 'Bingo', g: 'bingo', html: bgStatsHTML }, { name: 'Slots', g: 'slots', html: slotStatsHTML }, { name: 'Poker', g: 'poker', html: pokerStatsHTML }, { name: 'Bankroll', html: bankChartHTML, after: el => { const b = el.querySelector('#st-reset'); if (b) b.onclick = () => { stats = freshStats(); save(); closeModal(); toast('Statistics reset.', true); renderLobby(); }; } }];
   for (const g of E.PROG.closed) { const i = tabs.findIndex(t => t.g === g), x = stats[g]; if (i >= 0 && !(x && (x.hands || x.rolls || x.rounds))) tabs.splice(i, 1); } // a closed game keeps its page only if you've played it
   const fi = tabs.findIndex(t => t.g === first); if (fi > 0) tabs.unshift(tabs.splice(fi, 1)[0]);
   if (SLOT) tabs.unshift({ name: 'Graphs', html: () => graphsHTML(), after: wireGraphs });
@@ -6658,7 +6661,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { floor: id => { const g = gameOf(id); if (MENU !== 'play') goMenu('play'); openDoor(g ? doorOf(g) : id || null); }, doors: () => doors().map(d => [d.k, behind(d.k).map(g => g.id)]), sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openMountain: t => openMountain(t), prestigeShow: r => prestigeShow(r), Share, giftRoom: () => giftRoom(), warmLeft: () => warmLeft(), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openMountain('climb'), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
+window.__casino = { floor: id => { const g = gameOf(id); if (MENU !== 'play') goMenu('play'); openDoor(g ? doorOf(g) : id || null); }, doors: () => doors().map(d => [d.k, behind(d.k).map(g => g.id)]), sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openMountain: t => openMountain(t), prestigeShow: r => prestigeShow(r), Share, giftRoom: () => giftRoom(), warmLeft: () => warmLeft(), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openMountain('climb'), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, pots: BingoPots, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { bringBack(es); setEscrow(0); } }
 const floor = { '#slots': 'slot:dragon', '#poker': 'poker' }[location.hash]; if (floor && SLOT) playDoor = behind(doorOf(pieceOf(...floor.split(':')))).length > 1 ? doorOf(pieceOf(...floor.split(':'))) : null; // the launcher's shortcuts to a page of the Play screen

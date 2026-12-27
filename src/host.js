@@ -963,10 +963,12 @@ class PokerTable {
    come, and a player only ever gets their own cards. Wins are worked out from the balls alone: which squares you stamped is never asked.
    For now a hall is always your own (solo): it moves on when your screen says so (`next`), so it can wait for you to finish stamping. */
 const BG = (typeof module !== 'undefined' && module.exports) ? require('./bingo.js') : G.Bingo;
+// every regular has a dauber of their own, always the same one
+const botInk = id => { let q = 7; for (const c of String(id).slice(0, 6)) q = (q * 31 + c.charCodeAt(0)) % 9973; return ['blue', 'red', 'green', 'violet', 'orange', 'teal', 'red', 'blue'][q % 8] + ':' + ['round', 'round', 'star', 'round', 'round', 'flake', 'round', 'paw', 'round', 'peak', 'round'][(q >> 3) % 11]; };
 class BingoHall {
   constructor(opts, clock) {
     this.id = opts.id; this.code = opts.code; this.game = 'bingo'; this.clock = clock; this.solo = !!opts.solo; this.isPublic = !!opts.isPublic && !this.solo; this.tierIdx = this.limitIdx = Math.max(0, Math.min(E.PROG.tiers.length - 1, opts.limitIdx | 0));
-    const T = this.T = E.stageAt(this.tierIdx); this.rules = { min: T.min, max: T.max, look: T.look, stage: T.n }; this.name = 'Summit Bingo'; this.players = new Map(); this.seats = []; this.hall = []; this.g = null; this.sess = 'regular'; this.n = 0;
+    const T = this.T = E.stageAt(this.tierIdx); this.rules = { min: T.min, max: T.max, look: T.look, stage: T.n }; this.name = 'Summit Bingo'; this.players = new Map(); this.seats = []; this.hall = []; this.g = null; this.sess = 'regular'; this.n = 0; this.pots = BG.cleanPots(opts.pots);
     this.out = () => {}; this.onLeft = () => {}; this.chat = []; this.log = []; this.seq = 0; this.emptySince = clock.now(); this.rnd = k => E.getRng()(k);
   }
   humans() { return [...this.players.values()]; }
@@ -976,42 +978,46 @@ class BingoHall {
   // the eight people at your table: real players, then regulars
   hallView() { return this.humans().map(p => Object.assign(this.playerView(p), { n: BG.cardsOf(this.sess, p.packs || {}).length })).concat(this.hall.map(b => { const lv = Math.min(E.LEVEL_MAX, botLvl(b.bot, this.tierIdx)); return { pid: b.id, name: b.bot.name, avatar: b.bot.avatar, lvl: lv, pr: 0, cos: E.cosForLevel(lv), bot: true, n: BG.cardsOf(this.sess, b.packs).length }; })).slice(0, 8); }
   near() { const G = this.g; return G && G.phase === 'call' ? this.hallView().map(v => { const a = G.near(v.pid); return [v.pid, a && a.n < 30 ? a.n : null]; }) : []; }
-  snapshot(pid) { const G = this.g, g = G && G.game; return { table: Object.assign(this.summary(), { code: this.code, rules: this.rules, solo: this.solo }), you: pid, players: this.humans().map(p => this.playerView(p)), seats: [], bets: [], sides: [], looks: {}, chat: this.chat.slice(-30), now: this.clock.now(), phase: this.inRound() ? 'turn' : 'idle', hall: this.hallView(), sess: this.sess, i: G ? G.i : -1, called: G ? G.called.slice() : [], cards: g ? G.cardsFor(pid) : [] }; }
+  snapshot(pid) { const G = this.g, g = G && G.game; return { table: Object.assign(this.summary(), { code: this.code, rules: this.rules, solo: this.solo }), you: pid, players: this.humans().map(p => this.playerView(p)), seats: [], bets: [], sides: [], looks: {}, chat: this.chat.slice(-30), now: this.clock.now(), phase: this.inRound() ? 'turn' : 'idle', hall: this.hallView(), sess: this.sess, i: G ? G.i : -1, called: G ? G.called.slice() : [], cards: g ? G.cardsFor(pid) : [], pots: this.pots }; }
   send(pid, evs) { this.out({ t: 'ev', seq: ++this.seq, at: this.clock.now(), evs }, pid); }
-  broadcast(evs) { if (evs.length) for (const p of this.humans()) if (p.connected) this.send(p.pid, evs.map(e => e.t === 'page' ? Object.assign({}, e, { cards: this.g.cardsFor(p.pid) }) : e)); }
+  broadcast(evs) { if (evs.length) for (const p of this.humans()) if (p.connected) this.send(p.pid, evs.map(e => e.t !== 'page' ? e : Object.assign({}, e, e.page === 'dn' ? { cards: this.g.stripsFor(p.pid) } : { cards: this.g.cardsFor(p.pid), strip: this.g.stripsFor(p.pid) }))); }
   join(info) {
     const ex = this.players.get(info.pid); if (ex) { ex.connected = true; return { ok: true, snap: this.snapshot(info.pid) }; }
     if (this.players.size >= 8) return { err: 'That hall is full.' }; const lvl = cleanLvl(info.lvl), pr = cleanPr(info.pr);
-    this.players.set(info.pid, { pid: info.pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl, pr, keys: info.keys || [], cos: E.cleanCos(info.cos, lvl, pr), connected: true, packs: {} }); this.emptySince = 0; return { ok: true, snap: this.snapshot(info.pid) };
+    this.players.set(info.pid, { pid: info.pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl, pr, keys: info.keys || [], cos: E.cleanCos(info.cos, lvl, pr), connected: true, packs: {}, x: {} }); this.emptySince = 0; return { ok: true, snap: this.snapshot(info.pid) };
   }
   // Leaving: the page you're on is played out at once and still pays; pages that haven't had a ball yet are refunded.
   leave(pid) {
-    const p = this.players.get(pid); if (!p) return; let won = 0, refund = 0; const G = this.g;
-    if (this.inRound()) { const g = G.game, began = g && G.balls > 0 && G.called.length > 0, page = g ? g.page : 0, rest = G.S.games.findIndex((x, i) => i >= Math.max(0, G.i) && (began ? x.page > page : true));
-      if (rest >= 0) refund = BG.valueFrom(this.sess, p.packs, rest, this.T.min);
-      if (began) for (let k = 0; k < 900; k++) { if (G.phase !== 'call' && (!G.S.games[G.i + 1] || G.S.games[G.i + 1].page !== page)) break; const evs = this.settle(G.step()); this.broadcast(evs.filter(e => e.t === 'xp' || e.t === 'ach')); for (const e of evs) if (e.pay && e.pay[pid]) won += e.pay[pid]; } }
+    const p = this.players.get(pid); if (!p) return; let won = 0, refund = 0; const G = this.g, hits = [];
+    if (this.inRound()) { const g = G.game, began = g && G.called.length > 0, pageAt = k => { const i = G.plan[k]; return typeof i === 'number' ? G.S.games[i].page : i === 'dn' ? 'dn' : 6; }, page = g ? pageAt(G.k) : 0; let rest = Math.max(0, G.k); if (began) while (rest < G.plan.length && pageAt(rest) === page) rest++;
+      refund = BG.worthFrom(this.sess, p.packs, p.x, G.plan, rest, this.T.min);
+      if (began) for (let k = 0; k < 900; k++) { if (G.phase === 'over' || (G.phase !== 'call' && (G.k + 1 >= G.plan.length || pageAt(G.k + 1) !== page))) break; const evs = this.settle(G.step()); this.broadcast(evs.filter(e => e.t === 'xp' || e.t === 'ach')); for (const e of evs) { if (e.pay && e.pay[pid]) won += e.pay[pid]; if (e.t === 'bingo' && e.pot && !this.free) hits.push({ k: e.strip, amount: e.wins.reduce((t, w) => t + (w.id === pid ? w.pot || 0 : 0), 0) }); } } }
     if (!this.free) refund = money(refund); else refund = 0; this.players.delete(pid); this.g = null; if (!this.players.size) this.emptySince = this.clock.now();
-    this.onLeft(pid, 0, { cash: money(refund + won), won: money(won), refund });
+    this.onLeft(pid, 0, { cash: money(refund + won), won: money(won), refund, hits });
   }
   disconnect(pid) { const p = this.players.get(pid); if (p) p.connected = false; }
-  begin(sess, packs, p) {
-    p.packs = packs; this.sess = sess; const S = BG.sessOf(sess), mine = this.humans().map(q => ({ id: q.pid, packs: BG.cleanPacks(sess, q.packs) })), used = mine.reduce((t, h) => t + BG.cardsOf(sess, h.packs).length, 0), pool = PK.BOTS.slice();
+  begin(sess, packs, p, x = {}) {
+    p.packs = packs; p.x = x; this.sess = sess; const S = BG.sessOf(sess), mine = this.humans().map(q => ({ id: q.pid, real: true, packs: BG.cleanPacks(sess, q.packs), x: BG.cleanX(sess, q.x) })), used = mine.reduce((t, h) => t + BG.cardsOf(sess, h.packs).length, 0), pool = PK.BOTS.slice();
     this.hall = BG.crowd(sess, S.room - used, this.rnd).map((packs, i) => { const bot = pool.length ? pool.splice(this.rnd(pool.length), 1)[0] : PK.BOTS[i % PK.BOTS.length]; return { id: bot.id + (pool.length ? '' : '-' + i), bot, packs }; });
-    this.g = new BG.BingoGame({ sess, min: this.T.min, rnd: this.rnd, hands: mine.concat(this.hall.map(h => ({ id: h.id, packs: h.packs }))) }); this.n++; this.broadcast([{ t: 'start', n: this.n, sess, room: S.room, hall: this.hallView(), folks: this.hall.length + mine.length }]);
+    const left = {}; for (const k of BG.POTS) { const n = mine.reduce((t, h) => t + (h.x[k] || 0), 0); if (!n) continue; left[k] = Math.max(0, BG.SPECIAL[k].strips - n); if (!this.free) this.pots[k] = Math.min(BG.POT_MAX, this.pots[k] + n * BG.SPECIAL[k].grow); } BG.crowdX(this.hall, left, this.rnd); // the hall always holds the same number of strips, and every strip a real player buys makes its pot grow
+    this.g = new BG.BingoGame({ sess, min: this.T.min, rnd: this.rnd, pots: this.pots, hands: mine.concat(this.hall.map(h => ({ id: h.id, packs: h.packs, x: h.x }))) }); this.pots = this.g.pots; this.n++; this.broadcast([{ t: 'start', n: this.n, sess, room: S.room, hall: this.hallView(), folks: this.hall.length + mine.length, plan: this.g.plan, pots: Object.assign({}, this.pots), lucky: this.g.lucky || null, free: !!this.free }]);
   }
   // Names for the winners, what each real player is paid, and their XP: a win counts for what it brought over that game's part of your paper.
   settle(evs) {
     const out = []; for (const e of evs) {
       if (e.t === 'ball') out.push(Object.assign({}, e, { near: this.near() }));
       else if (e.t === 'bingo') {
-        const pay = {}, awards = {}, who = id => { const p = this.players.get(id), b = !p && this.hall.find(h => h.id === id); return p ? { name: p.name, avatar: p.avatar, lvl: p.lvl } : b ? { name: b.bot.name, avatar: b.bot.avatar, bot: true } : { name: 'A player' }; };
-        for (const w of e.wins) if (this.players.has(w.id)) pay[w.id] = money((pay[w.id] || 0) + w.pay);
-        for (const id in pay) { const p = this.players.get(id), profit = money(pay[id] - (this.free ? 0 : BG.shareOf(this.sess, p.packs, e.i, this.T.min))), xp = E.xpFor(profit, this.tierIdx, E.PROG.bingoFactor); if (xp) awards[id] = { xp, profit }; }
-        out.push(Object.assign({}, e, { n: e.wins.length, pay, wins: e.wins.slice().sort((a, b) => this.players.has(b.id) - this.players.has(a.id)).slice(0, 30).map(w => Object.assign({}, w, who(w.id))) }));
-        this.log.push({ n: this.log.length + 1, at: this.clock.now(), text: `${e.g} ${BG.PATTERNS[e.pat].name}, ${e.balls} balls`, winners: e.wins.slice(0, 5).map(w => who(w.id).name) }); if (this.log.length > 60) this.log.shift();
+        const pay = {}, awards = {}, who = id => { const p = this.players.get(id), b = !p && this.hall.find(h => h.id === id); return p ? { name: p.name, avatar: p.avatar, lvl: p.lvl, ink: `${p.cos.k}:${p.cos.s}` } : b ? { name: b.bot.name, avatar: b.bot.avatar, bot: true, ink: botInk(b.id) } : { name: 'A player' }; };
+        for (const w of e.wins) if (this.players.has(w.id)) pay[w.id] = money((pay[w.id] || 0) + w.pay + (w.pot || 0)); const luck = {}; if (e.lucky) for (const q of this.humans()) if (q.x && q.x.lb) { luck[q.pid] = e.lucky; pay[q.pid] = money((pay[q.pid] || 0) + e.lucky); }
+        for (const id in pay) { const p = this.players.get(id), profit = money(pay[id] - (this.free ? 0 : e.strip ? (p.x[e.strip] || 0) * BG.SPECIAL[e.strip].p * this.T.min : BG.shareOf(this.sess, p.packs, e.i, this.T.min))), xp = E.xpFor(profit, this.tierIdx, E.PROG.bingoFactor); if (xp) awards[id] = { xp, profit }; }
+        out.push(Object.assign({}, e, { n: e.wins.length, pay, luck, pots: e.strip ? Object.assign({}, this.pots) : undefined, wins: e.wins.slice().sort((a, b) => this.players.has(b.id) - this.players.has(a.id)).slice(0, 30).map(w => Object.assign({}, w, who(w.id))) }));
+        this.log.push({ n: this.log.length + 1, at: this.clock.now(), text: `${e.g} ${e.strip ? BG.SPECIAL[e.strip].name : BG.PATTERNS[e.pat].name}, ${e.balls} balls${e.pot ? ', the pot' : ''}`, winners: e.wins.slice(0, 5).map(w => who(w.id).name) }); if (this.log.length > 60) this.log.shift();
         if (Object.keys(awards).length && !this.free) out.push({ t: 'xp', id: `${this.id}:${this.n}:${e.i}`, game: 'bingo', tier: this.tierIdx, awards });
-        if (!this.free) { const facts = {}; for (const p of this.humans()) { const mine = e.wins.filter(w => w.id === p.pid).length; if (!this.g.near(p.pid) && !mine) continue; const c = { 'bingo.game': 1 }; if (mine) { c['bingo.won'] = 1; if (mine === e.wins.length) c['bingo.solo'] = 1; if (e.pat === 'cover') c['bingo.cover'] = 1; } facts[p.pid] = { c, set: { 'bingo.sessions': [this.sess] } }; }
+        if (!this.free) { const facts = {}; for (const p of this.humans()) { const w = e.wins.filter(w => w.id === p.pid), mine = w.length; if (e.strip ? !(p.x && p.x[e.strip]) : !this.g.near(p.pid) && !mine) continue; const c = {}; if (!e.strip) c['bingo.game'] = 1; if (luck[p.pid]) c['bingo.lucky'] = 1;
+            if (mine) { c['bingo.won'] = 1; p.wins = (p.wins || 0) + 1; if (p.wins === 4) c['bingo.four'] = 1; if (mine === e.wins.length) c['bingo.solo'] = 1; if (e.pat === 'cover' && !e.strip) { c['bingo.cover'] = 1; if (this.g.called.length <= 56) c['bingo.c56'] = 1; } if (/^hard/.test(e.pat)) c['bingo.hard'] = 1; if (!e.strip && !this.g.S.games[e.i].cont && e.balls <= 12) c['bingo.quick'] = 1; if (w.some(q => q.pot)) c['bingo.pot'] = 1; }
+            const set = { 'bingo.sessions': [this.sess] }; if (mine && !e.strip) set['bingo.pats'] = [e.pat]; if (w.some(q => q.pot)) set['bingo.pots'] = [e.strip]; if (Object.keys(c).length) facts[p.pid] = { c, set }; }
           if (Object.keys(facts).length) out.push({ t: 'ach', id: `${this.id}:${this.n}:${e.i}`, facts }); }
+      } else if (e.t === 'over') { if (!this.free && this.g.S.pages.length > 1) { const facts = {}; for (const p of this.humans()) if (BG.cardsOf(this.sess, p.packs || {}).length) facts[p.pid] = { c: { 'bingo.book': 1 }, set: {} }; if (Object.keys(facts).length) out.push({ t: 'ach', id: `${this.id}:${this.n}:over`, facts }); } out.push(e);
       } else out.push(e); }
     return out;
   }
@@ -1021,8 +1027,8 @@ class BingoHall {
       case 'look': return null;
       case 'paper': { // your packs for a whole session
         if (this.inRound()) return 'A session is already going.'; const S = BG.SESSIONS[m.sess]; if (!S) return 'No such session.'; if (!p.all && E.lockOf(p.lvl, 'bingo', m.sess, p.keys)) return `${S.name} opens at level ${S.lvl}.`;
-        const packs = BG.cleanPacks(m.sess, m.packs), cost = BG.costOf(m.sess, packs, this.T.min); if (!(cost > 0)) return 'Pick some paper first.'; if (Math.abs(cost - (+m.paid || 0)) > .005) return 'The price of that paper changed. Try again.';
-        this.free = false; this.begin(m.sess, packs, p); return null;
+        const packs = BG.cleanPacks(m.sess, m.packs), x = BG.cleanX(m.sess, m.x, k => p.all || !E.lockOf(p.lvl, 'bingo', k, p.keys)), paper = BG.costOf(m.sess, packs, this.T.min), cost = money(paper + BG.xCost(x, this.T.min)); if (!(paper > 0)) return 'Pick some paper first.'; if (Math.abs(cost - (+m.paid || 0)) > .005) return 'The price of that paper changed. Try again.';
+        this.free = false; p.wins = 0; if (this.solo && m.pots) this.pots = BG.cleanPots(m.pots); this.begin(m.sess, packs, p, x); return null;
       }
       case 'next': { if (!this.solo) return 'The caller sets the pace here.'; if (!this.inRound()) return null; this.broadcast(this.settle(this.g.step())); return null; }
       case 'tool': return this.solo ? this.tool(p, m) : 'Not here.';
@@ -1034,13 +1040,15 @@ class BingoHall {
     const G = this.g, me = p.pid, run = (stop, max) => { const evs = []; for (let k = 0; k < max; k++) { evs.push(...this.settle(this.g.step())); if (this.g.phase !== 'call' || stop()) break; } this.broadcast(evs); return null; }, near = () => (G.near(me) || { n: 99 }).n;
     if (m.do === 'all') { p.all = true; return null; }
     if (m.do === 'goto') { // start at any game, on a fresh page, with free paper
-      const packs = BG.cleanPacks(m.sess, m.packs); if (!BG.cardsOf(m.sess, packs).length) packs.blue = 1; this.free = true; this.begin(m.sess, packs, p); this.g.i = Math.max(0, Math.min(this.g.S.games.length - 1, m.i | 0)) - 1; this.broadcast(this.settle(this.g.step())); return null; }
+      const packs = BG.cleanPacks(m.sess, m.packs); if (!BG.cardsOf(m.sess, packs).length) packs.blue = 1; const x = BG.cleanX(m.sess, m.x); if (BG.SPECIAL[m.i] && m.i !== 'lb') x[m.i] = x[m.i] || 1; this.free = true; if (m.pots) this.pots = BG.cleanPots(m.pots); this.begin(m.sess, packs, p, x); const at = m.i === 'sp' ? this.g.plan.findIndex(q => typeof q === 'number' && this.g.S.games[q].page === 6) : this.g.plan.indexOf(m.i === 'dn' ? 'dn' : Math.max(0, Math.min(this.g.S.games.length - 1, m.i | 0))); this.g.k = Math.max(0, at) - 1; this.broadcast(this.settle(this.g.step())); return null; }
     if (!this.inRound()) return 'Start a session first.'; if (m.do === 'coming') { this.send(me, [{ t: 'coming', list: G.bag.slice(0, 15) }]); return null; }
     if (G.phase !== 'call') return 'Wait for the next game to begin.';
     if (m.do === 'balls') return run(() => false, Math.max(1, Math.min(75, m.n | 0)));
     if (!G.called.length && G.game.wild) { const evs = this.settle(G.step()); this.broadcast(evs); }
     if (m.do === 'near') { G.first(G.needs(me).slice(1)); return near() <= 1 ? null : run(() => near() <= 1, 60); }
     if (m.do === 'win') { G.first(G.needs(me)); return run(() => false, 75); }
+    if (m.do === 'pot') { if (!G.race || G.race.over || !G.stripNeeds(me).length) return 'You need a strip in play: start at Game 8 or at the Summit Pot.'; const need = G.stripNeeds(me); if (G.called.length + need.length > G.race.D.balls) return 'Too many balls are out already.'; G.first(need); const R = G.race; let evs = []; for (let k = 0; k < 90 && !R.over && G.phase !== 'over'; k++) evs.push(...this.settle(G.step())); this.broadcast(evs); return null; }
+    if (m.do === 'lucky') { if (!(p.x && p.x.lb)) return 'You need a Lucky Ball ticket.'; const need = G.needs(me); if (!need.length || G.isStrip) return 'Not in this game.'; G.lucky = need[need.length - 1]; this.broadcast([{ t: 'lucky', n: G.lucky }]); G.first(need); return run(() => false, 75); }
     return 'Unknown tool.';
   }
   clearTimer() { this.g = null; }
@@ -1065,6 +1073,7 @@ class Lobby {
     this.clock = clock; this.opts = opts || {}; this.tables = new Map(); this.byCode = new Map();
     this.conns = new Map(); this.secrets = new Map(); this.refunds = new Map(); this.where = new Map(); this.n = 0;
     this.sl = {}; for (const k of Object.keys(E.SLOT_MACHINES)) this.sl[k] = { major: E.SLOT_SEED.major, grand: E.SLOT_SEED.grand, n: 0 }; this.slWins = []; this.slAt = 0; this.slT = null; // slot machine meters and recent big wins
+    this.bp = {}; for (const k of BG.POTS) this.bp[k] = { v: BG.SPECIAL[k].seed, n: 0 }; this.bpWins = []; this.bpAt = 0; this.bpT = null; // the bingo hall's two pots, in minimums, and who won them last
     this.reps = new Map(); this.adminFails = 0; this.hot = null; this.frReq = new Map(); /* friend requests waiting, per player (kept in memory only) */ // players' reports to the developer console; today's hot number override
   }
   code() { let c; do { c = ''; for (let i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; } while (this.byCode.has(c)); return c; }
@@ -1078,7 +1087,7 @@ class Lobby {
     this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl), pr: cleanPr(m.pr), perks: E.cleanPerks(m.perks, cleanPr(m.pr)), gr: giftRoom(m.gr), keys: E.cleanKeys(m.keys, cleanPr(m.pr), E.cleanPerks(m.perks, cleanPr(m.pr))).concat(E.cleanOpen(m.open)), cos: E.cleanCos(m.cos, cleanLvl(m.lvl), cleanPr(m.pr)), card: cleanCard(m.card), friends: prev ? prev.friends : null, doing: null });
     const refund = this.refunds.get(pid) || 0; this.refunds.delete(pid);
     const tid = this.where.get(pid); const t = tid && this.tables.get(tid);
-    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, hot: this.hot }); send(this.slView());
+    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, hot: this.hot }); send(this.slView()); send(this.bpView());
     if (t) { const r = t.join({ pid }, 0); if (r.ok) send({ t: 'joined', snap: r.snap }); }
     return { ok: true, pid };
   }
@@ -1110,6 +1119,7 @@ class Lobby {
       case 'ping': return reply({ t: 'pong', now: this.clock.now() });
       case 'list': return reply({ t: 'tables', list: this.list() });
       case 'sl': return this.slMsg(c, m);
+      case 'bp': return this.bpMsg(c, m);
       case 'rep': { // what a player's game reports for the developer console: money, where they are, their solo table
         const r = m && typeof m === 'object' ? m : {}; const num = x => (typeof x === 'number' && isFinite(x) ? money(x) : 0);
         this.reps.set(pid, { at: this.clock.now(), cash: num(r.cash), chips: num(r.chips), debt: num(r.debt), savings: num(r.savings), save: cleanText(r.save).slice(0, 32), game: cleanText(r.game).slice(0, 8), solo: r.solo && typeof r.solo === 'object' ? r.solo : null });
@@ -1267,6 +1277,17 @@ class Lobby {
     }
   }
   // ---------- slot machines: one Major and one Grand meter per machine for everyone, and a feed of big wins ----------
+  // ---------- the bingo pots: one Double Numbers pot and one Summit Pot for everybody, kept by every game like the slot jackpots ----------
+  bpView() { return { t: 'bp', pots: this.bp, wins: this.bpWins }; }
+  bpMsg(c, m) {
+    let now1 = false; for (const k of BG.POTS) { const D = BG.SPECIAL[k], P = this.bp[k], kn = m.known && m.known[k]; if (kn && +kn.v >= D.seed && +kn.v <= BG.POT_MAX && (kn.n | 0) >= 0 && (kn.n | 0) < 1e6 && ((kn.n | 0) > P.n || ((kn.n | 0) === P.n && +kn.v > P.v))) { P.v = +kn.v; P.n = kn.n | 0; } // the server forgets them on a restart: the players remember
+      const add = Math.max(0, Math.min(400, (m.add && m.add[k]) | 0)); P.v = Math.min(BG.POT_MAX, Math.round((P.v + add * D.grow) * 1e4) / 1e4); }
+    for (const w of Array.isArray(m.hits) ? m.hits.slice(0, 4) : []) if (w && this.bp[w.k]) { this.bp[w.k] = { v: BG.SPECIAL[w.k].seed, n: this.bp[w.k].n + 1 }; const amt = money(+w.amount || 0); now1 = true; if (amt > 0 && amt <= MAX_MONEY) { this.bpWins.unshift({ name: c.name, k: w.k, amount: amt, at: this.clock.now() }); this.bpWins.length = Math.min(this.bpWins.length, 8); } }
+    this.bpOut(now1);
+  }
+  bpOut(now) {
+    if (this.bpT) { if (!now) return; this.clock.clear(this.bpT); this.bpT = null; } const wait = now ? 0 : Math.max(0, this.bpAt + SL_EVERY - this.clock.now()), go = () => { this.bpT = null; this.bpAt = this.clock.now(); const msg = this.bpView(); for (const pid of this.conns.keys()) this.send(pid, msg); }; if (wait) this.bpT = this.clock.set(go, wait); else go();
+  }
   slView() { return { t: 'sl', meters: this.sl, wins: this.slWins }; }
   slMsg(c, m) {
     const now = this.clock.now(), key = String(m.m || ''), mt = this.sl[key]; if (!mt) return;

@@ -13,6 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]; OUT = ROOT / 'src' / 'img'; 
 ST = [f's{i}' for i in range(1, 11)]  # the ten stages
 JOBS = {**{f'room-{t}': ('room', 1920, 1080, t, 80) for t in ST}, **{f'pk-{t}-{o}': ('pktable', 1500 if o == 'L' else 940, 940 if o == 'L' else 1500, f'{t}:{o}', 76) for t in ST for o in 'LP'}, **{f'chip{q}-{v}': ('chip' + ('view' if q else 'top'), 320, 295 if q else 320, v, 88) for v in (50000000, 100000000, 500000000) for q in ('v', '')},  # name: (scene, width, height, arg, webp quality)
     'hero': ('hero', 2400, 1000, None, 80), 'hero-wide': ('hero', 2800, 880, 'wide', 78), 'cover-bj': ('bj', 1600, 900, None, 80), 'cover-uth': ('uth', 1600, 900, None, 80), 'cover-rou': ('rou', 1600, 900, None, 80),
+    'bg-hall': ('bghall', 1920, 1080, None, 82),
     'tray': ('tray', 1200, 216, None, 82), 'wheel-bowl': ('wheelBowl', 1024, 1024, None, 84), 'wheel-rotor': ('wheelRotor', 1024, 1024, None, 86), **{f'room-{t}': ('room', 1920, 1080, t, 72) for t in ('low', 'main', 'high', 'salon', 'pres')},
     **{f'chipv-{v}': ('chipview', 320, 295, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000)}, 'shuffler': ('shuffler', 440, 330, None, 86),
     **{f'chip-{v}': ('chiptop', 320, 320, v, 88) for v in (1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000)},
@@ -32,7 +33,7 @@ JOBS = {**{f'room-{t}': ('room', 1920, 1080, t, 80) for t in ST}, **{f'pk-{t}-{o
     **{f'btn-{c}': ('button', 256, 256, c, 90) for c in ('green', 'red', 'gold', 'blue', 'slate', 'teal', 'ivory', 'violet')}, 'mode-solo': ('modesolo', 1400, 820, None, 80), 'mode-multi': ('modemulti', 1400, 820, None, 80), 'puck-on': ('puck', 128, 128, 'on', 90), 'puck-off': ('puck', 128, 128, 'off', 90),
 }
 # 4K versions of the big pictures (--4k writes them to src/img4k; the pages pick them up, see build.py)
-K4 = {'menu-alpine': (3840, 2160), 'hero': (3840, 1600), 'hero-wide': (3840, 1207), 
+K4 = {'menu-alpine': (3840, 2160), 'bg-hall': (3200, 1800), 'hero': (3840, 1600), 'hero-wide': (3840, 1207), 
   **{f'sl-bg-{m}': (3840, 2400) for m in ('dragon', 'fire', 'blow', 'plains', 'oil')}, **{f'pk-{t}-L': (3000, 1880) for t in ST}, **{f'pk-{t}-P': (1880, 3000) for t in ST},
   **{f'cover-{g}': (2560, 1440) for g in ('bj', 'uth', 'rou', 'craps', 'bac', 'tcp', 'slots', 'poker')}, 'mode-solo': (2400, 1406), 'mode-multi': (2400, 1406),
   'tray': (2400, 432), 'shuffler': (880, 660),
@@ -74,6 +75,8 @@ JOBS2 = {**{f'pfp-{k}': ('pfp2', 320, 320, k, 88, 128, 0, False) for k in PFP_ID
 JOBS2.update({f'tr-{k}': ('trophy2', 300, 375, a, 88, 128, 0, False) for k, a in {'x1': 'cup:bronze:mountains:First Ascent', 'x10': 'obelisk:crystal:cut-diamond:Ten Times Up', 'x25': 'cup:crystal:infinity:Immortal'}.items()})
 # Prestige: pfp-x<n> the badge, rkb-x<n> the badge with a clear middle for the level, rkr-x<n> the picture frame (art/ranks.js; faces from art/ranks/tex.py)
 JOBS2.update({**{f'pfp-x{n}': ('rank', 368, 368, str(n), 88, 48, 0, False) for n in range(1, 26)}, **{f'rkb-x{n}': ('rank', 168, 168, f'{n}:b', 86, 44, 0, False) for n in range(1, 26)}, **{f'rkr-x{n}': ('rkring', 288, 288, str(n), 86, 44, 0, False) for n in range(1, 26)}})
+JOBS2.update({**{f'bg-x-{k}': ('bgextra', 480, 380, k, 90, 72, 0, False) for k in ('dn', 'sp', 'lb')}, **{f'bg-daub-{k}': ('bgpiece', 420, 520, f'daub:{c}', 90, 64, 0, False) for k, c in {'green': '#12824a', 'violet': '#7430c4', 'orange': '#ee7a10', 'teal': '#0a8fa0', 'gold': 'gold', 'glitter': 'glitter', 'prism': 'prism'}.items()}, 'tr-bg56': ('trophy2', 300, 375, 'cup:gold:round-star:Lights Out', 88, 128, 0, False), 'tr-bgpots': ('trophy2', 300, 375, 'cup:crystal:coins-pile:Both Pots', 88, 128, 0, False)})
+JOBS2.update({'bg-counter': ('bgcounter', 804, 600, '', 90, 72, 0, False)})  # the bingo caller's counter, drum and cup (art/hall.js)
 JOBS2.update({f'pt-{k}': ('perk', 330, 330, k, 88, 48, 0, False) for k in [b + str(i) for b in 'ABCD' for i in range(1, 7)] + ['coin', 'token']})  # the perk tree's medals (Prestige)
 RKFACE = lambda name: {} if not name.startswith(('pfp-x', 'rkb-x')) else {name.split('-x')[1]: 'data:image/png;base64,' + base64.b64encode(open(f"/tmp/rk/f-{name.split('-x')[1]}.png", 'rb').read()).decode()}
 def fonts_css():

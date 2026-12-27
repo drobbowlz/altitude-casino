@@ -5,6 +5,7 @@ import { eastScenes } from './east.js';
 import { wildScenes } from './wild.js';
 import { rankScenes } from './ranks.js';
 import { treeScenes } from './tree.js';
+import { hallScenes } from './hall.js';
 import { buildDragon, buildLion, buildBison, buildArmadillo } from './creatures.js';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -1463,7 +1464,9 @@ function bingoBall(letter, num, R = .5) { // a glossy ball with a white window; 
   const m = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), new THREE.MeshPhysicalMaterial({ map: tex(c), roughness: .16, clearcoat: 1, clearcoatRoughness: .04 })); return m;
 }
 function bingoDauber(col) { // the tip touches the origin and the bottle stands up from it
-  const G = new THREE.Group(), pl = new THREE.MeshPhysicalMaterial({ color: col, roughness: .2, clearcoat: 1, clearcoatRoughness: .06, side: THREE.DoubleSide }), wh = new THREE.MeshPhysicalMaterial({ color: '#f4f2ec', roughness: .35, clearcoat: .6, side: THREE.DoubleSide }), wet = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(col).multiplyScalar(.62), roughness: .3, clearcoat: .9, clearcoatRoughness: .2, side: THREE.DoubleSide });
+  const rare = { gold: '#b0780f', glitter: '#c4247e', prism: '#2f56e0' }[col] ? col : ''; if (rare) col = { gold: '#b0780f', glitter: '#c4247e', prism: '#2f56e0' }[rare]; // the earned ones: real metal, glitter in clear plastic, every ink at once
+  const skin = () => { const [c, g] = cv(1024, 512); if (rare === 'prism') { const q = g.createLinearGradient(0, 512, 0, 0); [['#e42846', 0], ['#f07a0e', .18], ['#f2c21c', .34], ['#1ea050', .5], ['#0096b0', .64], ['#2c5ce2', .8], ['#8c34d6', 1]].forEach(([k, o]) => q.addColorStop(o, k)); g.fillStyle = q; g.fillRect(0, 0, 1024, 512); } else { g.fillStyle = '#d42a8c'; g.fillRect(0, 0, 1024, 512); for (let i = 0; i < 5200; i++) { g.fillStyle = pick(['#ffd9f0', '#ffe28a', '#ff8ad0', '#fff', '#8a2ae0', '#ffb8e4']); g.globalAlpha = .55 + rnd() * .45; const s = 1.5 + rnd() * 5; g.save(); g.translate(rnd() * 1024, rnd() * 512); g.rotate(rnd() * 6); g.fillRect(-s / 2, -s / 2, s, s); g.restore(); } g.globalAlpha = 1; } return tex(c, true, 1); };
+  const G = new THREE.Group(), pl = rare === 'gold' ? new THREE.MeshPhysicalMaterial({ color: '#f0b646', metalness: 1, roughness: .17, clearcoat: .5, side: THREE.DoubleSide }) : new THREE.MeshPhysicalMaterial(rare ? { map: skin(), roughness: .14, clearcoat: 1, clearcoatRoughness: .04, side: THREE.DoubleSide } : { color: col, roughness: .2, clearcoat: 1, clearcoatRoughness: .06, side: THREE.DoubleSide }), wh = new THREE.MeshPhysicalMaterial({ color: '#f4f2ec', roughness: .35, clearcoat: .6, side: THREE.DoubleSide }), wet = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(col).multiplyScalar(.62), roughness: .3, clearcoat: .9, clearcoatRoughness: .2, side: THREE.DoubleSide });
   const lathe = (P, m) => { const q = new THREE.Mesh(new THREE.LatheGeometry(P.map(([x, y]) => new THREE.Vector2(x, y)), 96), m); G.add(q); return q; };
   lathe([[0, 0], [.17, .004], [.22, .03], [.24, .08], [.24, .2]], wet); // the felt tip, soaked
   lathe([[.24, .16], [.3, .17], [.31, .2], [.31, .34], [.36, .36], [.37, .4], [.37, .56], [.34, .6]], wh); // the collar
@@ -1880,6 +1883,7 @@ Object.assign(SCENES, eastScenes({ loadSla, cv, tex, fbm, ridged, lamp, softbox,
 // ---- Prestige (2.8): ranks.js ----
 Object.assign(SCENES, rankScenes({ loadSla, cv, tex, stage, hdri, iconMesh, heightNormal, gemMat, softbox, pathTrace, PT_MODE }));
 Object.assign(SCENES, treeScenes({ stage, hdri })); // the perk tree: tree.js
+Object.assign(SCENES, hallScenes({ stage, cv, tex, hdri, softbox, lamp, pathTrace, bgFonts, PT_MODE, bingoBall, emblem })); // the bingo hall: hall.js
 Object.assign(SCENES, wildScenes({ loadSla, cv, tex, fbm, ridged, lamp, softbox, pathTrace, finish, stage, pkStudio, pkKit, iconMesh, textMesh, banner, bbFace, bbBox, bbWood, setRng: v => { rng = v; }, rnd, PT_MODE }));
 
 /* Ten stage rooms: what you see out of focus behind the table. */

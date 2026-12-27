@@ -18,7 +18,7 @@ ok(E.levelInfo(0).level === 1 && E.levelInfo(359).level === 1 && E.levelInfo(360
 
 // ---- unlocks ----
 ok(!E.lockOf(1, 'bj', 'std') && E.lockOf(1, 'bj', 'free').level === 9 && E.lockOf(5, 'uth', '').level === 6 && !E.lockOf(6, 'uth', ''), 'games open at their levels');
-{ const ls = Object.entries(PROG.games).filter(([k, l]) => l > 1 && !['bac', 'craps'].includes(k)).map(x => x[1]); ok(Math.max(...ls) === 75 && ls.length === 24 && new Set(ls).size === ls.length && E.unlocksAt(1).map(o => o.game).join() === 'bj,bingo' && !E.lockOf(75, 'slot', 'peak'), 'blackjack and bingo from the start, then one unlock at a time, the last at level 75'); }
+{ const ls = Object.entries(PROG.games).filter(([k, l]) => l > 1 && !['bac', 'craps'].includes(k)).map(x => x[1]); ok(Math.max(...ls) === 75 && ls.length === 27 && new Set(ls).size === ls.length && E.unlocksAt(1).map(o => o.game).join() === 'bj,bingo' && !E.lockOf(75, 'slot', 'peak'), 'blackjack and bingo from the start, then one unlock at a time, the last at level 75'); }
 ok(E.STAGES === 10 && [0, 1500, 8000, 50000, 250000, 1.5e6, 8e6, 5e7, 4e8, 2.5e9].every((n, i) => E.stageNeed(i) === n && E.canSit(i, n) && (i === 0 || !E.canSit(i, n - 1))), 'ten stages, each asking for its money and nothing else');
 ok([0, 1499, 1500, 9e3, 1.6e6, 1e12].map(E.stageFor).join() === '0,0,1,2,5,9' && E.canSit(1, 1.6e6), 'anyone with the money for Stage 6 can play Stage 2');
 ok(P.PK_TIERS.length === 10 && P.PK_TIERS[9].bb === 2e7 && P.PK_TIERS.every((t, i) => t.min === 40 * t.bb && (i === 0 || t.min <= E.stageNeed(i))), 'ten poker tables; whoever may sit can always pay the smallest buy-in');

@@ -2601,3 +2601,38 @@ html:not(.touch) .ps-rw:not(.on) .ps-stg:hover .ps-sign::after{box-shadow:inset 
 @media (max-width:380px){.slotroom:not(.wide) .sbar{gap:4px;padding:0 6px}}
 /* Change chips: every swap has a Max beside it (Danny, Dec 26) */
 .exp{display:inline-flex}.exp .btn-o:first-child{border-radius:999px 0 0 999px}.exp .exm{border-radius:0 999px 999px 0;margin-left:-1px;padding-left:11px;padding-right:13px;color:#ffe08a;font-weight:700}
+
+/* ===== 2.1: the bottom bar on a computer, see-through like the phone's (Danny, Dec 26). No leather and no boxes: the table and the room
+   run on underneath, your chips stand on the left, the dealer's words sit under your seat, the buttons are on the right. The height is
+   fixed, so the felt never moves between betting and playing. ===== */
+.rtab i{font-style:normal}
+.ui.wide>.panel.deck{display:grid;grid-template-columns:minmax(min-content,1fr) minmax(150px,auto) minmax(min-content,1fr);grid-template-rows:103px;align-items:end;gap:26px;box-sizing:border-box;height:112px;padding:0 24px 9px;border:0;box-shadow:none;background:linear-gradient(transparent,rgba(8,5,4,.5) 34%,rgba(8,5,4,.86));pointer-events:none}
+.ui.wide>.panel.deck>*{pointer-events:auto}
+.ui.wide>.panel.deck::before{display:block;left:0;right:0;top:-46px;height:46px;background:linear-gradient(transparent,rgba(8,5,4,.001));pointer-events:none}
+.ui.wide .rackwrap{flex-direction:row;align-items:flex-end;gap:10px;justify-self:start}
+.ui.wide .rack{padding:5px 7px 4px;gap:3px;border-radius:14px;background:rgba(0,0,0,.4);box-shadow:inset 0 0 0 1px rgba(255,236,196,.1)}
+.ui.wide .slot{border-radius:10px;grid-template-columns:32px minmax(20px,auto);padding:2px 6px 2px 4px}
+.ui.wide .racktabs{order:2;position:static;margin:0;gap:6px;align-self:flex-end}
+.ui.wide .rtab{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;width:52px;height:auto;padding:0 0 3px;border:0;background:none;color:#f6ead0;font:700 13px/1 "Barlow Condensed",sans-serif;letter-spacing:.05em;text-transform:uppercase;text-shadow:0 1px 2px #000}
+.ui.wide .rtab i{display:none}
+.ui.wide .rtab svg,.ui.wide .rtab b{box-sizing:border-box;width:42px;height:42px;padding:11px;border-radius:50%;border:1px solid rgba(231,198,107,.45);background:rgba(0,0,0,.45);transition:background .15s,border-color .15s}
+.ui.wide .rtab b{display:grid;place-items:center;padding:0 0 2px;font-size:25px}
+.ui.wide .rtab:hover:not(:disabled) svg,.ui.wide .rtab:hover:not(:disabled) b{background:rgba(231,198,107,.22);border-color:#f3d27a}
+.ui.wide .deckmid{align-items:center;gap:5px;max-width:560px;position:relative}.ui.wide .deckmid::before{content:"";position:absolute;inset:-14px -40px 0;z-index:-1;background:radial-gradient(50% 62% at 50% 52%,rgba(6,4,3,.78),transparent);pointer-events:none}
+.ui.wide .deck .info{min-height:0;padding:0;border:0;border-radius:0;box-shadow:none;background:none;color:#e9dcc0;font-size:15.5px;line-height:1.25;text-shadow:0 1px 3px #000,0 0 10px rgba(0,0,0,.8)}
+.ui.wide .deck .info b{font-size:23px;line-height:1.15;text-shadow:0 1px 3px #000,0 0 14px rgba(0,0,0,.8)}
+.ui.wide .betsum{min-height:26px;gap:6px}
+.ui.wide .bp{background:rgba(0,0,0,.45)}.ui.wide .bp.none{visibility:hidden}
+.ui.wide .acts{justify-self:end;align-items:flex-start;height:113px}
+.ui.wide .act.db{padding-top:14px}.ui.wide .act.db:not(.mini):not(.big){width:auto;min-width:86px;padding-left:5px;padding-right:5px}.ui.wide .db b{white-space:nowrap}.ui.wide .db.mini{padding-top:32px}.ui.wide .db.big{padding-top:4px}
+.ui.wide .act.db kbd{opacity:0;transition:opacity .15s}.ui.wide .acts:hover .act.db kbd{opacity:.9}
+.ui.wide .db.big{width:92px}.ui.wide .db.big .cap{width:74px;height:74px}
+.ui.wide .rack.many{gap:0;max-width:480px;overflow-x:auto;scrollbar-width:none}.ui.wide .rack.many .slot{flex:none;position:relative;grid-template-columns:40px;justify-items:center;padding:2px 3px}.ui.wide .rack.many .dn{grid-column:1;padding:0;text-align:center}
+.ui.wide .rack.many .cnt{position:absolute;right:1px;top:28px;padding:1px 5px 2px;border-radius:99px;background:rgba(0,0,0,.78);font-size:12.5px}
+.ui.wide .rack{transition:opacity .25s}.ui.wide .playing .rack{opacity:.42}
+/* online poker on a computer: the same bar */
+.pkroom[data-o="L"] .pkdeck{border-top:0;background:linear-gradient(transparent,rgba(8,5,4,.5) 34%,rgba(8,5,4,.86))}
+.pkroom[data-o="L"].myturn .pkdeck{background:radial-gradient(46% 100% at 50% 100%,rgba(22,92,54,.62),transparent),linear-gradient(transparent,rgba(8,5,4,.5) 34%,rgba(8,5,4,.86))}
+.pkroom[data-o="L"] .pkrack{background:rgba(0,0,0,.4);box-shadow:inset 0 0 0 1px rgba(255,236,196,.1);border-radius:14px;padding:5px 7px 4px}
+/* the slot machines' buttons on a computer, see-through as well */
+.slotroom.cabl .sdeck{background:rgba(8,5,4,.5);border-color:rgba(255,236,196,.16);box-shadow:none}

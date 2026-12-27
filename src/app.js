@@ -1148,7 +1148,7 @@ const S = {
     const vw = innerWidth, vh = innerHeight, ui = this.ui;
     // a phone on its side: a slim deck and top bar so the felt gets the height
     ui.classList.toggle('short', vh < 560 && vw > vh);
-    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.style.setProperty('--z', this.uiZoom(vw, vh, o) * (1 + ((settings.textScale || 1) - 1) * .75)); ui.style.setProperty('--hudz', o === 'P' ? 1 : this.hudZoom(vw, vh, parseFloat(ui.style.getPropertyValue("--z"))).toFixed(3)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: !pan || ui.classList.contains('short') ? 0 : pan.getBoundingClientRect().height, side: pan && ui.classList.contains('short') ? pan.getBoundingClientRect().width : 0 }; };
+    const measure = o => { ui.classList.toggle('port', o === 'P'); ui.classList.toggle('wide', o === 'L' && !ui.classList.contains('short')); ui.style.setProperty('--z', this.uiZoom(vw, vh, o) * (1 + ((settings.textScale || 1) - 1) * .75)); ui.style.setProperty('--hudz', o === 'P' ? 1 : this.hudZoom(vw, vh, parseFloat(ui.style.getPropertyValue("--z"))).toFixed(3)); const hud = ui.querySelector('.hud'), pan = ui.querySelector('.panel'); return { top: hud ? hud.getBoundingClientRect().height : 0, bot: !pan || ui.classList.contains('short') ? 0 : pan.getBoundingClientRect().height, side: pan && ui.classList.contains('short') ? pan.getBoundingClientRect().width : 0 }; };
     if (g.adapt) { const c = measure('P'); if (g.adapt(Math.max(80, vh - c.top - c.bot) / vw)) g._box = {}; }
     const scaleFor = o => { const L = g.L(o), c = measure(o), bx = this.box(o); return { s: Math.min((vw - c.side) / L.W, Math.max(80, vh - c.top - c.bot) / (bx.bot - bx.top)), c, bx }; };
     if (!this.el.dataset.o) { this.el.dataset.o = this.orient; g.relayout(); }
@@ -1787,8 +1787,8 @@ class TableView {
     const wrap = h('div', 'rackwrap'); const rack = h('div', 'rack'); this.rackEl = rack;
     rack.addEventListener('click', e => { const b = e.target.closest('.slot'); if (!b || b.disabled) return; this.sel = +b.dataset.d; (econ.selBy || (econ.selBy = {}))[E.tierIdxOf(this.r.min)] = this.sel; save(); this.renderRack(); Snd.chip(1); });
     const tabs = h('div', 'racktabs');
-    const ex = h('button', 'rtab', `<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Change chips`); ex.title = 'Swap chips for bigger or smaller ones'; ex.onclick = () => openExchange(this);
-    const buy = h('button', 'rtab buy', `<b>+</b>Buy chips`); buy.title = 'Ask the dealer to change cash for chips'; buy.onclick = () => openBuyChips(this);
+    const ex = h('button', 'rtab', `<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span>Change<i> chips</i></span>`); ex.title = 'Swap chips for bigger or smaller ones'; ex.onclick = () => openExchange(this);
+    const buy = h('button', 'rtab buy', `<b>+</b><span>Buy<i> chips</i></span>`); buy.title = 'Ask the dealer to change cash for chips'; buy.onclick = () => openBuyChips(this);
     tabs.append(ex, buy); wrap.append(tabs, rack); this.buyBtn = buy; this.exBtn = ex;
     this.infoEl = h('div', 'info'); this.actsEl = h('div', 'acts'); this.betsEl = h('div', 'betsum');
     const mid = h('div', 'deckmid'); mid.append(this.infoEl, this.betsEl);
@@ -1802,6 +1802,7 @@ class TableView {
     const dens = [1, 5, 25, 100, 500, 1000, 5000, 25000, 100000, 500000, 1000000, 5000000, 10000000, 50000000, 100000000, 500000000, 0.5].filter(d => (r[d] || 0) > 0);
     if (!dens.includes(this.sel)) { const ok = dens.filter(d => d >= 1); this.sel = ok.length ? (ok.filter(d => d <= this.sel).pop() || ok[0]) : 25; }
     if (!dens.length) { this.rackEl.innerHTML = '<p class="rackempty">No chips at the table yet. <b>Buy chips</b> to play.</p>'; if (this.buyBtn) this.buyBtn.disabled = !(wallet > 0); if (this.exBtn) this.exBtn.disabled = true; return; }
+    this.rackEl.classList.toggle('many', dens.length > 5);
     this.rackEl.innerHTML = dens.map(d => {
       const n = r[d] || 0, usable = d >= 1 && (n > 0 || total + 1e-9 >= d);
       return `<button class="slot${d === this.sel ? ' sel' : ''}${n ? '' : ' none'}" data-d="${d}" ${can && usable ? '' : 'disabled'} aria-label="${chipName(d)} chips: ${n}">${stackHTML(d, n)}<span class="cnt">${n}</span><span class="dn">${chipName(d)}</span></button>`;
@@ -5418,7 +5419,7 @@ class SlotView {
   msg(label, value) { const m = this.el.querySelector('.smsg'); m.querySelector('.ml').textContent = label || ''; m.querySelector('.mv').textContent = value || ''; }
   setWin(v) { const w = this.el.querySelector('#slwin'); if (w) w.textContent = money(v); }
   get pace() { return SL_SPEEDS[this.speed].k; }
-  wait(ms) { const k = this.pace * (this.hurry ? .15 : 1); return new Promise(r => setTimeout(r, ms * k)); }
+  wait(ms) { const k = this.pace * (this.leaving ? .02 : this.hurry ? .15 : 1); return new Promise(r => setTimeout(r, ms * k)); } // leaving in the middle of a bonus: it's paid and saved, so the rest flies by
   // In a bonus every spin is yours (Danny, Dec 26): it waits for SPIN, the space bar or a tap on the reels, auto play or not. What each
   // spin brings was decided (and saved) when the bonus started, so leaving halfway loses nothing.
   yourTurn() {

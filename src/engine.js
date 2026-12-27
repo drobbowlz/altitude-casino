@@ -1372,16 +1372,13 @@ class Baccarat {
    from a straight up (it pushes on less). Ties push. The dealer always plays. Side bets, both settled even if you fold:
    Trips pays on your own hand from three of a kind up, much more when no wild card helped ("natural"). Two-Way Bad Beat wins when you and the
    dealer both have three of a kind or better and don't tie, and pays by the losing hand.
-   Sources: Wizard of Odds (rules, ranking, the Blind and the four Trips tables with their edges, the strategy), the Massachusetts Gaming
-   Commission rules (Two-Way Bad Beat, naturals), rack cards of Live! Pittsburgh and Hard Rock Northern Indiana (Bad Beat pays). */
+   Sources: all three pay tables from the felt of a real table (Canterbury Park; Danny's photo, Dec 27), Wizard of Odds (rules, ranking, the
+   strategy), the Massachusetts Gaming Commission rules (Two-Way Bad Beat, naturals). */
 const DJW_CAT = ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush', 'Five of a kind', 'Royal flush', 'Five wilds'];
 const DJW_BLIND = { 11: 1000, 10: 50, 9: 10, 8: 9, 7: 4, 6: 3, 5: 2, 4: 1 };
-const DJW_TRIPS = { // [natural, with wilds] by hand; edge = the house's share (Wizard of Odds, checked by test/djwild.js)
-  A: { name: '60-25-6', edge: 6.16, n: { 10: 1000, 8: 200, 7: 60, 6: 30, 5: 25, 4: 20, 3: 6 }, w: { 11: 2000, 10: 90, 9: 70, 8: 25, 7: 6, 6: 5, 5: 4, 4: 3, 3: 1 } },
-  B: { name: '90-25-6', edge: 3.16, n: { 10: 1000, 8: 200, 7: 90, 6: 30, 5: 25, 4: 20, 3: 6 }, w: { 11: 2000, 10: 100, 9: 100, 8: 30, 7: 6, 6: 5, 5: 4, 4: 3, 3: 1 } },
-  C: { name: '90-30-6', edge: 1.19, n: { 10: 1000, 8: 200, 7: 90, 6: 40, 5: 30, 4: 20, 3: 6 }, w: { 11: 2000, 10: 100, 9: 100, 8: 30, 7: 6, 6: 5, 5: 4, 4: 3, 3: 1 } },
-  D: { name: '90-25-7', edge: 0.59, n: { 10: 1000, 8: 200, 7: 90, 6: 40, 5: 25, 4: 20, 3: 7 }, w: { 11: 2000, 10: 100, 9: 100, 8: 30, 7: 6, 6: 5, 5: 4, 4: 3, 3: 1 } } };
-const DJW_BAD = { 10: 500, 9: 500, 8: 500, 7: 300, 6: 200, 5: 100, 4: 50, 3: 15 };
+const DJW_TRIPS = { // [natural, with wilds] by hand, the same at every stage: a real table's felt (Danny's photo, Dec 27). edge = the house's share, every hand counted (test/djwild.js)
+  A: { name: '50-25-6', edge: 7.53, n: { 11: 2000, 10: 1000, 9: 60, 8: 200, 7: 50, 6: 30, 5: 25, 4: 20, 3: 6 }, w: { 11: 2000, 10: 70, 9: 60, 8: 25, 7: 6, 6: 5, 5: 4, 4: 3, 3: 1 } } };
+const DJW_BAD = { 10: 500, 9: 500, 8: 500, 7: 500, 6: 400, 5: 300, 4: 100, 3: 9 };
 const DJW_DEFAULT = { min: 10, max: 1000, trips: 'A' }, JOKER = 52, djWild = c => c === JOKER || rankOf(c) === 0;
 // The best five-card hand with the wild cards filled in. Returns {cat, score, natural, ranks, name}; natural = the hand is as good without any wild.
 function djwEval(cards) {

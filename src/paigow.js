@@ -73,7 +73,7 @@ class OneBetView extends DJView { // this.C = {game, main: name of the main bet,
     this.us.forEach((u, i) => { if (!u) return; const c = this.cl[i], n = u.net || 0; c.badge.textContent = n > 0 ? `+${money(n)}` : n < 0 ? `−${money(-n)}` : 'Push'; c.badge.className = 'badge show ' + (n > 0 ? 'win' : n < 0 ? 'lose' : 'push'); }); await sleep(1500);
     await Promise.all(this.us.map((u, i) => { if (!u) return null; const c = this.cl[i], r = Object.values(u.ret).reduce((a, b) => a + b, 0); for (const k in c.st) renderStack(c.st[k], 0); for (const k in c.pay) renderStack(c.pay[k], 0); return r > 0 ? flyStack(r, S.pt(c.el.ante), this.ownerPt(u.pid)) : null; }));
     const all = this.dealer.concat(...this.us.map(u => u ? u.hole : [])).filter(Boolean); this.setDiscard(this.disc + all.length, 53); await sweepCards(all, this.discPt()); const net = e.nets[this.me];
-    if (net !== undefined && this.roundMine) { const wag = e.wageredBy[this.me] || 0, st = this.st, theo = this.theo(this.roundMine); Promos.feed(wag); st.wagered += wag; st.net += net; st.best = Math.max(st.best, net); st.worst = Math.min(st.worst, net); st.expLoss += theo; earnComps(theo, wag); this.say(net > 0 ? `You won ${money(net)}` : net < 0 ? `You lost ${money(-net)}` : 'Even hand', 1700); }
+    if (net !== undefined && this.roundMine) { const wag = e.wageredBy[this.me] || 0, st = this.st, theo = this.theo(this.roundMine); st.wagered += wag; st.net += net; st.best = Math.max(st.best, net); st.worst = Math.min(st.worst, net); st.expLoss += theo; earnComps(theo, wag); this.say(net > 0 ? `You won ${money(net)}` : net < 0 ? `You lost ${money(-net)}` : 'Even hand', 1700); }
     this.cleanup(); this.myShow = null; this.record(net || 0);
   }
 }

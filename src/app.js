@@ -1111,7 +1111,7 @@ const S = {
   wrap: null, el: null, ui: null, fx: null, scale: 1, orient: 'L', game: null,
   // The felt is drawn at its layout size and scaled to the window; the top bar and the button deck (S.ui) stay at
   // screen size (scaled by uiZoom), so buttons and text stay big on a phone. The felt fills the space between them.
-  hudZoom(vw, vh, z) { return vw > vh && vh >= 700 ? Math.max(1, Math.min(1.24, 1.08 + (vh - 700) / 1500, vw / (z * 1150))) : 1; }, // on a computer the top bar grows a little more than the buttons
+  hudZoom(vw, vh, z) { const net = !!S.game && S.game.solo === false; return vw > vh && vh >= 700 ? Math.max(net ? .75 : 1, Math.min(1.24, 1.08 + (vh - 700) / 1500, vw / (z * (net ? 1340 : 1150)))) : 1; }, // on a computer the top bar grows a little more than the buttons; an online table's holds more, so it stays smaller
   uiZoom(vw, vh, o) { if (vh < 560 && vw > vh) return Math.max(0.7, Math.min(0.9, vh / 470)); const z = o === 'P' ? Math.min(vw / 470, vh / 900) : Math.min(vw / 1240, vh / 780); return Math.max(0.74, Math.min(Math.max(1.3, vh / 830), z * 1.08)); },
   box(o) { // the part of the layout with things on it (seats, cards, bets): measured once per orientation
     const g = this.game, L = g.L(o), key = o + ':' + L.W + 'x' + L.H; g._box = g._box || {}; if (g._box[key]) return g._box[key];
@@ -1526,6 +1526,7 @@ function hideTable() { const w = $('#tableWrap'); w.classList.add('hidden'); w.i
 // The button deck: each move gets a rendered button cap (src/img/btn-<color>.webp) with an engraved symbol.
 const BTN_COL = { 'a-hit': 'green', 'a-stand': 'red', 'a-dbl': 'gold', 'a-split': 'blue', 'a-sur': 'slate', 'a-deal': 'ivory', 'a-clear': 'slate', 'a-ins': 'teal' };
 const BTN_ICON = {
+  flip1: '<path d="M5 4.500A1.500 1.500 0 0 1 6.500 3h11A1.500 1.500 0 0 1 19 4.500V13l-7 8H6.500A1.500 1.500 0 0 1 5 19.500z"/><path d="M12 21v-6.500A1.500 1.500 0 0 1 13.500 13H19"/>', flipall: '<rect x="3" y="6" width="9" height="13" rx="1.600"/><path d="M9 6V5a1.600 1.600 0 0 1 1.600-1.600h6.800A1.600 1.600 0 0 1 19 5v9.500a1.600 1.600 0 0 1-1.600 1.600H15"/>',
   hit: '<rect x="5" y="3" width="11" height="15" rx="2"/><path d="M18 14v7M14.5 17.5h7"/>',
   stand: '<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11m0-1V4.5a1.5 1.5 0 0 1 3 0V11m0-1V5.5a1.5 1.5 0 0 1 3 0V12m0-1.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.1L4.6 15.6a1.6 1.6 0 0 1 2.5-2l.9 1"/>',
   split: '<rect x="2.5" y="5.5" width="8" height="12" rx="1.6" transform="rotate(-14 6.5 11.5)"/><rect x="13.5" y="5.5" width="8" height="12" rx="1.6" transform="rotate(14 17.5 11.5)"/>',
@@ -1596,7 +1597,7 @@ class TableView {
     this.build(); if (!this.solo) this.buildChat();
     for (const c of [...S.el.children]) if (c.matches('.hud, .panel')) S.ui.appendChild(c); // screen-sized controls
     S.fit(); this.renderAll(); this.reconcile(); this.controls(); this.sessInit(); this._box = {}; S.fit(); // measure again with your seat drawn
-    this.loop = setInterval(() => this.tick(), 250);
+    this.loop = setInterval(() => this.tick(), 250); if (this.canPeel()) { this.sayEl.style.zIndex = 90; if (!this.solo && this.peeling()) this.act('peel', { on: true }); if (!settings.peelTip && !navigator.webdriver) { settings.peelTip = 1; save(); setTimeout(() => { if (!this.dead) toast('New here: you can peel your own cards. Switch it on in the menu, top right.', true); }, 3500); } }
     if (this.snap.fresh && this.game === 'bj') this.say('New shoe — place your bets', 2200); else this.say(this.solo ? 'Place your bets' : `Welcome to ${this.t.name}`, 2000);
   }
   destroy() { clearInterval(this.loop); clearTimeout(this._leaveT); if (!this.dead) creditRewards(this.q || []); this.dead = true; const c = $('#chat'); if (c) c.remove(); if (this._offMenu) document.removeEventListener('pointerdown', this._offMenu); }
@@ -1671,7 +1672,7 @@ class TableView {
   trackEscrow() { if (!this.inRound()) setEscrow(this.myChips(), this.where()); }
   name(pid) { const p = this.players.get(pid); return p ? p.name : 'Player'; }
   // ---------- messages ----------
-  onMsg(m) { if (m.t === 'ev') { this.q.push(...m.evs); this.pump(); } else if (m.t === 'chat') this.addChat(m, true); }
+  onMsg(m) { if (m.t === 'ev') { this.q.push(...m.evs); if (this.canPeel()) { const c = m.evs.find(e => e.t === 'chips'); if (c && c.chips && this.me in c.chips) setEscrow(c.chips[this.me], this.where()); } /* a decided hand counts at once: closing the window before you turn your cards changes nothing */ this.pump(); } else if (m.t === 'chat') this.addChat(m, true); }
   onError(m) { toast(m.msg); this.bets = this.srvBets.slice(); if (this.srvSides) this.sides = this.srvSides.map(x => x && Object.assign({}, x)); this.renderBets(); this.reconcile(); this.controls(); }
   netStatus(s) {
     if (s === 'online') { if (this.lostAt) toast('Reconnected.', true); this.lostAt = 0; }
@@ -1717,12 +1718,12 @@ class TableView {
   }
   // ---------- frame ----------
   hud(title, menuExtra = []) {
-    const hud = h('div', 'hud' + (this.solo ? '' : ' online')), me = this.players.get(this.me) || profile();
+    const hud = h('div', 'hud' + (this.solo ? '' : ' netplay')), me = this.players.get(this.me) || profile();
     const code = this.solo ? '' : `<button class="hb code" data-k="code" title="Copy the join code">${this.t.isPublic ? 'Public' : 'Private'} · <b>${esc(this.t.code)}</b></button>`;
-    const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ['hands', DD_IC.hist, 'Recent hands'], ['promos', IC.trophy, 'Promotions'], ...(this.solo && hasHouse(this.info()) ? [['house', SM_IC.info, 'House rules']] : []), ...menuExtra, ...(this.solo ? [] : [['friends', SM_IC.users, 'Friends & invites']]), ['settings', IC.set, 'Options']].concat(FullS.can() ? [['full', IC.full, DESKTOP ? 'Full screen (F11)' : 'Full screen']] : []);
+    const items = [['odds', IC.odds, 'Rules & odds'], ['stats', IC.stats, 'Stats'], ['hands', DD_IC.hist, 'Recent hands'], ['promos', IC.trophy, 'Promotions'], ...(this.canPeel() ? [['peel', PEEL_IC, 'Peel my cards']] : []), ...(this.solo && hasHouse(this.info()) ? [['house', SM_IC.info, 'House rules']] : []), ...menuExtra, ...(this.solo ? [] : [['friends', SM_IC.users, 'Friends & invites']]), ['settings', IC.set, 'Options']].concat(FullS.can() ? [['full', IC.full, DESKTOP ? 'Full screen (F11)' : 'Full screen']] : []);
     // phones keep only Leave, chat, full screen, the menu and your chips on the bar; these move into the menu
     const phone = [['sess', IC.stats, 'This session'], ['emote', DD_IC.smile, 'Emotes'], ['coach', IC.coach, 'Coach'], ['sound', IC.snd, 'Sound'], ...(this.solo ? [] : [['code', SM_IC.users, `Join code <b>${esc(this.t.code)}</b>`]])];
-    const onNow = k => (k === 'count' && settings.count) || (k === 'coach' && settings.coach) || (k === 'sound' && settings.sound), tog = new Set(['count', 'coach', 'sound']);
+    const onNow = k => (k === 'count' && settings.count) || (k === 'coach' && settings.coach) || (k === 'sound' && settings.sound) || (k === 'peel' && settings.peel), tog = new Set(['count', 'coach', 'sound', 'peel']);
     hud.innerHTML = `<button class="hb" data-k="lobby" aria-label="Leave the table">${IC.back}<span class="t">Leave</span></button>
       ${stageCoin(this.tier)}<div class="ttl">${esc(title)}<small>Stage ${TIERS[this.tier].n} · ${TIERS[this.tier].label}</small></div>${xpPill()}${code}
       ${this.solo ? '' : `<button class="hb" data-k="chat" aria-label="Chat">${IC.chat}<span class="t">Chat</span><i class="badge-n hidden" id="unread"></i></button>`}
@@ -1744,6 +1745,7 @@ class TableView {
     if (k === 'code') { try { navigator.clipboard.writeText(this.t.code).then(() => toast(`Join code ${this.t.code} copied.`, true), () => toast(`Join code: ${this.t.code}`, true)); } catch (e) { toast(`Join code: ${this.t.code}`, true); } return; }
     if (k === 'chat') return this.toggleChat();
     if (k === 'coach') { settings.coach = !settings.coach; this.hudEl.querySelectorAll('[data-k="coach"]').forEach(x => x.classList.toggle('on', settings.coach)); save(); this.controls(); toast(settings.coach ? 'Coach on: the best play is highlighted.' : 'Coach off.', true); return; }
+    if (k === 'peel') return this.setPeel(!settings.peel);
     if (k === 'count') { settings.count = !settings.count; b.classList.toggle('on', settings.count); save(); this.updCount && this.updCount(); return; }
     if (k === 'sound') { settings.sound = !settings.sound; this.hudEl.querySelector('.hb[data-k="sound"]').innerHTML = settings.sound ? IC.snd : IC.mute; this.hudEl.querySelector('.hmenu [data-k="sound"]').classList.toggle('on', settings.sound); save(); Snd.chip(); return; }
     if (k === 'sess') { const x = this.hudEl.querySelector('.sessb'); if (x) x.click(); return; }
@@ -1812,7 +1814,7 @@ class TableView {
     this.LAY.P.seats.forEach((q, i) => { q[1] = [876, 902, 910, 902, 876][i] + v; }); this.LAY.P.felt[3] = 790 + v; return true;
   }
   seatCountChanged() { const n = this.seats.filter(Boolean).length; if (n === this._nSeated) return; const was = this._nSeated; this._nSeated = n; if (was != null && S.orient === 'P' && !this._relaying) { this._relaying = true; try { this.relayout(); this.renderAll && this.renderAll(); } finally { this._relaying = false; } } }
-  setBank(v) { this.dispBank = v; (this.plates || []).forEach((pl, i) => { if (this.seats[i] === this.me) { const c = pl.querySelector('.pc'); if (c) c.textContent = plateMoney(v); } }); const el = $('#bankv'); if (el) el.textContent = money(v); const c = $('#cashv'); if (c) c.textContent = money(wallet); this.renderRack(); }
+  setBank(v) { this.dispBank = v; (this.plates || []).forEach((pl, i) => { if (this.seats[i] === this.me) { const c = pl.querySelector('.pc'); if (c) c.textContent = plateMoney(v); } }); const el = $('#bankv'), slim = S.ui && (S.ui.classList.contains('port') || S.ui.classList.contains('short')); if (el) { el.textContent = slim ? plateMoney(v) : money(v); el.title = money(v); } const c = $('#cashv'); if (c) c.textContent = money(wallet); this.renderRack(); }
   say(msg, ms) { const s = this.sayEl; if (!s) return; if (!msg) { s.classList.remove('show'); return; } s.textContent = msg; s.classList.add('show'); clearTimeout(s._t); if (ms) s._t = setTimeout(() => s.classList.remove('show'), ms * settings.speed); }
   // Online, nothing is dealt until every seated player is ready. Your Ready button shows who you're waiting for,
   // and with no bets down you can sit the hand out instead.
@@ -1827,11 +1829,11 @@ class TableView {
     }
     if (this.panelEl) this.panelEl.classList.toggle('playing', this.inRound() && ['bj', 'uth', 'tcp', 'djw', 'hcf', 'pgp', 'smt'].includes(this.game));
     this.actsEl.innerHTML = ''; this.btns = {};
-    const util = new Set(['clear', 'rebet', 'min', 'max', 'x2', '_sitout', 'noins', 'odds', 'undo']);
+    const util = new Set(['clear', 'rebet', 'min', 'max', 'x2', '_sitout', 'noins', 'odds', 'undo', 'flipall']);
     for (const a of list) {
       const col = BTN_COL[a.cls] || 'slate', size = a.cls === 'a-deal' ? ' big' : util.has(a.k) ? ' mini' : '', glyph = btnGlyph(a.k, a.label);
       const b = h('button', `act db c-${col}${size} ${a.cls}`, `<span class="cap" style="background-image:url(${ART['btn-' + col]})">${glyph}</span><b>${esc(a.label)}</b>${a.sub ? `<small>${esc(a.sub)}</small>` : ''}${a.key ? `<kbd>${esc(a.key)}</kbd>` : ''}`);
-      b.disabled = !!a.off; b.onclick = () => a.k === '_sitout' ? this.sitOut() : this.press(a.k);
+      b.disabled = !!a.off; b.onclick = () => a.k === '_sitout' ? this.sitOut() : this.pressAny(a.k);
       if (a.key) b.title = 'Keyboard: ' + a.key; this.btns[a.k] = b; this.actsEl.appendChild(b);
     }
     this.renderBetSum();
@@ -2047,8 +2049,8 @@ class TableView {
     if (!$('#modal').classList.contains('hidden')) { if (e.key === 'Escape') closeModal(); return; }
     if (e.target && e.target.id === 'chatin') return;
     if (e.key === 'Enter' && !this.solo && this.inRound()) { this.toggleChat(true); e.preventDefault(); return; }
-    const k = e.key.toLowerCase(); const map = this.keys(); const a = map[k === ' ' ? 'space' : k];
-    if (a && this.btns && this.btns[a] && !this.btns[a].disabled) { e.preventDefault(); this.press(a); }
+    const k = e.key.toLowerCase(); if (this.peelKey(k)) { e.preventDefault(); return; } const map = this.keys(); const a = map[k === ' ' ? 'space' : k];
+    if (a && this.btns && this.btns[a] && !this.btns[a].disabled) { e.preventDefault(); this.pressAny(a); }
   }
   record(net, wagered) {
     stats.history.push({ t: Date.now(), b: m2(wallet + chipsTotal(chips) + this.myChips()) }); if (stats.history.length > 400) stats.history.shift();
@@ -2638,7 +2640,7 @@ class UTHView extends TableView {
     const L = this.L();
     if (to === 'board') return { x: L.board[0] + (i - 2) * L.gap, y: L.board[1], sc: 1 };
     if (to === 'dealer') return { x: L.dealer[0] + (i - 0.5) * 108, y: L.dealer[1], sc: 1 };
-    const g = this.geo(seat), mine = this.seats[seat] === this.me; const [x, y] = g.hole[i];
+    const mine = this.seats[seat] === this.me, row = mine && this.peelXY(seat, i); if (row) return row; const g = this.geo(seat); const [x, y] = g.hole[i];
     const full = S.orient === 'P' && this.neighbours(); // someone right beside you on an upright phone: your cards keep to your seat's width
     return mine ? { x: g.x + (i ? 34 : -34) * g.k * (full ? 0.85 : 1), y: y - 8 * g.k, sc: (full ? 0.74 : 0.9) * g.k } : { x, y, sc: 0.72 * g.k };
   }
@@ -2674,7 +2676,7 @@ class UTHView extends TableView {
     this.dealer.forEach((el, i) => el && this.placeCard(el, 'dealer', i));
     pos(this.dLbl, L.dealer[0] + 54 + CW / 2 + 14, L.dealer[1] - 16); this.placeSpot();
   }
-  placeCard(el, to, i, seat) { const p = this.cardXY(to, i, seat); pos(el, p.x - CW / 2, p.y - CH / 2); el.style.transform = p.sc !== 1 ? `scale(${p.sc})` : ''; el._sc = p.sc; }
+  placeCard(el, to, i, seat) { const p = this.cardXY(to, i, seat); pos(el, p.x - CW / 2, p.y - CH / 2); el.style.transform = p.sc !== 1 ? `scale(${p.sc})` : ''; el._sc = p.sc; el.style.zIndex = p.z || ''; }
   keys() { return { c: this.inRound() ? 'check' : 'clear', k: 'check', space: this.inRound() ? null : 'deal', enter: 'deal', 4: 'bet4', 3: 'bet3', 2: 'bet2', 1: 'bet1', f: 'fold', b: 'rebet' }; }
   inThisHand() { return this.us.some(u => u && u.pid === this.me); }
   // ---------- bets ----------
@@ -2712,7 +2714,7 @@ class UTHView extends TableView {
   // ---------- controls ----------
   mySeat() { return this.seats.indexOf(this.me); }
   advice() {
-    const s = this.mySeat(), u = this.us[s]; if (!u || !this.turn) return null;
+    const s = this.mySeat(), u = this.us[s]; if (!u || !this.turn || u.vals.some(v => v == null)) return null; // no advice from cards you haven't turned
     const hole = u.vals, board = this.board.map(c => c && c._c).filter(c => c != null), st = this.turn.stage;
     if (st === 'preflop') return E.uthPreflop(hole) ? { act: 'bet4', why: 'Raise 4× pre-flop with this hand' } : { act: 'check', why: 'Too weak to raise pre-flop — check' };
     if (st === 'flop') { const f = E.uthFlop(hole, board.slice(0, 3)); return { act: f.bet ? 'bet2' : 'check', why: f.why }; }
@@ -2733,15 +2735,17 @@ class UTHView extends TableView {
         : `<b>Place your Ante${cd}</b>The Blind matches it · Trips is optional`;
       this.tip(null); this.markRack(); return;
     }
+    const early = () => { const A = this.us[seat].ante, st = this.turn.stage, off = n => this.avail() < A * n; return st === 'preflop' ? [{ k: 'check', label: 'Check', cls: 'a-clear' }, { k: 'bet3', label: 'Bet 3×', sub: btn$(A * 3), cls: 'a-hit', off: off(3) }, { k: 'bet4', label: 'Bet 4×', sub: btn$(A * 4), cls: 'a-dbl', off: off(4) }] : st === 'flop' ? [{ k: 'check', label: 'Check', cls: 'a-clear' }, { k: 'bet2', label: 'Bet 2×', sub: btn$(A * 2), cls: 'a-dbl', off: off(2) }] : [{ k: 'fold', label: 'Fold', cls: 'a-stand' }, { k: 'bet1', label: 'Bet 1×', sub: btn$(A), cls: 'a-dbl', off: off(1) }]; };
     if (this.phase === 'turn' && this.turn && this.turn.pid === this.me) {
-      const a = this.turn.acts || {}, A = this.us[seat] ? this.us[seat].ante : 0, st = this.turn.stage, adv = this.advice();
-      if (st === 'preflop') this.setActs([{ k: 'check', label: 'Check', cls: 'a-clear', key: 'C' }, { k: 'bet3', label: 'Bet 3×', sub: btn$(A * 3), cls: 'a-hit', off: !a.bet3, key: '3' }, { k: 'bet4', label: 'Bet 4×', sub: btn$(A * 4), cls: 'a-dbl', off: !a.bet4, key: '4' }]);
-      else if (st === 'flop') this.setActs([{ k: 'check', label: 'Check', cls: 'a-clear', key: 'C' }, { k: 'bet2', label: 'Bet 2×', sub: btn$(A * 2), cls: 'a-dbl', off: !a.bet2, key: '2' }]);
-      else this.setActs([{ k: 'fold', label: 'Fold', cls: 'a-stand', key: 'F' }, { k: 'bet1', label: 'Bet 1×', sub: btn$(A), cls: 'a-dbl', off: !a.bet1, key: '1' }]);
+      if (this.earlyGo()) return; const a = this.turn.acts || {}, A = this.us[seat] ? this.us[seat].ante : 0, st = this.turn.stage, adv = this.advice();
+      if (st === 'preflop') this.setActs(this.withFlip([{ k: 'check', label: 'Check', cls: 'a-clear', key: 'C' }, { k: 'bet3', label: 'Bet 3×', sub: btn$(A * 3), cls: 'a-hit', off: !a.bet3, key: '3' }, { k: 'bet4', label: 'Bet 4×', sub: btn$(A * 4), cls: 'a-dbl', off: !a.bet4, key: '4' }]));
+      else if (st === 'flop') this.setActs(this.withFlip([{ k: 'check', label: 'Check', cls: 'a-clear', key: 'C' }, { k: 'bet2', label: 'Bet 2×', sub: btn$(A * 2), cls: 'a-dbl', off: !a.bet2, key: '2' }]));
+      else this.setActs(this.withFlip([{ k: 'fold', label: 'Fold', cls: 'a-stand', key: 'F' }, { k: 'bet1', label: 'Bet 1×', sub: btn$(A), cls: 'a-dbl', off: !a.bet1, key: '1' }]));
       const stage = { preflop: 'Pre-flop', flop: 'Flop', river: 'Turn & river' }[st];
-      this.infoEl.innerHTML = `<b>${stage}: ${st === 'river' ? 'bet 1× or fold' : st === 'flop' ? 'check or bet 2×' : 'check, 3× or 4×'}${this.deadline ? ` · <span id="cd">${this.secsLeft()}</span>s` : ''}</b>${settings.coach && adv ? 'Coach: ' + adv.why : 'Ante ' + money(A) + ' · Blind ' + money(A)}`;
+      this.infoEl.innerHTML = `<b>${stage}: ${st === 'river' ? 'bet 1× or fold' : st === 'flop' ? 'check or bet 2×' : 'check, 3× or 4×'}${this.deadline ? ` · <span id="cd">${this.secsLeft()}</span>s` : ''}</b>${this.peelLine() || (settings.coach && adv) ? this.peelLine() || 'Coach: ' + adv.why : 'Ante ' + money(A) + ' · Blind ' + money(A)}`;
       this.tip(adv && adv.act); return;
     }
+    if (this.peelControls(early)) return;
     this.setActs([]); this.infoEl.innerHTML = this.waitingInfo(); this.tip(null);
   }
   async press(k) {
@@ -2757,7 +2761,7 @@ class UTHView extends TableView {
     }
     if (k === 'deal') { if (!this.myPending()) { toast('Place an Ante first.'); return; } this.act('deal'); this.setActs([]); this.infoEl.innerHTML = this.solo ? '<b>Dealing…</b>' : '<b>Ready</b>Waiting for the other players'; return; }
     if (this.phase === 'turn' && this.turn && this.turn.pid === this.me && this.turn.acts && this.turn.acts[k]) {
-      const adv = this.advice(); stats.uth.coachN++; if (adv && k === adv.act) stats.uth.coachOK++; else if (settings.coach && adv) toast('Coach: ' + adv.why + '.');
+      const adv = this.advice(); if (adv) stats.uth.coachN++; if (adv && k === adv.act) stats.uth.coachOK++; else if (settings.coach && adv) toast('Coach: ' + adv.why + '.');
       const u = this.us[this.turn.seat], cost = /^bet\d$/.test(k) && u ? u.ante * +k.slice(3) : 0;
       this.act('play', Object.assign({ act: k }, cost && !this.solo ? { chips: this.previewChips(cost) } : {})); this.turn = Object.assign({}, this.turn, { pid: null }); this.setActs([]); this.tip(null);
       this.infoEl.innerHTML = k === 'fold' ? '<b>You folded</b>The dealer finishes the hand' : k === 'check' ? '<b>Check</b>The dealer deals on' : '<b>Bet placed</b>The dealer deals the rest of the hand';
@@ -2769,7 +2773,7 @@ class UTHView extends TableView {
     if (R && this.inRound()) {
       R.seats.forEach((s, i) => {
         if (!s) return; const u = this.newSeat(i, s); this.us[i] = u;
-        s.hole.forEach((c, k) => { const el = makeCard(c, c !== null, this.backCol); el._c = c; u.hole[k] = el; u.vals[k] = c; this.cardLayer.appendChild(el); this.placeCard(el, 'seat', k, i); if (s.folded) el.classList.add('dim'); });
+        s.hole.forEach((c, k) => { const hide = c != null && this.peeling() && s.pid === this.me, el = makeCard(c, c !== null && !hide, this.backCol); el._c = c; this.takeCard(u, k, c, el); this.cardLayer.appendChild(el); this.placeCard(el, 'seat', k, i); if (s.folded) el.classList.add('dim'); });
       });
       R.board.forEach((c, i) => { const el = makeCard(c, true, this.backCol); this.board[i] = el; this.cardLayer.appendChild(el); this.placeCard(el, 'board', i); });
       R.dealer.forEach((c, i) => { const el = makeCard(c, c !== null, this.backCol); this.dealer[i] = el; this.cardLayer.appendChild(el); this.placeCard(el, 'dealer', i); });
@@ -2804,10 +2808,10 @@ class UTHView extends TableView {
       case 'burn': { const el = makeCard(null, false, this.backCol); pos(el, L.disc[0] - CW / 2, L.disc[1] - CH / 2); S.fx.appendChild(el); await flyCard(el, this.shoePt(), { dur: 380 }); el.remove(); this.setDiscard(this.disc + 1, 52); return; }
       case 'card': {
         const el = makeCard(e.card, false, this.backCol); el._c = e.card;
-        if (e.to === 'seat') { const u = this.us[e.seat]; if (!u) return; u.hole[e.i] = el; u.vals[e.i] = e.card; }
+        if (e.to === 'seat') { const u = this.us[e.seat]; if (!u) return; this.takeCard(u, e.i, e.card, el); }
         else if (e.to === 'board') this.board[e.i] = el; else this.dealer[e.i] = el;
         this.cardLayer.appendChild(el); this.placeCard(el, e.to, e.i, e.seat);
-        await flyCard(el, this.shoePt(), { up: e.card != null && !e.down, dur: e.to === 'seat' && this.seats[e.seat] !== this.me ? 300 : 380, scale: el._sc });
+        await flyCard(el, this.shoePt(), { up: e.card != null && !e.down && !this.hides(e), dur: e.to === 'seat' && this.seats[e.seat] !== this.me ? 300 : 380, scale: el._sc });
         if (e.to !== 'dealer') this.updMyLabel(); await sleep(e.to === 'board' ? 110 : 40); return;
       }
       case 'turn': return;
@@ -2820,11 +2824,11 @@ class UTHView extends TableView {
       case 'fold': { const u = this.us[e.seat]; if (!u) return; u.folded = true; u.hole.forEach(c => c && c.classList.add('dim')); if (u.pid === this.me) stats.uth.fold++; this.say(`${u.pid === this.me ? 'You fold' : this.name(u.pid) + ' folds'}`, 900); await sleep(300); return; }
       case 'reveal': {
         await sleep(300);
-        for (let k = 0; k < this.dealer.length; k++) { const el = this.dealer[k]; el._c = e.cards[k]; el.querySelector('.front').innerHTML = cardSVG(e.cards[k]); Snd.flip(); flipUp(el); await sleep(240); }
+        for (let k = 0; k < this.dealer.length; k++) { const el = this.dealer[k]; el._c = e.cards[k]; el.querySelector('.front').innerHTML = cardSVG(e.cards[k]); await this.dealerPause(k, this.dealer.length); Snd.flip(); flipUp(el); await sleep(240); }
         this.dLbl.textContent = 'Dealer: ' + E.describe(e.ds); this.dealerBest = e.best; await sleep(300); return;
       }
       case 'showdown': {
-        const u = this.us[e.seat]; if (!u) return;
+        const u = this.us[e.seat]; if (!u) return; await this.peelBefore(e); if (this.dead) return;
         if (e.hole) u.hole.forEach((el, k) => { if (el && !el.firstChild.classList.contains('up')) { el._c = e.hole[k]; el.querySelector('.front').innerHTML = cardSVG(e.hole[k]); flipUp(el); } });
         const c = this.cl[e.seat]; c.lbl.dataset.keep = '1';
         c.lbl.textContent = e.folded ? 'Folded' : E.describe(e.ps);
@@ -2870,6 +2874,7 @@ class UTHView extends TableView {
     this.cleanup(false); this.myShow = null; this.record(net || 0);
   }
   cleanup(keepNothing) {
+    this.peelReset();
     this.board.concat(this.dealer, ...this.us.map(u => u ? u.hole : [])).forEach(el => el && el.remove());
     this.us = Array(Host.SEATS).fill(null); this.board = []; this.dealer = [];
     this.cl.forEach(c => { c.badge.classList.remove('show'); c.lbl.textContent = ''; c.lbl.dataset.keep = ''; c.lbl.classList.remove('good'); for (const k in c.st) { renderStack(c.st[k], 0); renderStack(c.pay[k], 0); } });
@@ -3558,7 +3563,7 @@ class TCPView extends TableView {
   cardXY(to, i, seat) {
     const L = this.L();
     if (to === 'dealer') return { x: L.dealer[0] + (i - 1) * L.gap, y: L.dealer[1], sc: 1 };
-    const g = this.geo(seat), mine = this.seats[seat] === this.me, P = S.orient === 'P';
+    const mine = this.seats[seat] === this.me, row = mine && this.peelXY(seat, i); if (row) return row; const g = this.geo(seat), P = S.orient === 'P';
     const full = this.neighbours();
     return mine ? { x: g.x + (i - 1) * (full ? 30 : P ? 44 : 52) * g.k, y: g.cards - 6 * g.k, sc: (full ? 0.7 : 0.86) * g.k } : { x: g.x + (i - 1) * (P ? 30 : 42) * g.k, y: g.cards, sc: 0.68 * g.k };
   }
@@ -3594,7 +3599,7 @@ class TCPView extends TableView {
     this.dealer.forEach((el, i) => el && this.placeCard(el, 'dealer', i));
     pos(this.dLbl, L.dealer[0] + L.gap + CW / 2 + 14, L.dealer[1] - 16); this.placeSpot();
   }
-  placeCard(el, to, i, seat) { const p = this.cardXY(to, i, seat); pos(el, p.x - CW / 2, p.y - CH / 2); el.style.transform = p.sc !== 1 ? `scale(${p.sc})` : ''; el._sc = p.sc; }
+  placeCard(el, to, i, seat) { const p = this.cardXY(to, i, seat); pos(el, p.x - CW / 2, p.y - CH / 2); el.style.transform = p.sc !== 1 ? `scale(${p.sc})` : ''; el._sc = p.sc; el.style.zIndex = p.z || ''; }
   keys() { return { c: 'clear', space: this.inRound() ? null : 'deal', enter: this.inRound() ? 'play' : 'deal', p: 'play', f: 'fold', b: 'rebet' }; }
   inThisHand() { return this.us.some(u => u && u.pid === this.me); }
   // Chips actually on the felt; the host also keeps an Ante's worth back for the Play bet.
@@ -3657,11 +3662,12 @@ class TCPView extends TableView {
       this.tip(null); this.markRack(); return;
     }
     if (this.phase === 'turn' && this.turn && this.turn.pid === this.me) {
-      const a = this.turn.acts || {}, A = this.us[seat] ? this.us[seat].ante : 0, adv = this.advice();
-      this.setActs([{ k: 'fold', label: 'Fold', cls: 'a-stand', key: 'F' }, { k: 'play', label: 'Play', sub: btn$(A), cls: 'a-dbl', off: !a.play, key: 'P' }]);
-      this.infoEl.innerHTML = `<b>Play or fold?${this.deadline ? ` · <span id="cd">${this.secsLeft()}</span>s` : ''}</b>${settings.coach && adv ? 'Coach: ' + adv.why : `Play puts ${money(A)} more down · folding gives up the Ante`}`;
+      if (this.earlyGo()) return; const a = this.turn.acts || {}, A = this.us[seat] ? this.us[seat].ante : 0, adv = this.advice();
+      this.setActs(this.withFlip([{ k: 'fold', label: 'Fold', cls: 'a-stand', key: 'F' }, { k: 'play', label: 'Play', sub: btn$(A), cls: 'a-dbl', off: !a.play, key: 'P' }]));
+      this.infoEl.innerHTML = `<b>Play or fold?${this.deadline ? ` · <span id="cd">${this.secsLeft()}</span>s` : ''}</b>${this.peelLine() || (settings.coach && adv) ? this.peelLine() || 'Coach: ' + adv.why : `Play puts ${money(A)} more down · folding gives up the Ante`}`;
       this.tip(adv && adv.act); return;
     }
+    if (this.peelControls(() => [{ k: 'fold', label: 'Fold', cls: 'a-stand' }, { k: 'play', label: 'Play', sub: btn$(this.us[seat].ante), cls: 'a-dbl', off: this.avail() < this.us[seat].ante }])) return;
     this.setActs([]); this.infoEl.innerHTML = this.waitingInfo(); this.tip(null);
   }
   async press(k) {
@@ -3684,7 +3690,7 @@ class TCPView extends TableView {
       this.act('deal'); this.setActs([]); this.infoEl.innerHTML = this.solo ? '<b>Dealing…</b>' : '<b>Ready</b>Waiting for the other players'; return;
     }
     if (this.phase === 'turn' && this.turn && this.turn.pid === this.me && this.turn.acts && this.turn.acts[k]) {
-      const adv = this.advice(); stats.tcp.coachN++; if (adv && k === adv.act) stats.tcp.coachOK++; else if (settings.coach && adv) toast('Coach: ' + adv.why + '.');
+      const adv = this.advice(); if (adv) stats.tcp.coachN++; if (adv && k === adv.act) stats.tcp.coachOK++; else if (settings.coach && adv) toast('Coach: ' + adv.why + '.');
       const u = this.us[this.turn.seat], cost = k === 'play' && u ? u.ante : 0;
       this.act('play', Object.assign({ act: k }, cost && !this.solo ? { chips: this.previewChips(cost) } : {})); this.turn = Object.assign({}, this.turn, { pid: null }); this.setActs([]); this.tip(null);
       this.infoEl.innerHTML = k === 'fold' ? '<b>You folded</b>The dealer finishes the hand' : '<b>Play</b>Waiting for the dealer';
@@ -3696,7 +3702,7 @@ class TCPView extends TableView {
     if (R && this.inRound()) {
       R.seats.forEach((s, i) => {
         if (!s) return; const u = this.newSeat(s); this.us[i] = u;
-        s.hole.forEach((c, k) => { const el = makeCard(c, c !== null, this.backCol); el._c = c; u.hole[k] = el; u.vals[k] = c; this.cardLayer.appendChild(el); this.placeCard(el, 'seat', k, i); if (s.folded) el.classList.add('dim'); });
+        s.hole.forEach((c, k) => { const hide = c != null && this.peeling() && s.pid === this.me, el = makeCard(c, c !== null && !hide, this.backCol); el._c = c; this.takeCard(u, k, c, el); this.cardLayer.appendChild(el); this.placeCard(el, 'seat', k, i); if (s.folded) el.classList.add('dim'); });
       });
       R.dealer.forEach((c, i) => { const el = makeCard(c, c !== null, this.backCol); this.dealer[i] = el; this.cardLayer.appendChild(el); this.placeCard(el, 'dealer', i); });
     }
@@ -3728,9 +3734,9 @@ class TCPView extends TableView {
       case 'shuffle': this.shoeEl.classList.add('busy'); Snd.shuffle(); await sleep(650); this.shoeEl.classList.remove('busy'); this.setDiscard(0, 52); return;
       case 'card': {
         const el = makeCard(e.card, false, this.backCol); el._c = e.card;
-        if (e.to === 'seat') { const u = this.us[e.seat]; if (!u) return; u.hole[e.i] = el; u.vals[e.i] = e.card; } else this.dealer[e.i] = el;
+        if (e.to === 'seat') { const u = this.us[e.seat]; if (!u) return; this.takeCard(u, e.i, e.card, el); } else this.dealer[e.i] = el;
         this.cardLayer.appendChild(el); this.placeCard(el, e.to, e.i, e.seat);
-        await flyCard(el, this.shoePt(), { up: e.card != null && !e.down, dur: e.to === 'seat' && this.seats[e.seat] !== this.me ? 260 : 340, scale: el._sc });
+        await flyCard(el, this.shoePt(), { up: e.card != null && !e.down && !this.hides(e), dur: e.to === 'seat' && this.seats[e.seat] !== this.me ? 260 : 340, scale: el._sc });
         if (e.to === 'seat') this.updMyLabel(); await sleep(30); return;
       }
       case 'turn': return;
@@ -3747,12 +3753,12 @@ class TCPView extends TableView {
       }
       case 'reveal': {
         await sleep(300);
-        for (let k = 0; k < this.dealer.length; k++) { const el = this.dealer[k]; if (!el) continue; el._c = e.cards[k]; el.querySelector('.front').innerHTML = cardSVG(e.cards[k]); Snd.flip(); flipUp(el); await sleep(240); }
+        for (let k = 0; k < this.dealer.length; k++) { const el = this.dealer[k]; if (!el) continue; el._c = e.cards[k]; el.querySelector('.front').innerHTML = cardSVG(e.cards[k]); await this.dealerPause(k, this.dealer.length); Snd.flip(); flipUp(el); await sleep(240); }
         this.dLbl.textContent = 'Dealer: ' + tcpName(e.ds) + (e.qual ? '' : ' · does not qualify'); this.dLbl.classList.toggle('good', !e.qual);
         this.say(e.qual ? `Dealer has ${tcpName(e.ds)}` : `Dealer has ${tcpName(e.ds)}: no Queen high, the dealer does not qualify`, 2000); await sleep(600); return;
       }
       case 'showdown': {
-        const u = this.us[e.seat]; if (!u) return;
+        const u = this.us[e.seat]; if (!u) return; await this.peelBefore(e); if (this.dead) return;
         if (e.hole) u.hole.forEach((el, k) => { if (el && !el.firstChild.classList.contains('up')) { el._c = e.hole[k]; el.querySelector('.front').innerHTML = cardSVG(e.hole[k]); flipUp(el); } });
         const c = this.cl[e.seat]; c.lbl.dataset.keep = '1';
         c.lbl.textContent = e.folded ? 'Folded' : tcpName(e.ps); c.lbl.classList.toggle('good', !e.folded && e.cmp > 0);
@@ -3799,6 +3805,7 @@ class TCPView extends TableView {
     this.cleanup(); this.myShow = null; this.record(net || 0);
   }
   cleanup() {
+    this.peelReset();
     this.dealer.concat(...this.us.map(u => u ? u.hole : [])).forEach(el => el && el.remove());
     this.us = Array(Host.SEATS).fill(null); this.dealer = [];
     this.cl.forEach(c => { c.badge.classList.remove('show'); c.lbl.textContent = ''; c.lbl.dataset.keep = ''; c.lbl.classList.remove('good'); for (const k in c.st) renderStack(c.st[k], 0); for (const k in c.pay) renderStack(c.pay[k], 0); });
@@ -4927,7 +4934,7 @@ function presetRules(game, stage, variant) {
   if (game === 'uth') return { trips: 'A' };
   if (game === 'bac') return { variant: variant || 'pb' };
   if (game === 'hcf' || game === 'pgp' || game === 'smt') return {};
-  if (game === 'djw') return { trips: 'ABCD'[Math.max(0, Math.min(3, li | 0))] }; // the higher the stakes, the better Trips pays
+  if (game === 'djw') return { trips: 'A' }; // one pay table at every stage, from a real table's felt
   if (game === 'tcp') return { variant: 'six', pp: li >= 1 ? 'B' : 'A', six: li >= 1 ? 'B' : 'A' }; // the better pay tables for high rollers
   if (game === 'craps') return { variant: variant || 'std', odds: CRAPS_TIER_ODDS[li] || 3 };
   return { surrender: li >= 1 }; // high-roller roulette gives half back on 0/00 for even-money bets
@@ -5234,8 +5241,9 @@ function openOptions() {
     <div><label>Sound</label>${seg('snd', [[1, 'On'], [0, 'Off']], settings.sound ? 1 : 0)}</div>
     <div><label>Volume</label><input type="range" id="op-vol" min="0" max="100" value="${Math.round(settings.volume * 100)}" aria-label="Volume"></div>
     <div><label>Dealing speed</label>${seg('spd', [[1.4, 'Relaxed'], [1, 'Normal'], [0.6, 'Fast']], settings.speed)}</div>
-    <div><label>Card colors</label>${seg('fc', [[0, 'Classic'], [1, 'Four-color']], settings.fourColor ? 1 : 0)}</div></div>
-    <p class="note">Four-color cards show diamonds in blue and clubs in green, so suits are easier to tell apart at a glance. New cards use it from the next hand.</p>
+    <div><label>Card colors</label>${seg('fc', [[0, 'Classic'], [1, 'Four-color']], settings.fourColor ? 1 : 0)}</div>
+    <div class="wide"><label>Your cards at Deuces &amp; Joker Wild, Hold’em, Three Card Poker and High Card Flush</label>${seg('pc', [[0, 'Dealt face up'], [1, 'Face down, I peel them']], settings.peel ? 1 : 0)}</div></div>
+    <p class="note">Four-color cards show diamonds in blue and clubs in green, so suits are easier to tell apart at a glance. New cards use it from the next hand. Face-down cards wait for you: drag a corner to peel one, tap to flip it, and bet whenever you like.</p>
     <h4>Music</h4><div class="rgrid"><div><label>Music</label>${seg('mus', [['off', 'Off'], ['lounge', 'Lounge jazz'], ['high', 'Late night'], ['floor', 'Casino floor']], settings.music || 'off')}</div>
     <div><label>Music volume</label><input type="range" id="op-mvol" min="0" max="100" value="${Math.round((settings.musicVol != null ? settings.musicVol : .35) * 100)}" aria-label="Music volume"></div></div>
     <p class="note">The music is played live by the game: lounge jazz, a slow late-night mood, or the sound of a busy casino floor. It follows the Sound switch.</p>
@@ -5248,6 +5256,7 @@ function openOptions() {
         if (k === 'snd') { settings.sound = v === '1'; document.querySelectorAll('[data-k="sound"]').forEach(b => b.innerHTML = settings.sound ? IC.snd : IC.mute); if (settings.sound) Snd.chip(2); }
         if (k === 'spd') settings.speed = +v;
         if (k === 'fc') settings.fourColor = v === '1';
+        if (k === 'pc') { const g = S.game; if (g && g.setPeel && g.canPeel && !g.dead) g.setPeel(v === '1'); else settings.peel = v === '1'; }
         if (k === 'mus') { settings.music = v; Music.start(v); }
         if (k === 'ts') { settings.textScale = +v; applyAccess(); if (S.fit) try { S.fit(); } catch (e) { /* no table */ } }
         if (k === 'cb') { settings.cb = v === '1'; if (!settings.cb) settings.fourColor = false; applyAccess(); }
@@ -5665,6 +5674,7 @@ class SlotView {
 /*BLOW*/
 /*PLAINS*/
 /*OIL*/
+/*PEELCARDS*/
 /*DJW*/
 /*HCF*/
 /*PAIGOW*/

@@ -13,7 +13,7 @@ const stageBets = (i, k) => k === 'slot' ? range$(...PROG.slotBands[i]) : range$
 const blinds$ = i => { const t = Poker.PK_TIERS[i]; return `${big$(t.sb)}/${big$(t.bb)}`; };
 
 /* ---------- house rules: every stage has its own; a switch you change stays that way wherever you sit ---------- */
-const hasHouse = g => (g.k === 'bj' && (g.v === 'std' || g.v === 'match')) || ['uth', 'djw', 'tcp', 'craps', 'rou'].includes(g.k);
+const hasHouse = g => (g.k === 'bj' && (g.v === 'std' || g.v === 'match')) || ['uth', 'tcp', 'craps', 'rou'].includes(g.k);
 const houseOf = g => (hasHouse(g) && (settings.house || {})[g.id]) || {};
 const rulesFor = (g, i) => Object.assign(presetRules(g.k, i, g.v || undefined), houseOf(g));
 function houseHTML(g) {
@@ -22,7 +22,6 @@ function houseHTML(g) {
       <div><label>Decks</label>${seg('decks', (g.v === 'match' ? [6, 8] : [1, 2, 6, 8]).map(d => [d, String(d)]), r.decks)}</div><div><label>Double after split</label>${seg('das', [[1, 'Yes'], [0, 'No']], r.das ? 1 : 0)}</div>
       <div><label>Late surrender</label>${seg('surrender', [[1, 'Yes'], [0, 'No']], r.surrender ? 1 : 0)}</div><div><label>Resplit aces</label>${seg('rsa', [[0, 'No'], [1, 'Yes']], r.rsa ? 1 : 0)}</div>`
     : g.k === 'uth' ? `<div class="wide"><label>Trips bonus pays</label>${tb('trips', E.TRIPS_TABLES)}</div>`
-    : g.k === 'djw' ? `<div class="wide"><label>Trips pays (natural quads, flush, trips)</label>${tb('trips', E.DJW_TRIPS)}</div>`
     : g.k === 'tcp' ? `<div class="wide"><label>Pair Plus pays</label>${tb('pp', E.PP_TABLES)}</div><div class="wide"><label>6 Card Bonus pays</label>${tb('six', E.SIX_TABLES)}</div>`
     : g.k === 'craps' ? `<div class="wide"><label>Free odds allowed</label>${seg('odds', [[3, '3-4-5×'], [10, '10×'], [100, '100×']], r.odds)}</div>`
     : `<div class="wide"><label>Even-money bets when 0 or 00 comes up</label>${seg('surrender', [[0, 'Lose (standard Las Vegas)'], [1, 'Lose half (Atlantic City surrender)']], r.surrender ? 1 : 0)}</div>`;

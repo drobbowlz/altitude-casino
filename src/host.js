@@ -247,6 +247,7 @@ class Table {
     // Every action can carry the player's chip colors so everyone sees the same chips on the felt.
     if (m.look !== undefined && !this.solo) { const lk = cleanLook(m.look), was = JSON.stringify(this.looks[pid] || {}); if (JSON.stringify(lk) !== was) { this.looks[pid] = lk; this.broadcast([{ t: 'look', pid, look: lk }]); } }
     if (m.a === 'look') return null;
+    if (m.a === 'peel') { p.peel = m.on === true; return null; } // peels their own cards (peel.js): the clock allows for it
     switch (m.a) {
       case 'sit': return this.sit(pid, m.seat | 0);
       case 'stand': return this.stand(pid, m.seat | 0);
@@ -509,7 +510,8 @@ class Table {
     }
     this.phase = 'turn';
     const ti = this.turnInfo();
-    if (this.tm.turn) this.setTimer(wait + this.tm.turn, () => this.timeoutTurn()); else this.deadline = 0;
+    const slow = ti && (this.players.get(ti.pid) || {}).peel ? 1.75 : 1; // someone peeling their own cards needs a little longer
+    if (this.tm.turn) this.setTimer(wait + this.tm.turn * slow, () => this.timeoutTurn()); else this.deadline = 0;
     evs.push(this.phaseEv({ turn: ti }));
     this.broadcast(evs);
     this.autoPlay();

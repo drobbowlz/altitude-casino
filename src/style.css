@@ -267,8 +267,8 @@ table.t{border-collapse:collapse;width:100%;font-size:15px;margin:6px 0 4px}
 .trow b{display:block;font:700 17px "Barlow Condensed",sans-serif}.trow span{font-size:14px;color:var(--mute)}
 .adv{margin-top:14px;color:var(--mute)}.adv summary{cursor:pointer}.adv .fld{max-width:520px;margin:10px 0 6px}
 .hud .ttl{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.hud.online [data-k="count"] .t,.hud.online [data-k="stats"] .t,.hud.online [data-k="odds"] .t{display:none}
-.port .hud.online .ttl{display:none}
+.hud.netplay [data-k="count"] .t,.hud.netplay [data-k="stats"] .t,.hud.netplay [data-k="odds"] .t{display:none}
+.port .hud.netplay .ttl{display:none}
 .port .hud .code{margin-right:auto}
 .port .plate .pn{display:none}.port .plate.me .pn{display:inline;max-width:34px}.port .plate{padding:3px 8px 3px 3px}
 
@@ -2834,3 +2834,14 @@ html:not(.touch) .ps-rw:not(.on) .ps-stg:hover .ps-sign::after{box-shadow:inset 
 .bgboard.in{--z:1;margin:4px 0 12px}
 .rm .bgshout.hot{animation:none}
 @media (pointer:coarse){.bgs{cursor:auto}}
+/* ---------- peel your own cards (peel.js) ---------- */
+.card.peel{pointer-events:auto;cursor:grab;touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}.card.peel:active{cursor:grabbing}
+.card.peel::before{content:"";position:absolute;inset:-7px -3px}
+@media (hover:hover){.card.peel:hover{translate:0 -6px}.card.peel{transition:left .3s,top .3s,opacity .3s,filter .3s,translate .14s}}
+.card.show-me .face{animation:showme 1.3s ease-in-out infinite}@keyframes showme{0%,100%{box-shadow:0 3px 8px rgba(0,0,0,.4),0 0 0 1.5px rgba(255,214,110,.35)}50%{box-shadow:0 5px 14px rgba(0,0,0,.45),0 0 0 3px rgba(255,214,110,.95),0 0 22px rgba(255,205,90,.55)}}
+.rm .card.show-me .face{animation:none;box-shadow:0 0 0 3px #ffd66e}
+.peelcv{position:fixed;left:0;top:0;z-index:930;pointer-events:none;will-change:transform}
+/* an online table's top bar on a computer carries more (join code, chat, full screen): nothing is squeezed, only the title gives way */
+.ui.wide>.hud.netplay>*{flex:none}.ui.wide>.hud.netplay>.ttl{flex:0 1 auto;min-width:90px;overflow:hidden}.ui.wide>.hud.netplay [data-k="emote"] .t,.ui.wide>.hud.netplay [data-k="coach"] .t{display:none}
+.ui.port>.hud.netplay>*{flex:none}.ui.port>.hud.netplay>.xppill{flex:0 1 auto;min-width:0;overflow:hidden}.ui.port>.hud.netplay>.xppill>*{min-width:0;overflow:hidden}.ui.port>.hud.netplay>.xppill .lvb,.ui.port>.hud.netplay>.xppill img{flex:none;overflow:visible}
+.ui.port>.hud.netplay>.hb[data-k="full"]{display:none} /* it is in the menu; the XP bar needs the room more */

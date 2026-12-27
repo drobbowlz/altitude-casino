@@ -21,7 +21,7 @@ async def main():
         await pg.evaluate(f"__casino.Prog.set({need}-1)")
         await pg.evaluate("__casino.sit('bj')")
         await pg.wait_for_timeout(1800)
-        if await pg.query_selector('#bc-go'): await pg.click('#bc-go'); await pg.wait_for_timeout(1500)
+        if await pg.query_selector('#bc-go'): await pg.fill('#bc-amt', '900'); await pg.click('#bc-go'); await pg.wait_for_timeout(1500)
         v="__casino.Net.view"
         for r in range(25):
             await pg.evaluate(f"{v}.addMain({v}.seats.indexOf({v}.me), 25)"); await pg.wait_for_timeout(150)

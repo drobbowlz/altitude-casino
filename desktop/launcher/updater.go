@@ -191,7 +191,7 @@ func allowedHost(u *url.URL) bool {
 }
 
 var client = &http.Client{
-	Timeout: 2 * time.Minute,
+	Timeout: 10 * time.Minute,
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) > 5 || !allowedHost(req.URL) {
 			return errors.New("redirect to an unexpected host")
@@ -377,7 +377,7 @@ func doCheck(install bool) error {
 				return errors.New("this update needs a newer launcher, which is not available yet")
 			}
 			setState(func(s *updateState) { s.State = "downloading" })
-			body, err := fetchAsset(m.Content, 32<<20, "game")
+			body, err := fetchAsset(m.Content, 200<<20, "game")
 			if err != nil {
 				setState(func(s *updateState) { s.Pending = true })
 				return fmt.Errorf("game update: %w", err)

@@ -982,9 +982,9 @@ body:not(.attable) #toast.ok{border-left-color:#ffbf5e}
 .sm-goal .sbanner{background:radial-gradient(rgba(8,20,60,.96),rgba(2,6,20,.94));border-color:#7fe3ff;box-shadow:0 0 50px rgba(79,216,255,.5)}.sm-goal .sbanner b{color:#fff;text-shadow:0 0 18px #4fd8ff,0 3px 2px #000}
 .sbanner.out,.bigwin.out,.fburst.out{opacity:0;transition:opacity .35s}
 @keyframes bnin{from{transform:translate(-50%,-50%) scale(.3);opacity:0}}
-.fburst{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:calc(var(--c)*3.6);padding:calc(var(--c)*.15);border-radius:calc(var(--c)*.18);background:linear-gradient(#3a2208,#140a02);border:3px solid #ffd24a;box-shadow:0 0 60px rgba(255,210,74,.6);animation:bnin .45s cubic-bezier(.2,1.5,.4,1)}
+.fburst{--k:min(var(--c),calc((100vh - var(--under,132px) - 40px)/4.35));position:absolute;left:50%;top:calc((100% - var(--under,132px))/2);transform:translate(-50%,-50%);width:calc(var(--k)*3.6);padding:calc(var(--k)*.15);border-radius:calc(var(--c)*.18);background:linear-gradient(#3a2208,#140a02);border:3px solid #ffd24a;box-shadow:0 0 60px rgba(255,210,74,.6);animation:bnin .45s cubic-bezier(.2,1.5,.4,1)}
 .fbh{text-align:center;font:900 calc(var(--c)*.26) "Cinzel",serif;color:#ffe08a;margin-bottom:6px}
-.fbg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.fbg .hcell{height:calc(var(--c)*1.05)}
+.fburst>*{--c:var(--k)}.slotroom.cabl .fburst{--k:min(var(--c),calc((100vh - var(--bot,130px) - 112px)/4.35));top:50%}.slotroom.wide .fburst{--under:0px}.fbg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.fbg .hcell{height:calc(var(--c)*1.05)}
 .fbm{text-align:center;font:700 calc(var(--c)*.18) "Barlow Condensed",sans-serif;color:#f4ead6;margin-top:6px;min-height:1.2em;text-transform:uppercase;letter-spacing:.08em}
 .bigwin{position:absolute;inset:-40vh -40vw;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(rgba(0,0,0,.25),rgba(0,0,0,.75) 60%);overflow:hidden}
 .bigwin b{font:900 calc(var(--c)*.7) "Cinzel",serif;color:#ffe08a;text-shadow:0 0 30px #ff9a1a,0 4px 3px #000;animation:bnin .5s cubic-bezier(.2,1.6,.4,1);position:relative;z-index:2}
@@ -999,7 +999,7 @@ body:not(.attable) #toast.ok{border-left-color:#ffbf5e}
 .sbtn.mini{height:40px;min-width:54px;padding:0 12px;border-radius:20px;background:linear-gradient(#3a2c22,#1a120d);border:1px solid var(--line);font:700 15px "Barlow Condensed",sans-serif;letter-spacing:.08em;text-transform:uppercase;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 .sbtn.mini.on{background:linear-gradient(#80601f,#3d2b0c);color:#ffe9a8;border-color:#e9c26a}
 .sbtn.spin{width:100px;height:100px;border-radius:50%;background:var(--art-btn-green) center/contain no-repeat;font:800 24px "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 2px 3px #000;letter-spacing:.1em;transition:transform .1s,filter .2s}
-.sbtn.spin:active{transform:scale(.95)}.slotroom.busy .sbtn.spin{filter:saturate(.5) brightness(.85)}.slotroom.busy .sbtn.spin span{font-size:0}.slotroom.busy .sbtn.spin span::after{content:"STOP";font-size:20px}
+.sbtn.spin:active{transform:scale(.95)}.slotroom.busy .sbtn.spin{filter:saturate(.5) brightness(.85)}.slotroom.busy .sbtn.spin span{font-size:0;letter-spacing:0}.slotroom.busy .sbtn.spin span::after{content:"STOP";font-size:20px;letter-spacing:2px}
 .betbox{display:flex;align-items:center;gap:6px}.betbox .sbtn.mini{min-width:40px;padding:0;font-size:22px}
 .betbox div,.winbox{display:flex;flex-direction:column;align-items:center;line-height:1.05;min-width:70px}
 .betbox span,.winbox span{font:600 11px "Barlow Condensed",sans-serif;letter-spacing:.14em;color:var(--mute);text-transform:uppercase}
@@ -1469,7 +1469,7 @@ body.attable *,body.attable *::before,body.attable *::after{backdrop-filter:none
 /* Hold & Spin (2.0): each spot is a little reel window; prizes fall in and bounce */
 .hsg,.fbg{overflow:clip;overflow-clip-margin:14px}.fbg{position:relative}
 .hcell.falling{z-index:3;background:rgba(0,0,0,.55)!important;border-color:rgba(255,215,120,.16)!important;box-shadow:none!important}
-.hdrop{position:absolute;inset:0;display:grid;place-items:center;will-change:transform}
+.hdrop{position:absolute;inset:0;display:grid;grid-template:100%/100%;place-items:center;will-change:transform}
 .hdrop>img{width:92%;height:92%;object-fit:contain;filter:drop-shadow(0 3px 4px rgba(0,0,0,.55))}
 .hwin{position:absolute;inset:0;overflow:hidden}
 .hstrip{position:absolute;left:0;right:0;top:0;height:600%;display:flex;flex-direction:column;will-change:transform}
@@ -2609,3 +2609,12 @@ html:not(.touch) .ps-rw:not(.on) .ps-stg:hover .ps-sign::after{box-shadow:inset 
 .st-S .ps-need{padding:14px 18px}.st-S .ps-need h2{font-size:20px;margin:0 0 4px}.st-S .ps-need p{font-size:15px;margin-bottom:10px}.st-S .ps-lt img{width:64px;height:48px}
 /* hosting: which stage, and who can sit down */
 .hs-s{display:flex;align-items:center;gap:13px;margin:0 0 14px}.hs-s b{display:block;font:700 18px/1.2 Outfit;color:#fff}.hs-s small{display:block;font:400 15px/1.35 Outfit;color:#c9d6ef}.hs-opt{display:flex;gap:10px;margin:0 0 6px}.hs-opt button{flex:1;min-height:62px;border:0;border-radius:15px;padding:10px 14px;text-align:left;color:#fff;background:rgba(190,215,255,.05);box-shadow:inset 0 0 0 1.5px rgba(200,220,255,.26)}.hs-opt button.on{box-shadow:inset 0 0 0 2.5px #ffc56a;background:rgba(255,197,106,.12)}.hs-opt b{display:block;font:700 16.5px Outfit}.hs-opt small{font:400 14px/1.3 Outfit;color:#cfdcf5}
+
+/* ---------- your turn in a bonus (Dec 26): SPIN and ROLL wait for you ---------- */
+.slotroom.busy.turn .sbtn.spin{filter:none;animation:yourturn 1.15s ease-in-out infinite}.slotroom.busy.turn .sbtn.spin span::after{content:"SPIN";font-size:24px}@keyframes yourturn{0%,100%{box-shadow:0 0 0 0 rgba(255,226,122,.75);transform:scale(1)}50%{box-shadow:0 0 0 14px rgba(255,226,122,0),0 0 34px rgba(255,214,102,.75);transform:scale(1.04)}}
+.slotroom.cabl.busy.turn .sbtn.spin{transform-origin:50% 100%}
+.slotroom.turn .screen{cursor:pointer}.bonusgo{visibility:hidden;border:0;cursor:pointer;height:64px;min-width:190px;padding:0 40px;border-radius:32px;font:900 30px/1 "Barlow Condensed",sans-serif;letter-spacing:.08em;color:#0b2a12;background:linear-gradient(180deg,#d9ffb0,#6fdc4a 45%,#2f9d2a);box-shadow:inset 0 2px 0 rgba(255,255,255,.7),inset 0 -4px 0 rgba(0,60,10,.35),0 10px 26px rgba(0,0,0,.45)}
+.slotroom.turn .bbwh .bonusgo,.trip.turn .t-roll{visibility:visible;animation:yourturn2 1.15s ease-in-out infinite}@keyframes yourturn2{0%,100%{filter:brightness(1)}50%{filter:brightness(1.14) drop-shadow(0 0 16px rgba(190,255,130,.8))}}
+.t-roll{position:absolute;z-index:9;left:50%;bottom:calc(136px + env(safe-area-inset-bottom));transform:translateX(-50%)}.trip.turn .t-msg{bottom:calc(214px + env(safe-area-inset-bottom))}
+.trip.low .t-roll{bottom:84px;height:50px;min-width:150px;font-size:24px}.trip.low.turn .t-msg{bottom:142px}.slotroom.cabl .trip .t-roll{zoom:var(--hz,1);bottom:150px}.slotroom.cabl .trip.turn .t-msg{bottom:232px}
+@media (max-height:520px){.bbwh .bonusgo{position:absolute;right:max(20px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);height:56px;min-width:130px;padding:0 26px;font-size:25px}}html.rm .slotroom.busy.turn .sbtn.spin,html.rm .bonusgo{animation:none!important}

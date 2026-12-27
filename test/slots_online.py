@@ -24,7 +24,7 @@ async def spin(pg, force=''):
     await pg.evaluate("document.querySelector('.sbtn.spin').click()"); await pg.wait_for_timeout(200)
     for _ in range(600):
         if not await pg.evaluate("window.__casino.game.busy"): break
-        await pg.evaluate("window.__casino.game.hurry = true"); await pg.wait_for_timeout(200)
+        await pg.evaluate("(() => { const g = window.__casino.game; if (g.go) g.go(); if (g.tripUI) g.tripUI.tap(); g.hurry = true; })()"); await pg.wait_for_timeout(200)
 async def main():
     subprocess.run(['pkill', '-f', f'PORT={PORT}'], check=False); srv = server(); time.sleep(1.2)
     try:

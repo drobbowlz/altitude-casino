@@ -41,7 +41,7 @@ class OilView extends SlotView {
     this.tag('o'); this.tag('s'); const more = res.check || res.field, cnt = by => Math.max(by('O'), by('S')); this.mood = 0;
     await this.spinRows(res, 'base', { ant: (r, by) => r >= 2 && cnt(by) === 2, land: col => { if (col.includes('O')) this.orbSound(); if (col.includes('S')) { OiSnd.thud(); Snd.tone(.02, 392, { dur: .3, gain: .04 }); } } });
     await this.showWins(Object.assign({}, res, { scat: 0 }), res.lineMult, !more);
-    if (more) { this.hurry = false; const cv = h('canvas', 'bbfx'); this.el.appendChild(cv); this.fx = new OilFX(cv); this.el.classList.add('inbonus');
+    if (more) { this.calm(); const cv = h('canvas', 'bbfx'); this.el.appendChild(cv); this.fx = new OilFX(cv); this.el.classList.add('inbonus');
       try { if (res.check) await this.royalty(res, res.check); if (res.field && !this.dead) await this.field(res, res.field); } finally { this.el.classList.remove('inbonus', 'infield'); const fx = this.fx; this.fx = null; setTimeout(() => { fx.stop(); cv.remove(); }, 900); }
     }
     this.hurry = false; const tot = res.win; if (tot > 0) { if (!more && res.mult >= 5) this.say(res.mult >= 15 ? 'Yee-haw!' : 'Now that’s more like it!', 2, 2600); this.msg(more ? 'Total win' : 'Win', money(tot)); this.setWin(tot); if (res.mult >= 15) await this.bigWin(tot, res.mult); } else { if (Math.random() < .16) this.say(OI_SAY[Math.floor(Math.random() * OI_SAY.length)], 3, 1800); this.msg(this.auto ? 'Auto play' : OI_HINT, ''); }

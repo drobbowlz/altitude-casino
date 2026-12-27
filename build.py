@@ -6,7 +6,7 @@ import base64 as _b, json as _j
 _art={f.stem:_b.b64encode(f.read_bytes()).decode() for f in sorted((s/'img').glob('*.webp'))}
 _covers={k:_art.pop(k) for k in list(_art) if k.startswith('cover-')}  # the wide game pictures are only for the launcher window
 _cards=_j.loads((s/'cards.json').read_text())
-# 4K versions of the big pictures (art/render.py --4k writes src/img4k): the desktop page and the test file carry them;
+# 4K versions of the big pictures (art/render.py --4k writes src/img4k): the PC launcher carries them (its picture pack);
 # the phone/web page carries the HD ones and fetches 4K only on big screens (server/public/img4k).
 _art4k={f.stem:_b.b64encode(f.read_bytes()).decode() for f in sorted((s/'img4k').glob('*.webp'))} if (s/'img4k').exists() else {}
 _covers.update({k:_art4k.pop(k) for k in list(_art4k) if k.startswith('cover-')})
@@ -17,7 +17,7 @@ def _artjs(a, k4):
 # Some preview windows rewrite every http:// in a file to https://, which breaks the name tag inside card pictures (they went blank,
 # Dec 24). Written as http:\\/\\/ the scripts mean exactly the same and there is nothing to rewrite. test/preview.py checks it.
 _ns=lambda js: js.replace('http://www.w3.org', 'http:\\/\\/www.w3.org')
-ART_JS=_ns(_artjs(_art, sorted(_art4k))); ART_JS4K=_ns(_artjs({**_art, **_art4k}, []))
+ART_JS=_ns(_artjs(_art, sorted(_art4k)))
 _sm=_j.dumps(_j.loads((s/'summit.json').read_text()),separators=(',',':'))  # where the trail runs in the menu's mountain pictures
 html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',_ns((s/'app.js').read_text()).replace('/*PEAK*/',(s/'peak.js').read_text().replace('/*PEAKPATH*/[]',(s/'peak.json').read_text())).replace('/*STRIKERS*/',(s/'strikers.js').read_text()).replace('/*BLOW*/',(s/'blowdown.js').read_text()).replace('/*DJW*/',(s/'djwild.js').read_text()).replace('/*HCF*/',(s/'hcflush.js').read_text()).replace('/*DRAGON*/',(s/'dragon.js').read_text()).replace('/*FESTIVAL*/',(s/'festival.js').read_text()).replace('/*PLAINS*/',(s/'plains.js').read_text()).replace('/*OIL*/',(s/'oil.js').read_text()).replace('/*PAIGOW*/',(s/'paigow.js').read_text()).replace('/*PRESTIGE*/',(s/'prestige.js').read_text()).replace('/*PLAY*/',(s/'play.js').read_text()).replace('/*SMTSTUD*/',(s/'summit-stud.js').read_text()).replace('/*SUMMIT*/{}',_sm)).replace('/*ART*/',ART_JS)
 # Turbo Strikers' live 3D match (src/strikers3d.js with three.js, bundled by esbuild when art/ has its packages; the result is committed).
@@ -50,7 +50,24 @@ for fam,pkg,slug,ws in faces:
         css+="@font-face{font-family:'%s';font-style:normal;font-weight:%d;font-display:block;src:url(data:font/woff2;base64,%s) format('woff2')}\n"%(fam,w,base64.b64encode(f.read_bytes()).decode())
 d=html
 start=d.index('<link rel="preconnect"'); end=d.index('rel="stylesheet">')+len('rel="stylesheet">')
-d=d.replace(ART_JS, ART_JS4K, 1)
+# ---- the picture pack (2.0): on a PC the pictures live inside the launcher program and it serves them at /pack/, so the game file an
+# update downloads stays small (launchers before 1.4.0 refuse one over 32 MB). desktop/pack.json lists what the launcher `min_launcher`
+# asks for has in it; a picture that is new or changed since then travels inside the page. A release whose min_launcher is its own new
+# launcher_version starts a new pack with everything.
+import hashlib as _hh
+_v=_j.loads(pathlib.Path('version.json').read_text()); _pj=pathlib.Path('desktop/pack.json'); _pd=pathlib.Path('desktop/launcher/pack'); _pd.mkdir(parents=True, exist_ok=True)
+_now={k:f'{k}.{_hh.sha1(_b.b64decode(v)).hexdigest()[:10]}.webp' for k,v in {**_art, **_art4k}.items()}
+_pk=_j.loads(_pj.read_text()) if _pj.exists() else {}
+if _v.get('min_launcher')==_v['launcher_version'] and _pk.get('launcher')!=_v['launcher_version'] or not _pk:
+    _pk={'launcher':_v['launcher_version'],'files':sorted(_now.values())}; _pj.write_text(_j.dumps(_pk,indent=0)+'\n')
+_in={k:f for k,f in _now.items() if f in set(_pk['files'])}
+for f in _pd.glob('*'):
+    if f.name not in _in.values(): f.unlink()
+for k,f in _in.items():
+    if not (_pd/f).exists(): (_pd/f).write_bytes(_b.b64decode({**_art, **_art4k}[k]))
+ART_JSPC=_ns(_artjs({k:v for k,v in {**_art, **_art4k}.items() if k not in _in}, [])).replace('}return o})();','}const p='+_j.dumps(_in,separators=(',',':'))+';for(const k in p)o[k]=new URL("/pack/"+p[k],location.href).href;return o})();',1)
+assert 'const p=' in ART_JSPC
+d=d.replace(ART_JS, ART_JSPC, 1)
 d=d[:start]+'<link rel="icon" type="image/png" href="/favicon.ico">\n<style>\n'+css+'</style>\n<script>window.__DESKTOP=true;</script>'+d[end:]
 web=html[:start]+'<style>\n'+css+'</style>'+html[end:]  # the web build carries its own fonts too, so it looks the same offline or behind a strict network
 pathlib.Path('dist/index.html').write_text(web)
@@ -65,7 +82,7 @@ pathlib.Path('desktop/launcher').mkdir(parents=True,exist_ok=True)
 pathlib.Path('desktop/launcher/casino.html').write_text(d)
 print('desktop page', len(d)//1024, 'KB')
 # ---- the launcher window (library, downloads, settings) ----
-_la={k:'data:image/webp;base64,'+(_art4k.get(f) or _art.get(f) or _covers[f]) for k,f in [('hero','hero-wide'),('bj','cover-bj'),('uth','cover-uth'),('rou','cover-rou'),('craps','cover-craps'),('bac','cover-bac'),('tcp','cover-tcp')]}
+_la={k:'data:image/webp;base64,'+(_art4k.get(f) or _art.get(f) or _covers[f]) for k,f in [('hero','hero-wide'),('bj','cover-bj'),('uth','cover-uth'),('rou','cover-rou'),('slots','cover-slots'),('poker','cover-poker'),('tcp','cover-tcp')]}
 lh=(s/'launcher.html').read_text().replace('/*FONTS*/', css).replace('/*LAUNCHART*/{}', _j.dumps(_la))
 pathlib.Path('desktop/launcher/launcher.html').write_text(lh)
 pathlib.Path('dist/launcher.html').write_text(lh)
@@ -118,8 +135,9 @@ for k in _art4k: (pub/'img4k'/(k+'.webp')).write_bytes(_b.b64decode(_art4k[k]))
 _icons=[(192, .06, 'icon-192.png'), (512, .06, 'icon-512.png'), (512, .16, 'icon-maskable.png'), (180, .08, 'apple-touch-icon.png')]
 # 2.0: once the rendered logo tile exists (src/img/logo-tile.webp), the icons come from it, on the tile's own navy.
 _tile=s/'img'/'logo-tile.webp'
-if not all((pub/n).exists() for _, _, n in _icons) or (_tile.exists() and any((pub/n).stat().st_mtime < _tile.stat().st_mtime for _, _, n in _icons if (pub/n).exists())):
-    from PIL import Image
+try: from PIL import Image # GitHub's release machine has none: it keeps the committed icons
+except ImportError: Image=None
+if Image and (not all((pub/n).exists() for _, _, n in _icons) or (_tile.exists() and any((pub/n).stat().st_mtime < _tile.stat().st_mtime for _, _, n in _icons if (pub/n).exists()))):
     _ic=Image.open(_tile if _tile.exists() else 'desktop/launcher/icon_1024.png').convert('RGBA')
     _bgc=(12, 20, 40, 255) if _tile.exists() else (18, 12, 8, 255)
     for size, pad, name in _icons:

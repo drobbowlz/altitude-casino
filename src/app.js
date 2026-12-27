@@ -50,7 +50,7 @@ let saves = raw.get('saves', null);
     const id = 'a' + Date.now().toString(36), p = raw.get('profile', null) || {};
     saves.list.push({ id, name: p.name || 'Player', avatar: p.avatar || { c: 0, i: 8 }, created: Date.now(), migrated: true });
     for (const k of SCOPED) { const v = raw.get(k, undefined); if (v !== undefined) { raw.set(`s.${id}.${k}`, v); raw.del(k); } }
-    const sx = raw.get('xp', undefined); raw.del('xp'); raw.set(`s.${id}.econ`, Object.assign(raw.get(`s.${id}.econ`, {}) || {}, { season: 118, stg: 1, welcomed: true, xp: sx !== undefined ? +sx || 0 : E.xpToReach(E.LEVEL_MAX) }));
+    const sx = raw.get('xp', undefined); raw.del('xp'); if (sx !== undefined || !raw.get(`s.${id}.stats`, null)) raw.set(`s.${id}.econ`, Object.assign(raw.get(`s.${id}.econ`, {}) || {}, { season: 118, stg: 1, welcomed: true, xp: sx !== undefined ? +sx || 0 : E.xpToReach(E.LEVEL_MAX) }));
     saves.active = SLOT = id;
   }
   raw.set('saves', saves);
@@ -976,14 +976,14 @@ const Snd = {
   },
   setVolume(v) { settings.volume = v; if (this.vol) this.vol.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); },
   burst(at, { f0, f1, q = 1, dur = 0.08, gain = 0.2, attack = 0.003 }) {
-    const c = this.ok(); if (!c) return; const t = c.currentTime + at;
+    const c = this.ok(); if (!c) return; const t = c.currentTime + at; gain = Math.max(1e-4, gain || 0); // the sound engine refuses a volume of exactly 0
     const s = c.createBufferSource(); s.buffer = this.nb; s.playbackRate.value = 0.9 + Math.random() * 0.2;
     const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, t); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f).connect(g).connect(this.bus); s.start(t, Math.random() * 0.5, dur + 0.05);
   },
   tone(at, freq, { dur = 0.5, gain = 0.04, attack = 0.012, type = 'sine' } = {}) {
-    const c = this.ok(); if (!c) return; const t = c.currentTime + at;
+    const c = this.ok(); if (!c) return; const t = c.currentTime + at; gain = Math.max(1e-4, gain || 0);
     const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = freq;
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(this.bus); o.start(t); o.stop(t + dur + 0.05);
@@ -1009,6 +1009,9 @@ const Snd = {
   clack(v = 0.5) { this.burst(0, { f0: 3200, f1: 1800, q: 2.5, dur: 0.035, gain: 0.05 + 0.1 * v }); this.burst(0.018, { f0: 2400, q: 2, dur: 0.03, gain: 0.04 * v }); },
   jackpot(big) { const notes = big ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568] : [659.25, 783.99, 1046.5]; notes.forEach((f, i) => this.tone(i * 0.08, f, { dur: 0.6, gain: 0.03 })); if (big) for (let i = 0; i < 14; i++) this.burst(0.5 + i * 0.07, { f0: 3500 + Math.random() * 1500, q: 3, dur: 0.05, gain: 0.03 }); },
 };
+// A sound that fails is only a missing sound: it must never stop what is on the screen (Dec 26: the dragon's roar broke and took his whole
+// bonus with it, so Hold & Spin paid out without being played)
+for (const k of Object.keys(Snd)) if (typeof Snd[k] === 'function' && k !== 'ok') { const f = Snd[k]; Snd[k] = function (...a) { try { return f.apply(this, a); } catch (e) { console.warn('sound', k, e); } }; }
 
 /* ---------- cards: a real casino deck ---------- */
 // Faces are a traditional English-pattern deck (Adrian Kennard's public-domain artwork, CC0) with big casino
@@ -5433,7 +5436,7 @@ class SlotView {
         <button class="sbtn spin" data-k="spin" aria-label="Spin"><span>SPIN</span></button>
         <div class="winbox"><span>Win</span><b id="slwin">$0</b></div>
       </div>`;
-    el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) return this.press(b.dataset.k, b); });
+    el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) return this.press(b.dataset.k, b); if (this.go && e.target.closest('.screen,.bbwh')) this.go(); });
     this.reelsEl = el.querySelector('.reels'); this.hsEl = el.querySelector('.hsg'); this.fxEl = el.querySelector('.sfx');
     this.grid = this.st.last && this.st.last.length === 5 * (this.M.rows || 3) ? this.st.last : this.randomGrid(); this.drawGrid(this.grid, null);
     this.bgFx = new PeakFX(el.querySelector('.bgsnow'), this.backFx()); Live.watch(el, this.m);
@@ -5470,7 +5473,7 @@ class SlotView {
     else if (wide) { c = Math.min((vw - 2 * side - 64) / 5.2, (vh - 52 - 26) / (rows + .5 + pots)); c = Math.max(40, Math.min(c, 200)); ch = c; }
     else { // upright: the reels take the width; symbols grow taller into the spare height
       c = Math.max(40, Math.min((vw - 14) / 5.2, 150)); const over = c * (.62 + .5 + .5 + .3 + .5 + pots - (this.M.trail ? .75 : this.M.match ? .55 : 0)) + 52 + 128 + 30;
-      ch = Math.max(c, Math.min(c * 1.32, (vh - over) / rows));
+      ch = Math.max(rows > 3 ? c * .66 : c, Math.min(c * 1.32, (vh - over) / rows)); // the Big Grid's fourth row makes the symbols shorter, so nothing slides under the buttons
     }
     el.style.setProperty('--c', c.toFixed(1) + 'px'); el.style.setProperty('--ch', ch.toFixed(1) + 'px'); el.style.setProperty('--side', side + 'px'); el.style.setProperty('--dz', wide ? Math.max(.85, Math.min(1.35, side / 200, vh / 520)).toFixed(2) : 1);
   }
@@ -5509,6 +5512,13 @@ class SlotView {
   setWin(v) { const w = this.el.querySelector('#slwin'); if (w) w.textContent = money(v); }
   get pace() { return SL_SPEEDS[this.speed].k; }
   wait(ms) { const k = this.pace * (this.hurry ? .15 : 1); return new Promise(r => setTimeout(r, ms * k)); }
+  // In a bonus every spin is yours (Danny, Dec 26): it waits for SPIN, the space bar or a tap on the reels, auto play or not. What each
+  // spin brings was decided (and saved) when the bonus started, so leaving halfway loses nothing.
+  yourTurn() {
+    this.calm(); if (this.leaving || this.dead) return Promise.resolve();
+    return new Promise(done => { this.el.classList.add('turn'); this.go = () => { this.go = null; this.el.classList.remove('turn'); Snd.chip(1); done(); }; });
+  }
+  calm() { this.hurry = !!this.leaving; } // STOP hurries the spin you pressed it on, never the bonus that follows
   // ---------- controls ----------
   press(k, b) {
     if (k === 'lobby') return this.leave();
@@ -5516,7 +5526,7 @@ class SlotView {
     if (k === 'rules') return openModal(this.M.name, slotRulesTabs(this.m, this.bet));
     if (k === 'speed') { const o = Object.keys(SL_SPEEDS); this.speed = o[(o.indexOf(this.speed) + 1) % o.length]; settings.slotSpeed = this.speed; delete settings.slotTurbo; save(); b.innerHTML = `<small>Speed</small>${SL_SPEEDS[this.speed].name}`; toast(`Speed: ${SL_SPEEDS[this.speed].name}. ${SL_SPEEDS[this.speed].tip}`, true); return; }
     if (k === 'auto') { this.auto = !this.auto; b.classList.toggle('on', this.auto); b.setAttribute('aria-pressed', this.auto); if (this.auto && !this.busy) this.spin(); return; }
-    if (k === 'spin') { if (this.busy) { this.hurry = true; if (this.auto) { this.auto = false; this.syncAuto(); } return; } return this.spin(); }
+    if (k === 'spin') { if (this.go) return this.go(); if (this.busy) { this.hurry = true; if (this.auto) { this.auto = false; this.syncAuto(); } return; } return this.spin(); }
     if (this.busy) return;
     if (k === 'up' || k === 'down' || k === 'max') {
       const n = this.bets.length; if (k === 'up') this.bi = Math.min(n - 1, this.bi + 1); else if (k === 'down') this.bi = Math.max(0, this.bi - 1);
@@ -5525,8 +5535,8 @@ class SlotView {
     }
   }
   syncAuto() { const a = this.el.querySelector('[data-k="auto"]'); if (a) { a.classList.toggle('on', this.auto); a.setAttribute('aria-pressed', this.auto); } }
-  onKey(e) { if (e.key === ' ' || e.key === 'Enter') { if (e.target.closest && e.target.closest('input,#modal')) return; e.preventDefault(); this.press('spin'); } else if (e.key === 'Escape') closeModal(); }
-  leave() { if (this.busy) { this.hurry = true; this.leaving = true; return; } this.dead = true; this.auto = false; Live.stop(); if (this.bgFx) this.bgFx.stop(); save(); hideTable(); showLobby(); }
+  onKey(e) { if (e.key === ' ' || e.key === 'Enter') { if (e.target.closest && e.target.closest('input,#modal')) return; e.preventDefault(); if (e.repeat && this.busy) return; this.press('spin'); } else if (e.key === 'Escape') closeModal(); }
+  leave() { if (this.busy) { this.hurry = true; this.leaving = true; if (this.go) this.go(); return; } this.dead = true; this.auto = false; Live.stop(); if (this.bgFx) this.bgFx.stop(); save(); hideTable(); showLobby(); }
   destroy() { this.dead = true; Live.stop(); if (this.bgFx) this.bgFx.stop(); }
   // ---------- one spin ----------
   async spin() {
@@ -5578,6 +5588,7 @@ class SlotView {
     this.lastOrbs = res.orbs;
     await this.showWins(res, res.lineMult, !res.hs && !res.fg);
     if (res.potAdd) await this.potsAfter(res);
+    this.calm();
     if (res.hs) await this.holdSpin(res, res.hs);
     if (res.fg) await this.freeGames(res);
     const tot = res.win; this.hurry = false; // STOP skips the show, never the result
@@ -5672,10 +5683,10 @@ class SlotView {
     lamps(H.respins); await this.wait(650);
     const decoy = SL_ART(this.m, this.m === 'fire' ? 'Or' : 'O');
     for (const st of H.steps) {
-      await this.respin(g, st.land, put, decoy, async (k, o) => { if (o.j) this.flashJp(o.j); if (o.burst) await this.burst(o, k); });
+      await this.yourTurn(); await this.respin(g, st.land, put, decoy, async (k, o) => { if (o.j) this.flashJp(o.j); if (o.burst) await this.burst(o, k); });
       lamps(st.left); await this.wait(st.land.length ? 420 : 260);
     }
-    await this.wait(400);
+    this.calm(); await this.wait(400);
     if (H.full) { this.flashJp('grand'); Snd.jackpot(true); await this.banner(this.m === 'goal' ? 'GOAL!!!' : 'GRAND!', `Every spot filled · ${money(this.hitAmount(H))}`, 'grand', 2600); }
     // collect, reel by reel
     this.msg('Collecting', '');
@@ -5727,7 +5738,9 @@ class SlotView {
     const ov = h('div', 'fburst'); ov.innerHTML = `<div class="fbh">FORTUNE BURST</div><div class="fbg">${Array.from({ length: 9 }, () => '<div class="hcell"></div>').join('')}</div><div class="fbm"></div>`; this.fxEl.appendChild(ov);
     const gg = ov.querySelector('.fbg'), put = (i, x, fall) => { const c = gg.children[i]; c.className = 'hcell full' + (x.j ? ' jpc j-' + x.j : ''); c.innerHTML = `<div class="hdrop"><img src="${SL_ART('fire', 'Oy')}" alt="">${this.orbLabel(x)}</div>`; if (fall) this.drop(c); };
     for (const [i, x] of B.first) { put(i, x, true); await this.wait(150); }
-    for (const st of B.steps) { await this.respin(gg, st.land, put, SL_ART('fire', 'Oy')); ov.querySelector('.fbm').textContent = 'Respins left ' + '●'.repeat(st.left); }
+    const left = n => { ov.querySelector('.fbm').textContent = 'Respins left ' + '●'.repeat(n); }; left(B.respins || 3);
+    for (const st of B.steps) { await this.yourTurn(); await this.respin(gg, st.land, put, SL_ART('fire', 'Oy')); left(st.left); }
+    this.calm();
     if (B.full) { this.flashJp('major'); await this.banner('MAJOR!', 'Fortune Burst filled', 'jp j-major', 1800); }
     ov.querySelector('.fbm').textContent = 'Fortune Burst: ' + money(B.mult * this.bet); Snd.win(); await this.wait(1400);
     ov.classList.add('out'); setTimeout(() => ov.remove(), 400);
@@ -5738,13 +5751,13 @@ class SlotView {
     this.el.classList.add('infg'); let total = n, i = 0; const startPaid = this.paid;
     for (const s of F.spins) {
       i++; this.msg(`Free game ${i} of ${total}`, money(this.paid - startPaid));
-      await this.wait(350); await this.spinReels(s, true); this.lastOrbs = s.orbs;
+      await this.yourTurn(); await this.spinReels(s, true); this.lastOrbs = s.orbs;
       await this.showWins(s, s.lineMult);
       if (s.potAdd) await this.potsAfter(s);
       if (s.hs) await this.holdSpin(s, s.hs);
       if (s.retrigger) { total += s.retrigger; await this.banner(`+${s.retrigger} FREE GAMES`, 'Retriggered!', 'fg', 1400); }
     }
-    this.el.classList.remove('infg');
+    this.calm(); this.el.classList.remove('infg');
     await this.banner('FREE GAMES WIN', money(F.total * this.bet), 'fg', 2000);
   }
   async bigWin(amount, mult) {
@@ -5779,9 +5792,9 @@ function slotRulesTabs(m, bet) {
   if (m === 'goal') return strikersRulesTabs(pays, bet); if (m === 'blow') return blowRulesTabs(pays, bet); if (m === 'plains') return plainsRulesTabs(pays, bet); if (m === 'oil') return oilRulesTabs(pays, bet);
   return [
     pays,
-    { name: 'Features', html: () => `<h4>Hold &amp; Spin</h4><p>Six or more ${word} ${img(orb)} lock in place. Every empty spot then spins on its own: three respins, back to three whenever a new one lands. Each one shows a cash prize or a jackpot. Fill all 15 spots for the <b>Grand</b>.</p>
+    { name: 'Features', html: () => `<h4>Hold &amp; Spin</h4><p>Six or more ${word} ${img(orb)} lock in place. You press Spin for every respin. You get three, and it goes back to three whenever a new one lands. Each one shows a cash prize or a jackpot. Fill all 15 spots for the <b>Grand</b>.</p>
       ${m === 'fire' ? `<h4>Firecracker pots</h4><p>Red, green and blue firecrackers fly into their pots, and any one of them can burst its pot into Hold &amp; Spin with a power-up: <b>red</b> Extra Spin (respins reset to 4), <b>green</b> Boost (every firecracker gets a bonus), <b>blue</b> Big Grid (an extra row: 20 spots). When six firecrackers start Hold &amp; Spin, pots can burst too.</p><p class="note">How full a pot looks is just for show. Every firecracker has the same chance to burst its pot.</p><h4>Fortune Burst</h4><p>A golden firecracker ${img('Oy')} in Hold &amp; Spin opens a 3 × 3 Hold &amp; Spin with bigger prizes. Fill all nine for the Major. Its total becomes the golden firecracker's prize.</p>` : ''}
-      <h4>${M.fgName}</h4><p>Three ${img('S')} on reels 1, 3 and 5 award ${M.fg} free games at your bet, and three more retrigger them. ${m === 'dragon' ? 'Stacked dragon wilds and more fireballs.' : 'More firecrackers, so Hold & Spin comes more often.'} Hold &amp; Spin can start during the free games.</p>` },
+      <h4>${M.fgName}</h4><p>Three ${img('S')} on reels 1, 3 and 5 award ${M.fg} free games at your bet, and three more retrigger them. Every free game waits for you to press Spin. ${m === 'dragon' ? 'Stacked dragon wilds and more fireballs.' : 'More firecrackers, so Hold & Spin comes more often.'} Hold &amp; Spin can start during the free games.</p>` },
     { name: 'Jackpots', html: () => { const mt = SlotMeters.get(m); return `<table class="t paytab"><tr><th>Jackpot</th><th>At ${money(bet)}</th><th>How</th></tr>
       <tr><td>Grand</td><td>${money(mt.grand * bet)}</td><td>Fill every spot in Hold &amp; Spin. Grows with every spin, shared by everyone online; starts again at ${E.SLOT_SEED.grand}× the bet.</td></tr>
       <tr><td>Major</td><td>${money(mt.major * bet)}</td><td>A Major ${word.slice(0, -1)}${m === 'fire' ? ', or a full Fortune Burst' : ''}. Shared and growing; starts at ${E.SLOT_SEED.major}×.</td></tr>
@@ -5793,7 +5806,7 @@ function peakRulesTabs(bet) {
   const M = E.SLOT_MACHINES.peak, img = s => `<img class="psym" src="${SL_ART('peak', s)}" alt="">`, row = s => `<tr><td>${img(s)} ${slName('peak', s)}</td>${[3, 4, 5].map(n => `<td>${money(M.pays[s][n - 1] * M.scale * bet)}</td>`).join('')}</tr>`;
   const li = (im, name, txt) => `<li><img class="psym" src="${im}" alt=""><div><b>${name}</b><br>${txt}</div></li>`, bl = b => li(ART['pk-b-' + PK_KEY[b] + '3'], PK_NAME[b], [1, 2, 3].map(s => `<span class="pk-l">${pkStarsHTML(s)} ${pkDoes(b, s)}</span>`).join(''));
   return [
-    { name: 'How it works', html: () => `<ol class="pk-how"><li>${img('Ol')}<div><b>Build your resort.</b> Blueprints fly into your chairlift, hot springs or chalet. Any blueprint can finish its building, and that starts a trip up the mountain with that building at three stars.</div></li><li>${img('S')}<div><b>Or find 3 trail maps</b> on reels 1, 3 and 5: they start a trip too.</div></li><li>${img('W')}<div><b>The trip runs by itself.</b> The dice roll, your snowcat drives and collects whatever it lands on. Your buildings stand along the trail and pay more the more stars they have.</div></li><li><img class="psym" src="${ART['pk-pad-peak']}" alt=""><div><b>Reach the summit</b> and your whole trip is multiplied by ${M.top[0][0]} to ${M.top[M.top.length - 1][0]}. Then the Grand Lodge lights up floor by floor for a jackpot.</div></li></ol>
+    { name: 'How it works', html: () => `<ol class="pk-how"><li>${img('Ol')}<div><b>Build your resort.</b> Blueprints fly into your chairlift, hot springs or chalet. Any blueprint can finish its building, and that starts a trip up the mountain with that building at three stars.</div></li><li>${img('S')}<div><b>Or find 3 trail maps</b> on reels 1, 3 and 5: they start a trip too.</div></li><li>${img('W')}<div><b>You roll the dice.</b> Press Roll, and your snowcat drives and collects whatever it lands on. Your buildings stand along the trail and pay more the more stars they have.</div></li><li><img class="psym" src="${ART['pk-pad-peak']}" alt=""><div><b>Reach the summit</b> and your whole trip is multiplied by ${M.top[0][0]} to ${M.top[M.top.length - 1][0]}. Then the Grand Lodge lights up floor by floor for a jackpot.</div></li></ol>
       <p class="note">How finished a building looks is just for show. Every blueprint has the same chance to finish it, at any bet.</p>` },
     { name: 'Mountain trip', html: () => `<p>You start with ${M.rolls} rolls. There are ${M.path.length} spaces to the summit.</p><h4>Your buildings</h4><p>A building you just finished has three stars. The others get one to three at random.</p><ul class="pk-how">${[0, 1, 2].map(bl).join('')}</ul>
       <h4>The other spaces</h4><ul class="pk-how">${li(ART['pk-pad-cash'], 'Cash', 'Pays the amount shown. Higher up the mountain pays more.')}${li(ART['pk-pad-fest'], 'Night festival', 'Every prize after it doubles. The next festival doubles it again: ×2, ×4, ×8.')}${li(ART['pk-pad-slide'], 'Avalanche', `Slides you back ${M.back} spaces and uncovers buried gold.`)}${li(ART['pk-pad-peak'], 'Summit', `Multiplies everything you collected by ${M.top.slice(0, -1).map(x => x[0]).join(', ')} or ${M.top[M.top.length - 1][0]}, then pays a jackpot.`)}${li(ART['pk-catg'] || ART['pk-cat'], 'Golden Trip', `Once in a while the snowcat is golden and every prize starts at ×${M.goldX}.`)}</ul><p class="note">Nothing multiplies the jackpots.</p>` },
@@ -6759,7 +6772,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.__casino = { sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openPrestige: t => openPrestige(t), prestigeShow: r => prestigeShow(r), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openUnlocks(), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), jp: { Jackpot, show: showJackpotHand, odds: jackpotOdds }, slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, jackpot: Promos.jackpot(), promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
+const floor = { '#slots': 'slot:dragon', '#poker': 'poker' }[location.hash]; if (floor && SLOT) settings.cat = pieceOf(...floor.split(':')).cat; // the launcher's shortcuts to a page of the Play screen
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash && OPEN(g)) || null;
-if (start && SLOT) MENU = 'play'; applyAccess(); showLobby(); if (start && SLOT) playGame(pieceOf(start, start === 'bj' ? 'std' : '').id, { solo: true });
+if ((start || floor) && SLOT) MENU = 'play'; applyAccess(); showLobby(); if (start && SLOT) playGame(pieceOf(start, start === 'bj' ? 'std' : '').id, { solo: true });
 if (WEB) { Net.online(); homeScreenTip(); } // connect at once: the shared jackpot and the tables live on the server
 }

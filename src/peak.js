@@ -132,7 +132,7 @@ PkSnd.put(n++); this.addMeter(o.b, 1 + (o.done ? 2 : 0)); this.renderPots(); b.c
     const tag = h('div', 'btag', `<b>${PK_NAME[b]} ${pkStarsHTML(3)}</b><span>Finished! ${pkDoes(b, 3)}</span>`); el.appendChild(tag); await this.wait(1500); tag.classList.add('out'); setTimeout(() => { tag.remove(); el.classList.remove('built'); }, 350);
   }
   async trip(res) {
-    const T = res.trail; this.hurry = false; this.cells().forEach((c, k) => c.classList.toggle('hit', !T.opening && res.grid[k] === 'S')); this.reelsEl.classList.add('show'); Snd.jackpot(false);
+    const T = res.trail; this.calm(); this.cells().forEach((c, k) => c.classList.toggle('hit', !T.opening && res.grid[k] === 'S')); this.reelsEl.classList.add('show'); Snd.jackpot(false);
     if (T.opening) this.el.querySelectorAll('.bld').forEach((el, b) => { if (T.opening.includes(b)) el.classList.add('win'); }); await this.wait(800); if (T.gold) await this.opening('GOLDEN TRIP', `A golden snowcat: every prize starts at ×${T.gold}`, 'pk-catg', 3200); else await this.opening(T.opening ? 'GRAND OPENING' : 'MOUNTAIN TRIP', T.opening ? `Your ${T.opening.map(b => PK_NAME[b].toLowerCase()).join(' and ')} ${T.opening.length > 1 || T.opening[0] === 1 ? 'are' : 'is'} open: up the mountain!` : '3 trail maps: your snowcat heads for the summit', T.opening ? 'P1' : 'S', 2200); this.reelsEl.classList.remove('show'); this.el.querySelectorAll('.bld').forEach(b => b.classList.remove('win'));
     const ui = this.tripUI = new PeakTrip(this, res); try { await ui.run(); } finally { this.tripUI = null; ui.end(); }
     this.cells().forEach(c => c.classList.remove('hit')); this.paid = m2(this.paid + m2(T.mult * this.bet)); if (T.opening) T.opening.forEach(b => this.resetMeter(b)); this.renderPots();
@@ -158,9 +158,9 @@ class PeakTrip {
       ${bl}${pads}<div class="t-cat${T.gold ? ' au' : ''}"><i class="sh"></i><img src="${T.gold && ART['pk-catg'] || ART['pk-cat']}" alt=""></div><div class="t-car"><img src="${ART['pk-car']}" alt=""></div></div>
       <canvas class="t-fx"></canvas><div class="t-die die3">${dieHTML()}</div>
       <div class="t-top"><div class="t-win"><span>Trip win</span><b>${money(0)}</b></div></div><div class="t-msg"><b></b><span></span></div>
-      <div class="t-foot"><div class="t-n"><span>Rolls left</span><b class="rl">${T.rolls}</b></div><div class="t-mx${T.gold ? ' on' : ''}"><span>Prizes</span><b>×${this.x}</b></div><div class="t-n"><span>To the summit</span><b class="ts">${P.length}</b></div></div><button type="button" class="t-fast">Speed up</button><div class="t-wipe"></div>`;
+      <div class="t-foot"><div class="t-n"><span>Rolls left</span><b class="rl">${T.rolls}</b></div><div class="t-mx${T.gold ? ' on' : ''}"><span>Prizes</span><b>×${this.x}</b></div><div class="t-n"><span>To the summit</span><b class="ts">${P.length}</b></div></div><button type="button" class="bonusgo t-roll">ROLL</button><button type="button" class="t-fast">Speed up</button><div class="t-wipe"></div>`;
     V.el.appendChild(el); const q = s => el.querySelector(s); this.camEl = q('.t-cam'); this.catEl = q('.t-cat'); this.carEl = q('.t-car'); this.dieEl = q('.t-die'); this.msgEl = q('.t-msg'); this.wipe = q('.t-wipe');
-    el.onclick = e => { e.stopPropagation(); this.tap(); }; q('.t-fast').onclick = e => { e.stopPropagation(); V.hurry = !V.hurry; e.currentTarget.classList.toggle('on', V.hurry); if (V.hurry) this.tap(); };
+    el.onclick = e => { e.stopPropagation(); this.tap(); }; q('.t-fast').onclick = e => { e.stopPropagation(); V.hurry = !V.hurry; e.currentTarget.classList.toggle('on', V.hurry); if (V.hurry && !el.classList.contains('turn')) this.tap(); };
     this.fit(); this.rz = () => { this.fit(); this.setCat(this.i); }; addEventListener('resize', this.rz); this.fx = new PeakFX(q('.t-fx'), { snow: 90, tick: dt => this.tick(dt) }); this.setCat(0);
   }
   end() { if (this.dead) return; this.dead = true; removeEventListener('resize', this.rz); this.fx.stop(); this.el.remove(); if (this.go) this.go(); }
@@ -176,6 +176,8 @@ class PeakTrip {
   setCat(i, hop = 0, rot = 0) { this.i = i; const [x, y] = this.at(i), [x2] = this.at(i + 1.5), [x0] = this.at(i - 1.5); const dir = x2 - x0; if (Math.abs(dir) > .0012 && !this.holdDir) this.dir = dir > 0 ? 1 : -1; const c = this.catEl; c.style.transform = `translate3d(${(x * this.bw).toFixed(1)}px,${(y * this.bh).toFixed(1)}px,0) translate(-50%,-72%)`; const zi = Math.round(y * 1000) + 3; if (zi !== this.zi) c.style.zIndex = this.zi = zi; c.style.setProperty('--hop', (-hop).toFixed(3)); c.style.setProperty('--d', this.dir || -1); c.style.setProperty('--r', rot.toFixed(1) + 'deg'); }
   say(a, b = '', cls = '') { const m = this.msgEl; m.className = 't-msg ' + cls; m.children[0].innerHTML = a; m.children[1].innerHTML = b; void m.offsetWidth; m.classList.add('in'); }
   tap() { if (this.go) { const g = this.go; this.go = null; g(); } }
+  // every roll is yours: ROLL, the space bar or a tap on the mountain
+  yourRoll() { if (this.V.leaving || this.dead) return Promise.resolve(); return new Promise(r => { this.el.classList.add('turn'); this.go = () => { this.go = null; this.el.classList.remove('turn'); r(); }; }); }
   // the total stays up for a moment; a tap moves on sooner
   ask(ms, auto = 500) { return new Promise(r => { let t; const f = () => { clearTimeout(t); this.go = null; r(); }; this.go = f; t = setTimeout(f, this.V.hurry ? 90 : this.V.auto ? auto * this.k : ms); }); }
   async add(v, from) { // a prize: coins jump out of the snow, the number flies to the win meter and the meter counts up
@@ -197,8 +199,8 @@ class PeakTrip {
     this.dir = -1; this.holdDir = false; this.setCat(0); this.catEl.classList.remove('gone'); this.catEl.classList.add('drop'); this.follow = true; PkSnd.boom(.24); await this.wait(330); { const [x, y] = this.scr(...this.at(0)); this.fx.puffs(x, y, 24, 190, 60 * this.s * 1.4); } this.shake = .35; await this.wait(420); this.catEl.classList.remove('drop');
     let left = T.rolls;
     for (let n = 0; n < T.steps.length; n++) {
-      const s = T.steps[n]; if (!n) this.say('Here we go!', 'Your snowcat drives itself and collects everything it lands on'); else this.say(`${left} roll${left === 1 ? '' : 's'} left`, `${end - s.from} spaces to the summit`, 'sm'); await this.wait(n ? 420 : 1300); if (this.dead) return;
-      left--; this.num('.rl', left); await this.roll(s.roll); await this.drive(s.from, Math.min(end, s.from + s.roll)); if (this.dead) return;
+      const s = T.steps[n]; if (!n) this.say('Here we go!', 'Roll the dice: your snowcat collects whatever it lands on'); else this.say(`${left} roll${left === 1 ? '' : 's'} left`, `${end - s.from} spaces to the summit`, 'sm'); await this.wait(n ? 420 : 1300); if (this.dead) return;
+      await this.yourRoll(); if (this.dead) return; left--; this.num('.rl', left); await this.roll(s.roll); await this.drive(s.from, Math.min(end, s.from + s.roll)); if (this.dead) return;
       for (const e of s.ev) { await this.event(e, s); if (this.dead) return; if (e.t === 'spring') { left += e.rolls; this.num('.rl', left); } }
       await this.wait(220);
     }

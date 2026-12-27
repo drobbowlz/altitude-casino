@@ -6,7 +6,7 @@ package main
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -18,12 +18,18 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 )
 
 //go:embed casino.html
 var page []byte
+
+// The game's pictures (build.py): served at /pack/ so an update only has to download the page.
+//
+//go:embed pack
+var pack embed.FS
 
 //go:embed favicon.png
 var favicon []byte
@@ -108,6 +114,16 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", servePage)
 	mux.HandleFunc("/launcher", serveLauncher)
+	mux.HandleFunc("/pack/", func(w http.ResponseWriter, r *http.Request) { // names carry a fingerprint, so a copy never goes stale
+		b, err := pack.ReadFile(strings.TrimPrefix(r.URL.Path, "/"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/webp")
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		_, _ = w.Write(b)
+	})
 	mux.HandleFunc("/api/restart", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "POST only", http.StatusMethodNotAllowed)

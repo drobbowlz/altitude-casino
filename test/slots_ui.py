@@ -7,6 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]; PORT = 8817 + (len(sys.argv)
 # dist/index.html over http, not file://: headless Chrome sometimes loses a file:// page's saved data on reload (it
 # has no real origin), which looked like the game forgetting the save
 MACHINES = [a for a in sys.argv[1:] if a in ('dragon', 'fire', 'goal', 'peak', 'blow', 'plains', 'oil')] or ['dragon', 'fire', 'goal', 'peak', 'blow', 'plains', 'oil']
+SCREENS = [a for a in sys.argv[1:] if a in ("upright", "sideways", "desktop")]
 fails = 0
 def ok(c, msg):
     global fails
@@ -19,8 +20,8 @@ async def until_idle(pg, ms=120000):
     while t < ms:
         busy = await pg.evaluate("!!(window.__casino.game && window.__casino.game.busy)")
         if not busy: return True
-        await pg.evaluate("window.__casino.game && (window.__casino.game.hurry = true)")  # what STOP does: hurries the show
-        await pg.wait_for_timeout(250); t += 250
+        await pg.evaluate("(() => { const g = window.__casino.game; if (!g) return; if (g.go) g.go(); if (g.tripUI && g.tripUI.go) g.tripUI.tap(); g.hurry = true; if (g.matchUI || g.tripUI) g.hurry = true; })()")  # your press for every bonus spin, then what STOP does: hurries the show
+        await pg.wait_for_timeout(120); t += 120
     return False
 async def visible(pg, sel):  # inside the window and not covered at its centre
     return await pg.evaluate("""s => { const e = document.querySelector(s); if (!e) return 'missing'; const r = e.getBoundingClientRect();
@@ -30,7 +31,7 @@ async def run(p, name, W, H, touch):
     b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = await b.new_context(viewport={'width': W, 'height': H}, has_touch=touch, is_mobile=touch and W < H)
     pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
-    await pg.add_init_script("if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('altcasino.wallet', '5000'); localStorage.setItem('altcasino.settings', JSON.stringify({ sound: false, slotSpeed: 'fast' })); }")
+    await pg.add_init_script("if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('altcasino.wallet', '5000'); localStorage.setItem('altcasino.settings', JSON.stringify({ sound: true, slotSpeed: 'fast' })); }")
     await pg.goto(URL); await pg.wait_for_timeout(900)
     for m in MACHINES:
         label = f'{name} {m}'
@@ -82,10 +83,8 @@ async def run(p, name, W, H, touch):
     cash = await pg.evaluate("window.__casino.money().cash"); await pg.reload(); await pg.wait_for_timeout(900)
     after = await pg.evaluate("window.__casino.money().cash"); ok(abs(after - cash) < 0.005, f'{name}: cash survives a reload ({cash} → {after})')
     sv = await pg.evaluate("window.__casino.money().save"); await pg.evaluate(f"localStorage.setItem('altcasino.s.{sv}.wallet', '0.3'); Storage.prototype.setItem = () => {{}}"); await pg.reload(); await pg.wait_for_timeout(900)
-    await pg.evaluate("document.querySelector('[data-play=\"slot:dragon\"]').click()"); await pg.wait_for_timeout(500)
-    await pg.evaluate("document.querySelector('.sbtn.spin').click()"); await pg.wait_for_timeout(300)
-    if await pg.evaluate("window.__casino.game.bet") > 0.3: await pg.evaluate("document.querySelector('.sbtn.spin').click()"); await pg.wait_for_timeout(300)
-    ok(await pg.evaluate("!window.__casino.game.busy && window.__casino.money().cash === 0.3 && /cash/i.test(document.querySelector('#toast').textContent)"), f'{name}: with 30¢ the machine won\'t spin and says why: ' + await pg.evaluate("document.querySelector('#toast').textContent"))
+    await pg.evaluate("__casino.sit('slot:dragon', 0)"); await pg.wait_for_timeout(500)
+    ok(await pg.evaluate("!window.__casino.game && window.__casino.money().cash === 0.3 && /smallest spin/i.test(document.querySelector('#toast').textContent)"), f'{name}: with 30¢ the machine won\'t open and says why: ' + await pg.evaluate("document.querySelector('#toast').textContent"))
     ok(not errs, f'{name}: no page errors {errs[:3]}')
     await b.close()
 async def main():

@@ -48,7 +48,7 @@ async def main():
         ok(version_of(exe).startswith('Altitude Casino 1.0.5'), 'nothing downloaded before clicking Update')
         await pg.screenshot(path='/tmp/u_launcher1.png')
         # save some chips so we can check they survive
-        await pg.evaluate("fetch('/api/save').then(r=>r.json()).then(sv=>{sv.saves={active:'x1',list:[{id:'x1',name:'Danny',avatar:{c:0,i:5},created:1}]};sv['s.x1.wallet']=7777;return fetch('/api/save',{method:'POST',body:JSON.stringify(sv)})})"); await pg.wait_for_timeout(300)
+        await pg.evaluate("fetch('/api/save').then(r=>r.json()).then(sv=>{sv.saves={active:'x1',list:[{id:'x1',name:'Danny',avatar:{c:0,i:5},created:1}]};sv['s.x1.wallet']=7777;sv['s.x1.chips']={'100':30};sv['s.x1.econ']={v:2,debt:250,comps:12,jackpot:4000};sv['s.x1.stats']={bj:{rounds:40,net:900}};return fetch('/api/save',{method:'POST',body:JSON.stringify(sv)})})"); await pg.wait_for_timeout(300)
         await pg.click('#main')
         seen = []
         for _ in range(80):
@@ -78,13 +78,17 @@ async def main():
         ok(pg.url.endswith(':47400/'), 'Launch opens the game: ' + pg.url)
         ok(await pg.evaluate('window.__APP.version') == '1.1.0', 'game running 1.1.0')
         ok(await pg.inner_text('#toast') == 'Updated to version 1.1.0.', 'toast: ' + await pg.inner_text('#toast'))
-        ok('$7,777' in await pg.inner_text('.cage .money b'), 'chips kept through the update')
+        m = await pg.evaluate("(() => { const m = __casino.money(), e = __casino.econ(), s = JSON.stringify(window.__casino.saves ? __casino.saves() : ''); return [m.cash, m.chips || 0, __casino.Prog.level(), e.debt, (__casino.stats().bj || {}).rounds, __casino.profile().name, (document.querySelector('#modal') || {}).textContent.slice(0, 60)]; })()")
+        ok(m[0] == 1000 and m[2] == 1 and not m[3] and m[4] == 0 and m[5] == 'Danny', f'a save from the old casino starts 2.0 fresh once: {m}')
         await pg.wait_for_timeout(3500)
         ok(not (APP / 'AltitudeCasino.old').exists(), 'old exe cleaned up')
+        await pg.click('#wl-go'); await pg.evaluate("__casino.goMenu('home')"); await pg.wait_for_timeout(1500); await pg.screenshot(path='/tmp/u_home.png')
+        pics = await pg.evaluate("(async () => { const u = Object.values(ART_URLS()), bad = []; await Promise.all(u.map(async x => { const r = await fetch(x); if (!r.ok) bad.push(x); })); return [u.length, u.filter(x => x.includes('/pack/')).length, bad.length]; })()".replace('ART_URLS()', "Object.fromEntries([...document.documentElement.style].filter(k => k.startsWith('--art-')).map(k => [k, document.documentElement.style.getPropertyValue(k).slice(4, -1).replace(/[\"']/g, '')]))"))
+        ok(pics[0] > 400 and pics[2] == 0, f'every picture loads from the launcher ({pics[1]} of {pics[0]} from the picture pack, {pics[2]} missing)')
 
         # content-only update 1.1.1: the lobby points to the launcher, which installs it without a restart
         make('1.1.1', '1.1.0', '1.1.0', 'New felt colours.'); publish_local()
-        await pg.evaluate("document.querySelector('#lcheck').click()")
+        await pg.evaluate("__casino.goMenu('home')"); await pg.wait_for_timeout(300); await pg.evaluate("document.querySelector('#lcheck').click()")
         s = await wait_state(pg, ('available', 'current', 'error'))
         ok(s['state'] == 'available' and not s.get('need_launcher'), f'lobby check finds 1.1.1 ({s["state"]})')
         await pg.wait_for_timeout(1200)
@@ -96,8 +100,8 @@ async def main():
         ok(s['content_ready'] and not s['launcher_ready'] and s['installed'] == '1.1.1', f'content-only update installed ({s["state"]})')
         await pg.wait_for_timeout(800)
         await pg.click('[data-go="roulette"]'); await pg.wait_for_timeout(2500)
-        title = await pg.evaluate("(document.querySelector('.sh-h h3')||{}).textContent")
-        ok(await pg.evaluate('window.__APP.version') == '1.1.1' and title == 'Roulette tables', f"quick launch opens the roulette table setup on 1.1.1 ({title})")
+        title = await pg.evaluate("document.querySelectorAll('.ps-tile').length")
+        ok(await pg.evaluate('window.__APP.version') == '1.1.1' and title >= 20, f"quick launch opens the Play screen on 1.1.1 ({title} games)")
         ok('1.1.0' in version_of(exe), 'exe untouched for content-only update')
 
         # automatic updates: on, and 1.1.2 installs by itself
@@ -121,13 +125,13 @@ async def main():
 
         # offline
         srv.kill(); srv.wait()
-        await pg.goto('http://127.0.0.1:47400/'); await pg.wait_for_timeout(700)
+        await pg.goto('http://127.0.0.1:47400/'); await pg.wait_for_timeout(700); await pg.evaluate("__casino.goMenu('home')"); await pg.wait_for_timeout(300)
         await pg.evaluate("document.querySelector('#lcheck').click()")
         for _ in range(40):  # the check's answer replaces the 'Checking…' notice; give a heavier page time to show it
             await pg.wait_for_timeout(250); t = await pg.inner_text('#toast')
             if 'Checking' not in t: break
         ok('try again later' in t or 'available' in t, 'offline check handled: ' + t)
-        await pg.click('[data-stage="0"]'); await pg.wait_for_timeout(120); await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(1300)
+        await pg.evaluate("__casino.sit('bj', 0)"); await pg.wait_for_timeout(1300)
         if await pg.query_selector('#bc-amt'): await pg.fill('#bc-amt', '2000'); await pg.click('#bc-go')
         await pg.wait_for_timeout(800)
         ok(await pg.evaluate('!!window.__casino.game'), 'game still playable offline')

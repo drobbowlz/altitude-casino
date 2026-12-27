@@ -65,7 +65,7 @@ class StrikersView extends SlotView {
     if (res.match && res.match.how === 'orb') { await this.wait(260); g.classList.add('super'); this.renderPots(true); TsSnd.boost(1.3); this.msg('SUPERSONIC!', ''); const r = g.getBoundingClientRect(); for (let i = 0; i < 5; i++) { this.bgFx.sparks(r.left - host.left + r.width * (.15 + i * .17), r.top - host.top + r.height / 2, 22, ['#ffd24a', '#ff8a2a', '#ffffff'], 420, .9); await this.wait(150); } await this.wait(500); g.classList.remove('super'); }
   }
   async matchUp(res) {
-    const T = res.match; this.hurry = false; this.cells().forEach((c, k) => c.classList.toggle('hit', T.how === 'kick' && res.grid[k] === 'S')); this.reelsEl.classList.toggle('show', T.how === 'kick'); Snd.jackpot(false); const lib = loadStrikers(); if (T.how === 'kick') await this.wait(700);
+    const T = res.match; this.calm(); this.cells().forEach((c, k) => c.classList.toggle('hit', T.how === 'kick' && res.grid[k] === 'S')); this.reelsEl.classList.toggle('show', T.how === 'kick'); Snd.jackpot(false); const lib = loadStrikers(); if (T.how === 'kick') await this.wait(700);
     const ui = this.matchUI = new StrikersMatch(this, res, lib); await (T.rush ? this.opening('GOLDEN MATCH', 'Every ball is golden: every goal pays 3 to 25 times more', 'gs-gold', 3200) : this.opening('MATCH TIME', T.how === 'kick' ? '3 KICKOFFs: your team is on the pitch' : 'Supersonic! Your team is on the pitch', 'P3', 2300)); this.reelsEl.classList.remove('show');
     try { await ui.run(); } finally { this.matchUI = null; ui.end(); }
     this.cells().forEach(c => c.classList.remove('hit')); this.paid = m2(this.paid + m2(T.mult * this.bet)); if (T.how === 'orb') this.resetMeter(0); this.renderPots();

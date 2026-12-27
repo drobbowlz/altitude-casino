@@ -2625,6 +2625,8 @@ html:not(.touch) .ps-rw:not(.on) .ps-stg:hover .ps-sign::after{box-shadow:inset 
 .ui.wide .bp{background:rgba(0,0,0,.45)}.ui.wide .bp.none{visibility:hidden}
 .ui.wide .acts{justify-self:end;align-items:flex-start;height:113px}
 .ui.wide .act.db{padding-top:14px}.ui.wide .act.db:not(.mini):not(.big){width:auto;min-width:86px;padding-left:5px;padding-right:5px}.ui.wide .db b{white-space:nowrap}.ui.wide .db.mini{padding-top:32px}.ui.wide .db.big{padding-top:4px}
+/* a small tablet or window: everything a little closer, and the total alone when there's no room for each bet */
+@media (max-width:1200px){.ui.wide>.panel.deck{gap:12px;padding-left:12px;padding-right:12px}.ui.wide .rtab{width:44px}.ui.wide .racktabs{gap:2px}.ui.wide .rackwrap{gap:6px}.ui.wide .rack.many .slot{padding:2px 1px}.ui.wide .deckmid{min-width:0;max-width:300px}.ui.wide .betsum .bp:not(.bp-tot):not(.none){display:none}.ui.wide .db.mini{width:54px}.ui.wide .db.big{width:84px;margin-left:2px}}
 .ui.wide .act.db kbd{opacity:0;transition:opacity .15s}.ui.wide .acts:hover .act.db kbd{opacity:.9}
 .ui.wide .db.big{width:92px}.ui.wide .db.big .cap{width:74px;height:74px}
 .ui.wide .rack.many{gap:0;max-width:480px;overflow-x:auto;scrollbar-width:none}.ui.wide .rack.many .slot{flex:none;position:relative;grid-template-columns:40px;justify-items:center;padding:2px 3px}.ui.wide .rack.many .dn{grid-column:1;padding:0;text-align:center}

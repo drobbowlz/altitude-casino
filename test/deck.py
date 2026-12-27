@@ -1,10 +1,10 @@
-"""The bottom bar on a computer (2.1, Danny, Dec 26: see-through like the phone's). At every table and on six screens: chips, words and
+"""The bottom bar on a computer (2.1, Danny, Dec 26: see-through like the phone's). At every table and on eight screens (two iPads held sideways): chips, words and
 buttons are all on screen and never touch each other, the bar keeps one height from betting to playing (so the felt never moves), a rack
 with nine kinds of chips still fits, and no seat, circle or name slides under it, with one player or five.   python3 test/deck.py [game ...] [screen width ...] [--shots]"""
 import asyncio, pathlib, sys
 from playwright.async_api import async_playwright
 URL = pathlib.Path(__file__).resolve().parents[1].joinpath('dist/index.html').as_uri(); SHOTS = '--shots' in sys.argv; ONLY = [a for a in sys.argv[1:] if not a.startswith('-') and not a.isdigit()]; WIDTHS = [int(a) for a in sys.argv[1:] if a.isdigit()]
-SCREENS = [(1600, 900), (1280, 720), (1366, 768), (1920, 1080), (2560, 1440), (1024, 768)]; SCREENS = [s for s in SCREENS if not WIDTHS or s[0] in WIDTHS]; GAMES = ONLY or ['bj:std', 'bj:free', 'uth', 'tcp', 'djw', 'hcf', 'pgp', 'smt', 'rou']; fails = 0
+SCREENS = [(1600, 900), (1280, 720), (1366, 768), (1920, 1080), (2560, 1440), (1024, 768), (1180, 820), (1112, 834)]; SCREENS = [s for s in SCREENS if not WIDTHS or s[0] in WIDTHS]; GAMES = ONLY or ['bj:std', 'bj:free', 'uth', 'tcp', 'djw', 'hcf', 'pgp', 'smt', 'rou']; fails = 0
 def ok(c, m):
     global fails; fails += (not c); print(('PASS ' if c else 'FAIL ') + m, flush=True)
 LOOK = r"""() => { const P = document.querySelector('.ui .panel.deck'), R = e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, seen = e => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && s.display !== 'none' && r.width > 0; };
@@ -35,7 +35,7 @@ async def main():
                     await pg.wait_for_timeout(300); x = await pg.evaluate(LOOK); C = x if C is None or x['bad'] or x['under'] or x['h'] != A['h'] else C
                     if x['bad'] or x['under'] or x['h'] != A['h']: break
                 F = None
-                if W != 1024 or gm != 'rou':
+                if gm != 'rou' or W not in (1024, 1112, 1180):
                     await pg.evaluate("__casino.Net.view && 0"); n = await pg.evaluate(FULL); await pg.wait_for_timeout(150); F = await pg.evaluate(LOOK) if n else None
                     if SHOTS and n: await pg.screenshot(path=f'/tmp/deck-{W}-{gm.replace(":", "_")}-full.png')
                 S = [x for x in (A, B, C, F) if x]; bad = [q for x in S for q in x['bad']]; und = [q for x in S for q in x['under']]

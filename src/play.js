@@ -42,6 +42,7 @@ function playGame(id, o = {}) {
     if (wallet < lo) { toast(chipsTotal(chips) >= lo ? 'Slots play with cash. Turn some chips back into cash first.' : `The smallest spin here is ${money(lo)}. Claim your allowance or comeback cash first.`); return openCashier(chipsTotal(chips) >= lo ? 1 : 2); }
     closeModal(); return new (slotViewOf(g.v))(g.v, i).mount(); }
   if (g.k === 'poker') return openPoker(1);
+  if (g.k === 'bingo') return openBingo(i);
   if (Stage.worth() < needFor(g.k, St.min)) { toast(`You need at least ${money(needFor(g.k, St.min))} to play this one. Claim your allowance or comeback cash first.`); return openCashier(2); }
   if (settings.mode === 'multi' && !o.solo) return openHost(g);
   sitDown(g);
@@ -92,7 +93,7 @@ function needHTML() { // you can look at every stage; the ones you can't afford 
   const left = S.need - w, up = left >= 1e6 ? '$' + Math.ceil(left / 1e4) / 100 + 'M' : left >= 1e4 ? '$' + Math.ceil(left / 100) / 10 + 'K' : money(Math.ceil(left));
   return `<div class="ps-need" id="st-need"><h2>Stage ${S.n} needs ${big$(S.need)}</h2><p>That’s cash and chips together. You have ${have$(w)}, so there’s ${left >= 1e9 ? big$(left) : up} to go. ${hi ? `Stages 1 to ${hi + 1} are` : 'Stage 1 is'} yours to play right now.${v > 0 && w + v >= S.need ? ` Your Vault has ${have$(v)}: take some out to sit here.` : ''}</p>
     <div class="row">${v > 0 && w + v >= S.need ? '<button class="btn-o" id="nd-bank">Open the Bank</button>' : ''}<button class="btn-g" id="nd-go">Go to Stage ${hi + 1}</button></div></div>`; }
-const tileSub = (g, i, short) => g.k === 'poker' ? `${short ? '' : 'Blinds '}${blinds$(i)}` : stageBets(i, g.k);
+const tileSub = (g, i, short) => g.k === 'bingo' ? `${short ? '' : 'Packs '}${range$(PROG.tiers[i].min * 4, PROG.tiers[i].min * 13)}` : g.k === 'poker' ? `${short ? '' : 'Blinds '}${blinds$(i)}` : stageBets(i, g.k);
 function renderPlay(L) {
   const mode = ['multi', 'join'].includes(settings.mode) ? settings.mode : 'solo', lv = Prog.level(), lay = playLay(), wide = lay === 'L', join = mode === 'join', i = Stage.sel();
   const cats = wide ? [{ k: 'all', name: 'All games' }, ...CATS] : CATS, cat = cats.some(c => c.k === settings.cat) ? settings.cat : cats[0].k, z = playZoom(), sh = lay === 'P' && innerHeight / z < 780;

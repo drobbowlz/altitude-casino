@@ -46,7 +46,8 @@ TROPHY = {'s7': 'cup:bronze:calendar:Week Warrior', 's30': 'cup:silver:calendar:
 JOBS2 = {**{f'pfp-{k}': ('pfp2', 320, 320, k, 88, 128, 0, False) for k in PFP_IDS},
   **{f'pfpa-{k}': ('pfp2', 192, 192, k, 82, 64, 16, False) for k in ('galaxy', 'unicorn', 'griffin', 'jewels')},  # Mythic pictures move
   **{f'tr-{k}': ('trophy2', 300, 375, a, 88, 128, 0, False) for k, a in TROPHY.items()},
-  **{f'gp-{k}': ('gpiece', 760, 700, k, 90, 44, 0, False) for k in ('bj', 'free', 'match', 'dx', 'ddm', 'uth', 'tcp', 'bac', 'ez', 'poker', 'rou', 'craps', 'crapless', 'dragon', 'fire', 'goal', 'peak', 'blow', 'djw', 'hcf', 'pgp', 'smt', 'plains', 'oil', 's0', 's1', 's2', 's3')},
+  **{f'gp-{k}': ('gpiece', 760, 700, k, 90, 44, 0, False) for k in ('bj', 'free', 'match', 'dx', 'ddm', 'uth', 'tcp', 'bac', 'ez', 'poker', 'rou', 'craps', 'crapless', 'dragon', 'fire', 'goal', 'peak', 'blow', 'djw', 'hcf', 'pgp', 'smt', 'plains', 'oil', 'bingo', 's0', 's1', 's2', 's3')},
+  **{f'bg-ball-{l.lower()}': ('bgpiece', 240, 240, f'ball:{l}', 90, 64, 0, False) for l in 'BINGO'}, 'bg-daub-blue': ('bgpiece', 420, 520, 'daub:#1f63d8', 90, 64, 0, False), 'bg-daub-red': ('bgpiece', 420, 520, 'daub:#d6283c', 90, 64, 0, False),
   # Powder Peak Tycoon (2.1)
   **{f'pk-b-{k}': ('pkb', 560, 524, k, 88, 22, 0, False) for k in ('L1', 'L2', 'L3', 'H1', 'H2', 'H3', 'C1', 'C2', 'C3')}, 'pk-cat': ('pkcat', 560, 460, 'cat', 90, 56, 0, False), 'pk-car': ('pkcat', 360, 480, 'car', 90, 48, 0, False), 'pk-coin': ('pkcat', 200, 200, 'coin', 90, 64, 0, False), 'pk-gold': ('pkcat', 400, 300, 'gold', 90, 48, 0, False),
   **{f'sl-peak-{k}': ('pksym', 420, 420, k, 88, 36, 0, False) for k in ('W', 'S', 'Ol', 'Oh', 'Oc', 'P1', 'P2', 'P3', 'P4', 'A', 'K', 'Q', 'J', 'T', 'N')}, **{f'pk-pad-{k}': ('pkpad', 400, 300, k, 88, 18, 0, False) for k in ('cash', 'lift', 'spring', 'chalet', 'fest', 'slide', 'peak', 'start')},
@@ -100,7 +101,7 @@ async def main(names):
                         url = await pg.evaluate('([s, w, h, a]) => renderScene(s, w, h, a)', [scene, w, h, f'{arg}@{f}/{frames}' if frames else arg])
                         ims.append(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))).convert('RGBA'))
                         await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)
-                    if not frames and name.startswith(('gp-', 'pk-', 'sl-', 'bb-', 'gs-', 'jd-', 'ff-', 'pl-', 'oi-', 'pfp-x', 'rkb-x', 'rkr-x')) and '--draft' not in sys.argv: ims = [strip(ims[0]) if name == 'jd-body' else clean(ims[0])]  # the path tracer's grain
+                    if not frames and name.startswith(('gp-', 'bg-', 'pk-', 'sl-', 'bb-', 'gs-', 'jd-', 'ff-', 'pl-', 'oi-', 'pfp-x', 'rkb-x', 'rkr-x')) and '--draft' not in sys.argv: ims = [strip(ims[0]) if name == 'jd-body' else clean(ims[0])]  # the path tracer's grain
                     if name.startswith(('sl-dragon-', 'sl-fire-', 'sl-pot-', 'sl-plains-', 'sl-oil-')) and '--draft' not in sys.argv: ims = [ims[0].resize((400, 400), Image.LANCZOS)]
                     if name.startswith('gp-') and '--draft' not in sys.argv: ims = [ims[0].resize((608, 560), Image.LANCZOS)]
                     sg = os.path.join(ROOT, 'art/ink/signs', name[3:] + '.webp')

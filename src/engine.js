@@ -2444,6 +2444,7 @@ const PROG = {
   base: 25, perDouble: 25, cap: 100, // XP = (base + perDouble × log2(1 + profit ÷ the stage's smallest bet, at most cap)) × the stage's multiplier
   achXp: 0,                          // achievements pay XP and cash when they're claimed: ACH_REWARD
   slotFactor: 2.7,                   // a slot spin is a tenth of a table bet, so its XP is lifted until a slot hour earns what a table hour does
+  bingoFactor: 6,                    // a bingo comes once or twice a session, so it pays what about six won hands would: a bingo hour earns what a table hour does
   // name, min/max bet, the money you need to sit down, what your XP is multiplied by (Danny, Dec 26: "they need to grow", x10 at Stage 10).
   // A stage decides nothing else: every reward goes by your level (rewardUnit), the credit line by your milestones.
   tiers: [

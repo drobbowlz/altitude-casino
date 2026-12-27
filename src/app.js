@@ -63,10 +63,10 @@ function addTestBtn() { if (!toolsOn || $('#testbtn')) return; const t = h('butt
 function toolsLink() {
   if (!(WEB && window.__PLAYTEST && /[#&]tools=/.test(location.hash))) return;
   const code = decodeURIComponent(location.hash.match(/[#&]tools=([^&]*)/)[1]); history.replaceState(null, '', location.pathname + location.search);
-  if (code === 'off') { raw.del('tools'); toolsOn = false; setTimeout(() => { const b = $('#testbtn'); if (b) b.remove(); }, 0); }
+  if (code === 'off') { raw.del('tools'); toolsOn = false; setTimeout(() => { const b = $('#testbtn'); if (b) b.remove(); showBingo(); renderLobbyIfOpen(); }, 0); }
   else if (crypto.subtle) crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)).then(d => {
     if ([...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('') !== TOOLS_HASH) return;
-    raw.set('tools', true); toolsOn = true; addTestBtn(); toast('Test tools are on in this browser.', true); });
+    raw.set('tools', true); toolsOn = true; addTestBtn(); showBingo(); renderLobbyIfOpen(); toast('Test tools are on in this browser.', true); });
 }
 toolsLink(); addEventListener('hashchange', toolsLink); // the link also works pasted into a tab that already has the casino open
 const settings = Object.assign({ sound: true, volume: 0.6, speed: 1, coach: false, count: false, fourColor: false }, raw.get('settings', {}));
@@ -851,12 +851,13 @@ function openTestTools() {
   openModal('Test tools', [{ name: 'Test build', html: () => `<p class="note">${TEST ? 'These only exist in the test build. Saves here are separate from your real game.' : 'Only browsers opened with your secret tools link see these. They change this save for real.'}</p>
     <h4>Level</h4><div class="row"><input id="tt-lv" type="number" min="1" max="100" value="${Prog.level()}" class="fld"><button class="btn-g" id="tt-set">Set level</button>${[5, 15, 35, 65, 100].map(l => `<button class="btn-o sm" data-lv="${l}">${l}</button>`).join('')}<button class="btn-o sm" id="tt-xp">+5,000 XP</button></div>
     ${E.PRESTIGE.open ? `<h4>Prestige</h4><div class="row"><input id="tt-pr" type="number" min="0" max="99" value="${Prog.pr()}" class="fld"><button class="btn-g" id="tt-prs">Set prestige</button><button class="btn-o sm" id="tt-prr">Go to level 100, ready to prestige</button></div>` : ''}
+    <h4>Summit Bingo</h4><div class="row"><button class="btn-g" id="tt-bingo">Open the bingo hall</button><span class="note">Its own tools are behind the Tools button inside the hall.</span></div>
     <h4>Money</h4><div class="row">${[10000, 1000000, 100000000].map(v => `<button class="btn-o sm" data-cash="${v}">+${money(v)} cash</button>`).join('')}</div><div class="row">${PROG.tiers.map(s => `<button class="btn-o sm" data-stg="${s.n - 1}">Stage ${s.n} money</button>`).join('')}</div>
     <h4>Altitude Card</h4><div class="row"><button class="btn-o sm" id="tt-wait">Skip the 5-minute wait</button><button class="btn-o sm" id="tt-late">Make open draws late</button><button class="btn-o sm" id="tt-clear">Clear the balance</button></div>
     <h4>Achievements</h4><div class="row"><button class="btn-o sm" id="tt-near">Bring every achievement one win from its next step</button><button class="btn-o sm" id="tt-achclear">Clear achievements</button></div>
     <h4>Friends</h4><div class="row"><button class="btn-o sm" id="tt-pal">Add a test friend (sends a request, sits at a private blackjack table, invites you)</button></div>
     <h4>This save</h4><div class="row"><button class="btn-o sm bad" id="tt-fresh">Run the fresh start again</button></div>`,
-    after: el => {
+    after: el => { el.querySelector('#tt-bingo').onclick = () => { closeModal(); playGame('bingo', { solo: true }); };
       const lvTo = l => { Prog.set(E.xpToReach(Math.max(1, Math.min(100, l)))); toast(`Now level ${Prog.level()}.`, true); closeModal(); renderLobby(); };
       el.querySelector('#tt-set').onclick = () => lvTo(+el.querySelector('#tt-lv').value || 1);
       el.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => lvTo(+b.dataset.lv));
@@ -1383,10 +1384,12 @@ function avatarHTML(av, cls = '', cos) { av = av || {}; const A = AVATARS[av.i |
   if (pf) return `<span class="av pfp ${cls}${bd}${/^x\d/.test(cos.p) ? ' rkp' : ''}"><img src="${pf}" alt="" draggable="false">${fr}</span>`; return `<span class="av ${cls}${bd}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg>${fr}</span>`; }
 const avatarOf = i => ({ i, c: (AVATARS[i] || AVATARS[0]).c });
 function escrow() { return store.get('escrow', null); }
-function setEscrow(amount, where) { store.set('escrow', amount > 0 ? { amount: m2(amount), where, at: Date.now() } : null); if (DESKTOP) pushSave(true); } // chips at a table are written to disk at once
+function setEscrow(amount, where, kind) { store.set('escrow', amount > 0 ? Object.assign({ amount: m2(amount), where, at: Date.now() }, kind ? { kind } : {}) : null); if (DESKTOP) pushSave(true); } // chips at a table are written to disk at once
 function creditWallet(n, msg) { if (n > 0) { wallet = m2(wallet + n); econ.bonusIn = m2((econ.bonusIn || 0) + n); save(); // bonusIn: every reward paid in cash (tests subtract it)
   const g = S.game; if (g && g.sess && g.shownCash != null && typeof g.renderCash === 'function') { g.sess.start = m2(g.sess.start + n); g.shownCash = m2(g.shownCash + n); g.renderCash(); } // a bonus during a slot session shows at once, and isn't slot profit
   if (msg) toast(msg, true); } }
+// Money left at a table that's gone. Bingo is played with cash, so unplayed paper comes back as cash; everything else as chips.
+function bringBack(es, msg) { if (es.kind !== 'bingo') return creditChips(es.amount, msg); wallet = m2(wallet + es.amount); save(); toast(`${money(es.amount)} for bingo paper you didn’t get to play is back in your cash.`, true); }
 function creditChips(n, msg) { if (n > 0) { addChips(chips, colorUp(n)); chips = cleanChips(chips); save(); if (msg) toast(msg, true); } }
 
 class LocalConn {
@@ -1493,7 +1496,8 @@ const Net = {
   },
   onLeft(m, conn) {
     if (this.dropping === this.whereOf(conn) && !(this.view && this.view.conn === conn)) { this.dropping = null; return; } // already paid back when you left on your own
-    creditChips(m.chips, m.chips > 0 ? `You colored up and carried ${money(m.chips)} in chips back to the lobby.` : ''); setEscrow(0);
+    if (m.cash != null) { if (m.cash > 0) { wallet = m2(wallet + m.cash); save(); toast(`${m.won > 0 ? `Your page was played out and won ${money(m.won)}. ` : ''}${m.refund > 0 ? `${money(m.refund)} for the pages you didn’t play is back in your cash.` : ''}`, true); } }
+    else creditChips(m.chips, m.chips > 0 ? `You colored up and carried ${money(m.chips)} in chips back to the lobby.` : ''); setEscrow(0);
     if (this.view && this.view.conn === conn) { this.view.destroy(); this.view = null; hideTable(); }
     if (conn.kind === 'solo') conn.close(); else conn.send({ t: 'list' });
     showLobby();
@@ -1502,6 +1506,7 @@ const Net = {
     if (this.view) this.view.destroy();
     $('#lobby').classList.add('hidden'); closeModal();
     if (snap.table.game === 'poker') { this.view = new PokerView(conn, snap); this.view.mount(); try { history.replaceState(null, '', '#poker'); } catch (e) { /* ignore */ } return; }
+    if (snap.table.game === 'bingo') { this.view = new HallView(conn, snap); this.view.mount(); try { history.replaceState(null, '', '#bingo'); } catch (e) { /* ignore */ } return; }
     const V = { bj: BJView, uth: UTHView, rou: RouView, bac: BacView, tcp: TCPView, craps: CrapsView, djw: DJView, hcf: HCFView, pgp: PGView, smt: SMView }[snap.table.game]; this.view = new V(conn, snap);
     if (pd) this.view.rack = addChips(Object.assign({}, pd.set), tableMix(pd.cash, snap.table.rules.min));
     this.view.mount();
@@ -4906,7 +4911,7 @@ function wireSteppers(el, id, have, pick, onChange) {
 
 /* ---------- choosing a table, then what to bring ---------- */
 const needFor = (game, min) => min * (game === 'djw' ? 4 : game === 'uth' || game === 'tcp' || game === 'hcf' ? 2 : 1); // Hold'em needs an Ante and a Blind; Three Card Poker an Ante and the Play
-const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card Poker', djw: 'Deuces & Joker Wild', hcf: 'High Card Flush', pgp: 'Pai Gow Poker', smt: 'Summit Stud', craps: 'Craps', poker: 'Texas Hold’em Poker' }, GSHORT = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: '3 Card Poker', djw: 'Joker Wild', hcf: 'Card Flush', pgp: 'Pai Gow', smt: 'Summit Stud', craps: 'Craps', poker: 'Poker' };
+const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: 'Three Card Poker', djw: 'Deuces & Joker Wild', hcf: 'High Card Flush', pgp: 'Pai Gow Poker', smt: 'Summit Stud', craps: 'Craps', poker: 'Texas Hold’em Poker', bingo: 'Summit Bingo' }, GSHORT = { bj: 'Blackjack', uth: 'Hold’em', rou: 'Roulette', bac: 'Baccarat', tcp: '3 Card Poker', djw: 'Joker Wild', hcf: 'Card Flush', pgp: 'Pai Gow', smt: 'Summit Stud', craps: 'Craps', poker: 'Poker', bingo: 'Bingo' };
 function seg(id, opts, val) { return `<div class="seg" data-seg="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(v) === String(val) ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
 function wireSeg(el, onPick) { el.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => { g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); Snd.chip(1); onPick(g.dataset.seg, b.dataset.v); })); }
 
@@ -4983,7 +4988,7 @@ function useSave(id, quiet) {
   if (SLOT) save();
   SLOT = id; saves.active = id; raw.set('saves', saves); loadSlot();
   if (Net.conn) { Net.conn.close(); Net.conn = null; Net.status = 'offline'; Net.list = []; }
-  const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); }
+  const es = escrow(); if (es && es.where === 'solo') { bringBack(es); setEscrow(0); }
   closeModal(true); showLobby();
   if (!quiet) toast(`Playing as ${curSave().name}.`, true);
 }
@@ -5684,6 +5689,7 @@ class SlotView {
 /*HCF*/
 /*PAIGOW*/
 /*SMTSTUD*/
+/*HALL*/
 /*PRESTIGE*/
 /*DRAGON*/
 /*FESTIVAL*/
@@ -6216,6 +6222,7 @@ const ALL_GAMES = [
   { id: 'bac', k: 'bac', v: 'pb', cat: 'cards', name: 'Baccarat', line: 'Player, Banker, Dragon Bonus', art: 'bac', col: '#b01834' },
   { id: 'bac:ez', k: 'bac', v: 'ez', cat: 'cards', name: 'EZ Baccarat', line: 'No commission, Dragon 7, Panda 8', art: 'ez', col: '#0d8060' },
   { id: 'rou', k: 'rou', v: '', cat: 'table', name: 'Roulette', line: '', art: 'rou', col: '#0f7a4a' },
+  { id: 'bingo', k: 'bingo', v: '', cat: 'cards', name: 'Summit Bingo', line: 'Real paper, and you daub it yourself', art: 'bingo', col: '#1c4fb8' },
   { id: 'craps', k: 'craps', v: 'std', cat: 'table', name: 'Craps', line: 'Free odds and the Fire Bet', art: 'craps', col: '#b01834' },
   { id: 'craps:crapless', k: 'craps', v: 'crapless', cat: 'table', name: 'Crapless Craps', line: 'Can’t lose on the first roll', art: 'crapless', col: '#2a50a8' },
   { id: 'slot:dragon', k: 'slot', v: 'dragon', cat: 'machines', name: 'Jade Dragon Link', line: 'Hold & Spin, dragon free games', art: 'dragon', col: '#0d8a5c' },
@@ -6226,12 +6233,15 @@ const ALL_GAMES = [
   { id: 'slot:oil', k: 'slot', v: 'oil', cat: 'machines', name: 'Black Gold Gusher', line: 'Drill the field, every well pays', art: 'oil', col: '#1f7a86' },
   { id: 'slot:peak', k: 'slot', v: 'peak', cat: 'machines', name: 'Powder Peak Tycoon', line: 'Build a resort, then climb the mountain', art: 'peak', col: '#1a6fc4' },
 ];
-const OPEN = g => !E.PROG.closed.includes(g), GAMES_INFO = ALL_GAMES.filter(g => OPEN(g.k)); // games taken off the floor stay in ALL_GAMES
+const OPEN = g => !E.PROG.closed.includes(g), GAMES_INFO = ALL_GAMES.filter(g => OPEN(g.k) && g.k !== 'bingo'); // games taken off the floor stay in ALL_GAMES
 if (!OPEN('craps')) { GAMES_INFO.find(g => g.k === 'rou').cat = 'cards'; CATS.splice(CATS.findIndex(c => c.k === 'table'), 1); CATS.find(c => c.k === 'cards').name = 'Tables'; } // roulette alone doesn't fill a page
+// Summit Bingo is being tested (Danny, Dec 27): its tile shows only in browsers with the Test tools on. Take the condition out to open it to everyone.
+function showBingo() { const i = GAMES_INFO.findIndex(g => g.k === 'bingo'), G = ALL_GAMES.find(g => g.k === 'bingo'); if (toolsOn && i < 0) GAMES_INFO.splice(GAMES_INFO.findIndex(g => g.k === 'rou') + 1, 0, G); else if (!toolsOn && i >= 0) GAMES_INFO.splice(i, 1); }
+showBingo();
 const gameOf = id => GAMES_INFO.find(g => g.id === id), pieceOf = (k, v) => ALL_GAMES.find(g => g.k === k && g.v === v) || ALL_GAMES.find(g => g.k === k) || GAMES_INFO[0], gameLine = g => g.k === 'rou' ? `Hot number ${R_.label(Promos.hotNumber())}` : g.line;
 // How to play, for exactly this game
 const HOW = g => ({ bj: () => bjOddsTabs(rulesFor(g, Stage.sel())), uth: () => uthOddsTabs(rulesFor(g, Stage.sel())), rou: () => rouOddsTabs(Object.assign({}, E.ROU.DEFAULT, rulesFor(g, Stage.sel()))), bac: () => bacOddsTabs(Object.assign({}, E.BAC_DEFAULT, { variant: g.v })), tcp: () => tcpOddsTabs(Object.assign({}, E.TCP_DEFAULT, rulesFor(g, Stage.sel()))), djw: () => djwOddsTabs(rulesFor(g, Stage.sel())), hcf: () => hcfOddsTabs(), pgp: () => pgOddsTabs(), smt: () => smOddsTabs(),
-  craps: () => crapsOddsTabs(Object.assign({}, E.CRAPS_DEFAULT, presetRules('craps', 0, g.v))), slot: () => slotRulesTabs(g.v, PROG.slotBands[Stage.sel()][0]), poker: () => pokerRulesTabs(Object.assign({}, Poker.PK_TIERS[Stage.sel()], { tierName: Poker.PK_TIERS[Stage.sel()].name })) })[g.k]();
+  craps: () => crapsOddsTabs(Object.assign({}, E.CRAPS_DEFAULT, presetRules('craps', 0, g.v))), slot: () => slotRulesTabs(g.v, PROG.slotBands[Stage.sel()][0]), bingo: () => bingoRulesTabs(), poker: () => pokerRulesTabs(Object.assign({}, Poker.PK_TIERS[Stage.sel()], { tierName: Poker.PK_TIERS[Stage.sel()].name })) })[g.k]();
 const openHow = g => openModal(`${g.name}: how to play`, HOW(g).concat(hasHouse(g) ? [houseTab(g)] : []));
 // The top of a stakes screen: the game's own piece, its name and one line
 const setHero = g => `<div class="st-hero" style="--gc:${g.col}"><img src="${ART['gp-' + g.art]}" alt="" draggable="false"><div><h2>${g.name}</h2><p>${gameLine(g)}</p><button type="button" class="linkbtn" id="st-how">Rules and odds</button></div></div>`;
@@ -6678,7 +6688,7 @@ addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNo
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
 window.__casino = { sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openPrestige: t => openPrestige(t), prestigeShow: r => prestigeShow(r), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openUnlocks(), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
-{ const es = escrow(); if (es && es.where === 'solo') { creditChips(es.amount); setEscrow(0); } }
+{ const es = escrow(); if (es && es.where === 'solo') { bringBack(es); setEscrow(0); } }
 const floor = { '#slots': 'slot:dragon', '#poker': 'poker' }[location.hash]; if (floor && SLOT) settings.cat = pieceOf(...floor.split(':')).cat; // the launcher's shortcuts to a page of the Play screen
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash && OPEN(g)) || null;
 if ((start || floor) && SLOT) MENU = 'play'; applyAccess(); showLobby(); if (start && SLOT) playGame(pieceOf(start, start === 'bj' ? 'std' : '').id, { solo: true });

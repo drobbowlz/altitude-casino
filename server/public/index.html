@@ -2616,6 +2616,8 @@ html:not(.touch) .ps-rw:not(.on) .ps-stg:hover .ps-sign::after{box-shadow:inset 
 /* where the top bar is full (slots held upright, poker on phones) the XP bar is a line along its bottom edge */
 .slotroom:not(.cabl):not(.wide) .xppill,.cmp .pkbar .xppill{position:static;padding:2px;margin:0 2px;flex:none}.slotroom:not(.cabl):not(.wide) .xpt,.cmp .pkbar .xpt{position:absolute;left:10px;right:10px;bottom:-4px;z-index:3}.slotroom:not(.cabl):not(.wide) .xpt small,.cmp .pkbar .xpt small{display:none}.slotroom:not(.cabl):not(.wide) .xppill .xpb,.cmp .pkbar .xppill .xpb{width:100%;height:5px}
 @media (max-width:380px){.slotroom:not(.wide) .sbar{gap:4px;padding:0 6px}}
+/* Change chips: every swap has a Max beside it (Danny, Dec 26) */
+.exp{display:inline-flex}.exp .btn-o:first-child{border-radius:999px 0 0 999px}.exp .exm{border-radius:0 999px 999px 0;margin-left:-1px;padding-left:11px;padding-right:13px;color:#ffe08a;font-weight:700}
 
 </style>
 </head>
@@ -12333,13 +12335,13 @@ function openExchange(view) {
     el.innerHTML = `<p class="note">Slide chips to the dealer and get the same amount back in other chips. You have ${money(chipsTotal(r))} in chips.</p>
       <div class="exrows">${ds.map(d => { const n = r[d], b = BREAK[d], u = UPTO[d];
         return `<div class="exr">${stackHTML(d, n, 5)}<div class="exn"><b>${chipName(d)}</b><span>× ${n}</span></div>
-          <div class="exb">${b ? `<button class="btn-o sm" data-brk="${d}" title="Break one ${chipName(d)} chip">1 × ${chipName(d)} → ${b[1]} × ${chipName(b[0])}</button>` : ''}
-          ${u && n >= u[1] ? `<button class="btn-o sm" data-up="${d}" title="Color up">${u[1]} × ${chipName(d)} → 1 × ${chipName(u[0])}</button>` : ''}</div></div>`; }).join('')}</div>
+          <div class="exb">${b ? `<span class="exp"><button class="btn-o sm" data-brk="${d}" title="Break one ${chipName(d)} chip">1 × ${chipName(d)} → ${b[1]} × ${chipName(b[0])}</button><button class="btn-o sm exm" data-brk="${d}" data-max title="Break all of them: ${n} × ${chipName(d)} → ${n * b[1]} × ${chipName(b[0])}" aria-label="Break all ${n} ${chipName(d)} chips">Max</button></span>` : ''}
+          ${u && n >= u[1] ? `<span class="exp"><button class="btn-o sm" data-up="${d}" title="Color up">${u[1]} × ${chipName(d)} → 1 × ${chipName(u[0])}</button><button class="btn-o sm exm" data-up="${d}" data-max title="Color up as many as you can: ${Math.floor(n / u[1]) * u[1]} × ${chipName(d)} → ${Math.floor(n / u[1])} × ${chipName(u[0])}" aria-label="Color up as many ${chipName(d)} chips as you can">Max</button></span>` : ''}</div></div>`; }).join('')}</div>
       <div class="row"><button class="btn-o" id="ex-up">Color up everything</button><button class="btn-o" id="ex-mix">Smaller chips for betting</button></div>`;
     const done = msg => { r_clean(); view.renderRack(); Snd.chip(3); if (msg) toast(msg, true); draw(el); };
     const r_clean = () => { for (const d in r) if (!r[d]) delete r[d]; };
-    el.querySelectorAll('[data-brk]').forEach(b => b.onclick = () => { const d = +b.dataset.brk, [sm, k] = BREAK[d]; r[d]--; r[sm] = (r[sm] || 0) + k; done(); });
-    el.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const d = +b.dataset.up, [big, k] = UPTO[d]; r[d] -= k; r[big] = (r[big] || 0) + 1; done(); });
+    el.querySelectorAll('[data-brk]').forEach(b => b.onclick = () => { const d = +b.dataset.brk, [sm, k] = BREAK[d], q = 'max' in b.dataset ? r[d] : 1; r[d] -= q; r[sm] = (r[sm] || 0) + k * q; done(q > 1 ? `${q} × ${chipName(d)} became ${k * q} × ${chipName(sm)}.` : ''); });
+    el.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const d = +b.dataset.up, [big, k] = UPTO[d], q = 'max' in b.dataset ? Math.floor(r[d] / k) : 1; r[d] -= k * q; r[big] = (r[big] || 0) + q; done(q > 1 ? `${k * q} × ${chipName(d)} became ${q} × ${chipName(big)}.` : ''); });
     el.querySelector('#ex-up').onclick = () => { const t = chipsTotal(r); for (const d in r) delete r[d]; addChips(r, colorUp(t)); done('Colored up.'); };
     el.querySelector('#ex-mix').onclick = () => { const t = chipsTotal(r); for (const d in r) delete r[d]; addChips(r, tableMix(t, view.r.min)); done('The dealer breaks you down into betting chips.'); };
   };

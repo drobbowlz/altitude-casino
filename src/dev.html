@@ -52,8 +52,6 @@ input.n{width:110px}
     <h1>ALTITUDE · DEV</h1><span><i class="dot" id="dot"></i><span id="stat">Connecting…</span></span>
     <div class="kv"><span>Players online</span><b id="hplayers">0</b></div>
     <div class="kv"><span>Tables</span><b id="htables">0</b></div>
-    <div class="kv"><span>Altitude Jackpot</span><b id="hjp">–</b></div>
-    <div class="row"><input class="n" id="jpv" placeholder="New amount"><button id="jpset">Set jackpot</button></div>
     <div class="row"><input class="n" id="hotv" placeholder="0-37 (00 = 37)" style="width:120px"><button id="hotset">Hot number</button><button id="hotclr">Daily</button></div>
     <span class="sp"></span>
     <div class="row"><input id="bcast" placeholder="Message to everyone" style="width:240px"><button id="bsend">Send</button></div>
@@ -103,7 +101,6 @@ function send(op, extra) { if (st.ws && st.ws.readyState === 1) st.ws.send(JSON.
 function send0(op) { if (st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify({ t: 'adm', op })); }
 function poll() { clearInterval(st.pt); send0('state'); st.pt = setInterval(() => { if (!document.hidden) send0('state'); }, 1500); }
 // ---------- header ----------
-$('#jpset').onclick = () => { const v = parseFloat($('#jpv').value.replace(/[$,]/g, '')); if (!(v >= 0)) return toast('Type an amount.'); send('jackpot', { value: v }); $('#jpv').value = ''; };
 $('#hotset').onclick = () => { const v = $('#hotv').value.trim(), n = v === '00' ? 37 : parseInt(v, 10); if (!(n >= 0 && n <= 37)) return toast('0 to 36, or 00.'); send('hot', { value: n }); };
 $('#hotclr').onclick = () => send('hot', { value: '' });
 $('#bsend').onclick = () => { const t = $('#bcast').value.trim(); if (t) { send('notice', { text: t }); $('#bcast').value = ''; } };
@@ -116,7 +113,7 @@ function allTables() { const S = st.state; return S ? S.tables.concat(S.solo) : 
 function tKey(t) { return (t.solo ? 'solo:' + t.owner : 'online:') + t.id; }
 function render(force) {
   const S = st.state; if (!S) return;
-  $('#hplayers').textContent = S.players.length; $('#htables').textContent = S.tables.length + S.solo.length; $('#hjp').textContent = money(S.jp.meter);
+  $('#hplayers').textContent = S.players.length; $('#htables').textContent = S.tables.length + S.solo.length;
   if (S.hot) $('#hotv').placeholder = 'Now ' + (S.hot.n === 37 ? '00' : S.hot.n);
   const T = allTables();
   $('#tlist').innerHTML = st.view !== 'tables' ? `<p class="mute">${st.view === 'players' ? 'Everyone connected, with the money in their own game.' : 'Every hand at every table, newest first.'}</p>`
@@ -158,7 +155,7 @@ function handsHTML(T) {
 }
 function playersHTML(S) {
   return `<div class="card"><h2 style="margin-top:0">Players connected</h2><table><tr><th>Player</th><th>Where</th><th>Cash</th><th>Chips</th><th>Bank debt</th><th>Savings</th><th>Change their money</th><th></th></tr>
-    ${S.players.map(p => `<tr><td><b>${esc(p.name)}</b><br><small class="mute">${esc(p.save ? 'save “' + p.save + '”' : '')}${p.jpBet ? ' · Jackpot bet on' : ''}</small></td>
+    ${S.players.map(p => `<tr><td><b>${esc(p.name)}</b><br><small class="mute">${esc(p.save ? 'save “' + p.save + '”' : '')}</small></td>
       <td>${p.tableName ? esc(p.tableName) : p.soloTable ? 'solo ' + (GAME[p.game] || '') : p.game ? GAME[p.game] : 'lobby'}</td>
       <td>${p.at ? money(p.cash) : '<span class="mute">–</span>'}</td><td>${p.at ? money(p.chips) : '–'}</td><td>${p.at ? money(p.debt) : '–'}</td><td>${p.at ? money(p.savings) : '–'}</td>
       <td><div class="row"><input class="n" data-amt="${p.pid}" placeholder="Amount"><select data-what="${p.pid}"><option value="cash">Cash</option><option value="debt">Bank debt</option><option value="savings">Savings</option></select><button data-padd="${p.pid}">Add</button><button data-pset="${p.pid}">Set</button></div></td>

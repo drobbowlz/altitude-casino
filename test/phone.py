@@ -1,5 +1,5 @@
 """The phone and browser version, served by the casino server (server/public): loads on a phone-sized screen, connects
-to its own server, shows the shared jackpot, keeps saves when the tab is closed, and offers a refresh when the server
+to its own server, keeps saves when the tab is closed, and offers a refresh when the server
 has a newer version.   python3 test/phone.py   (starts its own server on port 8812)"""
 import asyncio, json, pathlib, subprocess, sys, time
 from playwright.async_api import async_playwright
@@ -22,13 +22,8 @@ async def main(shots):
             ok(await pg.evaluate("!!window.__WEB && !window.__DESKTOP"), 'the server hands out the phone version')
             st = await pg.evaluate("window.__casino.Net.status"); ok(st == 'online', f'it connects to its own server by itself ({st})')
             ok(await pg.evaluate("window.__casino.Net.server()") == f'ws://localhost:{PORT}/ws', 'the game server address is the page’s own')
-            # the shared jackpot: another player adds to it, this page sees it
-            j0 = await pg.evaluate("window.__casino.money().jackpot"); ok(j0 >= 2500000, f'the shared jackpot is on the page ({j0})')
-            ws = f"""new Promise(r => {{ const w = new WebSocket('ws://localhost:{PORT}/ws'); w.onopen = () => {{ w.send(JSON.stringify({{ t: 'hello', v: 4, pid: 'otherplayer01', secret: 'x'.repeat(20), name: 'Other' }})); setTimeout(() => {{ w.send(JSON.stringify({{ t: 'jp', add: 1234 }})); setTimeout(() => r(1), 300); }}, 300); }}; }})"""
-            await pg.evaluate(ws); await pg.wait_for_timeout(3200)
-            j1 = await pg.evaluate("window.__casino.money().jackpot"); ok(abs(j1 - j0 - 1234) < 0.01, f'another player’s bets grow the jackpot on this page ({j0} -> {j1})')
             # play a solo hand, then close the tab: the money stays
-            await pg.evaluate("window.__casino.Promos.feed(0)")
+            await pg.evaluate("window.__casino.save()")
             m0 = await pg.evaluate("window.__casino.money()")
             if shots: await pg.screenshot(path='/tmp/ph-lobby.png')
             await pg.evaluate("__casino.sit('bj')")

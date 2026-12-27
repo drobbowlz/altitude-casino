@@ -2858,8 +2858,9 @@ const loginReward = (streak, stage) => tidy(stageAt(stage).u * 1.5 * LOGIN_DAYS[
 // Milestone levels: a celebration, a cash prize (in the stage's reward unit) and the rewards that open there.
 const MILESTONES = { 5: 5, 10: 8, 15: 11, 25: 16, 35: 22, 50: 32, 65: 42, 75: 52, 90: 65, 100: 110 }; // paid on top of the level's own cash
 const milestoneCash = (lvl, stage, slot) => MILESTONES[lvl] ? tidy(cashAt(stage, slot) * MILESTONES[lvl]) : 0; // paid once on every climb
-// Every level pays too (Dec 25), more the higher you are: at Stage 1 $300 for level 20 and $960 for level 75 (Dec 26, it was $110 and $240).
-const levelCash = (lvl, stage, slot) => { const v = cashAt(stage, slot) * (1 + Math.min(LEVEL_MAX, lvl) / 5), s = v < 1000 ? 5 : v < 10000 ? 50 : v < 100000 ? 500 : v < 1e6 ? 5000 : v < 1e7 ? 50000 : 500000; return Math.round(v / s) * s; };
+// Every level pays too (Dec 25), a little more the higher you are: at Stage 1 $300 for level 20 and $365 for level 75. The amount follows the stage, not the level: with
+// a steeper curve (Dec 26, $960 at level 75) one player in four reached Stage 10 on the first climb and prestige perks had nothing left to do.
+const levelCash = (lvl, stage, slot) => { const v = cashAt(stage, slot) * (4.6 + Math.min(LEVEL_MAX, lvl) / 50), s = v < 1000 ? 5 : v < 10000 ? 50 : v < 100000 ? 500 : v < 1e6 ? 5000 : v < 1e7 ? 50000 : 500000; return Math.round(v / s) * s; };
 // ---- Challenges: three daily and three weekly, picked for each player from the games they have unlocked.
 // The higher your level, the bigger the targets. The cash is paid by the stage you're playing when you finish one. Progress comes from the same facts as achievements.
 const CH_T = [

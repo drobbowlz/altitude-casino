@@ -42,11 +42,11 @@ const before = t.players.get('playermaya0001').chips;
 A('table', { table: t.id, cmd: { op: 'chips', pid: 'playermaya0001', value: 500 } }); ok(t.players.get('playermaya0001').chips === before + 500, 'add $500 to a player at a table');
 A('table', { table: t.id, cmd: { op: 'chips', pid: 'playermaya0001', value: 1234, set: true } }); ok(t.players.get('playermaya0001').chips === 1234, 'set a player’s table chips to $1,234');
 ok(inbox.playermaya0001.some(m => m.t === 'ev' && m.evs.some(e => e.t === 'player' && e.p.chips === 1234)), 'the player’s game is told their new chip count');
-// relays to a player's own game: cash, messages, hot number, jackpot
+// relays to a player's own game: cash, messages, hot number
 A('cash', { pid: 'playerdanny001', value: 250 }); ok(last('playerdanny001', 'admin').op === 'cash' && last('playerdanny001', 'admin').value === 250, 'cash changes go to the player’s own game');
 A('notice', { text: 'Drinks are on the house' }); ok(last('playermaya0001', 'notice').text === 'Drinks are on the house' && last('playerdanny001', 'notice'), 'a message reaches every player');
 A('hot', { value: 7 }); ok(last('playermaya0001', 'hot').hot.n === 7, 'the hot number can be set for everyone');
-A('jackpot', { value: 3000000 }); ok(L.jp.meter === 3000000 && last('playermaya0001', 'jp').meter === 3000000, 'the jackpot can be set');
+{ const n = inbox.playermaya0001.length; L.handle('playermaya0001', { t: 'jp', add: 5, known: { meter: 2500000, n: 0 } }); ok(!/Unknown/.test(JSON.stringify(inbox.playermaya0001.slice(n))), 'a game from before 2.0.1 may still report the Altitude Jackpot without an error'); }
 // a solo table, reported by the player's game, and commands relayed back
 L.handle('playermaya0001', { t: 'rep', cash: 4000, chips: 300, debt: 100, save: 'Main', solo: { id: 'solo1', game: 'bj', players: [], log: [] } });
 st = A('state').state; ok(st.solo.length === 1 && st.solo[0].ownerName === 'Maya' && st.players.find(p => p.name === 'Maya').cash === 4000, 'solo tables and players’ cash show up from their reports');

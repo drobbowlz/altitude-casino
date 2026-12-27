@@ -167,7 +167,7 @@ h3{font:700 17px Barlow,sans-serif;margin:30px 0 12px}
       </div>
       <div class="cols">
         <div class="card"><h4 id="wnh">What’s new</h4><div class="sub" id="wns"></div><div class="notes" id="wnt"></div><div class="chips"><span class="chip">Ten stages</span><span class="chip">Seven slot machines</span><span class="chip">Five kinds of blackjack</span><span class="chip">Poker</span><span class="chip">Card tables</span><span class="chip">Levels and unlocks</span><span class="chip">Friends</span><span class="chip">Online tables</span></div></div>
-        <div class="card"><h4>Your career</h4><div class="sub" id="cs">Your active save</div><div class="kv" id="career"></div><div class="jp"><span>ALTITUDE JACKPOT</span><b id="jp">$2,500,000</b></div></div>
+        <div class="card"><h4>Your career</h4><div class="sub" id="cs">Your active save</div><div class="kv" id="career"></div></div>
       </div>
       <h3>On the floor</h3>
       <div class="tiles">
@@ -296,7 +296,6 @@ async function loadProfile() {
     net = ['bj', 'uth', 'rou', 'bac', 'tcp', 'craps', 'djw', 'hcf', 'pgp', 'smt', 'poker'].reduce((t, k) => t + ((st[k] || {}).net || 0), 0) + ((st.slots || {}).won || 0) - ((st.slots || {}).wagered || 0);
   if (meta) { $('#mename').textContent = meta.name; $('#mesub').textContent = `${saves.list.length} save${saves.list.length > 1 ? 's' : ''}`; $('#meav').textContent = meta.name.trim().slice(0, 1).toUpperCase(); $('#cs').textContent = `Playing as ${meta.name}`; }
   $('#career').innerHTML = `<div><b>${money(wallet)}</b><span>Cash</span></div><div><b>${money(chips)}</b><span>Chips</span></div><div><b>${hands.toLocaleString()}</b><span>Hands and spins</span></div><div><b class="${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}">${net < 0 ? '−' : net > 0 ? '+' : ''}${money(Math.abs(net))}</b><span>All-time result</span></div>`;
-  $('#jp').textContent = money(Math.floor((sv.jpm || {}).meter || 2500000));
 }
 /* ---------- actions ---------- */
 function launch(where) {

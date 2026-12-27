@@ -66,9 +66,6 @@ async def main(shots):
             # message to everyone
             await dv.fill('#bcast', 'Free drinks at the bar'); await dv.click('#bsend'); await dv.wait_for_timeout(700)
             ok(await pl.locator('.promo:has-text("Free drinks at the bar")').count() == 1, 'a message pops up in the player’s game')
-            # jackpot
-            await dv.fill('#jpv', '3,000,000'); await dv.click('#jpset'); await dv.wait_for_timeout(2500)
-            ok(await pl.evaluate("window.__casino.money().jackpot") == 3000000, 'setting the jackpot reaches every player')
             await dv.click('.tab button[data-v="hands"]'); await dv.wait_for_timeout(500); ok('Dealer' in await dv.inner_text('main'), 'All hands lists hands from every table')
             ok(not errs, 'page errors: ' + ('none' if not errs else '; '.join(errs[:3])))
             await b.close()

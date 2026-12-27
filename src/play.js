@@ -81,12 +81,12 @@ function railHTML() {
     return `<div class="ps-rw${i === sel ? ' on' : ''}${far ? ' far' : ''}" style="--tr:${T.trim}"><span class="ps-ln u${i === 9 ? ' x' : i < hi ? ' lit' : ''}"></span><span class="ps-ln d${i === 0 ? ' x' : far ? '' : ' lit'}"></span>
       <button class="ps-stg" data-stage="${i}" aria-pressed="${i === sel}" aria-label="Stage ${S.n}, ${S.name}, bets ${stageBets(i)}${far ? `, needs ${big$(S.need)}` : ''}">${stageCoin(S.look)}
         <span class="ps-sign"><img src="${ART['felt-' + S.look]}" alt="" draggable="false"><span class="sa"><b>Stage ${S.n}</b><small>${S.name}</small></span><span class="sr"><b>${stageBets(i)}</b><small>${n ? `${n} open` : far ? `Needs ${big$(S.need)}` : ''}</small></span>
-          <span class="in"><b>Stage ${S.n}<i>${S.name}</i></b><span class="ps-kv"><span>Tables</span><em>${stageBets(i)}</em></span><span class="ps-kv"><span>Slots</span><em>${stageBets(i, 'slot')}</em></span>
+          <span class="in"><b>Stage ${S.n}<i>${S.name}</i></b><span class="ps-kv"><span>Tables</span><em>${stageBets(i)}</em></span><span class="ps-kv"><span>Slots</span><em>${stageBets(i, 'slot')}</em></span><span class="ps-kv xp"><span>XP you earn</span><em>×${S.mult}</em></span>
             <span class="ps-kv">${!S.need ? '<span>Open to everyone</span>' : far ? `<span>Needs ${big$(S.need)}</span><em>You have ${have$(w)}</em>` : `<span>To sit down</span><em>${big$(S.need)}</em>`}</span>${far ? `<span class="ps-meter"><i style="width:${Math.max(2, Math.min(100, Math.floor(w / S.need * 100)))}%"></i></span>` : ''}</span></span>
         <small class="mn">${big$(S.min)}${n ? '<u></u>' : ''}</small></button></div>`; }).reverse().join('');
 }
 function headHTML() { const i = Stage.sel(), S = E.stageAt(i), k = settings.cat === 'machines' && settings.mode !== 'join' ? 'slot' : '';
-  return `<img src="${ART['felt-' + S.look]}" alt="" draggable="false"><div><b>Stage ${S.n}</b><small>${S.name}</small></div><div class="sx"><small class="bt">${k ? 'Spins' : 'Bets'} ${stageBets(i, k)}</small><small>${!S.need ? 'Open to everyone' : Stage.can(i) ? `${big$(S.need)} to sit down` : `Needs ${big$(S.need)}`}</small></div>`; }
+  return `<img src="${ART['felt-' + S.look]}" alt="" draggable="false"><div><b>Stage ${S.n}</b><small>${S.name}</small></div><div class="sx"><small class="bt">${k ? 'Spins' : 'Bets'} ${stageBets(i, k)}</small><small class="xm">XP ×${S.mult}</small><small>${!S.need ? 'Open to everyone' : Stage.can(i) ? `${big$(S.need)} to sit down` : `Needs ${big$(S.need)}`}</small></div>`; }
 function needHTML() { // you can look at every stage; the ones you can't afford yet say what they need
   const i = Stage.sel(), S = E.stageAt(i), w = Stage.worth(), hi = Stage.high(), v = econ.savings || 0; if (Stage.can(i)) return '';
   const left = S.need - w, up = left >= 1e6 ? '$' + Math.ceil(left / 1e4) / 100 + 'M' : left >= 1e4 ? '$' + Math.ceil(left / 100) / 10 + 'K' : money(Math.ceil(left));

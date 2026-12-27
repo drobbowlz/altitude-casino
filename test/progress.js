@@ -9,11 +9,12 @@ const PROG = E.PROG;
 
 // ---- formula and curve ----
 ok(E.xpFor(0, 0) === 0 && E.xpFor(-50, 3) === 0, 'no XP for a loss or a push');
-ok(E.xpFor(5, 0) === 50 && E.xpFor(35, 0) === 100 && E.xpFor(5000, 4) === 60, 'a win of one table minimum earns 50 XP at Stage 1, 60 at Stage 5; every doubling adds 25');
+ok(E.xpFor(5, 0) === 50 && E.xpFor(35, 0) === 100 && E.xpFor(5000, 4) === 150, 'a win of one table minimum earns 50 XP at Stage 1, 150 at Stage 5; every doubling adds 25');
+ok(PROG.tiers.map(t => t.mult).join() === '1,1.5,2,2.5,3,4,5,6.5,8,10' && PROG.tiers.every((t, i) => Math.abs(E.xpFor(t.min * 3, i) - 75 * t.mult) <= .5), 'the same win in smallest bets is worth ×1 at Stage 1, growing at every stage to ×10 at Stage 10');
 ok(E.xpFor(500, 0) === E.xpFor(1e9, 0), 'XP stops growing at 100 times the minimum');
-ok(E.LEVEL_COST.length === 99 && E.xpToReach(100) === 270780 && E.xpToReach(75) === 131680, 'the level curve is the one the plan was simulated with');
+ok(E.LEVEL_COST.length === 99 && E.xpToReach(100) === 970940 && E.xpToReach(75) === 366940, 'the level curve is the one the plan was simulated with');
 ok(E.LEVEL_COST.every((x, i) => !i || x >= E.LEVEL_COST[i - 1]), 'no level costs less than the one before');
-ok(E.levelInfo(0).level === 1 && E.levelInfo(229).level === 1 && E.levelInfo(230).level === 2 && E.levelInfo(E.xpToReach(100)).level === 100 && E.levelInfo(1e12).level === 100, 'levels from lifetime XP, capped at 100');
+ok(E.levelInfo(0).level === 1 && E.levelInfo(359).level === 1 && E.levelInfo(360).level === 2 && E.levelInfo(E.xpToReach(100)).level === 100 && E.levelInfo(1e12).level === 100, 'levels from lifetime XP, capped at 100');
 
 // ---- unlocks ----
 ok(!E.lockOf(1, 'bj', 'std') && E.lockOf(1, 'bj', 'free').level === 9 && E.lockOf(5, 'uth', '').level === 6 && !E.lockOf(6, 'uth', ''), 'games open at their levels');
@@ -55,6 +56,7 @@ ok(H.LIMITS.bj.length === 10 && H.LIMITS.uth[0][0] === 5 && H.LIMITS.tcp[0][1] =
   hi('oldplayer1', { lvl: 3, open: ['rou', 'nonsense', 'tier:3'] }); go('oldplayer1', { t: 'create', game: 'rou', limitIdx: 0, rules: {}, buyIn: 100 }); ok(at('oldplayer1', 0), 'a game a player already had open before the ten stages stays open');
   for (const t of L.tables.values()) t.clearTimer(); }
 { const o = E.fromOldXp(6992); ok(o.level === 15 && E.levelInfo(o.xp).level === 15 && o.open.includes('bj:match') === !(E.PROG.games['bj:match'] <= 15), 'an older save keeps its level'); }
+{ let bad = 0; const C = []; for (let x = 0; x <= 280000; x += 137) { const y = E.fromXp1(x); C.push(y); if (y < C[C.length - 2]) bad++; } ok(!bad && E.fromXp1(0) === 0 && E.levelInfo(E.fromXp1(5000)).level === 14 && E.levelInfo(E.fromXp1(40000)).level === 45 && E.levelInfo(E.fromXp1(270780)).level === 100, 'a save from 2.0.0 keeps its level under the new costs'); }
 
 // ---- the referee's XP awards: profit only, once per round ----
 function solo(game, rules, limitIdx = 0) {

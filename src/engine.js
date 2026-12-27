@@ -2433,29 +2433,32 @@ function slotLineRtp(M, strips, mults) {
 const NO_MAX = 1e12; // a "no max" table: the only limit is the chips you have
 function sideRef(r) { return r.max >= NO_MAX ? r.min * 10 : r.max; } // side bets on a no-limit table cap as if its max were 10 minimums
 // XP per level, tuned by simulating careers at the measured pace (280 hands or 850 spins an hour): about 23 hours to level 100 for a
-// player who bets 3% of their money.
-const LEVEL_COST = [230,250,270,280,300,320,350,370,400,430,450,470,490,510,550,580,620,650,680,720,770,820,870,920,980,1000,1100,1100,1200,1200,1300,1300,1300,1300,1400,1400,1500,1500,1500,1600,1600,1700,1800,1800,1900,2000,2000,2100,2200,2300,2300,2400,2500,2600,2600,2700,2800,2900,3000,3000,3100,3200,3300,3400,3500,3600,3700,3800,3900,4100,4100,4200,4300,4300,4400,4400,4500,4600,4600,4700,4800,4800,5000,5100,5300,5400,5500,5600,5800,5900,6100,6300,6300,6400,6500,6600,6700,6900,6900];
+// player who bets 3% of their money. The costs go with the stages' XP multipliers (x1 to x10): change one and the other has to be tuned again.
+const LEVEL_COST = [360,380,420,450,480,520,550,590,630,680,730,780,820,890,960,1000,1100,1100,1200,1300,1400,1500,1600,1700,1800,1900,2000,2200,2400,2400,2500,2700,2800,2900,3100,3200,3300,3400,3600,3700,3800,4000,4200,4300,4400,4600,4800,5100,5300,5600,5900,6200,6500,6900,7200,7600,8000,8300,8700,9000,9500,10000,11000,11000,12000,12000,13000,13000,14000,14000,15000,15000,16000,16000,17000,17000,18000,18000,18000,18000,19000,19000,20000,20000,21000,22000,23000,24000,26000,27000,28000,29000,29000,30000,31000,32000,32000,33000,33000];
+// 2.0.0 only (Dec 26, for an evening): carries a level over to the costs above (fromXp1)
+const LEVEL_COST_1 = [230,250,270,280,300,320,350,370,400,430,450,470,490,510,550,580,620,650,680,720,770,820,870,920,980,1000,1100,1100,1200,1200,1300,1300,1300,1300,1400,1400,1500,1500,1500,1600,1600,1700,1800,1800,1900,2000,2000,2100,2200,2300,2300,2400,2500,2600,2600,2700,2800,2900,3000,3000,3100,3200,3300,3400,3500,3600,3700,3800,3900,4100,4100,4200,4300,4300,4400,4400,4500,4600,4600,4700,4800,4800,5000,5100,5300,5400,5500,5600,5800,5900,6100,6300,6300,6400,6500,6600,6700,6900,6900];
 // Before the ten stages: only used to carry a player's level over (Prog.toStages).
 const OLD_LEVEL_COST = [250,275,303,333,366,403,443,487,536,589,648,713,784,862,948,1043,1147,1261,1387,1526,1678,1846,2030,2232,2455,2700,2970,3266,3592,3951,4345,4779,5256,5781,6358,6992,7690,8457,9300,10228,11248,12370,13604,14962,16454,18094,19898,21882,24064,26463,29097,31992,35176,38677,42526,46758,51411,56528,62154,68339,75141,82621,90845,99887,109830,120762,132783,146000,160533,176512,194074,213383,234612,257955,283619,311837,342863,376975,414481,455719,501050,550890,605688,665937,732179,805010,885085,973126,1069924,1176351,1293676,1422703,1564599,1720646,1892258,2080985,2288536,2516786,2767802];
 const OLD_GAMES = { 'bj:std': 1, 'slot:dragon': 4, 'bj:free': 5, uth: 6, bac: 7, djw: 7, hcf: 11, 'bj:match': 8, craps: 9, 'slot:fire': 10, 'bj:dx': 11, 'bj:ddm': 12, 'slot:blow': 9, 'slot:goal': 13, 'slot:plains': 16, 'slot:oil': 22, pgp: 15, smt: 19, poker: 14, tcp: 17, rou: 18, 'slot:peak': 20 };
 const PROG = {
   base: 25, perDouble: 25, cap: 100, // XP = (base + perDouble × log2(1 + profit ÷ the stage's smallest bet, at most cap)) × the stage's multiplier
   achXp: 0,                          // achievements pay XP and cash when they're claimed: ACH_REWARD
-  slotFactor: 2.3,                   // a slot spin is a tenth of a table bet, so its XP is lifted until a slot hour earns what a table hour does
-  slotCash: 1.5,                     // rewards earned on a slot machine pay half as much again
-  // min/max bet, the money you need to sit down, u = the unit every cash reward at the stage is counted in, mult = XP
+  slotFactor: 2.7,                   // a slot spin is a tenth of a table bet, so its XP is lifted until a slot hour earns what a table hour does
+  // name, min/max bet, the money you need to sit down, what your XP is multiplied by (Danny, Dec 26: "they need to grow", x10 at Stage 10).
+  // A stage decides nothing else: every reward goes by your level (rewardUnit), the credit line by your milestones.
   tiers: [
-    ['Main Floor', 5, 500, 0, 60], ['Gold Room', 25, 2500, 1500, 150], ['High Roller', 200, 20000, 8000, 500], ['VIP Lounge', 1000, 100000, 50000, 1500], ['Platinum Room', 5000, 500000, 250000, 6000],
-    ['Mega Millionaire', 25000, 2500000, 1500000, 25000], ['Penthouse', 200000, 20000000, 8000000, 125000], ['Presidential Suite', 1000000, 100000000, 50000000, 750000], ['Diamond Room', 10000000, 1000000000, 400000000, 4000000], ['The Summit', 50000000, NO_MAX, 2500000000, 20000000],
-  ].map(([name, min, max, need, u], i) => ({ n: i + 1, k: 's' + (i + 1), look: 's' + (i + 1), name, min, max, need, u, mult: Math.round((1 + .05 * i) * 100) / 100 })),
+    ['Main Floor', 5, 500, 0, 1], ['Gold Room', 25, 2500, 1500, 1.5], ['High Roller', 200, 20000, 8000, 2], ['VIP Lounge', 1000, 100000, 50000, 2.5], ['Platinum Room', 5000, 500000, 250000, 3],
+    ['Mega Millionaire', 25000, 2500000, 1500000, 4], ['Penthouse', 200000, 20000000, 8000000, 5], ['Presidential Suite', 1000000, 100000000, 50000000, 6.5], ['Diamond Room', 10000000, 1000000000, 400000000, 8], ['The Summit', 50000000, NO_MAX, 2500000000, 10],
+  ].map(([name, min, max, need, mult], i) => ({ n: i + 1, k: 's' + (i + 1), look: 's' + (i + 1), name, min, max, need, mult })),
   // the level each game opens at (blackjack games by variant, slot machines by machine)
   games: { 'bj:std': 1, 'slot:dragon': 3, uth: 6, 'bj:free': 9, rou: 12, 'slot:fire': 16, tcp: 20, 'slot:blow': 24, 'bj:match': 28, poker: 32, 'slot:goal': 36, hcf: 40, 'bj:dx': 44, 'slot:plains': 48, djw: 52, pgp: 56, 'slot:oil': 60, 'bj:ddm': 65, smt: 70, 'slot:peak': 75, bac: 18, craps: 22 },
   closed: ['bac', 'craps'], // off the floor for now (Danny, Dec 23): no tile, table, challenge, promotion or unlock; empty this list to bring them back
   // the spins at each stage: a tenth of the table bets
   slotBands: [[0.5, 50], [2.5, 250], [20, 2000], [100, 10000], [500, 50000], [2500, 250000], [20000, 2000000], [100000, 10000000], [1000000, 100000000], [5000000, 1000000000]],
-  card: { // the Altitude Card: the casino's credit line, counted in the reward unit of the highest stage you've had your own money for
-    cards: [{ name: 'Silver', level: 1, x: 100 }, { name: 'Gold', level: 15, x: 175 }, { name: 'Platinum', level: 35, x: 300 }, { name: 'Black', level: 65, x: 500 }], // five to eight times as much since Dec 26 (Danny: tables for $50 million need a real line)
-    draw: 0.2, wait: 5 * 60000, fee: 0.10, collect: 0.02, resume: 0.8, upgradeUnder: 0.5, onTime: 24 * 3600000, streak: 5, boost: 0.1, boostCap: 0.5,
+  card: { // the Altitude Card: the casino's credit line. It grows at every milestone level (Danny, Dec 26), and the card changes metal at four of them
+    cards: [{ name: 'Silver', level: 1 }, { name: 'Gold', level: 15 }, { name: 'Platinum', level: 35 }, { name: 'Black', level: 65 }],
+    lines: [[1, 7500], [5, 15000], [10, 40000], [15, 100000], [25, 250000], [35, 1000000], [50, 5000000], [65, 25000000], [75, 75000000], [90, 250000000], [100, 1000000000]],
+    draw: 0.2, wait: 5 * 60000, fee: 0.10, collect: 0.02, resume: 0.8, onTime: 24 * 3600000, streak: 5, boost: 0.1, boostCap: 0.5,
   },
   start: 1000,
   allowanceMs: 3600e3, comebackMs: 300e3, // the allowance comes back every hour, comeback cash (when you're down to under $5) every 5 minutes
@@ -2484,6 +2487,11 @@ function fromOldXp(xp) {
   const o = levelInfo(xp, OLD_LEVEL_COST), into = o.max ? 0 : Math.floor(o.into / o.need * LEVEL_COST[o.level - 1]);
   return { level: o.level, xp: xpToReach(o.level) + into, open: Object.keys(OLD_GAMES).filter(id => OLD_GAMES[id] <= o.level && PROG.games[id] > o.level) };
 }
+// A player from 2.0.0 keeps their level, and how far into it they are, under the new level costs.
+function fromXp1(xp) { const o = levelInfo(xp, LEVEL_COST_1); return xpToReach(o.level) + (o.max ? 0 : Math.floor(o.into / o.need * LEVEL_COST[o.level - 1])); }
+// The Altitude Card at a level: its place in the card list, and the credit line
+const cardAt = lv => { let i = 0; PROG.card.cards.forEach((c, k) => { if ((lv || 1) >= c.level) i = k; }); return i; };
+const creditLine = lv => { let v = 0; for (const [l, x] of PROG.card.lines) if ((lv || 1) >= l) v = x; return v; };
 const gameId = (game, variant) => game === 'bj' ? 'bj:' + (variant || 'std') : game === 'slot' ? 'slot:' + variant : game;
 // The level a game (and blackjack variant / slot machine) opens at.
 const gameLevel = (game, variant) => PROG.games[gameId(game, variant)] || 1;
@@ -2498,7 +2506,7 @@ function lockOf(level, game, variant, keys) {
 function unlocksAt(lv) {
   const out = [];
   for (const [k, l] of Object.entries(PROG.games)) if (l === lv) { const [g, v] = k.split(':'); if (!PROG.closed.includes(g)) out.push({ kind: 'game', game: g, variant: v || '' }); }
-  PROG.card.cards.forEach((c, i) => { if (i && c.level === lv) out.push({ kind: 'card', card: i }); });
+  if (lv > 1 && PROG.card.lines.some(([l]) => l === lv)) out.push({ kind: 'card', lvl: lv, card: cardAt(lv), fresh: PROG.card.cards.some(c => c.level === lv), line: creditLine(lv) }); // a milestone: a bigger credit line, sometimes a new card
   return out;
 }
 
@@ -2639,12 +2647,12 @@ const achPts = (a, step) => a.steps.length === 1 ? (a.pts || 25) : ACH_PTS[step]
 // Claimed rewards (Dec 5, Danny: "give xp and money when you claim them, and scale with each tier"). Each step pays when you claim it,
 // at the level you had when you earned it (so saving claims for later doesn't pay more): XP as a share of that level's cost, and cash in
 // allowances (the challenges' unit; dailies pay 1-2.6, weeklies 5-12). Feats pay by their points (25 or 50).
-const ACH_REWARD = { lvl: [.25, .5, 1, 2], cash: [1, 3, 8, 20], unit: 4, feat: { 25: [.5, 4], 50: [1, 8] } }; // cash in fours of the stage's reward unit
-function achReward(a, step, lvl, stage, slot) {
+const ACH_REWARD = { lvl: [.25, .5, 1, 2], cash: [1, 3, 8, 20], unit: 4, feat: { 25: [.5, 4], 50: [1, 8] } }; // cash in fours of the reward unit
+function achReward(a, step, lvl) {
   lvl = Math.max(1, Math.min(LEVEL_MAX, lvl | 0) || 1);
   const [lk, ck] = a.steps.length === 1 ? (ACH_REWARD.feat[a.pts || 25] || ACH_REWARD.feat[25]) : [ACH_REWARD.lvl[step], ACH_REWARD.cash[step]];
   const cost = xpToReach(Math.min(LEVEL_MAX, lvl + 1)) - xpToReach(lvl) || xpToReach(LEVEL_MAX) - xpToReach(LEVEL_MAX - 1); // a level's XP (the top level uses the one before)
-  return { xp: Math.round(cost * (lk || 0)), cash: tidy(cashAt(stage, slot) * ACH_REWARD.unit * (ck || 0)) };
+  return { xp: Math.round(cost * (lk || 0)), cash: tidy(rewardUnit(lvl) * ACH_REWARD.unit * (ck || 0)) };
 }
 
 /* ---- Prestige (2.8, roadmap phase 4; Danny, Dec 25: "as many times as you can", 25 designed ranks, "rewarding for grinding levels") ----
@@ -2815,11 +2823,11 @@ function cosForLevel(lvl) {
 // (once you've prestiged the ordinary level rewards are already yours, and the levels open that rank's set instead)
 const cosAt = (lvl, pr) => { const o = [], n = prCount(pr); for (const k of Object.keys(COS)) for (const it of COS[k]) if (it.how && (n ? it.how.pr === n && it.how.at === lvl : it.how.lvl === lvl)) o.push({ type: k, id: it.id, name: it.name }); return o; };
 
-// Cash rewards are counted in a stage's unit u. The allowance (every hour), comeback cash and the login streak follow the highest stage you
-// have ever had the money for; level-ups, milestones, challenges and achievements follow the stage you are playing (slots pay half as much again).
-const cashAt = (stage, slot) => stageAt(stage).u * (slot ? PROG.slotCash : 1);
-const allowance = stage => stageAt(stage).u * 3;
-const comeback = stage => stageAt(stage).u;
+// Every cash reward goes by your LEVEL and nothing else (Danny, Dec 26: "just based off of level, never stage"). It is counted in one unit that
+// grows ten times over every 24 levels: his own curve for the allowance ($250 an hour at level 1, about $1,000 at 15, $2,500 at 25), which is three units.
+const rewardUnit = lvl => 250 / 3 * Math.pow(10, (Math.max(1, Math.min(LEVEL_MAX, lvl | 0)) - 1) / 24);
+const allowance = lvl => tidy(rewardUnit(lvl) * 3);
+const comeback = lvl => tidy(rewardUnit(lvl));
 
 // ---- Rewards 2.0 (Dec 5): rarities, more ways to earn, pictures, win effects, emotes, trophies, challenges, streaks, milestones ----
 // Rarity: 0 Common, 1 Rare, 2 Epic, 3 Legendary (animated), 4 Mythic (animated, the rarest things in the casino).
@@ -2854,15 +2862,14 @@ const TROPHIES = [
 // Login streak: a reward every day you come back, growing through each week; day 7 is the big one. Scales with level.
 const LOGIN_DAYS = [1, 1.5, 2, 2.5, 3, 4, 8];
 const tidy = v => { const st = v < 1000 ? 5 : v < 10000 ? 50 : v < 100000 ? 500 : v < 1e6 ? 5000 : v < 1e7 ? 50000 : v < 1e8 ? 500000 : 5e6; return Math.max(5, Math.round(v / st) * st); };
-const loginReward = (streak, stage) => tidy(stageAt(stage).u * 1.5 * LOGIN_DAYS[(Math.max(1, streak) - 1) % 7]); // day 1 is half an allowance, day 7 four of them
-// Milestone levels: a celebration, a cash prize (in the stage's reward unit) and the rewards that open there.
+const loginReward = (streak, lvl) => tidy(rewardUnit(lvl) * 1.5 * LOGIN_DAYS[(Math.max(1, streak) - 1) % 7]); // day 1 is half an allowance, day 7 four of them
+// Milestone levels: a celebration, a cash prize (in reward units), a bigger credit line and the rewards that open there.
 const MILESTONES = { 5: 5, 10: 8, 15: 11, 25: 16, 35: 22, 50: 32, 65: 42, 75: 52, 90: 65, 100: 110 }; // paid on top of the level's own cash
-const milestoneCash = (lvl, stage, slot) => MILESTONES[lvl] ? tidy(cashAt(stage, slot) * MILESTONES[lvl]) : 0; // paid once on every climb
-// Every level pays too (Dec 25), a little more the higher you are: at Stage 1 $300 for level 20 and $365 for level 75. The amount follows the stage, not the level: with
-// a steeper curve (Dec 26, $960 at level 75) one player in four reached Stage 10 on the first climb and prestige perks had nothing left to do.
-const levelCash = (lvl, stage, slot) => { const v = cashAt(stage, slot) * (4.6 + Math.min(LEVEL_MAX, lvl) / 50), s = v < 1000 ? 5 : v < 10000 ? 50 : v < 100000 ? 500 : v < 1e6 ? 5000 : v < 1e7 ? 50000 : 500000; return Math.round(v / s) * s; };
+const milestoneCash = lvl => MILESTONES[lvl] ? tidy(rewardUnit(lvl) * MILESTONES[lvl]) : 0; // paid once on every climb
+// Every level pays too (Dec 25): $250 and a reward unit, so $765 for level 20, $9,400 for level 50 and $100,000 for level 75.
+const levelCash = lvl => tidy(250 + rewardUnit(lvl));
 // ---- Challenges: three daily and three weekly, picked for each player from the games they have unlocked.
-// The higher your level, the bigger the targets. The cash is paid by the stage you're playing when you finish one. Progress comes from the same facts as achievements.
+// The higher your level, the bigger the targets and the cash. Progress comes from the same facts as achievements.
 const CH_T = [
   { id: 'bj-win', g: 'bj', key: 'bj.won', txt: 'Win {n} blackjack hand{s}', n: 6 }, { id: 'bj-bj', g: 'bj', key: 'bj.bj', txt: 'Get {n} blackjack{s}', n: 2 },
   { id: 'bj-dbl', g: 'bj', key: 'bj.dbl', txt: 'Win {n} doubled blackjack hand{s}', n: 2 },
@@ -2878,7 +2885,7 @@ const CH_T = [
   { id: 'profit', g: '', key: 'profit', txt: 'Win {n}× the table minimum in profit', n: 10, mins: true }, { id: 'variety', g: '', key: 'game{s}', txt: 'Play {n} different game{s}', n: 2, set: true },
   { id: 'high', g: '', key: 'tier.win', txt: 'Win {n} round{s} at any Stage {st} table or higher', n: 3, tier: true },
 ];
-const CH_DIFF = { d: [[1, 1.75], [1.7, 2.75], [2.6, 4.5]], w: [[6, 9], [9, 14.5], [14, 21.5]] }; // [target ×, reward in the stage's unit]
+const CH_DIFF = { d: [[1, 1.75], [1.7, 2.75], [2.6, 4.5]], w: [[6, 9], [9, 14.5], [14, 21.5]] }; // [target ×, reward in reward units]
 const chHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; };
 const chRng = seed => () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296;
 const chLevelK = lvl => 1 + (Math.max(1, lvl) - 1) / 30; // targets grow with level: about ×4.3 at level 100
@@ -2891,13 +2898,13 @@ function chOpen(t, lvl, stage) {
 function chMake(t, slot, kind, lvl, stage) {
   const [tx, rx] = CH_DIFF[kind][slot], k = chLevelK(lvl), st = Math.max(1, (stage | 0) - 1); // a stage below the one you can afford, so a bad night doesn't put it out of reach
   const rare = t.n <= 2; // rare events (a blackjack, Hold & Spin, a natural) grow more slowly than everyday ones
-  let n = t.n * (rare ? Math.pow(tx, .75) : tx) * (t.set ? 1 : rare ? Math.sqrt(k) : k);
+  let n = t.n * (rare ? Math.pow(tx, .75) : tx) * (t.set ? 1 : rare ? Math.sqrt(k) : k) * (t.xp ? 1 + (Math.max(1, lvl) - 1) / 26 : 1); // XP comes in faster at bigger stages
   if (t.set) n = Math.min(8, Math.max(2, Math.round(t.n + slot + (kind === 'w' ? 2 : 0))));
   else n = n >= 100 ? Math.round(n / 25) * 25 : Math.max(1, Math.round(n));
   const txt = t.txt.replace(/\{s\}/g, n === 1 ? '' : 's').replace('{n}', n.toLocaleString('en-US')).replace('{st}', st + 1);
   return { t: t.id, key: t.key, n, txt, x: rx, tier: t.tier ? st : undefined, set: !!t.set, slot };
 }
-const chCash = (ch, stage, slot) => tidy(cashAt(stage, slot) * ch.x);
+const chCash = (ch, lvl) => tidy(rewardUnit(lvl) * ch.x);
 // The challenges for one day (kind 'd', period = day number) or week (kind 'w', period = week number). Same input, same list.
 function challengesFor(pid, kind, period, lvl, rerolls, stage) {
   const rnd = chRng(chHash(`${pid}|${kind}|${period}|${rerolls || 0}`)), open = CH_T.filter(t => chOpen(t, lvl, stage | 0)), out = [], used = new Set();
@@ -2913,14 +2920,14 @@ function challengeSwap(list, i, pid, kind, period, lvl, nth, stage) {
   const pool = CH_T.filter(t => chOpen(t, lvl, stage | 0) && !have.has(t.id)); if (!pool.length) return null;
   return chMake(pool[Math.floor(rnd() * pool.length)], list[i].slot, kind, lvl, stage | 0);
 }
-const chSweep = (kind, stage, slot) => tidy(cashAt(stage, slot) * (kind === 'w' ? 10 : 2)); // a bonus for finishing all three
+const chSweep = (kind, lvl) => tidy(rewardUnit(lvl) * (kind === 'w' ? 10 : 2)); // a bonus for finishing all three
 
 const Engine = {
   achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts, ACH_REWARD, achReward,
   allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
   PRESTIGE, PR_MAX, prRank, prXp, prCash, prPrize, keyCost, keyList, cleanKeys, keysLeft, levelCash,
   COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
-  NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, fromOldXp, gameId, gameLevel, cleanOpen, lockOf, unlocksAt, STAGES, stageAt, stageNeed, canSit, stageFor, cashAt, comeback, chCash,
+  NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, fromOldXp, fromXp1, cardAt, creditLine, rewardUnit, gameId, gameLevel, cleanOpen, lockOf, unlocksAt, STAGES, stageAt, stageNeed, canSit, stageFor, comeback, chCash,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, strikersMatch, blowFeature, PEAK_B, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,

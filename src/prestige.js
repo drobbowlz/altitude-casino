@@ -88,7 +88,7 @@ function prKeysHTML() {
     <div class="prkg">${E.keyList().map(id => { const i = keyInfo(id), c = E.keyCost(id), has = mine.includes(id), ok = !has && left >= c; return `<button class="prk${has ? ' has' : ''}${ok ? '' : ' no'}" data-key="${id}" ${has ? 'disabled' : ''}><img src="${i.img}" alt="" loading="lazy"><span><b>${i.name}</b><small>${has ? 'Open for good ✓' : `Opens at level ${i.l}`}</small></span>${has ? '' : `<em>${c}<i class="ky">${PR_KEY}</i></em>`}</button>`; }).join('')}</div>`;
 }
 const prHowHTML = () => `<ul class="prhow"><li><b>Climb to level 100, then prestige.</b> Your level goes back to 1 and the games lock again. Your money, chips, card, rewards, achievements and friends all stay.</li>
-  <li><b>Every level pays.</b> Each time you level up you get cash, by the stage you’re playing. Milestone prizes pay again on every climb.</li>
+  <li><b>Every level pays.</b> Each time you level up you get cash, more the higher you are. Milestone prizes pay again on every climb.</li>
   <li><b>Boosts add up and never go away.</b> +25% XP and +10% on every cash reward for each prestige. At Prestige 4 you level twice as fast, and at Prestige 25 more than seven times as fast. After 25 it’s +5% XP and +2% cash each time.</li>
   <li><b>25 ranks, six rewards each.</b> A badge, title, nameplate, picture frame, profile background and win effect. The badge is yours at once; the rest open at levels 20, 40, 60, 80 and 100 of that climb.</li>
   <li><b>Miss nothing.</b> Prestige again before you’ve collected a set? You need level 100 to prestige, so every set is always finished.</li></ul>`;

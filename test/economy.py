@@ -21,15 +21,15 @@ async def main():
         if await pg.query_selector('#wl-go'): await pg.click('#wl-go'); await pg.wait_for_timeout(300)
         w = await pg.evaluate(WORTH); ok(w['cash'] == 1000 and w['chips'] == 0, f"new save starts with $1,000 cash ({w})")
         await pg.click('#cashier'); await pg.click('.tab[data-i="2"]'); await pg.click('#rw-day'); await pg.wait_for_timeout(300); await pg.click('[data-x]')
-        w = await pg.evaluate(WORTH); ok(w['cash'] == 1180, f"the allowance at Stage 1 adds $180 ({w})")
+        w = await pg.evaluate(WORTH); ok(w['cash'] == 1250, f"the allowance at level 1 adds $250 ({w})")
         # sit with no chips: the dealer asks for a buy-in at the table
         await pg.click('[data-stage="0"]'); await pg.wait_for_timeout(120); await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(1500)
         ok(await pg.query_selector('#bc-amt') is not None, 'sitting down with no chips asks how much to buy in for')
         await pg.screenshot(path=f'{SHOTS}/e_buyin.png'); await pg.fill('#bc-amt', '50'); await pg.dispatch_event('#bc-amt', 'input'); await pg.click('#bc-go'); await pg.wait_for_timeout(1200)
-        w = await pg.evaluate(WORTH); ok(w['cash'] == 1130 and w['rack'] == 50 and w['table'] == 50, f"bought in for $50 at the table ({w})")
+        w = await pg.evaluate(WORTH); ok(w['cash'] == 1200 and w['rack'] == 50 and w['table'] == 50, f"bought in for $50 at the table ({w})")
         r = await pg.evaluate(f"{G}.rack"); print('   $50 buy-in at a $5 table:', r)
         await pg.click('[data-k="lobby"]'); await pg.wait_for_timeout(1500)
-        w = await pg.evaluate(WORTH); ok(w['cash'] == 1130 and w['chips'] == 50, f"left carrying $50 in chips ({w})")
+        w = await pg.evaluate(WORTH); ok(w['cash'] == 1200 and w['chips'] == 50, f"left carrying $50 in chips ({w})")
         # an older save: $5,000 in the pre-1.4 format moves into a named save
         await pg.evaluate("localStorage.clear(); localStorage.setItem('altcasino.wallet','5000'); localStorage.setItem('altcasino.econ', JSON.stringify({v:2}))"); await pg.reload(); await pg.wait_for_timeout(700)
         w = await pg.evaluate(WORTH); ok(w['cash'] == 5000 and w['chips'] == 0, f"older progress carried into a save ({w})")
@@ -83,9 +83,9 @@ async def main():
         await pg.click('#co-go'); await pg.wait_for_timeout(300)
         w2 = await pg.evaluate(WORTH); ok(w2['chips'] == 0 and abs(w2['cash'] - (w['cash'] + w['chips'])) < 0.01, f"cashed out: all chips back to cash ({w2})")
         await pg.click('.tab[data-i="2"]'); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{SHOTS}/e_rewards.png')
-        allow = await pg.evaluate("Engine.allowance(__casino.Stage.best())")
+        allow = await pg.evaluate("Engine.allowance(__casino.Prog.level())")
         await pg.click('#rw-day'); await pg.wait_for_timeout(300)
-        w3 = await pg.evaluate(WORTH); ok(abs(w3['cash'] - w2['cash'] - allow) < 0.01 and await pg.is_disabled('#rw-day'), f'allowance: {allow} at the highest stage they had the money for, then a wait of an hour (per save)')
+        w3 = await pg.evaluate(WORTH); ok(abs(w3['cash'] - w2['cash'] - allow) < 0.01 and await pg.is_disabled('#rw-day'), f'allowance: {allow} for their level, then a wait of an hour (per save)')
         # the Altitude Card: a draw adds the 10% fee to what you owe; paying it back clears it
         await pg.click('[data-x]'); await pg.evaluate("__casino.Prog.set(0)"); await pg.click('#lmenu'); await pg.click('#atm'); await pg.wait_for_timeout(300)  # level 1: the Silver card
         await pg.click('[data-draw]'); await pg.wait_for_timeout(300)

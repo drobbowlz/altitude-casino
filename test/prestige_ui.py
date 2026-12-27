@@ -13,7 +13,7 @@ async def main():
             await pg.goto('file:///home/claude/altitude-casino/dist/index.html'); await js("localStorage.clear(); localStorage['altcasino.wallet'] = '1000000.5'"); await pg.reload(); await pg.wait_for_timeout(900)
             await js("(() => { const c = __casino; c.Prog.set(c.xpAt(99) + 100); c.goMenu('home'); c.Prog.add(1e6, { game: 'bj', profit: 10, tier: 0 }); })()"); await pg.wait_for_timeout(800)
             seen = await js("document.body.innerText"); await js("document.querySelector('#msok') && document.querySelector('#msok').click()"); await pg.wait_for_timeout(700); seen += await js("document.body.innerText"); await js("document.querySelector('#lvok') && document.querySelector('#lvok').click()"); await pg.wait_for_timeout(400)
-            for step in ["__casino.renderLobby()", "document.querySelector('#lme').click()", "__casino.openProfile(0)", "__casino.openProfile(1)", "__casino.openUnlocks()"]:
+            for step in ["__casino.renderLobby()", "document.querySelector('#lmenu').click()", "__casino.openProfile(0)", "__casino.openProfile(1)", "__casino.openUnlocks()"]:
                 await js(step); await pg.wait_for_timeout(500); seen += await js("document.body.innerText")
             ok(await js("__casino.Prog.level()") == 100 and 'prestige' not in seen.lower(), f'{name}: at level 100 nothing mentions prestige')
             m0 = await js("JSON.stringify(__casino.money())"); ok(await js("!__casino.Prestige.can() && __casino.Prestige.go() === null") and await js("JSON.stringify(__casino.money())") == m0 and await js("__casino.Prog.level()") == 100, f'{name}: and it can’t be done')

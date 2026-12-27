@@ -4,19 +4,32 @@ const R = E.PRESTIGE.ranks, T = ['p', 't', 'n', 'b', 'g', 'w'];
 ok(R.length === 25 && new Set(R.map(r => r.name)).size === 25 && new Set(R.map(r => r.title)).size === 25, '25 ranks, each with its own name and title');
 ok(T.every(k => R.every(r => { const it = E.cosItem(k, 'x' + r.n); return it && it.how.pr === r.n && it.how.at === E.PRESTIGE.at[k]; })), 'six rewards a rank, 150 in all, at levels 1, 20, 40, 60, 80 and 100');
 ok(new Set(Object.values(E.COS).flat().map(x => x)).size === Object.values(E.COS).flat().length && Object.keys(E.COS).every(k => new Set(E.COS[k].map(x => x.id)).size === E.COS[k].length), 'no reward id is used twice');
-// boosts only ever grow, and never stop
-{ let bad = false; for (let p = 1; p <= 400; p++) { if (E.prXp(p) <= E.prXp(p - 1) || E.prCash(p) <= E.prCash(p - 1) || E.prPrize(p) <= E.prPrize(p - 1)) bad = p; if (!E.prRank(p)) bad = p; } ok(!bad, 'up to Prestige 400 every prestige pays more than the last'); }
-ok(E.PRESTIGE.open === false, 'prestige is closed for now: its new rules (a money reset and the perk tree) aren’t built');
-ok(E.prXp(0) === 1 && E.prCash(0) === 1, 'nothing changes for a player who hasn’t prestiged');
-ok(E.prXp(4) === 2 && Math.abs(E.prXp(25) - 7.25) < 1e-9, 'Prestige 4 doubles XP, 25 gives 7.25×');
+// Dec 27: no raise of any kind. A prestige gives a rank, a perk coin and an unlock token; the perks do the rest
+ok(E.PRESTIGE.open === true && !('prXp' in E) && !('prCash' in E) && !('prPrize' in E), 'prestige is open, with no XP boost, no cash boost and no cash prize');
+{ let bad = null; for (const l of [1, 20, 46, 75, 100]) if (E.allowance(l) !== E.allowance(l, []) || E.levelCash(l) !== E.levelCash(l, []) || E.creditLine(l) !== E.creditLine(l, [])) bad = l; ok(bad == null && [0, 1, 25, 80].every(n => E.prRank(n) || n === 0), 'without perks every reward is what it was'); }
+// the tree
+const ALL = E.PERK_IDS, order = 'ABCD'.split('').flatMap(b => [1, 2, 3, 4, 5, 6].map(i => b + i)); ok(E.PERKS.length === 4 && ALL.length === 24 && new Set(E.PERKS.flatMap(b => b.perks.map(p => p[0]))).size === 24, 'four sides of six perks, each with its own name');
+ok(E.cleanPerks(['A1', 'A2', 'B1'], 2).join() === 'A1,A2' && E.cleanPerks(['A2', 'C3', 'B1'], 9).join() === 'B1' && E.cleanPerks(['A1', 'A1', 'x', null, 7], 9).join() === 'A1' && E.cleanPerks('A1', 9).length === 0, 'nobody can report more perks than prestiges, skip a perk, or make one up');
+ok(!E.cleanPerks(['gold'], 30).length && !E.cleanPerks(order.slice(0, 23).concat('gold'), 30).includes('gold') && E.cleanPerks(order.concat('gold', 'g:A1', 'g:A1', 'g:Z9'), 40).length === 26 && !E.cleanPerks(order.concat('g:A1'), 40).includes('g:A1'), 'the 25th coin turns a finished tree gold, and only then can perks be gilded');
+ok(E.coinsLeft([], 3) === 3 && E.coinsLeft(['A1', 'B1'], 3) === 1 && E.coinsLeft(order, 24) === 0, 'one coin per prestige');
+// what each perk does
+const P = (...x) => x, near = (a, b) => Math.abs(a - b) < 1e-9;
+ok([[], P('A1'), P('A1', 'A2', 'A3', 'A4'), order.slice(0, 6)].map(E.startCash).join() === '1000,50000,500000,5000000', 'a climb starts with $1,000, then $50,000, $500,000 and $5 million');
+ok(E.allowance(1, P('A1', 'A2')) === 375 && E.levelCash(20) * 1.5 <= E.levelCash(20, order) + 50 && E.levelCash(20, order) > E.levelCash(20) * 1.45 && E.milestoneCash(50, order) === E.milestoneCash(50) * 2, 'the allowance and level-ups pay half as much again, milestones double');
+ok(near(E.needOff(P('B1')), .15) && near(E.needOff(P('B1', 'B2', 'B3')), .25) && near(E.needOff(order), .4) && E.stageNeed(9, order) === 1.5e9 && E.stageNeed(9) === 2.5e9 && E.stageNeed(0, order) === 0 && E.stageFor(1.6e9, order) === 9 && E.stageFor(1.6e9) === 8, 'stages ask for 15%, 25% and 40% less');
+ok(E.creditLine(75, order) === 3e8 && E.creditLine(75, P('B1', 'B2')) === 1.5e8 && E.creditLine(75) === 7.5e7 && E.cardFee([]) === .1 && E.cardFee(P('B1', 'B2')) === .05 && E.cardFee(order) === 0, 'the credit line doubles and then quadruples; the fee goes from 10% to 5% to nothing');
+ok(E.xpMul([]) === 1 && E.xpMul(P('C1')) === 1.2 && E.xpMul(order) === 1.4 && E.startLevel(order) === 20 && E.startLevel([]) === 1 && E.warmWins(order) === 20, 'XP grows 20% and then 40%, and climbs start at level 20');
+{ const a = E.allowance(46, order), b = E.allowance(46, ['D1']); ok(E.sharePay(46, []) === 0 && E.sharePay(46, ['D1']) === b * .5 && E.sharePay(46, ['D1', 'D2', 'D3']) === b && E.sharePay(46, order) === a * 1.5 && E.sharePay(100, order) === E.allowance(100, order) * 4.5 && E.shareAway(['D1', 'D2']) === 3 && E.shareAway(order) === 6 && E.shareAway(['D1']) === 0, 'your share pays half, one and one and a half allowances an hour, triple at level 100'); }
 // owning things
 const own = (level, pr) => ({ level, pr, got: {} }), has = (k, id, l, p) => E.cosOwned(E.cosItem(k, id), own(l, p));
 ok(has('b', 'diamond', 1, 1) && !has('b', 'diamond', 99, 0), 'a prestige keeps the level rewards of the first climb');
 ok(has('p', 'x3', 1, 3) && !has('t', 'x3', 19, 3) && has('t', 'x3', 20, 3) && has('w', 'x2', 1, 3) && !has('p', 'x4', 100, 3), 'a rank’s pieces open along its own climb and stay');
 ok(E.cosAt(20, 3).length === 1 && E.cosAt(35, 3).length === 0 && E.cosAt(35, 0).length > 0, 'level-ups on a prestige climb name that rank’s pieces only');
-// keys
-const all = E.keyList(); ok(all.length === 19 && !all.includes('bac') && !all.includes('craps') && !all.some(k => /^tier/.test(k)) && all.every(k => E.keyCost(k) > 0), 'a key fits every open game, not the games off the floor');
-ok(E.cleanKeys(['uth', 'uth', 'nope', 'bac', 'rou'], 1).join() === 'uth' && E.cleanKeys(['tier:1', 'rou'], 25).join() === 'rou', 'nobody can report more keys than prestiges, a lock twice, or a stage');
+// unlock tokens
+const all = E.keyList(); ok(all.length === 19 && !all.includes('bac') && !all.includes('craps') && !all.some(k => /^tier/.test(k)) && all.every(k => E.PROG.games[k] > 1), 'a token fits every open game, not the games off the floor');
+ok(E.cleanKeys(['uth', 'uth', 'nope', 'bac', 'rou'], 1).join() === 'uth' && E.cleanKeys(['tier:1', 'rou'], 25).join() === 'rou', 'nobody can report more unlocks than tokens, a game twice, or a stage');
+ok(E.tokenCount(3, []) === 3 && E.tokenCount(3, ['C1', 'C2']) === 4 && E.tokenCount(15, order) === 19 && E.keysLeft(all, 15, order) === 0, 'one token a prestige and four from the Trail: every game can be open for good after 15 prestiges');
+ok(!E.cleanKeys(['gold:uth'], 25).length && !E.cleanKeys(['uth', 'gold:uth'], 25).includes('gold:uth') && E.cleanKeys(all.concat('gold:uth', 'gold:nope'), 25).length === 20, 'spare tokens buy gold signs, once every game is open');
 ok(!E.lockOf(1, 'uth', '', ['uth']) && E.lockOf(5, 'uth', '', []).level === 6, 'a key opens the game at level 1');
 { let bad = null; for (const [g, v] of [['bj', 'std'], ['bj', 'free'], ['uth', ''], ['slot', 'peak'], ['poker', '']]) for (const l of [1, 6, 9, 32, 74, 75, 100]) { const need = E.gameLevel(g, v), lk = E.lockOf(l, g, v); if (!!lk !== l < need || (lk && lk.level !== need)) bad = [g, v, l]; } ok(!bad, 'without keys the locks are exactly the unlock levels' + (bad ? ' ' + bad : '')); }
 // the host
@@ -24,4 +37,19 @@ ok(!E.lockOf(1, 'uth', '', ['uth']) && E.lockOf(5, 'uth', '', []).level === 6, '
   hello('player-aaaaaaaa', { lvl: 1, pr: 2, keys: ['uth', 'rou', 'slot:peak'], cos: { b: 'x1', n: 'x2', t: 'x3', p: 'diamond', w: 'supernova' } }); const mk = (pid, game, limitIdx, solo) => { got[pid].length = 0; L.handle(pid, { t: 'create', game, name: 'T', isPublic: true, limitIdx, rules: {}, buyIn: 100, solo }); return last(pid, 'joined') || last(pid, 'err') || last(pid, 'error'); };
   const no = mk('player-aaaaaaaa', 'pgp', 0), yes = mk('player-aaaaaaaa', 'uth', 0); ok(no && !no.snap && /level 56/.test(JSON.stringify(no)), 'the host refuses a locked game'); const pv = JSON.stringify(got['player-aaaaaaaa']); ok(yes && yes.t === 'joined', 'and opens the one a key was used on');
   ok(/"pr":2/.test(pv) && /"b":"x1"/.test(pv) && !/"n":"x2"/.test(pv) && !/"t":"x3"/.test(pv) && /"w":"supernova"/.test(pv), 'a seat shows the prestige, and only rank pieces that have been reached'); }
+// the referee and the perks: stage prices, your own table limit, gifts
+{ const mkL = () => { const L = new Host.Lobby(Host.realClock, { allowSolo: true }), got = {}; return { L, got, hello: (pid, o) => { got[pid] = []; L.hello(Object.assign({ pid, secret: pid + '-secret-0123456789', name: pid.slice(0, 6), avatar: { i: 1, c: 1 }, lvl: 100 }, o), m => got[pid].push(JSON.parse(JSON.stringify(m)))); }, last: (pid, t2) => got[pid].filter(m => m.t === t2).pop(), send: (pid, m) => { got[pid].length = 0; L.handle(pid, m); return got[pid]; } }; };
+  const X = mkL(), a = 'player-aaaaaaaa', b = 'player-bbbbbbbb'; X.hello(a, { pr: 6, perks: order.slice(6, 12) }); X.hello(b, {});
+  const make = (pid, game, i, worth, buyIn) => X.send(pid, { t: 'create', game, name: 'T', isPublic: true, solo: false, limitIdx: i, rules: {}, worth, buyIn: buyIn == null ? worth : buyIn });
+  ok(make(b, 'bj', 3, 40000).some(m => m.t === 'error' && /Stage 4 needs \$50,000/.test(m.msg)), 'Stage 4 asks for $50,000 without the perk'); ok(make(a, 'bj', 3, 30000).some(m => m.t === 'joined'), 'House Legend: $30,000 is enough'); X.send(a, { t: 'leave' });
+  ok(make(a, 'bj', 3, 29000).some(m => m.t === 'error' && /\$30,000/.test(m.msg)), '…and $29,000 is not');
+  // High Limit: twice the table's maximum, at every kind of table, for the player who has it and nobody else
+  const spot = { bj: {}, uth: { kind: 'ante' }, rou: { key: 'red' }, tcp: { kind: 'ante' }, djw: { kind: 'ante' }, hcf: { kind: 'ante' }, pgp: { kind: 'ante' }, smt: { kind: 'ante' } }; let bad = [], played = [];
+  for (const g in spot) for (const [pid, k] of [[a, 2], [b, 1]]) { const j = make(pid, g, 0, 1e6, 1e6).find(m => m.t === 'joined'); if (!j) { bad.push(g + ' no table'); continue; } const max = j.snap.table.rules.max, seat = j.snap.seats.indexOf(pid), bet = n => X.send(pid, { t: 'act', a: 'bet', seat, amount: n, ...spot[g] }).some(m => m.t === 'error' || (m.t === 'evs' && false));
+      if (bet(max * k)) bad.push(`${g} ×${k} refused`); if (!bet(1)) bad.push(`${g} over ×${k} taken`);
+      const T = X.L.tables.get(X.L.where.get(pid)), n0 = T.rounds; X.send(pid, { t: 'act', a: 'deal' }); if (T.rounds === n0 + 1) played.push(g); else bad.push(`${g} ×${k} wasn’t dealt`); X.L.drop ? X.L.drop(T) : 0; X.L.where.delete(pid); X.L.tables.delete(T.id); X.L.byCode.delete(T.code); }
+  ok(!bad.length && played.length === 16, `High Limit doubles the biggest bet at all ${Object.keys(spot).length} tables, and the hand is dealt (${bad.join('; ') || 'fine'})`);
+  // gifts after a prestige
+  const Y = mkL(); Y.hello(a, { pr: 1, perks: [], gr: 250 }); Y.hello(b, {}); const j = Y.send(b, { t: 'create', game: 'bj', name: 'T', isPublic: true, limitIdx: 0, rules: {}, worth: 5000, buyIn: 5000 }).find(m => m.t === 'joined'); Y.send(a, { t: 'join', id: j.snap.table.id, worth: 1000, buyIn: 1000 });
+  const gift = (from, to, n) => Y.send(from, { t: 'act', a: 'gift', to, amount: n }).find(m => m.t === 'error'); ok(/take \$250 more/.test((gift(b, a, 300) || {}).msg || '') && !gift(b, a, 200) && /take \$50 more/.test((gift(b, a, 100) || {}).msg || '') && !gift(b, a, 50) && /can’t take any more/.test((gift(b, a, 5) || {}).msg || ''), 'after a prestige, gifts stop at one hourly allowance a day'); ok(!gift(a, b, 900), 'a player who hasn’t prestiged has no limit'); }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);

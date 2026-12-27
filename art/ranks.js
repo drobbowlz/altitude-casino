@@ -12,6 +12,7 @@ export const RK = [null,
   { ic: 'falling-star', m: ['#8fb8f0', .16], a: ['#f0f8ff', .15], g: '#8fd4ff', e: 1.3 }, { ic: 'sparkles', m: ['#c070d8', .18], a: ['#ffd0f4', .2], g: '#ff7ae8', e: 1.2 }, { ic: 'polar-star', m: ['#5fe0b0', .16], a: ['#e0fff4', .15], g: '#5cffb8', e: 1.3 }, { ic: 'sun', m: ['#ffb22e', .16], a: ['#fff2b0', .15], g: '#ffc22a', e: 1.7 }, { ic: '#spiral', m: ['#8a7ae8', .14], a: ['#f0e0ff', .15], g: '#c0a0ff', e: 1.4, iri: 1 },
   { ic: 'laurel-crown', m: ['#f0b83e', .16], a: ['#d8182e', .2], g: '#ff2a3c' }, { ic: 'spartan-helmet', m: ['#3c3e4a', .2], a: ['#ffc24a', .18], g: '#ffc24a', e: .7 }, { ic: 'spiked-dragon-head', m: ['#e0406a', .12], a: ['#ffd0a0', .18], g: '#ff4a7a', e: .8, iri: 1 }, { ic: 'angel-wings', m: ['#fff6e4', .2], a: ['#ffcf6a', .16], g: '#ffe9a8', e: .9 }, { ic: 'infinity', m: ['#f4f4ff', .08], a: ['#ffffff', .1], g: '#ffffff', e: .8, iri: 2 }];
 const FAM = n => Math.floor((n - 1) / 5), POS = n => (n - 1) % 5; // family 0-4, place in it 0-4
+const pow4 = a => .93 / Math.pow(Math.pow(Math.abs(Math.cos(a)), 4.2) + Math.pow(Math.abs(Math.sin(a)), 4.2), 1 / 4.2); // a rounded square
 export function rankScenes(H) {
   const { loadSla, cv, tex, stage, hdri, iconMesh, heightNormal, gemMat, softbox, pathTrace, PT_MODE } = H;
   const metal = ([c, r], k = 0) => new THREE.MeshPhysicalMaterial(Object.assign({ color: c, metalness: 1, roughness: r, clearcoat: .2, clearcoatRoughness: .1, side: THREE.DoubleSide }, k ? { iridescence: 1, iridescenceIOR: k > 1 ? 1.9 : 1.6, iridescenceThicknessRange: [220, k > 1 ? 820 : 520] } : {}));
@@ -70,6 +71,28 @@ export function rankScenes(H) {
       await loadSla(); const [a, b] = String(arg).split(':'), n = +a, { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = 1; scene.environment = room(); scene.environmentIntensity = 1.12;
       const G = new THREE.Group(); await badge(G, n, b === 'b'); scene.add(G); const box = new THREE.Box3().setFromObject(G), s = Math.max(box.max.x - box.min.x, box.max.y - box.min.y), cam = new THREE.PerspectiveCamera(13, w / h, .1, 100), d = s / 2 / Math.tan(6.5 * PI / 180) * 1.035 + .3, cy = (box.max.y + box.min.y) / 2; cam.position.set(0, cy, d); cam.lookAt(0, cy, 0); light(scene, cam);
       return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 6, tb: 8 });
+    },
+    // Perks (the perk tree): a medal per branch, each with its own outline and enamel, richer the higher it hangs. arg '<A1>'..'<D6>', 'coin' = the perk coin, 'token' = the unlock token
+    async perk(w, h, id) {
+      await loadSla(); const { r, scene } = stage(w, h); scene.background = null; r.toneMappingExposure = 1; scene.environment = room(); scene.environmentIntensity = 1.12;
+      const q = id[0], n = +id[1] || 0, G = new THREE.Group(), gold = metal(['#eeb544', .17]), pale = metal(['#ffe9b0', .16]), C = { A: ['#0c9a50', '#034022', '#1fe07a'], B: ['#6d2bd8', '#24085c', '#b06cff'], C: ['#1779dc', '#07306e', '#45b8ff'], D: ['#d3222f', '#560610', '#ff5a4a'], c: ['#2a7a4e', '#0a3020', '#58e08a'], t: ['#1c3f8e', '#081a44', '#5aa0ff'] }[q];
+      const L = q === 'A' || q === 'c' ? ngon(72, .9) : q === 'B' ? outline([[0, .98], [.4, .84], [.84, .84, 1], [.86, .12], [.62, -.56], [0, -1.02, 1]]) : q === 'C' ? ngon(6, 1.0) : q === 't' ? ngon(8, .95, PI / 8) : [...Array(48)].map((_, i) => { const a = i / 48 * TAU + PI / 4, e = pow4(a); return [cos(a) * e, sin(a) * e]; });
+      const k = .8, M = n >= 5 || q === 'c' ? metal(['#f6c04a', .13]) : gold;
+      sweep(G, L, grow(L, k), -.06, .15, M); slab(G, grow(L, .985), .05, -.2, metal(['#b98324', .4]), .02);
+      // enamel over an engraved sunburst
+      const [fc, g] = cv(640, 640), [hc, hg] = cv(640, 640), gr = g.createRadialGradient(270, 230, 20, 320, 320, 360); gr.addColorStop(0, C[2]); gr.addColorStop(.42, C[0]); gr.addColorStop(1, C[1]); g.fillStyle = gr; g.fillRect(0, 0, 640, 640);
+      hg.fillStyle = '#808080'; hg.fillRect(0, 0, 640, 640); hg.translate(320, 320); hg.lineWidth = 5; for (let i = 0; i < 72; i++) { hg.rotate(TAU / 72); hg.strokeStyle = i % 2 ? '#a8a8a8' : '#585858'; hg.beginPath(); hg.moveTo(0, 60); hg.lineTo(0, 440); hg.stroke(); } hg.lineWidth = 3; for (let i = 0; i < 12; i++) { hg.strokeStyle = i % 2 ? '#a0a0a0' : '#606060'; hg.beginPath(); hg.arc(0, 0, 60 + i * 24, 0, TAU); hg.stroke(); }
+      const ft = tex(fc, true, 1); ft.wrapS = ft.wrapT = THREE.ClampToEdgeWrapping; const fm = new THREE.MeshPhysicalMaterial({ map: ft, normalMap: heightNormal(hc, 2.4), normalScale: new THREE.Vector2(.5, .5), roughness: .3, clearcoat: 1, clearcoatRoughness: .06, emissive: new THREE.Color(C[1]), emissiveIntensity: .25 }), inn = grow(L, k * 1.01); add(G, planar(new THREE.ShapeGeometry(shape(inn), 24), inn), fm, [0, 0, -.1]);
+      const ln = grow(L, k * .985), curve = new THREE.CatmullRomCurve3(ln.map(v => V3(v[0], v[1], -.03)), true, 'catmullrom', q === 'C' || q === 't' || q === 'B' ? 0 : .5); add(G, new THREE.TubeGeometry(curve, 240, .017, 10, true), pale);
+      // the higher the perk, the more stones in the rim; the top two have rays behind them
+      const R = { g: C[2] }, at = (a, e = .9) => { let best = null, bd = 9; for (let i = 0; i < L.length; i++) for (let j = 0; j < 12; j++) { const u = L[i], v = L[(i + 1) % L.length], x = u[0] + (v[0] - u[0]) * j / 12, y = u[1] + (v[1] - u[1]) * j / 12, d = abs(Math.atan2(sin(Math.atan2(y, x) - a), cos(Math.atan2(y, x) - a))); if (d < bd) { bd = d; best = [x * e, y * e]; } } return best; };
+      const c = [0, 0, 1, 3, 4, 6, 8][n] || (q === 'c' ? 8 : 0); for (let i = 0; i < c; i++) { const p = at(PI / 2 + i / c * TAU); gem(G, R, p[0], p[1], .1, c > 4 ? 1.05 : 1.25, pale); }
+      if (n === 6) spikes(G, 24, .8, 1.3, .06, metal(['#ffd678', .15]), -.24, .62); if (n === 5) spikes(G, 12, .8, 1.16, .07, M, -.24, .7);
+      if (q === 't') for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + PI / 8; add(G, new THREE.SphereGeometry(.05, 24, 16), pale, [cos(a) * .86, sin(a) * .86, .07]); }
+      const ic = { A1: 'briefcase', A2: 'piggy-bank', A3: 'receive-money', A4: 'swap-bag', A5: 'flag-objective', A6: 'gold-stack', B1: 'shaking-hands', B2: 'wax-seal', B3: 'open-gate', B4: 'poker-hand', B5: 'cut-diamond', B6: 'imperial-crown', C1: 'open-book', C2: 'star-key', C3: 'compass', C4: 'campfire', C5: 'brain', C6: 'keyring', D1: 'pie-slice', D2: 'night-sleep', D3: 'pie-chart', D4: 'sands-of-time', D5: 'laurels-trophy', D6: 'wood-cabin', coin: 'fruit-tree', token: 'key' }[id];
+      const im = iconMesh(ic, q === 'C' ? .98 : q === 'B' ? 1.0 : 1.04, .12, id === 'token' ? metal(['#eef3fa', .2]) : metal(['#ffd070', .2]), .045); im.position.set(0, q === 'B' ? .04 : 0, -.02); G.add(im);
+      G.rotation.x = -.05; scene.add(G); const cam = new THREE.PerspectiveCamera(13, w / h, .1, 100), ext = n === 6 ? 1.32 : n === 5 ? 1.2 : 1.06; cam.position.set(0, 0, ext / Math.tan(6.5 * PI / 180) + .2); cam.lookAt(0, 0, 0); light(scene, cam);
+      return pathTrace(r, scene, cam, { samples: PT_MODE.samples, bounces: 5, tb: 6 });
     },
     // a frame round a picture: the opening is 60% of the width
     async rkring(w, h, arg) {

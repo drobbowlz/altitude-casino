@@ -7,7 +7,7 @@
 function cantSit(game, variant, i) {
   const lk = Prog.lock(game, variant), S = E.stageAt(i);
   if (lk) return { s: `Level ${lk.level}`, t: `${pieceOf(game, variant || (game === 'bj' ? 'std' : '')).name} opens at level ${lk.level}. You’re level ${Prog.level()}.` };
-  return Stage.can(i) ? null : { s: `Needs ${big$(S.need)}`, t: `Stage ${S.n} needs ${big$(S.need)} in cash and chips. You have ${have$(Stage.worth())}.` };
+  return Stage.can(i) ? null : { s: `Needs ${big$(Stage.need(S.n - 1))}`, t: `Stage ${S.n} needs ${big$(Stage.need(S.n - 1))} in cash and chips. You have ${have$(Stage.worth())}.` };
 }
 const stageBets = (i, k) => k === 'slot' ? range$(...PROG.slotBands[i]) : range$(PROG.tiers[i].min, PROG.tiers[i].max);
 const blinds$ = i => { const t = Poker.PK_TIERS[i]; return `${big$(t.sb)}/${big$(t.bb)}`; };
@@ -92,26 +92,26 @@ function railHTML() {
   const sel = Stage.sel(), hi = Stage.high(), w = Stage.worth(), join = settings.mode === 'join';
   return PROG.tiers.map((S, i) => { const T = TIERS[S.look], far = !Stage.can(i), n = join ? liveAt(i) : 0;
     return `<div class="ps-rw${i === sel ? ' on' : ''}${far ? ' far' : ''}" style="--tr:${T.trim}"><span class="ps-ln u${i === 9 ? ' x' : i < hi ? ' lit' : ''}"></span><span class="ps-ln d${i === 0 ? ' x' : far ? '' : ' lit'}"></span>
-      <button class="ps-stg" data-stage="${i}" aria-pressed="${i === sel}" aria-label="Stage ${S.n}, ${S.name}, bets ${stageBets(i)}${far ? `, needs ${big$(S.need)}` : ''}">${stageCoin(S.look)}
-        <span class="ps-sign"><img src="${ART['felt-' + S.look]}" alt="" draggable="false"><span class="sa"><b>Stage ${S.n}</b><small>${S.name}</small></span><span class="sr"><b>${stageBets(i)}</b><small>${n ? `${n} open` : far ? `Needs ${big$(S.need)}` : ''}</small></span>
+      <button class="ps-stg" data-stage="${i}" aria-pressed="${i === sel}" aria-label="Stage ${S.n}, ${S.name}, bets ${stageBets(i)}${far ? `, needs ${big$(Stage.need(S.n - 1))}` : ''}">${stageCoin(S.look)}
+        <span class="ps-sign"><img src="${ART['felt-' + S.look]}" alt="" draggable="false"><span class="sa"><b>Stage ${S.n}</b><small>${S.name}</small></span><span class="sr"><b>${stageBets(i)}</b><small>${n ? `${n} open` : far ? `Needs ${big$(Stage.need(S.n - 1))}` : ''}</small></span>
           <span class="in"><b>Stage ${S.n}<i>${S.name}</i></b><span class="ps-kv"><span>Tables</span><em>${stageBets(i)}</em></span><span class="ps-kv"><span>Slots</span><em>${stageBets(i, 'slot')}</em></span><span class="ps-kv xp"><span>XP you earn</span><em>×${S.mult}</em></span>
-            <span class="ps-kv">${!S.need ? '<span>Open to everyone</span>' : far ? `<span>Needs ${big$(S.need)}</span><em>You have ${have$(w)}</em>` : `<span>To sit down</span><em>${big$(S.need)}</em>`}</span>${far ? `<span class="ps-meter"><i style="width:${Math.max(2, Math.min(100, Math.floor(w / S.need * 100)))}%"></i></span>` : ''}</span></span>
+            <span class="ps-kv">${!S.need ? '<span>Open to everyone</span>' : far ? `<span>Needs ${big$(Stage.need(S.n - 1))}</span><em>You have ${have$(w)}</em>` : `<span>To sit down</span><em>${big$(Stage.need(S.n - 1))}</em>`}</span>${far ? `<span class="ps-meter"><i style="width:${Math.max(2, Math.min(100, Math.floor(w / Stage.need(S.n - 1) * 100)))}%"></i></span>` : ''}</span></span>
         <small class="mn">${big$(S.min)}${n ? '<u></u>' : ''}</small></button></div>`; }).reverse().join('');
 }
 function headHTML() { const i = Stage.sel(), S = E.stageAt(i), k = playDoor === 'slots' && settings.mode !== 'join' ? 'slot' : '';
-  return `<img src="${ART['felt-' + S.look]}" alt="" draggable="false"><div><b>Stage ${S.n}</b><small>${S.name}</small></div><div class="sx"><small class="bt">${k ? 'Spins' : 'Bets'} ${stageBets(i, k)}</small><small class="xm">XP ×${S.mult}</small><small>${!S.need ? 'Open to everyone' : Stage.can(i) ? `${big$(S.need)} to sit down` : `Needs ${big$(S.need)}`}</small></div>`; }
+  return `<img src="${ART['felt-' + S.look]}" alt="" draggable="false"><div><b>Stage ${S.n}</b><small>${S.name}</small></div><div class="sx"><small class="bt">${k ? 'Spins' : 'Bets'} ${stageBets(i, k)}</small><small class="xm">XP ×${S.mult}</small><small>${!S.need ? 'Open to everyone' : Stage.can(i) ? `${big$(Stage.need(S.n - 1))} to sit down` : `Needs ${big$(Stage.need(S.n - 1))}`}</small></div>`; }
 function needHTML() { // you can look at every stage; the ones you can't afford yet say what they need
   const i = Stage.sel(), S = E.stageAt(i), w = Stage.worth(), hi = Stage.high(), v = econ.savings || 0; if (Stage.can(i)) return '';
-  const left = S.need - w, up = left >= 1e6 ? '$' + Math.ceil(left / 1e4) / 100 + 'M' : left >= 1e4 ? '$' + Math.ceil(left / 100) / 10 + 'K' : money(Math.ceil(left));
-  return `<div class="ps-need" id="st-need"><h2>Stage ${S.n} needs ${big$(S.need)}</h2><p>That’s cash and chips together. You have ${have$(w)}, so there’s ${left >= 1e9 ? big$(left) : up} to go. ${hi ? `Stages 1 to ${hi + 1} are` : 'Stage 1 is'} yours to play right now.${v > 0 && w + v >= S.need ? ` Your Vault has ${have$(v)}: take some out to sit here.` : ''}</p>
-    <div class="row">${v > 0 && w + v >= S.need ? '<button class="btn-o" id="nd-bank">Open the Bank</button>' : ''}<button class="btn-g" id="nd-go">Go to Stage ${hi + 1}</button></div></div>`; }
+  const left = Stage.need(i) - w, up = left >= 1e6 ? '$' + Math.ceil(left / 1e4) / 100 + 'M' : left >= 1e4 ? '$' + Math.ceil(left / 100) / 10 + 'K' : money(Math.ceil(left));
+  return `<div class="ps-need" id="st-need"><h2>Stage ${S.n} needs ${big$(Stage.need(S.n - 1))}</h2><p>That’s cash and chips together. You have ${have$(w)}, so there’s ${left >= 1e9 ? big$(left) : up} to go. ${hi ? `Stages 1 to ${hi + 1} are` : 'Stage 1 is'} yours to play right now.${v > 0 && w + v >= Stage.need(i) ? ` Your Vault has ${have$(v)}: take some out to sit here.` : ''}</p>
+    <div class="row">${v > 0 && w + v >= Stage.need(i) ? '<button class="btn-o" id="nd-bank">Open the Bank</button>' : ''}<button class="btn-g" id="nd-go">Go to Stage ${hi + 1}</button></div></div>`; }
 const tileSub = (g, i, short) => g.k === 'bingo' ? `${short ? '' : 'Packs '}${range$(PROG.tiers[i].min * 4, PROG.tiers[i].min * 13)}` : g.k === 'poker' ? `${short ? '' : 'Blinds '}${blinds$(i)}` : stageBets(i, g.k);
 function renderPlay(L) {
   const mode = ['multi', 'join'].includes(settings.mode) ? settings.mode : 'solo', lv = Prog.level(), lay = playLay(), wide = lay === 'L', join = mode === 'join', i = Stage.sel();
   const z = playZoom(), sh = lay === 'P' && innerHeight / z < 780; if (playDoor && !behind(playDoor).length) playDoor = null; const D = join ? null : DOORS.find(d => d.k === playDoor);
   const nx = Math.min(...GAMES_INFO.map(tileLevel).filter(l => l > lv));
   const tile = g => { const need = tileLevel(g), lk = lv < need, nxt = lk && need === nx;
-    return `<article class="ps-tile${lk ? ' lkd' : ''}${nxt ? ' nxt' : ''}" style="--gc:${g.col}"><button class="ps-go" ${lk ? `data-locked="${need}"` : `data-play="${g.id}"`} aria-label="${lk ? `${g.name}, opens at level ${need}` : `Play ${g.name}`}">
+    return `<article class="ps-tile${lk ? ' lkd' : ''}${nxt ? ' nxt' : ''}${Tokens.gilt(g.id) ? ' gilt' : ''}" style="--gc:${g.col}"><button class="ps-go" ${lk ? `data-locked="${need}"` : `data-play="${g.id}"`} aria-label="${lk ? `${g.name}, opens at level ${need}` : `Play ${g.name}`}">
       <span class="ps-im"><img src="${ART['gp-' + g.art]}" alt="" draggable="false"></span><span class="ps-tx"><b>${g.name}</b><small data-sub="${lk ? '' : g.id}">${lk ? (nxt ? `Next, at level ${need}` : `Level ${need}`) : tileSub(g, i, sh)}</small><em>${gameLine(g)}</em></span></button>
       <button class="ps-nfo" data-odds="${g.id}" title="Rules and odds" aria-label="How to play ${g.name}">${SM_IC.info}</button></article>`; };
   const page = d => { const G = behind(d.k), n = G.length, cols = lay === 'P' ? 2 : lay === 'S' ? (n > 5 ? 4 : 5) : n > 8 ? 5 : n === 5 || n === 6 || n === 9 ? 3 : 4;

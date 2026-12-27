@@ -74,6 +74,7 @@ JOBS2 = {**{f'pfp-{k}': ('pfp2', 320, 320, k, 88, 128, 0, False) for k in PFP_ID
 JOBS2.update({f'tr-{k}': ('trophy2', 300, 375, a, 88, 128, 0, False) for k, a in {'x1': 'cup:bronze:mountains:First Ascent', 'x10': 'obelisk:crystal:cut-diamond:Ten Times Up', 'x25': 'cup:crystal:infinity:Immortal'}.items()})
 # Prestige: pfp-x<n> the badge, rkb-x<n> the badge with a clear middle for the level, rkr-x<n> the picture frame (art/ranks.js; faces from art/ranks/tex.py)
 JOBS2.update({**{f'pfp-x{n}': ('rank', 368, 368, str(n), 88, 48, 0, False) for n in range(1, 26)}, **{f'rkb-x{n}': ('rank', 168, 168, f'{n}:b', 86, 44, 0, False) for n in range(1, 26)}, **{f'rkr-x{n}': ('rkring', 288, 288, str(n), 86, 44, 0, False) for n in range(1, 26)}})
+JOBS2.update({f'pt-{k}': ('perk', 330, 330, k, 88, 48, 0, False) for k in [b + str(i) for b in 'ABCD' for i in range(1, 7)] + ['coin', 'token']})  # the perk tree's medals (Prestige)
 RKFACE = lambda name: {} if not name.startswith(('pfp-x', 'rkb-x')) else {name.split('-x')[1]: 'data:image/png;base64,' + base64.b64encode(open(f"/tmp/rk/f-{name.split('-x')[1]}.png", 'rb').read()).decode()}
 def fonts_css():
     import re
@@ -101,7 +102,7 @@ async def main(names):
                         url = await pg.evaluate('([s, w, h, a]) => renderScene(s, w, h, a)', [scene, w, h, f'{arg}@{f}/{frames}' if frames else arg])
                         ims.append(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))).convert('RGBA'))
                         await pg.reload(); await pg.wait_for_function('window.studioReady', timeout=30000)
-                    if not frames and name.startswith(('gp-', 'bg-', 'pk-', 'sl-', 'bb-', 'gs-', 'jd-', 'ff-', 'pl-', 'oi-', 'pfp-x', 'rkb-x', 'rkr-x')) and '--draft' not in sys.argv: ims = [strip(ims[0]) if name == 'jd-body' else clean(ims[0])]  # the path tracer's grain
+                    if not frames and name.startswith(('gp-', 'bg-', 'pk-', 'sl-', 'bb-', 'gs-', 'jd-', 'ff-', 'pl-', 'oi-', 'pfp-x', 'rkb-x', 'rkr-x', 'pt-')) and '--draft' not in sys.argv: ims = [strip(ims[0]) if name == 'jd-body' else clean(ims[0])]  # the path tracer's grain
                     if name.startswith(('sl-dragon-', 'sl-fire-', 'sl-pot-', 'sl-plains-', 'sl-oil-')) and '--draft' not in sys.argv: ims = [ims[0].resize((400, 400), Image.LANCZOS)]
                     if name.startswith('gp-') and '--draft' not in sys.argv: ims = [ims[0].resize((608, 560), Image.LANCZOS)]
                     sg = os.path.join(ROOT, 'art/ink/signs', name[3:] + '.webp')
@@ -109,6 +110,7 @@ async def main(names):
                         _k = ims[0].width / 760; _s = Image.open(sg).convert('RGBA').resize((int(220 * _k), int(220 * _k)), Image.LANCZOS); _l = Image.new('RGBA', ims[0].size); _l.paste(_s, (int(270 * _k), int(191 * _k) - _s.getbbox()[3])); ims = [Image.alpha_composite(ims[0].convert('RGBA'), _l)]
                     if name.startswith(('sl-peak-', 'sl-goal-', 'sl-blow-', 'pk-')) and '--draft' not in sys.argv: ims = [ims[0].resize({'pk-b': (440, 412), 'pk-c': (w * 3 // 4, h * 3 // 4), 'pk-p': (300, 225), 'pk-g': (300, 225), 'pk-l': (900, 675), 'sl-p': (300, 300), 'sl-g': (300, 300), 'sl-b': (320, 320)}[name[:4]], Image.LANCZOS)]
                     if name.startswith(('pfp-x', 'rkb-x', 'rkr-x')) and '--draft' not in sys.argv: ims = [ims[0].resize({'p': (320, 320), 'rkb': (112, 112), 'rkr': (256, 256)}[name.split('-')[0] if name[0] == 'r' else 'p'], Image.LANCZOS)]
+                    if name.startswith('pt-') and '--draft' not in sys.argv: ims = [ims[0].resize((256, 256), Image.LANCZOS)]
                     if name.startswith('mi-'): ims = [ims[0].resize((400, 400) if name == 'mi-play' else (208, 208), Image.LANCZOS)]  # rendered large, shrunk: crisp edges, no grain
                     if frames: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6, save_all=True, append_images=ims[1:], duration=int(2400 / frames), loop=0)
                     else: ims[0].save(OUT / f'{name}.webp', 'WEBP', quality=q, method=6)

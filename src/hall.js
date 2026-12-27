@@ -286,7 +286,7 @@ class HallView {
       case 'game': return this.intro(e);
       case 'ball': return this.ball(e);
       case 'bingo': return this.bingo(e);
-      case 'xp': { creditRewards([e]); const a = e.awards && e.awards[this.me]; if (a) { this.xpGot += Prog.boosted(a.xp); xpFloat(Prog.boosted(a.xp)); } return this.breathe(); }
+      case 'xp': { creditRewards([e]); const a = e.awards && e.awards[this.me]; if (a) { const xp = Prog.shown(e.id, a.xp); this.xpGot += xp; xpFloat(xp); } return this.breathe(); }
       case 'over': return this.night();
       case 'coming': toast('Coming up: ' + e.list.map(n => Bingo.callOf(n)).join(', '), true); return;
       default: return;

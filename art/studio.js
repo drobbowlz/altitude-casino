@@ -4,6 +4,7 @@ import { buildWolf, buildPig, tint, skin, melt, cut, limb, egg, ball, ring } fro
 import { eastScenes } from './east.js';
 import { wildScenes } from './wild.js';
 import { rankScenes } from './ranks.js';
+import { treeScenes } from './tree.js';
 import { buildDragon, buildLion, buildBison, buildArmadillo } from './creatures.js';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -1877,6 +1878,7 @@ Object.assign(SCENES, eastScenes({ loadSla, cv, tex, fbm, ridged, lamp, softbox,
 // ---- Thunder Plains and Black Gold Gusher (2.6): wild.js, creatures.js ----
 // ---- Prestige (2.8): ranks.js ----
 Object.assign(SCENES, rankScenes({ loadSla, cv, tex, stage, hdri, iconMesh, heightNormal, gemMat, softbox, pathTrace, PT_MODE }));
+Object.assign(SCENES, treeScenes({ stage, hdri })); // the perk tree: tree.js
 Object.assign(SCENES, wildScenes({ loadSla, cv, tex, fbm, ridged, lamp, softbox, pathTrace, finish, stage, pkStudio, pkKit, iconMesh, textMesh, banner, bbFace, bbBox, bbWood, setRng: v => { rng = v; }, rnd, PT_MODE }));
 
 /* Ten stage rooms: what you see out of focus behind the table. */

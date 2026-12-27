@@ -534,7 +534,7 @@ class Blackjack {
     let any = false;
     for (let i = 0; i < bets.length; i++) {
       const b = bets[i]; if (!b) continue; any = true;
-      if (b < this.r.min || b > this.r.max) return `Each bet must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
+      const hi = limR(this, owners[i]).max; if (b < this.r.min || b > hi) return `Each bet must be between $${this.r.min} and $${hi.toLocaleString()}.`;
       per[owners[i]] = (per[owners[i]] || 0) + b;
       const sd = sides && sides[i]; if (sd) for (const k in sd) { if (!sd[k]) continue; const e = this.sideError(k, sd[k], b, sd); if (e) return e; per[owners[i]] += sd[k]; }
     }
@@ -1016,8 +1016,8 @@ class UTHTable {
     const per = {}; let any = false;
     for (const b of bets) {
       if (!b) continue; any = true;
-      if (!b.ante || b.ante < this.r.min || b.ante > this.r.max) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
-      if (b.trips && (b.trips < 1 || b.trips > sideRef(this.r))) return 'Trips bet is over the table maximum.';
+      const r = limR(this, b.pid); if (!b.ante || b.ante < r.min || b.ante > r.max) return `Ante must be between $${r.min} and $${r.max.toLocaleString()}.`;
+      if (b.trips && (b.trips < 1 || b.trips > sideRef(r))) return 'Trips bet is over the table maximum.';
       per[b.pid] = (per[b.pid] || 0) + b.ante * 2 + (b.trips || 0);
     }
     if (!any) return 'Place an Ante bet first.';
@@ -1168,13 +1168,13 @@ class Roulette {
   constructor(rules) { this.r = Object.assign({}, ROU_DEFAULT, rules || {}); this.banks = {}; this.state = 'betting'; this.history = []; }
   setRules(r) { Object.assign(this.r, r); return true; }
   validate(bets) { // bets[seat] = {pid, spots: {key: amount}} | null
-    const per = {}, inside = {}; let any = false; const sm = rouStraightMax(this.r);
+    const per = {}, inside = {}; let any = false;
     for (const b of bets) {
-      if (!b) continue;
+      if (!b) continue; const r = limR(this, b.pid), sm = rouStraightMax(r);
       for (const key in b.spots) {
         const amt = b.spots[key]; if (!amt) continue; const c = rouCover(key); if (!c) return 'Unknown bet.';
         any = true; per[b.pid] = (per[b.pid] || 0) + amt;
-        if (rouOutside(key)) { if (amt < this.r.min) return `Each outside bet must be at least $${this.r.min}.`; if (amt > this.r.max) return `Outside bets are limited to $${this.r.max.toLocaleString()}.`; }
+        if (rouOutside(key)) { if (amt < this.r.min) return `Each outside bet must be at least $${this.r.min}.`; if (amt > r.max) return `Outside bets are limited to $${r.max.toLocaleString()}.`; }
         else { inside[b.pid] = (inside[b.pid] || 0) + amt; if (amt > sm * c.length + 1e-9) return `${rouName(key)}: the limit is $${(sm * c.length).toLocaleString()}.`; }
       }
     }
@@ -1317,22 +1317,22 @@ class Baccarat {
   }
   setRules(r) { Object.assign(this.r, r); return true; }
   keys() { return ['player', 'banker', 'tie'].concat(BAC_VARIANTS[this.r.variant].sides); }
-  sideMax() { return Math.max(25, Math.round(sideRef(this.r) / 10)); }
+  sideMax(pid) { return Math.max(25, Math.round(sideRef(limR(this, pid)) / 10)); }
   // A problem with one seat's bets, or null. b = {key: amount}.
-  betError(b, partial) { // partial: chips still going down, so table minimums are checked when the cards are dealt
-    const main = (b.player || 0) + (b.banker || 0);
+  betError(b, partial, pid) { // partial: chips still going down, so table minimums are checked when the cards are dealt
+    const r = limR(this, pid), main = (b.player || 0) + (b.banker || 0);
     for (const k in b) {
       const a = b[k]; if (!a) continue;
       if (!this.keys().includes(k)) return 'That bet isn’t offered at this table.';
-      if (k === 'player' || k === 'banker') { if (a < this.r.min && !partial) return `${BAC_NAME[k]} needs at least $${this.r.min}.`; if (a > this.r.max) return `${BAC_NAME[k]}: the table maximum is $${this.r.max.toLocaleString()}.`; }
-      else if (k === 'tie') { if (a > Math.round(sideRef(this.r) / 5)) return `Tie bets are limited to $${Math.round(sideRef(this.r) / 5).toLocaleString()}.`; if (!main && a < this.r.min && !partial) return `A Tie bet on its own needs at least $${this.r.min}.`; }
-      else { if (!main) return `${BAC_NAME[k]} needs a Player or Banker bet.`; if (a > this.sideMax()) return `${BAC_NAME[k]} is limited to $${this.sideMax()}.`; }
+      if (k === 'player' || k === 'banker') { if (a < this.r.min && !partial) return `${BAC_NAME[k]} needs at least $${this.r.min}.`; if (a > r.max) return `${BAC_NAME[k]}: the table maximum is $${r.max.toLocaleString()}.`; }
+      else if (k === 'tie') { if (a > Math.round(sideRef(r) / 5)) return `Tie bets are limited to $${Math.round(sideRef(r) / 5).toLocaleString()}.`; if (!main && a < this.r.min && !partial) return `A Tie bet on its own needs at least $${this.r.min}.`; }
+      else { if (!main) return `${BAC_NAME[k]} needs a Player or Banker bet.`; if (a > this.sideMax(pid)) return `${BAC_NAME[k]} is limited to $${this.sideMax(pid)}.`; }
     }
     return null;
   }
   validate(bets) {
     const per = {}; let any = false;
-    for (const b of bets) { if (!b) continue; const e = this.betError(b.spots); if (e) return e; for (const k in b.spots) if (b.spots[k]) { any = true; per[b.pid] = (per[b.pid] || 0) + b.spots[k]; } }
+    for (const b of bets) { if (!b) continue; const e = this.betError(b.spots, false, b.pid); if (e) return e; for (const k in b.spots) if (b.spots[k]) { any = true; per[b.pid] = (per[b.pid] || 0) + b.spots[k]; } }
     if (!any) return 'Place a bet first.';
     for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips for those bets.';
     return null;
@@ -1420,8 +1420,9 @@ class DJWTable {
   get T() { return DJW_TRIPS[this.r.trips]; }
   setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
   betError(b) { // b = {ante, trips, bad}; the Blind always matches the Ante
-    if (!b.ante) return 'Place an Ante first.'; if (b.ante < this.r.min || b.ante > this.r.max) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
-    for (const [k, n] of [['trips', 'Trips'], ['bad', 'Bad Beat']]) if (b[k] && (b[k] < 1 || b[k] > sideRef(this.r))) return `${n}: up to $${sideRef(this.r).toLocaleString()}.`; return null;
+    const r = limR(this, b.pid);
+    if (!b.ante) return 'Place an Ante first.'; if (b.ante < r.min || b.ante > r.max) return `Ante must be between $${r.min} and $${r.max.toLocaleString()}.`;
+    for (const [k, n] of [['trips', 'Trips'], ['bad', 'Bad Beat']]) if (b[k] && (b[k] < 1 || b[k] > sideRef(r))) return `${n}: up to $${sideRef(r).toLocaleString()}.`; return null;
   }
   validate(bets) { const per = {}; let any = false; for (const b of bets) { if (!b) continue; const e = this.betError(b); if (e) return e; any = true; per[b.pid] = (per[b.pid] || 0) + b.ante * 4 + (b.trips || 0) + (b.bad || 0); } if (!any) return 'Place an Ante first.'; for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips: Play needs twice the Ante.'; return null; }
   draw() { return this.deck[this.pos++]; }
@@ -1471,8 +1472,9 @@ class HCFTable {
   constructor(rules) { this.r = Object.assign({}, HCF_DEFAULT, rules || {}); this.banks = {}; this.state = 'betting'; }
   setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
   betError(b) { // b = {ante, flush, sf}
-    if (!b.ante) return 'Place an Ante first.'; if (b.ante < this.r.min || b.ante > this.r.max) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
-    for (const [k, n] of [['flush', 'Flush bonus'], ['sf', 'Straight Flush bonus']]) if (b[k] && (b[k] < 1 || b[k] > sideRef(this.r))) return `${n}: up to $${sideRef(this.r).toLocaleString()}.`; return null;
+    const r = limR(this, b.pid);
+    if (!b.ante) return 'Place an Ante first.'; if (b.ante < r.min || b.ante > r.max) return `Ante must be between $${r.min} and $${r.max.toLocaleString()}.`;
+    for (const [k, n] of [['flush', 'Flush bonus'], ['sf', 'Straight Flush bonus']]) if (b[k] && (b[k] < 1 || b[k] > sideRef(r))) return `${n}: up to $${sideRef(r).toLocaleString()}.`; return null;
   }
   validate(bets) { const per = {}; let any = false; for (const b of bets) { if (!b) continue; const e = this.betError(b); if (e) return e; any = true; per[b.pid] = (per[b.pid] || 0) + b.ante * 2 + (b.flush || 0) + (b.sf || 0); } if (!any) return 'Place an Ante first.'; for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips: keep as much as the Ante back for the raise.'; return null; }
   draw() { return this.deck[this.pos++]; }
@@ -1553,8 +1555,9 @@ class PGPTable {
   constructor(rules) { this.r = Object.assign({}, PG_DEFAULT, rules || {}); this.banks = {}; this.state = 'betting'; }
   setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
   betError(b) { // b = {ante, ace, fort}; "ante" is the main bet, the same key every table uses
-    if (!b.ante) return 'Place your bet first.'; if (b.ante < this.r.min || b.ante > this.r.max) return `The bet must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
-    for (const [k, n] of [['ace', 'Ace High'], ['fort', 'Fortune']]) if (b[k] && (b[k] < 1 || b[k] > sideRef(this.r))) return `${n}: up to $${sideRef(this.r).toLocaleString()}.`; return null;
+    const r = limR(this, b.pid);
+    if (!b.ante) return 'Place your bet first.'; if (b.ante < r.min || b.ante > r.max) return `The bet must be between $${r.min} and $${r.max.toLocaleString()}.`;
+    for (const [k, n] of [['ace', 'Ace High'], ['fort', 'Fortune']]) if (b[k] && (b[k] < 1 || b[k] > sideRef(r))) return `${n}: up to $${sideRef(r).toLocaleString()}.`; return null;
   }
   validate(bets) { const per = {}; let any = false; for (const b of bets) { if (!b) continue; const e = this.betError(b); if (e) return e; any = true; per[b.pid] = (per[b.pid] || 0) + b.ante + (b.ace || 0) + (b.fort || 0); } if (!any) return 'Place your bet first.'; for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips.'; return null; }
   draw() { return this.deck[this.pos++]; }
@@ -1602,8 +1605,9 @@ class SMTTable {
   constructor(rules) { this.r = Object.assign({}, SMT_DEFAULT, rules || {}); this.banks = {}; this.state = 'betting'; }
   setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
   betError(b) { // b = {ante, mtn}
-    if (!b.ante) return 'Place your bet first.'; if (b.ante < this.r.min || b.ante > this.r.max) return `The bet must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
-    if (b.mtn && (b.mtn < 1 || b.mtn > sideRef(this.r))) return `Mountain bonus: up to $${sideRef(this.r).toLocaleString()}.`; return null;
+    const r = limR(this, b.pid);
+    if (!b.ante) return 'Place your bet first.'; if (b.ante < r.min || b.ante > r.max) return `The bet must be between $${r.min} and $${r.max.toLocaleString()}.`;
+    if (b.mtn && (b.mtn < 1 || b.mtn > sideRef(r))) return `Mountain bonus: up to $${sideRef(r).toLocaleString()}.`; return null;
   }
   validate(bets) { const per = {}; let any = false; for (const b of bets) { if (!b) continue; const e = this.betError(b); if (e) return e; any = true; per[b.pid] = (per[b.pid] || 0) + b.ante + (b.mtn || 0); } if (!any) return 'Place your bet first.'; for (const p in per) if (per[p] > (this.banks[p] || 0) + 1e-9) return 'Not enough chips.'; return null; }
   draw() { const c = this.deck[this.pos++]; this.seen.push(c); return c; }
@@ -1683,9 +1687,10 @@ class TCPTable {
   setRules(r) { if (this.state !== 'betting') return false; Object.assign(this.r, r); return true; }
   sides() { return TCP_VARIANTS[this.r.variant].sides; }
   betError(b) { // b = {ante, pp, six}
-    if (b.ante && (b.ante < this.r.min || b.ante > this.r.max)) return `Ante must be between $${this.r.min} and $${this.r.max.toLocaleString()}.`;
+    const r = limR(this, b.pid);
+    if (b.ante && (b.ante < r.min || b.ante > r.max)) return `Ante must be between $${r.min} and $${r.max.toLocaleString()}.`;
     if (b.pp && !this.sides().includes('pp')) return 'Pair Plus isn’t offered here.';
-    if (b.pp && (b.pp < (b.ante ? 1 : this.r.min) || b.pp > sideRef(this.r))) return b.ante ? `Pair Plus: up to $${sideRef(this.r).toLocaleString()}.` : `Pair Plus on its own needs at least $${this.r.min}.`;
+    if (b.pp && (b.pp < (b.ante ? 1 : r.min) || b.pp > sideRef(r))) return b.ante ? `Pair Plus: up to $${sideRef(r).toLocaleString()}.` : `Pair Plus on its own needs at least $${r.min}.`;
     if (b.six && !this.sides().includes('six')) return 'The 6 Card Bonus isn’t offered here.';
     if (b.six && !b.ante) return 'The 6 Card Bonus needs an Ante bet.';
     if (b.six && b.six > SIX_MAX) return `The 6 Card Bonus is limited to $${SIX_MAX}.`;
@@ -1808,7 +1813,7 @@ class Craps {
   anyBets() { return Object.values(this.lay).some(L => Object.values(L).some(v => v > 0)); }
   // Can `pid` make `key` add up to `total` right now? have = their layout merged with bets waiting for this roll.
   betError(pid, key, total, have, partial) {
-    const r = this.r, P = this.point, n = +key.replace(/\D/g, ''), cl = this.crapless, H = have || this.layOf(pid);
+    const r = limR(this, pid), P = this.point, n = +key.replace(/\D/g, ''), cl = this.crapless, H = have || this.layOf(pid);
     if (!(total > 0)) return null;
     const need = m => total < m - 1e-9 && !partial ? `${crapsName(key)} needs at least $${m}.` : null, cap = m => total > m + 1e-9 ? `${crapsName(key)}: the limit is $${m.toLocaleString()}.` : null;
     switch (true) {
@@ -2431,6 +2436,8 @@ function slotLineRtp(M, strips, mults) {
    down. Nothing is unlocked, nobody is ever moved to a lower stage, and you may always play any stage you can afford.
    Games and slot machines still open with your level (PROG.games). */
 const NO_MAX = 1e12; // a "no max" table: the only limit is the chips you have
+// A player's own limits at a table: the perk High Limit doubles every one of them (the table keeps who has it in `hl`)
+function limR(T, pid) { const k = T.hl && T.hl[pid]; return k > 1 && T.r.max < NO_MAX ? Object.assign({}, T.r, { max: T.r.max * k }) : T.r; }
 function sideRef(r) { return r.max >= NO_MAX ? r.min * 10 : r.max; } // side bets on a no-limit table cap as if its max were 10 minimums
 // XP per level, tuned by simulating careers at the measured pace (280 hands or 850 spins an hour): about 23 hours to level 100 for a
 // player who bets 3% of their money. The costs go with the stages' XP multipliers (x1 to x10): change one and the other has to be tuned again.
@@ -2468,9 +2475,9 @@ const LEVEL_MAX = LEVEL_COST.length + 1, STAGES = PROG.tiers.length; // 100, 10
 const stageAt = i => PROG.tiers[Math.max(0, Math.min(STAGES - 1, i | 0))]; // by index: 0 = Stage 1
 const tierIdxOf = min => { const T = PROG.tiers; for (let i = T.length - 1; i > 0; i--) if (min >= T[i].min) return i; return 0; };
 // The money rule: what you need to sit down at a stage, and the highest one an amount is enough for.
-const stageNeed = i => stageAt(i).need;
-const canSit = (i, money) => (+money || 0) + 1e-6 >= stageNeed(i);
-const stageFor = money => { let i = 0; while (i < STAGES - 1 && canSit(i + 1, money)) i++; return i; };
+const stageNeed = (i, perks) => Math.round(stageAt(i).need * (1 - needOff(perks))); // some perks ask for less money
+const canSit = (i, money, perks) => (+money || 0) + 1e-6 >= stageNeed(i, perks);
+const stageFor = (money, perks) => { let i = 0; while (i < STAGES - 1 && canSit(i + 1, money, perks)) i++; return i; };
 // XP for one round's profit at a stage (0 for a loss, a push or a tie).
 function xpFor(profit, tier, factor = 1) {
   if (!(profit > 0.004)) return 0; const t = stageAt(tier);
@@ -2492,7 +2499,8 @@ function fromOldXp(xp) {
 function fromXp1(xp) { const o = levelInfo(xp, LEVEL_COST_1); return xpToReach(o.level) + (o.max ? 0 : Math.floor(o.into / o.need * LEVEL_COST[o.level - 1])); }
 // The Altitude Card at a level: its place in the card list, and the credit line
 const cardAt = lv => { let i = 0; PROG.card.cards.forEach((c, k) => { if ((lv || 1) >= c.level) i = k; }); return i; };
-const creditLine = lv => { let v = 0; for (const [l, x] of PROG.card.lines) if ((lv || 1) >= l) v = x; return v; };
+const creditLine = (lv, perks) => { let v = 0; for (const [l, x] of PROG.card.lines) if ((lv || 1) >= l) v = x; return v * (hasPerk(perks, 'B5') ? 4 : hasPerk(perks, 'B2') ? 2 : 1); };
+const cardFee = perks => hasPerk(perks, 'B5') ? 0 : hasPerk(perks, 'B2') ? .05 : PROG.card.fee;
 const gameId = (game, variant) => game === 'bj' ? 'bj:' + (variant || 'std') : game === 'slot' ? 'slot:' + variant : game;
 // The level a game (and blackjack variant / slot machine) opens at.
 const gameLevel = (game, variant) => PROG.games[gameId(game, variant)] || 1;
@@ -2656,16 +2664,14 @@ function achReward(a, step, lvl) {
   return { xp: Math.round(cost * (lk || 0)), cash: tidy(rewardUnit(lvl) * ACH_REWARD.unit * (ck || 0)) };
 }
 
-/* ---- Prestige (2.8, roadmap phase 4; Danny, Dec 25: "as many times as you can", 25 designed ranks, "rewarding for grinding levels") ----
-   At level 100 a player may prestige: the level goes back to 1 and the locks with it. Money, chips, the Vault, the card, rewards, achievements
-   and friends stay. Every prestige is one more for good: XP and bonus-cash boosts, a key, a cash prize, and a rank whose six rewards open
-   along that climb (levels 1, 20, 40, 60, 80 and 100). After the 25th there is no end: the count, the keys, the prizes and the boosts go on.
+/* ---- Prestige (Danny, Dec 25-27: "as many times as you can", 25 designed ranks, money resets, a 24-perk tree, "I think no raise") ----
+   At level 100 a player may start over: the level goes back to 1 (and the games lock with it), and cash, chips, the Vault and the card's
+   balance start over too. What stays: perks, unlocked games, cosmetics, achievements, the login streak and friends. Every prestige gives a
+   rank whose six rewards open along that climb (levels 1, 20, 40, 60, 80 and 100), one perk coin and one unlock token, and nothing else: no
+   XP boost, no cash boost, no prize. After the 25th there is no end: the number goes on, and so do the coins and tokens.
    Ranks: name, title, family (0 metals, 1 gems, 2 elements, 3 sky, 4 legends), colours [main, light, dark]. */
 const PRESTIGE = {
-  open: false, // closed until its perk tree is built (Danny, Dec 26: money resets, one token and one perk coin each time)
-  xp: 0.25, xpAfter: 0.05,      // +25% XP for each of the first 25, +5% for every one after
-  cash: 0.10, cashAfter: 0.02,  // the same for every cash reward (allowance, login, challenges, milestones, level-ups, achievements)
-  prize: 25e6,                  // cash for prestiging: this × the new prestige number
+  open: true,
   at: { p: 1, t: 20, n: 40, b: 60, g: 80, w: 100 }, // when each piece of a rank's set opens
   ranks: [
     ['Bronze', 'First Ascent', 0, '#d08a50', '#ffd0a0', '#4a2410'], ['Silver', 'Silver Lining', 0, '#b9c4d4', '#ffffff', '#2c3442'], ['Gold', 'Gold Standard', 0, '#f0b83e', '#fff0b0', '#4a3006'], ['Rose Gold', 'Rose Royalty', 0, '#eaa08c', '#ffe4da', '#4a1c18'], ['Platinum', 'Platinum Status', 0, '#a8d0e4', '#f4fcff', '#1a3644'],
@@ -2677,16 +2683,68 @@ const PRESTIGE = {
 };
 const PR_MAX = PRESTIGE.ranks.length, prCount = pr => Math.max(0, Math.floor(+pr || 0));
 const prRank = pr => prCount(pr) ? PRESTIGE.ranks[Math.min(prCount(pr), PR_MAX) - 1] : null; // the rank you wear; past the 25th you stay Immortal
-const prXp = pr => 1 + PRESTIGE.xp * Math.min(prCount(pr), PR_MAX) + PRESTIGE.xpAfter * Math.max(0, prCount(pr) - PR_MAX);
-const prCash = pr => 1 + PRESTIGE.cash * Math.min(prCount(pr), PR_MAX) + PRESTIGE.cashAfter * Math.max(0, prCount(pr) - PR_MAX);
-const prPrize = pr => PRESTIGE.prize * prCount(pr);
-// Keys: one per prestige. Each opens a game for good, whatever your level. (Stages have no locks: they only ask for money.)
-const keyCost = id => PROG.games[id] > 1 && !PROG.closed.includes(id.split(':')[0]) ? 1 : 0;
-const keyList = () => Object.keys(PROG.games).filter(id => keyCost(id)).sort((a, b) => PROG.games[a] - PROG.games[b]);
-function cleanKeys(list, pr) { // known games only, never more than the prestiges paid for
-  const out = []; let left = prCount(pr); for (const id of Array.isArray(list) ? list.slice(0, 60) : []) { const c = keyCost(String(id)); if (!c || c > left || out.includes(id)) continue; out.push(id); left -= c; } return out;
+// The perk tree (Danny, Dec 26: "24 perk tree", one coin per prestige; Dec 27: "no raise", so the perks are all that makes you stronger).
+// Four boughs of six, each bought from the bottom up. No perk ever touches the odds of a game. Ids A1-A6, B1-B6, C1-C6, D1-D6.
+const PERKS = [
+  { id: 'A', name: 'Bankroll', line: 'Start richer and get paid more', col: '#1fd07a', perks: [
+    ['Head Start', 'Every climb starts with $50,000 instead of $1,000.', 'Buy it and the extra $49,000 is yours right away.'],
+    ['Bigger Allowance', 'Your hourly allowance pays 50% more.'],
+    ['Payday', 'Every level-up pays 50% more cash.'],
+    ['Deep Pockets', 'Every climb starts with $500,000.', 'Buy it and the extra $450,000 is yours right away.'],
+    ['Big Milestones', 'The prizes at levels 5, 10, 15, 25, 35, 50, 65, 75, 90 and 100 pay double.'],
+    ['Old Money', 'Every climb starts with $5 million.', 'Buy it and the extra $4.5 million is yours right away.']] },
+  { id: 'B', name: 'Reputation', line: 'Sit at bigger tables sooner', col: '#a566ff', perks: [
+    ['Good Name', 'You need 15% less money to sit down at any stage.'],
+    ['Good Credit', 'Your credit line doubles, and the borrowing fee drops from 10% to 5%.'],
+    ['Trusted Guest', 'You need 25% less money to sit down at any stage.', 'This replaces Good Name’s 15%.'],
+    ['High Limit', 'The biggest bet doubles for you at every table and every slot machine.', 'Only the size of the bet changes, never the odds. Poker isn’t affected.'],
+    ['Perfect Credit', 'Your credit line is four times its normal size, and borrowing is free.', 'This replaces Good Credit.'],
+    ['House Legend', 'You need 40% less money to sit down at any stage.', 'Stage 10 drops from $2.5 billion to $1.5 billion.']] },
+  { id: 'C', name: 'Trail', line: 'Climb faster and open games sooner', col: '#45b8ff', perks: [
+    ['Quick Study', 'You earn 20% more XP from everything.'],
+    ['Extra Token', 'One more unlock token, the moment you buy it.'],
+    ['Local Guide', 'Every climb starts at level 20, with seven games already open.', 'Below level 20 when you buy it? You move up right away. Skipped levels don’t pay their cash.'],
+    ['Warm-up', 'Your first 20 wins each day pay double XP.'],
+    ['Sharp Mind', 'You earn 40% more XP from everything.', 'This replaces Quick Study’s 20%.'],
+    ['Master Key', 'Three more unlock tokens, the moment you buy it.']] },
+  { id: 'D', name: 'Owner', line: 'A piece of the casino pays you', col: '#ff5a4a', perks: [
+    ['First Share', 'You own a small piece of the casino. It pays half your hourly allowance for every hour you play.', 'Paid in small amounts every 10 minutes at a table or machine.'],
+    ['Night Shift', 'Your share keeps paying while you’re away, for up to 3 hours a day.'],
+    ['Bigger Share', 'Your share pays twice as much: a full hourly allowance for every hour.'],
+    ['Round the Clock', 'Your share pays for up to 6 hours a day while you’re away.'],
+    ['Victory Lap', 'At level 100 your share pays triple until you prestige.'],
+    ['Majority Owner', 'Your share pays three times what the first one did, and your name goes up on the lodge.']] },
+];
+const PERK_IDS = PERKS.flatMap(b => b.perks.map((_, i) => b.id + (i + 1)));
+const hasPerk = (list, id) => Array.isArray(list) && list.includes(id);
+// What someone may own: one coin per prestige, each bough from the bottom up. With all 24, a coin turns the tree gold ('gold'); after that each coin gilds one perk ('g:A1').
+function cleanPerks(list, pr) {
+  const out = []; for (const x of Array.isArray(list) ? list.slice(0, 80) : []) { if (out.length >= prCount(pr)) break; const id = String(x); if (!out.includes(id) && perkOpen(out, id)) out.push(id); } return out;
 }
-const keysLeft = (list, pr) => prCount(pr) - cleanKeys(list, pr).reduce((t, id) => t + keyCost(id), 0);
+function perkOpen(have, id) { // can this one be bought next, with these already owned?
+  if (have.includes(id)) return false; if (id === 'gold') return PERK_IDS.every(k => have.includes(k)); if (id.startsWith('g:')) return have.includes('gold') && PERK_IDS.includes(id.slice(2));
+  return PERK_IDS.includes(id) && (id[1] === '1' || have.includes(id[0] + (id[1] - 1)));
+}
+const coinsLeft = (perks, pr) => prCount(pr) - cleanPerks(perks, pr).length;
+const perkInfo = id => { const b = PERKS.find(x => x.id === id[0]), p = b && b.perks[id[1] - 1]; return p ? { id, bough: b, n: +id[1], name: p[0], text: p[1], more: p[2] || '' } : null; };
+// What the perks do, one small function each
+const startCash = perks => hasPerk(perks, 'A6') ? 5e6 : hasPerk(perks, 'A4') ? 5e5 : hasPerk(perks, 'A1') ? 5e4 : PROG.start;
+const needOff = perks => hasPerk(perks, 'B6') ? .4 : hasPerk(perks, 'B3') ? .25 : hasPerk(perks, 'B1') ? .15 : 0;
+const maxMul = perks => hasPerk(perks, 'B4') ? 2 : 1;
+const xpMul = perks => hasPerk(perks, 'C5') ? 1.4 : hasPerk(perks, 'C1') ? 1.2 : 1;
+const startLevel = perks => hasPerk(perks, 'C3') ? 20 : 1;
+const warmWins = perks => hasPerk(perks, 'C4') ? 20 : 0;
+const sharePay = (lvl, perks) => !hasPerk(perks, 'D1') ? 0 : allowance(lvl, perks) * (hasPerk(perks, 'D6') ? 1.5 : hasPerk(perks, 'D3') ? 1 : .5) * (hasPerk(perks, 'D5') && lvl >= LEVEL_MAX ? 3 : 1); // an hour of play
+const shareAway = perks => hasPerk(perks, 'D4') ? 6 : hasPerk(perks, 'D2') ? 3 : 0; // hours a day it pays while you're gone
+// Unlock tokens: one per prestige, and four more from the Trail bough. Each keeps one game open for good, whatever your level (saved in `keys`).
+// Once every game is open, a token gives one of them a gold sign ('gold:<game>'), just for looks. (Stages have no locks: they only ask for money.)
+const tokenCount = (pr, perks) => prCount(pr) + (hasPerk(perks, 'C2') ? 1 : 0) + (hasPerk(perks, 'C6') ? 3 : 0);
+const canUnlock = id => PROG.games[id] > 1 && !PROG.closed.includes(id.split(':')[0]);
+const keyList = () => Object.keys(PROG.games).filter(canUnlock).sort((a, b) => PROG.games[a] - PROG.games[b]);
+function cleanKeys(list, pr, perks) { // known games only, never more than the tokens earned
+  const out = [], n = tokenCount(pr, perks), all = keyList(); for (const x of Array.isArray(list) ? list.slice(0, 80) : []) { if (out.length >= n) break; const id = String(x); if (out.includes(id)) continue; if (canUnlock(id) || (id.startsWith('gold:') && all.includes(id.slice(5)) && all.every(k => out.includes(k)))) out.push(id); } return out;
+}
+const keysLeft = (list, pr, perks) => tokenCount(pr, perks) - cleanKeys(list, pr, perks).length;
 
 // ---- Cosmetics (2.0, roadmap phase 3): things you earn and show off, never an advantage ----
 // how: { lvl } a level, { ach, step } an achievement step (0 Bronze .. 3 Platinum, 0 for a one-time feat), { pts } achievement points.
@@ -2827,7 +2885,7 @@ const cosAt = (lvl, pr) => { const o = [], n = prCount(pr); for (const k of Obje
 // Every cash reward goes by your LEVEL and nothing else (Danny, Dec 26: "just based off of level, never stage"). It is counted in one unit that
 // grows ten times over every 24 levels: his own curve for the allowance ($250 an hour at level 1, about $1,000 at 15, $2,500 at 25), which is three units.
 const rewardUnit = lvl => 250 / 3 * Math.pow(10, (Math.max(1, Math.min(LEVEL_MAX, lvl | 0)) - 1) / 24);
-const allowance = lvl => tidy(rewardUnit(lvl) * 3);
+const allowance = (lvl, perks) => tidy(rewardUnit(lvl) * 3 * (hasPerk(perks, 'A2') ? 1.5 : 1));
 const comeback = lvl => tidy(rewardUnit(lvl));
 
 // ---- Rewards 2.0 (Dec 5): rarities, more ways to earn, pictures, win effects, emotes, trophies, challenges, streaks, milestones ----
@@ -2866,9 +2924,9 @@ const tidy = v => { const st = v < 1000 ? 5 : v < 10000 ? 50 : v < 100000 ? 500 
 const loginReward = (streak, lvl) => tidy(rewardUnit(lvl) * 1.5 * LOGIN_DAYS[(Math.max(1, streak) - 1) % 7]); // day 1 is half an allowance, day 7 four of them
 // Milestone levels: a celebration, a cash prize (in reward units), a bigger credit line and the rewards that open there.
 const MILESTONES = { 5: 5, 10: 8, 15: 11, 25: 16, 35: 22, 50: 32, 65: 42, 75: 52, 90: 65, 100: 110 }; // paid on top of the level's own cash
-const milestoneCash = lvl => MILESTONES[lvl] ? tidy(rewardUnit(lvl) * MILESTONES[lvl]) : 0; // paid once on every climb
+const milestoneCash = (lvl, perks) => MILESTONES[lvl] ? tidy(rewardUnit(lvl) * MILESTONES[lvl]) * (hasPerk(perks, 'A5') ? 2 : 1) : 0; // paid once on every climb
 // Every level pays too (Dec 25): $250 and a reward unit, so $765 for level 20, $9,400 for level 50 and $100,000 for level 75.
-const levelCash = lvl => tidy(250 + rewardUnit(lvl));
+const levelCash = (lvl, perks) => tidy(tidy(250 + rewardUnit(lvl)) * (hasPerk(perks, 'A3') ? 1.5 : 1));
 // ---- Challenges: three daily and three weekly, picked for each player from the games they have unlocked.
 // The higher your level, the bigger the targets and the cash. Progress comes from the same facts as achievements.
 const CH_T = [
@@ -2926,7 +2984,7 @@ const chSweep = (kind, lvl) => tidy(rewardUnit(lvl) * (kind === 'w' ? 10 : 2)); 
 const Engine = {
   achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts, ACH_REWARD, achReward,
   allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
-  PRESTIGE, PR_MAX, prRank, prXp, prCash, prPrize, keyCost, keyList, cleanKeys, keysLeft, levelCash,
+  PRESTIGE, PR_MAX, prRank, PERKS, PERK_IDS, hasPerk, cleanPerks, perkOpen, coinsLeft, perkInfo, startCash, needOff, maxMul, xpMul, startLevel, warmWins, sharePay, shareAway, tokenCount, keyList, cleanKeys, keysLeft, levelCash, limR, cardFee,
   COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
   NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, fromOldXp, fromXp1, cardAt, creditLine, rewardUnit, gameId, gameLevel, cleanOpen, lockOf, unlocksAt, STAGES, stageAt, stageNeed, canSit, stageFor, comeback, chCash,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, strikersMatch, blowFeature, PEAK_B, slotLineRtp,

@@ -177,13 +177,14 @@ const START_CASH = E.PROG.start; // every save starts with $1,000
 // Nobody is ever moved to another stage, and anyone can play any stage they can afford.
 const Stage = {
   worth: () => SLOT ? m2(wallet + chipsTotal(chips)) : 0, // what counts: cash and chips, not the Vault
-  can: i => E.canSit(i, Stage.worth()),
-  high: () => E.stageFor(Stage.worth()), // the highest one you have the money for right now
+  need: i => E.stageNeed(i, Prog.perks()), // what it takes to sit down there, with your perks
+  can: i => E.canSit(i, Stage.worth(), Prog.perks()),
+  high: () => E.stageFor(Stage.worth(), Prog.perks()), // the highest one you have the money for right now
   sel: () => { if (!SLOT) return 0; if (econ.sel == null) econ.sel = Stage.high(); return Math.max(0, Math.min(E.STAGES - 1, econ.sel | 0)); }, // the one picked on the Play screen; only the player changes it
   pick(i) { econ.sel = Math.max(0, Math.min(E.STAGES - 1, i | 0)); save(); },
 };
 // Every reward goes by your level, never by a stage (Danny, Dec 26): the allowance (every hour) and comeback cash (every 5 minutes, when you're down to under $5) too
-const ALLOW = () => E.allowance(Prog.level()), COMEBACK = () => E.comeback(Prog.level());
+const ALLOW = () => E.allowance(Prog.level(), Prog.perks()), COMEBACK = () => E.comeback(Prog.level());
 const allowWait = () => Math.max(0, (econ.lastDaily || 0) + E.PROG.allowanceMs - Date.now());
 const backWait = () => Math.max(0, (econ.lastComeback || 0) + E.PROG.comebackMs - Date.now());
 const waitTxt = ms => { const m = Math.ceil(ms / 60000); return m >= 60 ? '1 hour' : m <= 1 ? 'under a minute' : `${m} min`; };
@@ -202,27 +203,32 @@ const Prog = {
   level: () => E.levelInfo(SLOT ? econ.xp || 0 : 0).level,
   bandOf(lv) { let i = 0; BAND_AT.forEach((l, k) => { if (lv >= l) i = k; }); return BANDS[i]; },
   pr: () => SLOT ? econ.pr | 0 : 0, // times prestiged (2.8)
-  keys: () => SLOT ? E.cleanKeys(econ.keys, econ.pr) : [],
+  perks: () => SLOT ? E.cleanPerks(econ.perks, econ.pr) : [], // the perk tree: src/prestige.js
+  coins: () => SLOT ? E.coinsLeft(econ.perks, econ.pr) : 0, tokens: () => SLOT ? E.keysLeft(econ.keys, econ.pr, econ.perks) : 0,
+  keys: () => SLOT ? E.cleanKeys(econ.keys, econ.pr, econ.perks) : [],
+  wire() { return { lvl: this.level(), pr: this.pr(), perks: this.perks(), keys: this.keys(), open: this.open(), gr: giftRoom() }; }, // what the referee needs to know about you
   open: () => SLOT ? E.cleanOpen(econ.open) : [], // games you already had before the ten stages
   lock(game, variant) { return E.lockOf(this.level(), game, variant, this.keys().concat(this.open())); }, // games open with your level; stages only ask for money
-  boosted(xp) { return Math.round(xp * E.prXp(this.pr())); }, // a prestige makes every win worth more XP
+  boosted(xp) { return Math.round(xp * E.xpMul(this.perks())); }, // Quick Study and Sharp Mind
+  got: {}, // what the last round really paid, by its id: Warm-up doubles the first wins of the day
+  shown(id, xp) { return this.got.id === id ? this.got.xp : this.boosted(xp); },
   award(e) { // an 'xp' event from a table: count it once
     if (!e || !SLOT) return; const a = e.awards && e.awards[profile().pid]; if (!a || !(a.xp > 0)) return;
     const ids = econ.xpIds || (econ.xpIds = []); if (ids.includes(e.id)) return; ids.push(e.id); if (ids.length > 400) ids.splice(0, ids.length - 400);
     this.add(a.xp, { game: e.game, id: e.id, profit: a.profit, tier: e.tier });
   },
   add(xp, info) {
-    if (!(xp > 0) || !SLOT) return; const before = this.level(), pr = this.pr(); if (!info.bonus) xp = this.boosted(xp);
+    if (!(xp > 0) || !SLOT) return; const before = this.level(), pr = this.pr(); { const w = info.bonus ? 0 : warmLeft(); xp = this.boosted(xp); if (w > 0) { xp *= 2; econ.warm.n++; } this.got = { id: info.id, xp }; }
     econ.xp = (econ.xp || 0) + xp; if (!info.bonus) { econ.wins = (econ.wins || 0) + 1; econ.bigWin = Math.max(econ.bigWin || 0, info.profit || 0); }
     Chal.bump('xp', xp); if (!info.bonus && info.profit > 0) { Chal.bump('any.won', 1); Chal.bump('profit', info.profit / E.stageAt(info.tier).min); if (info.tier != null) Chal.bump('tier.win', 1, info.tier);
       if (info.game === 'poker') { Rw.played('poker'); Chal.bump('poker.won', 1); } if (info.game) { const W = econ.wonN || (econ.wonN = {}); W[info.game] = (W[info.game] || 0) + 1; } }
     (econ.xplog || (econ.xplog = [])).unshift(Object.assign({ at: Date.now(), xp }, info)); if (econ.xplog.length > 200) econ.xplog.length = 200;
     save(); const after = this.level(); renderXP();
-    if (after > before) { this.sendLvl(); let cash = 0; for (let l = before + 1; l <= after; l++) { LevelUp.q.push(l); const c = E.levelCash(l); LevelUp.paid[l] = c; cash += c; } creditWallet(cash); // every level pays
+    if (after > before) { this.sendLvl(); let cash = 0; for (let l = before + 1; l <= after; l++) { LevelUp.q.push(l); const c = E.levelCash(l, this.perks()); LevelUp.paid[l] = c; cash += c; } creditWallet(cash); // every level pays
       const T = Ach.T(); T.c['climb.lv'] = (T.c['climb.lv'] || 0) + after - before; Ach.check(); save(); LevelUp.next(); }
   },
   set(xp) { econ.xp = Math.max(0, Math.round(xp)); save(); this.sendLvl(); renderXP(); },
-  sendLvl() { if (!SLOT) return; const p = profile(), m = { t: 'profile', name: p.name, avatar: p.avatar, lvl: this.level(), pr: this.pr(), keys: this.keys(), open: this.open(), cos: Cos.mine(), card: Rw.card() }; for (const c of new Set([Net.conn, Net.view && Net.view.conn])) if (c && !c.closed) try { c.send(m); } catch (e) { /* closed */ } },
+  sendLvl() { if (!SLOT) return; const p = profile(), m = { t: 'profile', name: p.name, avatar: p.avatar, ...this.wire(), cos: Cos.mine(), card: Rw.card() }; for (const c of new Set([Net.conn, Net.view && Net.view.conn])) if (c && !c.closed) try { c.send(m); } catch (e) { /* closed */ } },
 };
 // The level badge: a rendered medallion per stakes band, the number on top.
 // Once you've prestiged it is your rank's own badge instead (pr = times prestiged).
@@ -236,7 +242,7 @@ function lvlChipHTML() {
   const I = Prog.info(), pct = I.max ? 100 : Math.floor(I.into / I.need * 100);
   return `<button class="lvlchip" id="llvl" title="Your level and unlocks">${lvBadge(I.level, 'big', Prog.pr())}<span><b>${lvText(I.level, Prog.pr())}</b><i class="xpb"><i style="width:${pct}%"></i></i><small>${I.max ? 'Top level' : `${I.into.toLocaleString('en-US')} / ${I.need.toLocaleString('en-US')} XP`}</small></span></button>`;
 }
-function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => b.classList.contains('mh-w') ? (Prestige.can() ? openPrestige() : openUnlocks()) : openProfile(); }
+function wireLvlChip() { const b = $('#llvl'); if (b) b.onclick = () => b.classList.contains('mh-w') ? openMountain('climb') : openProfile(); }
 // "+125 XP" rising from the middle of the table when a winning round settles
 function xpFloat(xp) {
   const el = h('div', 'xpfloat', `<b>+${xp.toLocaleString('en-US')}</b> XP`); document.body.appendChild(el); Snd.tone && Snd.tone(880, .08, .05);
@@ -252,13 +258,13 @@ const LevelUp = {
     if (this.busy || !this.q.length) return; if (this.held()) { clearTimeout(this._t); this._t = setTimeout(() => this.next(), 250); return; } this.busy = true; const pr = Prog.pr(), lvs = this.q.splice(0), lv = lvs[lvs.length - 1]; // several levels at once: one banner
     const opens = lvs.flatMap(l => E.unlocksAt(l).filter(o => !keyOpen(o))), set = lvs.flatMap(l => E.cosAt(l, pr));
     const ms = lvs.filter(l => E.MILESTONES[l] && !(econ.msPaid || []).includes(l));
-    if (ms.length && !this._ms) { this._ms = true; ms.slice(0, -1).forEach(l => { (econ.msPaid = econ.msPaid || []).push(l); creditWallet(E.milestoneCash(l)); });
+    if (ms.length && !this._ms) { this._ms = true; ms.slice(0, -1).forEach(l => { (econ.msPaid = econ.msPaid || []).push(l); creditWallet(E.milestoneCash(l, Prog.perks())); });
       milestone(ms[ms.length - 1]).then(() => { this._ms = false; this.busy = false; this.q.unshift(...lvs); this._skipMs = true; this.next(); }); return; }
     this._skipMs = false; const cash = lvs.reduce((t, l) => t + (LevelUp.paid[l] || 0), 0), nx = Prestige.next(pr, lv), top = lv >= E.LEVEL_MAX && E.PRESTIGE.open, R = E.prRank(pr);
     const el = h('div', 'lvup' + (R ? ' rk' : '')); if (R) el.style.cssText = `--c:${R.c};--l:${R.l}`; el.innerHTML = `<div class="lvin"><div class="lva">${lvBadge(lv, 'huge', pr)}<span class="eyebrow">${pr ? `Prestige ${pr} · level up` : 'Level up'}</span><h2>Level ${lv}</h2><div class="lvcash"><small>${lvs.length > 1 ? `${lvs.length} levels` : 'Level reward'}</small><b>+${money(cash)}</b></div></div><div class="lvz">
       ${set.length ? `<div class="lvset">${set.slice(0, 4).map(c => { const it = E.cosItem(c.type, c.id); return `<div class="lvs r-${rarK(it)}"><span>${rwPreview(c.type, it, true)}</span><small>New ${E.COS_TYPES[c.type].toLowerCase().replace(/s$/, '')}</small><b>${esc(c.name)}</b></div>`; }).join('')}</div>` : ''}${opens.length ? `<ul>${opens.map(o => `<li>${unlockName(o)}</li>`).join('')}</ul>` : ''}
       ${top ? `<p class="lvnx">You can prestige now.</p>` : nx ? `<p class="lvnx">Next in your ${esc(R.name)} set: ${PR_KIND[nx.k].toLowerCase()} at level ${nx.l}</p>` : ''}<button class="btn-g" id="lvok">${top ? 'See your next rank' : opens.length || set.length ? 'Nice' : 'Continue'}</button></div></div>`;
-    document.body.appendChild(el); Snd.win && Snd.win(); const done = go => { if (!el.isConnected) return; el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); if (go && top && !S.game) openPrestige(0); };
+    document.body.appendChild(el); Snd.win && Snd.win(); const done = go => { if (!el.isConnected) return; el.remove(); this.busy = false; this.next(); renderLobbyIfOpen(); if (go && top && !S.game) openMountain('climb'); };
     el.querySelector('#lvok').onclick = () => done(true); setTimeout(() => done(), opens.length || set.length || top ? 9000 : 3500);
   },
 };
@@ -289,7 +295,7 @@ const Ach = {
     this.check(); save();
   },
   slot(m, res, jps) { // one spin of a slot machine: no referee here, the page counts it
-    if (!SLOT) return; const T = this.T(), up = (k, n) => { if (n) T.c[k] = (T.c[k] || 0) + n; }; up('slot.spins', 1); up('slot.jp', jps); if (res.hs || res.fg || res.burst || res.trail || res.match || res.wheel || res.herd || res.thunder || res.check || res.field || (res.build && res.build.length)) up('slot.bonus', 1); T.mx['slot.best'] = Math.max(T.mx['slot.best'] || 0, Math.floor(res.mult)); if (!(T.set['slot.machines'] || []).includes(m)) T.set['slot.machines'] = (T.set['slot.machines'] || []).concat(m); this.check();
+    if (!SLOT) return; Share.beat(); const T = this.T(), up = (k, n) => { if (n) T.c[k] = (T.c[k] || 0) + n; }; up('slot.spins', 1); up('slot.jp', jps); if (res.hs || res.fg || res.burst || res.trail || res.match || res.wheel || res.herd || res.thunder || res.check || res.field || (res.build && res.build.length)) up('slot.bonus', 1); T.mx['slot.best'] = Math.max(T.mx['slot.best'] || 0, Math.floor(res.mult)); if (!(T.set['slot.machines'] || []).includes(m)) T.set['slot.machines'] = (T.set['slot.machines'] || []).concat(m); this.check();
   },
   check(quiet) { const T = this.T(), lv = Prog.level();
     for (const a of E.ACH) { const p = E.achProgress(a, T), had = T.got[a.id] != null ? T.got[a.id] : -1;
@@ -454,12 +460,12 @@ function chalMiniHTML() {
 function wireChalMini() { const b = $('#lchal'); if (b) b.onclick = () => openChallenges(); }
 // ---------- milestone levels: a celebration, a prize and the rewards that open ----------
 function milestone(lv) {
-  const paid = econ.msPaid || (econ.msPaid = []), first = !paid.includes(lv), pr = Prog.pr(), cash = E.milestoneCash(lv), C = PROG.card.cards[E.cardAt(lv)]; if (first) { paid.push(lv); creditWallet(cash); save(); }
+  const paid = econ.msPaid || (econ.msPaid = []), first = !paid.includes(lv), pr = Prog.pr(), cash = E.milestoneCash(lv, Prog.perks()), C = PROG.card.cards[E.cardAt(lv)]; if (first) { paid.push(lv); creditWallet(cash); save(); }
   const opens = E.cosAt(lv, pr).map(c => ({ k: c.type, it: E.cosItem(c.type, c.id) })).concat(pr ? [] : rwAll().filter(x => !(x.k in E.COS) && x.it.how && x.it.how.lvl === lv));
   const el = h('div', 'mscel'); el.innerHTML = `<div class="msrays"></div><div class="msin"><div class="lva"><span class="eyebrow">Milestone</span>${lvBadge(lv, 'huge', pr)}<h2>Level ${lv}</h2>
     <p class="mst">${lv === 100 ? 'You reached the summit' : 'Keep climbing'}</p></div><div class="lvz">
     <div class="mscash"><small>Milestone prize</small><b>${money(cash)}</b></div>
-    <div class="msline"><img src="${ART['card-' + C.name.toLowerCase()]}" alt="${C.name} card"><span><small>${C.level === lv ? `New ${C.name} card` : 'Credit line'}</small><b>${money(E.creditLine(lv))}</b><em>was ${money(E.creditLine(lv - 1))}</em></span></div>
+    <div class="msline"><img src="${ART['card-' + C.name.toLowerCase()]}" alt="${C.name} card"><span><small>${C.level === lv ? `New ${C.name} card` : 'Credit line'}</small><b>${money(E.creditLine(lv, Prog.perks()))}</b><em>was ${money(E.creditLine(lv - 1, Prog.perks()))}</em></span></div>
     ${opens.length ? `<div class="msrw">${opens.slice(0, 6).map(x => `<div class="msi r-${rarK(x.it)}">${rwPreview(x.k, x.it, true)}<small>${x.k === 't' ? 'New title' : esc(x.it.name)}</small></div>`).join('')}</div>` : ''}
     <button class="btn-g big" id="msok">Continue</button></div></div>`;
   document.body.appendChild(el); confetti(el, 90); Snd.win && Snd.win(); setTimeout(() => Snd.cash && Snd.cash(), 500);
@@ -755,7 +761,7 @@ function openProfile(tab = 0) {
     { name: 'Overview', html: () => `${profCard()}<div class="prof">${lvBadge(lv, 'huge', Prog.pr())}<div><span class="eyebrow">${Prog.pr() ? `${esc(prName(Prog.pr()))} · Prestige ${Prog.pr()}` : 'Your level'}</span><h2>Level ${lv}</h2><i class="xpb big"><i style="width:${pct}%"></i></i>
         <p class="note">${I.max ? (E.PRESTIGE.open ? 'You reached the top level: you can prestige.' : 'You reached the top level.') : `${I.into.toLocaleString('en-US')} of ${I.need.toLocaleString('en-US')} XP to level ${lv + 1}`}</p></div></div>
       <div class="tiles">${tile(((econ.xpLife || 0) + (econ.xp || 0)).toLocaleString('en-US'), 'Lifetime XP')}${tile((econ.wins || 0).toLocaleString('en-US'), 'Winning rounds')}${tile(money(econ.bigWin || 0), 'Biggest win (profit)')}${tile(Card.info().name, 'Altitude Card')}${tile((Ach.T().pts || 0).toLocaleString('en-US'), 'Achievement points')}</div>${Ach.T().pins.length ? `<h4>Pinned achievements</h4><div class="pinrow">${Ach.T().pins.map(id => { const a = E.ACH.find(x => x.id === id); return a ? `<span class="pinb"><img src="${ART['ach-' + Ach.medal(a, Ach.T().got[a.id])]}" alt=""><b>${esc(a.name)}</b><small>${Ach.stepName(a, Ach.T().got[a.id])}</small></span>` : ''; }).join('')}</div>` : ''}<div class="row"><button class="btn-o" id="pf-ach">All achievements</button>${E.PRESTIGE.open ? '<button class="btn-o" id="pf-pr">Prestige</button>' : ''}</div>
-      <h4>How XP works</h4><p class="note">Win a round, finish it with more money than you started, and you earn XP: 25 for the win, plus 25 more every time the profit doubles, counted in the table’s smallest bets. Every stage multiplies it: ${PROG.tiers.slice(1).map(s => `×${s.mult} at Stage ${s.n}`).join(', ')}. Losses, pushes and ties earn nothing.${Prog.pr() ? ` Your ${Prog.pr()} prestige${Prog.pr() > 1 ? 's' : ''} make every win worth ${E.prXp(Prog.pr()).toFixed(2).replace(/0$/, '')}× the XP.` : ''}</p>
+      <h4>How XP works</h4><p class="note">Win a round, finish it with more money than you started, and you earn XP: 25 for the win, plus 25 more every time the profit doubles, counted in the table’s smallest bets. Every stage multiplies it: ${PROG.tiers.slice(1).map(s => `×${s.mult} at Stage ${s.n}`).join(', ')}. Losses, pushes and ties earn nothing.${E.xpMul(Prog.perks()) > 1 ? ` Your perks add ${Math.round((E.xpMul(Prog.perks()) - 1) * 100)}% to every win.` : ''}</p>
       ${(econ.xplog || []).length ? `<h4>Recent XP</h4><div class="scroll"><table class="t">${econ.xplog.slice(0, 12).map(x => `<tr><td>${GN[x.game] || x.game}</td><td>${x.bonus ? '' : signed$(x.profit || 0)}</td><td class="pos">+${x.xp.toLocaleString('en-US')} XP</td></tr>`).join('')}</table></div>` : ''}`, after: el => { const b = el.querySelector('#pf-ach'); if (b) b.onclick = () => openAchievements(); if (E.PRESTIGE.open) el.querySelector('#pf-pr').onclick = () => openPrestige(); } },
     { name: 'Rewards', html: () => rewardsHTML(), after: wireRewards },
     { name: 'Unlocks', html: () => `<div class="unl-open"><p class="note">Every game, slot machine and card you can open, level by level. Stages have no locks: you only need the money.</p><button class="smc-go" id="pf-climb"><i>${SM_IC.mtn}</i><span>Open the climb</span></button></div>`, after: el => { el.querySelector('#pf-climb').onclick = openUnlocks; } },
@@ -785,7 +791,7 @@ function rewardsHTML() {
     ['p', 'b', 't', 'n', 'g', 'w', 'e', 'tr'].map(sec).join('');
 }
 function wireRewards(el) {
-  { const b = el.querySelector('[data-prs]'); if (b) b.onclick = () => openPrestige(1); }
+  { const b = el.querySelector('[data-prs]'); if (b) b.onclick = () => openMountain('ranks'); }
   el.querySelectorAll('[data-fx]').forEach(f => f.onclick = e => { e.stopPropagation(); if (f.dataset.fx !== 'none') winFx(f, f.dataset.fx, true); });
   el.querySelectorAll('[data-rw]').forEach(b => b.onclick = () => { const [k, id] = b.dataset.rw.split(':');
     if (!(k in E.COS)) { if (b.classList.contains('lock')) toast(Cos.how(k === 'e' ? E.EMOTES.find(x => x.id === id) : E.TROPHIES.find(x => x.id === id)) + ' to earn this.'); return; }
@@ -793,45 +799,12 @@ function wireRewards(el) {
     if (k === 'w' && id !== 'none') winFx(b, id, true);
     const pane = b.closest('.tb'), y = pane.scrollTop; pane.innerHTML = rewardsHTML(); wireRewards(pane); pane.scrollTop = y; });
 }
-// The climb: every unlock on one left-to-right track with a picture for each, like a game's level track.
+// What opens at each level, as a card (the climb itself is in src/prestige.js, with the perk tree and the unlock tokens)
 function unlockCard(o) {
   const GNAME = { bj: 'Blackjack', uth: 'Ultimate Texas Hold’em', bac: 'Baccarat', craps: 'Craps', tcp: 'Three Card Poker', djw: 'Deuces & Joker Wild', hcf: 'High Card Flush', pgp: 'Pai Gow Poker', smt: 'Summit Stud', rou: 'Roulette', poker: 'Texas Hold’em poker' };
   if (o.kind === 'game') { const g = pieceOf(o.game, o.variant || (o.game === 'bj' ? 'std' : '')); return { kind: g.k === 'slot' ? 'Slot machine' : 'New game', title: g.name, sub: gameLine(g), img: ART['room-s1'], over: ART['gp-' + g.art], cls: 'cl-tier' }; }
-  if (o.kind === 'card') { const C = PROG.card.cards[o.card]; return { kind: `Milestone · ${money(E.milestoneCash(o.lvl))}`, title: o.fresh ? `${C.name} card` : `${big$(o.line)} credit line`, sub: o.fresh ? `${money(o.line)} credit line` : `Your credit line grows to ${money(o.line)}`, img: null, over: ART['card-' + C.name.toLowerCase()], cls: 'cl-cc' }; }
+  if (o.kind === 'card') { const C = PROG.card.cards[o.card]; return { kind: `Milestone · ${money(E.milestoneCash(o.lvl, Prog.perks()))}`, title: o.fresh ? `${C.name} card` : `${big$(o.line)} credit line`, sub: o.fresh ? `${money(o.line)} credit line` : `Your credit line grows to ${money(o.line)}`, img: null, over: ART['card-' + C.name.toLowerCase()], cls: 'cl-cc' }; }
   return { kind: '', title: '', sub: '' };
-}
-function openUnlocks() {
-  closeModal(); const old = $('#climb'); if (old) old.remove();
-  const I = Prog.info(), lv = I.level, xp = econ.xp || 0, steps = [];
-  const pr = Prog.pr(), K = Prog.keys(), nR = E.prRank(pr + 1), setCard = c => ({ kind: `${E.prRank(pr).name} set`, title: c.name, sub: `New ${E.COS_TYPES[c.type].toLowerCase().replace(/s$/, '')}`, img: ART['rkg-x' + E.prRank(pr).n], html: rwPreview(c.type, E.cosItem(c.type, c.id), true), cls: 'cl-tier cl-rk' });
-  for (let l = 1; l <= 100; l++) { const o = E.unlocksAt(l), c = pr ? E.cosAt(l, pr) : []; if (o.length || c.length) steps.push({ l, items: c.map(setCard).concat(o.map(x => Object.assign(unlockCard(x), { key: keyOpen(x) }))) }); }
-  if (E.PRESTIGE.open) steps.push({ l: 100, apex: true, items: [{ kind: `Prestige ${pr + 1}`, title: prName(pr + 1), sub: `${prBig(E.prPrize(pr + 1))} prize, a key and a new climb`, img: ART['rkg-x' + nR.n], over: ART['pfp-x' + nR.n], cls: 'cl-tier cl-apex cl-rk' }] });
-  const next = steps.find(st => st.l > lv && !st.items.every(x => x.key)); // games you already have don't count as next
-  const el = h('div', 'climb'); el.id = 'climb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'The climb: unlocks by level');
-  const card = (st, it) => { const open = lv >= st.l || it.key, nx = next && st === next;
-    return `<article class="cl-c ${it.cls || ''}${open ? ' is-open' : ''}${nx ? ' is-next' : ''}${!open && !nx ? ' is-lock' : ''}">
-      <div class="cl-im">${it.img ? `<img class="bg" src="${it.img}" alt="" draggable="false">` : ''}${it.over ? `<img class="ov" src="${it.over}" alt="" draggable="false">` : ''}${it.html ? `<span class="cl-pv">${it.html}</span>` : ''}${it.tag ? `<span class="cl-tag">${esc(it.tag)}</span>` : ''}
-        ${open ? `<span class="cl-st ok">✓ ${it.key ? 'Open for good' : 'Unlocked'}</span>` : nx ? '<span class="cl-st nx">Next</span>' : `<span class="cl-st lk">${IC_LOCK}</span>`}</div>
-      <div class="cl-tx"><small>${esc(it.kind)}</small><b>${esc(it.title)}</b><span>${esc(it.sub)}</span></div></article>`; };
-  el.innerHTML = `<div class="cl-bg"></div><header class="cl-h"><div><small class="sm-eyb">${pr ? `The climb · Prestige ${pr}` : 'The climb'}</small><h2>Level ${lv} <em>· ${(lv * 100).toLocaleString('en-US')} m</em></h2>
-      <p>${next ? `Next unlock at level ${next.l}: <b>${esc(next.items[0].title)}</b> · ${(E.xpToReach(next.l) - xp).toLocaleString('en-US')} XP to go` : 'Everything is unlocked.' + (E.PRESTIGE.open ? ' You can prestige.' : '')}</p></div>
-      <div class="cl-nav"><button class="cl-arr" data-d="-1" aria-label="Scroll left">‹</button><button class="cl-arr" data-d="1" aria-label="Scroll right">›</button><button class="cl-x" aria-label="Close">✕</button></div></header>
-    <div class="cl-track" tabindex="0">${steps.map(st => `<section class="cl-step${lv >= st.l ? ' is-open' : ''}${next && st === next ? ' is-next' : ''}" data-l="${st.l}">
-        <div class="cl-cards">${st.items.map(it => card(st, it)).join('')}</div>
-        <div class="cl-node"><span class="cl-line"></span>${lvBadge(st.l, 'node', pr)}<b>Level ${st.l}</b>${next && st === next && !I.max ? `<i class="xpb"><i style="width:${Math.floor(Math.max(0, Math.min(1, (xp - E.xpToReach(lv)) / Math.max(1, E.xpToReach(st.l) - E.xpToReach(lv)))) * 100)}%"></i></i>` : ''}</div></section>`).join('')}
-      <div class="cl-end"></div></div>`;
-  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('in'));
-  const tr = el.querySelector('.cl-track'), close = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 260); document.removeEventListener('keydown', key); };
-  const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { tr.scrollBy({ left: (e.key === 'ArrowRight' ? 1 : -1) * tr.clientWidth * .6, behavior: 'smooth' }); e.preventDefault(); } };
-  document.addEventListener('keydown', key); el.querySelector('.cl-x').onclick = close;
-  el.querySelectorAll('.cl-arr').forEach(b => b.onclick = () => tr.scrollBy({ left: +b.dataset.d * tr.clientWidth * .7, behavior: 'smooth' }));
-  tr.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { tr.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-  let drag = null; // drag to scroll with a mouse; touch scrolls natively
-  tr.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; drag = { x: e.clientX, s: tr.scrollLeft, moved: false }; });
-  addEventListener('pointermove', e => { if (!drag) return; const d = e.clientX - drag.x; if (Math.abs(d) > 4) drag.moved = true; tr.scrollLeft = drag.s - d; });
-  addEventListener('pointerup', () => { drag = null; });
-  const opens = el.querySelectorAll('.cl-step.is-open'), focus = el.querySelector('.cl-step.is-next') || opens[opens.length - 1];
-  if (focus) tr.scrollLeft = Math.max(0, focus.offsetLeft - tr.clientWidth * (innerWidth < 700 ? .06 : .3));
 }
 const signed$ = n => (n >= 0 ? '+' : '−') + money(Math.abs(n));
 // The 1.18 welcome: shown once per save after the fresh start.
@@ -861,11 +834,11 @@ function openTestTools() {
       const lvTo = l => { Prog.set(E.xpToReach(Math.max(1, Math.min(100, l)))); toast(`Now level ${Prog.level()}.`, true); closeModal(); renderLobby(); };
       el.querySelector('#tt-set').onclick = () => lvTo(+el.querySelector('#tt-lv').value || 1);
       el.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => lvTo(+b.dataset.lv));
-      if (E.PRESTIGE.open) el.querySelector('#tt-prs').onclick = () => { econ.pr = Math.max(0, Math.min(99, +el.querySelector('#tt-pr').value | 0)); econ.keys = Prog.keys(); econ.msPaid = []; Cos.scan(true); save(); Prog.sendLvl(); renderXP(); closeModal(); renderLobby(); toast(`Now Prestige ${Prog.pr()}.`, true); };
-      if (E.PRESTIGE.open) el.querySelector('#tt-prr').onclick = () => { Prog.set(E.xpToReach(100)); closeModal(); renderLobby(); openPrestige(); };
+      if (E.PRESTIGE.open) el.querySelector('#tt-prs').onclick = () => { econ.pr = Math.max(0, Math.min(99, +el.querySelector('#tt-pr').value | 0)); econ.perks = Prog.perks(); econ.keys = Prog.keys(); econ.msPaid = []; Cos.scan(true); save(); Prog.sendLvl(); renderXP(); closeModal(); renderLobby(); toast(`Now Prestige ${Prog.pr()}.`, true); };
+      if (E.PRESTIGE.open) el.querySelector('#tt-prr').onclick = () => { Prog.set(E.xpToReach(100)); closeModal(); renderLobby(); openMountain('climb'); };
       el.querySelector('#tt-xp').onclick = () => { Prog.add(5000, { game: 'test', profit: 0 }); closeModal(); renderLobby(); };
       el.querySelectorAll('[data-cash]').forEach(b => b.onclick = () => { creditWallet(+b.dataset.cash, `${money(+b.dataset.cash)} added.`); closeModal(); renderLobby(); });
-      el.querySelectorAll('[data-stg]').forEach(b => b.onclick = () => { const i = +b.dataset.stg; wallet = Math.max(PROG.start, E.stageNeed(i) * 1.25); chips = {}; Stage.pick(i); save(); closeModal(); renderLobby(); toast(`${money(wallet)} in cash: enough for Stage ${i + 1}.`, true); });
+      el.querySelectorAll('[data-stg]').forEach(b => b.onclick = () => { const i = +b.dataset.stg; wallet = Math.max(PROG.start, Stage.need(i) * 1.25); chips = {}; Stage.pick(i); save(); closeModal(); renderLobby(); toast(`${money(wallet)} in cash: enough for Stage ${i + 1}.`, true); });
       el.querySelector('#tt-wait').onclick = () => { Card.st().last = 0; save(); toast('Card wait cleared.', true); };
       el.querySelector('#tt-late').onclick = () => { for (const d of Card.st().open || []) d.at = Date.now() - CARD.onTime - 1000; Card.sweep(); save(); toast('Open draws are now late: the streak resets.', true); };
       el.querySelector('#tt-clear').onclick = () => { econ.debt = 0; Card.st().open = []; Card.st().frozen = false; save(); toast('Card balance cleared.', true); renderLobby(); };
@@ -894,11 +867,12 @@ const Card = {
   tier() { return E.cardAt(Prog.level()); },
   info() { return CARD.cards[this.tier()]; },
   key() { return this.info().name.toLowerCase(); },
-  line() { return m2(E.creditLine(Prog.level()) * (1 + Math.min(CARD.boostCap, this.st().boost || 0))); },
+  line() { return m2(E.creditLine(Prog.level(), Prog.perks()) * (1 + Math.min(CARD.boostCap, this.st().boost || 0))); },
   owed() { return m2(econ.debt || 0); },
   maxDraw() { return Math.floor(this.line() * CARD.draw); },
   waitLeft() { return Math.max(0, (this.st().last || 0) + CARD.wait - Date.now()); },
-  room() { return Math.max(0, Math.floor((this.line() - this.owed()) / (1 + CARD.fee) + 1e-9)); },
+  fee() { return E.cardFee(Prog.perks()); }, // 10%, less with a perk
+  room() { return Math.max(0, Math.floor((this.line() - this.owed()) / (1 + this.fee()) + 1e-9)); },
   frozen() { const c = this.st(); if (c.frozen && this.owed() < this.line() * CARD.resume) { c.frozen = false; save(); } return !!c.frozen; },
   sweep() { const c = this.st(), now = Date.now(); for (const d of c.open || []) if (!d.late && d.owed > 0.004 && now > d.at + CARD.onTime) { d.late = true; c.streak = 0; } },
   why() { // why a draw can't happen now, or null
@@ -912,9 +886,9 @@ const Card = {
   // Draw cash on the card. The one-time fee (CARD.fee, 10% since Dec 26) goes on top of what you owe.
   draw(amount, why = 'Card draw') {
     if (this.why()) return 0; amount = Math.floor(Math.min(amount, this.limit())); if (!(amount >= 1)) return 0;
-    const owed = m2(amount * (1 + CARD.fee)), c = this.st(); econ.debt = m2(this.owed() + owed); wallet = m2(wallet + amount); c.last = Date.now();
+    const owed = m2(amount * (1 + this.fee())), c = this.st(); econ.debt = m2(this.owed() + owed); wallet = m2(wallet + amount); c.last = Date.now();
     (c.open || (c.open = [])).push({ at: Date.now(), owed }); if (this.owed() >= this.line() - 0.5) c.frozen = true;
-    this.log(why, amount, 'out', `+${money(m2(owed - amount))} fee`); save(); return amount;
+    this.log(why, amount, 'out', owed > amount ? `+${money(m2(owed - amount))} fee` : 'no fee'); save(); return amount;
   },
   // Paying down the balance, oldest draw first. A draw cleared within 24 hours grows the on-time streak.
   apply(amount) {
@@ -945,7 +919,7 @@ class TestConn {
   on(h) { this.handlers.add(h); return this; }
   emit(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => { for (const h of this.handlers) h(c); }, 0); }
   open() { const p = profile(); this.pid = p.pid; if (!TEST_LOBBY) TEST_LOBBY = new Host.Lobby(Host.realClock, {}); this.lobby = TEST_LOBBY;
-    setTimeout(() => { this.status = 'online'; for (const h of this.handlers) h({ t: '_status', status: 'online' }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level(), pr: Prog.pr(), keys: Prog.keys(), open: Prog.open() }, p, { cos: Cos.mine() }), m => { if (!this.closed) this.emit(m); }); }, 30); return this; }
+    setTimeout(() => { this.status = 'online'; for (const h of this.handlers) h({ t: '_status', status: 'online' }); this.lobby.hello(Object.assign({ v: PROTOCOL, ...Prog.wire() }, p, { cos: Cos.mine() }), m => { if (!this.closed) this.emit(m); }); }, 30); return this; }
   send(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => this.lobby && !this.closed && this.lobby.handle(this.pid, c), 0); }
   close() { this.closed = true; this.status = 'offline'; }
 }
@@ -1397,7 +1371,7 @@ class LocalConn {
   on(h) { this.handlers.add(h); return this; }
   // Copy every message, exactly like the network does, so the page never shares objects with the host it's talking to.
   emit(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => { for (const h of this.handlers) h(c); }, 0); }
-  open() { const p = profile(); this.pid = p.pid; this.lobby = new Host.Lobby(Host.realClock, { allowSolo: true }); this.lobby.hello(Object.assign({ v: PROTOCOL, lvl: Prog.level(), pr: Prog.pr(), keys: Prog.keys(), open: Prog.open() }, p, { cos: Cos.mine() }), m => this.emit(m)); return this; }
+  open() { const p = profile(); this.pid = p.pid; this.lobby = new Host.Lobby(Host.realClock, { allowSolo: true }); this.lobby.hello(Object.assign({ v: PROTOCOL, ...Prog.wire() }, p, { cos: Cos.mine() }), m => this.emit(m)); return this; }
   send(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => this.lobby && this.lobby.handle(this.pid, c), 0); }
   close() { if (this.lobby) this.lobby.disconnect(this.pid); this.lobby = null; this.closed = true; }
 }
@@ -1413,7 +1387,7 @@ class NetConn {
     this.wakeT = setTimeout(() => { if (this.status === 'connecting' || this.status === 'reconnecting') this.setStatus('waking'); }, 4000);
     ws.onopen = () => {
       clearTimeout(this.wakeT); this.tries = 0; const p = profile();
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, pid: p.pid, secret: p.secret, name: p.name, avatar: p.avatar, lvl: Prog.level(), pr: Prog.pr(), keys: Prog.keys(), open: Prog.open(), cos: Cos.mine(), card: SLOT ? Rw.card() : null }));
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, pid: p.pid, secret: p.secret, name: p.name, avatar: p.avatar, ...Prog.wire(), cos: Cos.mine(), card: SLOT ? Rw.card() : null }));
       this.setStatus('online'); for (const m of this.q.splice(0)) ws.send(JSON.stringify(m));
       clearInterval(this.pingT); this.pingT = setInterval(() => this.send({ t: 'ping' }), 20000);
     };
@@ -1600,7 +1574,7 @@ class TableView {
     this.looks = snap.looks ? JSON.parse(JSON.stringify(snap.looks)) : {}; this.roundLooks = this.looks; this.lookSent = '{}'; // other players' chip colors
     this.tier = tierOf(snap.table.game, snap.table.rules);
   }
-  get r() { return this.t.rules; }
+  get r() { const r = this.t.rules, k = E.maxMul(Prog.perks()); if (k === 1 || r.max >= E.NO_MAX) return r; if (!this._hr || this._hr.of !== r) this._hr = { of: r, r: Object.assign({}, r, { max: r.max * k }) }; return this._hr.r; } // High Limit doubles your own maximum
   L(o) { return this.LAY[o || S.orient]; }
   ingest(snap) {
     this.t = snap.table; this.me = snap.you; this.off = snap.now - Date.now();
@@ -1707,7 +1681,7 @@ class TableView {
   async on(e) {
     // balances: your bets come off as you place them; from the deal until the round settles, winnings wait
     if (e.t === 'round') { this.frozen = {}; for (const p of this.players.values()) this.frozen[p.pid] = m2(e.chips && p.pid in e.chips ? e.chips[p.pid] : p.chips); this.roundLooks = JSON.parse(JSON.stringify(this.looks)); }
-    if (e.t === 'xp') { Prog.award(e); const a = e.awards && e.awards[this.me]; if (a) xpFloat(Prog.boosted(a.xp)); return; }
+    if (e.t === 'xp') { Prog.award(e); const a = e.awards && e.awards[this.me]; if (a) xpFloat(Prog.shown(e.id, a.xp)); return; }
     if (e.t === 'ach') { Ach.onEvent(e); setTimeout(() => Ach.show(), 700); return; }
     if (e.t === 'side' || e.t === 'settle') this.sessSide(e);
     if (e.t === 'end' && e.wageredBy && e.wageredBy[this.me] > 0 && this.sess) this.sess.hands++;
@@ -1986,6 +1960,7 @@ class TableView {
       } }]);
   }
   onGift(e) {
+    if (e.to === this.me) giftIn(e.amount);
     if (e.from === this.me) this.sessAdjust(-e.amount); if (e.to === this.me) this.sessAdjust(e.amount); // gifts aren't wins or losses
     const where = this.where(), es = escrow(), adj = d => { if (es && es.where === where) setEscrow(es.amount + d, where); };
     const at = pid => pid === this.me ? this.homePt() : this.ownerPt(pid);
@@ -5026,7 +5001,7 @@ function bankDeposit(amount) {
 function updateSave(id, name, ai) {
   const m = saves.list.find(x => x.id === id); if (!m) return;
   m.name = Host.cleanName(name); m.avatar = avatarOf(ai); raw.set('saves', saves);
-  if (id === SLOT) { const p = profile(); if (Net.conn && Net.status === 'online') Net.conn.send({ t: 'profile', name: p.name, avatar: p.avatar, lvl: Prog.level(), pr: Prog.pr(), keys: Prog.keys(), open: Prog.open(), cos: Cos.mine() }); }
+  if (id === SLOT) { const p = profile(); if (Net.conn && Net.status === 'online') Net.conn.send({ t: 'profile', name: p.name, avatar: p.avatar, ...Prog.wire(), cos: Cos.mine() }); }
 }
 function wipeSave(id, what) { // 'stats', 'money' or 'all'
   if (what !== 'money') raw.set(`s.${id}.stats`, freshStats());
@@ -5147,8 +5122,8 @@ function openBuyChips(view, first) {
 function markerTab(view) {
   return { name: 'Sign a marker', html: () => { const why = Card.why(), m = Card.limit(), opts = [...new Set([0.25, 0.5, 1].map(f => Math.max(1, Math.floor(m * f))))].filter(v => v >= 1);
     return `<div class="ccard mini k-${Card.key()}" style="--img:url(${ART['card-' + Card.key()]})"><span class="cc-bal"><small>Owed</small>${money(Card.owed())}</span><span class="cc-line">Line ${money(Card.line())}</span></div>
-      <p class="note">The dealer brings a marker to sign and gives you chips. It goes on your ${Card.info().name} card with a ${CARD.fee * 100}% fee. Most ${money(Card.maxDraw())} a marker, one every ${CARD.wait / 60000} minutes.</p>
-      ${why ? `<p class="note warn">${why}</p>` : `<div class="buyin">${opts.map(v => `<button class="bi" data-mk="${v}"><b>${money(v)}</b><span>Owe ${money(m2(v * (1 + CARD.fee)))}</span></button>`).join('')}</div>`}`; },
+      <p class="note">The dealer brings a marker to sign and gives you chips. It goes on your ${Card.info().name} card ${Card.fee() ? `with a ${Card.fee() * 100}% fee` : 'with no fee'}. Most ${money(Card.maxDraw())} a marker, one every ${CARD.wait / 60000} minutes.</p>
+      ${why ? `<p class="note warn">${why}</p>` : `<div class="buyin">${opts.map(v => `<button class="bi" data-mk="${v}"><b>${money(v)}</b><span>Owe ${money(m2(v * (1 + Card.fee())))}</span></button>`).join('')}</div>`}`; },
     after: el => el.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { const got = Card.draw(+b.dataset.mk, 'Marker at a table'); if (!got) return toast(Card.why() || 'The marker was refused.'); closeModal(); Snd.cash(); view.buyChips(got); toast(`Marker signed: ${money(got)} in chips. You owe ${money(Card.owed())}.`, true); }) };
 }
 
@@ -5198,7 +5173,7 @@ function openCashier(first) {
       const aw = allowWait(), worth = m2(wallet + chipsTotal(chips) + (escrow() ? escrow().amount : 0) + (econ.savings || 0)); // money in the Vault counts: comeback cash is for players who are really out
       const broke = worth < 5, bw = backWait(), cool = bw > 0, nextUp = Math.min(E.LEVEL_MAX, Math.floor(Prog.level() / 5) * 5 + 5);
       return `<div class="tiles">
-        <div><b>${money(ALLOW())}</b><span>Allowance, every hour. It grows with every level${Prog.level() < E.LEVEL_MAX ? ` (${money(E.allowance(nextUp))} at level ${nextUp})` : ''}</span><button class="btn-g" id="rw-day" ${aw ? 'disabled' : ''}>${aw ? `Back in ${waitTxt(aw)}` : 'Claim'}</button></div>
+        <div><b>${money(ALLOW())}</b><span>Allowance, every hour. It grows with every level${Prog.level() < E.LEVEL_MAX ? ` (${money(E.allowance(nextUp, Prog.perks()))} at level ${nextUp})` : ''}</span><button class="btn-g" id="rw-day" ${aw ? 'disabled' : ''}>${aw ? `Back in ${waitTxt(aw)}` : 'Claim'}</button></div>
         <div><b>${money(econ.comps)}</b><span>Comps earned: about $1 for every $100 you bet</span><button class="btn-g" id="rw-comp" ${econ.comps >= 1 ? '' : 'disabled'}>Cash in comps</button></div>
         <div><b>${money(COMEBACK())}</b><span>Comeback cash when you’re down to under $5 (your Vault counts), every 5 minutes</span><button class="btn-g" id="rw-back" ${broke && !cool ? '' : 'disabled'}>${broke ? (cool ? `Back in ${waitTxt(bw)}` : 'Claim') : 'Not needed'}</button></div></div>
         <p class="note">All of this is play money. Nothing here can be bought, won or cashed out for real.</p>
@@ -5226,11 +5201,11 @@ function openBank(tab = 0) {
   const draws = () => { const m = Card.limit(); return [0.2, 0.5, 1].map(f => Math.max(1, Math.floor(m * f / (m >= 1000 ? 100 : 1)) * (m >= 1000 ? 100 : 1))).filter((v, i, a) => v >= 1 && a.indexOf(v) === i); };
   openModal('Bank', [
     { name: 'Altitude Card', html: () => `<div class="bank">${cardFace()}
-        <h4>Draw cash</h4><p class="note">Every draw adds a ${CARD.fee * 100}% fee to what you owe. Most ${money(Card.maxDraw())} a draw, one draw every ${CARD.wait / 60000} minutes. At a table, <b>Sign a marker</b> does the same for chips.</p>
-        <div class="buyin">${draws().map(v => `<button class="bi" data-draw="${v}" ${Card.why() ? 'disabled' : ''}><b>${money(v)}</b><span>Owe ${money(m2(v * (1 + CARD.fee)))}</span></button>`).join('')}</div>
+        <h4>Draw cash</h4><p class="note">${Card.fee() ? `Every draw adds a ${Card.fee() * 100}% fee to what you owe.` : 'You borrow with no fee.'} Most ${money(Card.maxDraw())} a draw, one draw every ${CARD.wait / 60000} minutes. At a table, <b>Sign a marker</b> does the same for chips.</p>
+        <div class="buyin">${draws().map(v => `<button class="bi" data-draw="${v}" ${Card.why() ? 'disabled' : ''}><b>${money(v)}</b><span>Owe ${money(m2(v * (1 + Card.fee())))}</span></button>`).join('')}</div>
         ${Card.owed() > 0 ? `<h4>Pay it back</h4><p class="note">Pay a draw off within 24 hours to grow your on-time streak: every ${CARD.streak} on time raise your line ${CARD.boost * 100}%. While you owe, ${CARD.collect * 100}% of every chip cash-out goes to the card.</p>
         <div class="buyin">${[...new Set([Math.min(Card.owed(), depositable()), Math.min(Math.ceil(Card.owed() / 2), depositable())])].filter(v => v >= 0.01).map(v => `<button class="bi" data-pay="${v}"><b>${money(v)}</b><span>${v >= Card.owed() ? 'Pay in full' : 'Pay half'}</span></button>`).join('')}</div>${amtRow('pay-amt', `Up to ${money(Math.min(Card.owed(), depositable()))}`)}` : ''}
-        <h4>Your line grows at every milestone</h4><div class="cclines">${CARD.lines.map(([l, v]) => { const on = Prog.level() >= l, C = CARD.cards.find(c => c.level === l); return `<div class="${on ? 'on' : ''}${v === E.creditLine(Prog.level()) ? ' now' : ''}"><small>Level ${l}</small><b>${big$(v)}</b><em>${C ? C.name : ''}</em></div>`; }).join('')}</div></div>`,
+        <h4>Your line grows at every milestone</h4><div class="cclines">${CARD.lines.map(([l, v]) => { const on = Prog.level() >= l, C = CARD.cards.find(c => c.level === l); return `<div class="${on ? 'on' : ''}${v === E.creditLine(Prog.level()) ? ' now' : ''}"><small>Level ${l}</small><b>${big$(E.creditLine(l, Prog.perks()))}</b><em>${C ? C.name : ''}</em></div>`; }).join('')}</div></div>`,
       after: el => {
         el.querySelectorAll('[data-draw]').forEach(b => b.onclick = () => { const got = Card.draw(+b.dataset.draw); if (!got) return toast(Card.why() || 'You can’t draw that now.'); Snd.cash(); toast(`${money(got)} in cash on your ${Card.info().name} card. You owe ${money(Card.owed())}.`, true); openBank(0); renderLobby(); });
         el.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => { const p = Card.pay(+b.dataset.pay); if (!p) return; Snd.chip(2); toast(Card.owed() ? `${money(p)} paid. ${money(Card.owed())} to go.` : 'Card paid off in full.', true); openBank(0); renderLobby(); });
@@ -5318,7 +5293,7 @@ const slShort = v => v >= 1e9 ? '$' + (Math.round(v / 1e7) / 100) + 'B' : v >= 1
 function slotStats() { return stats.slots || (stats.slots = { spins: 0, wagered: 0, won: 0, best: 0, hs: 0, fg: 0, bursts: 0, gold: 0, jp: { mini: 0, minor: 0, major: 0, grand: 0 }, by: {} }); }
 class SlotView {
   constructor(m, band = 0) {
-    this.m = m; this.band = band | 0; const BB = PROG.slotBands[this.band]; this.bets = E.SLOT_BETS.filter(b => b >= BB[0] - 1e-9 && b <= BB[1] + 1e-9); this.bk = m + (this.band ? ':' + this.band : ''); this.M = E.SLOT_MACHINES[m]; this.game = 'slots'; this.solo = false; this.busy = false; this.auto = false; this.speed = SL_SPEEDS[settings.slotSpeed] ? settings.slotSpeed : settings.slotTurbo ? 'fast' : 'normal'; this.hurry = false;
+    this.m = m; this.band = band | 0; const BB = PROG.slotBands[this.band]; this.bets = E.SLOT_BETS.filter(b => b >= BB[0] - 1e-9 && b <= BB[1] + 1e-9); if (E.maxMul(Prog.perks()) > 1) this.bets.push(BB[1] * 2); /* High Limit */ this.bk = m + (this.band ? ':' + this.band : ''); this.M = E.SLOT_MACHINES[m]; this.game = 'slots'; this.solo = false; this.busy = false; this.auto = false; this.speed = SL_SPEEDS[settings.slotSpeed] ? settings.slotSpeed : settings.slotTurbo ? 'fast' : 'normal'; this.hurry = false;
     const bets = this.bets; settings.slotBet = settings.slotBet || {}; this.bi = Math.max(0, Math.min(bets.length - 1, settings.slotBet[this.bk] != null ? settings.slotBet[this.bk] : this.band ? 0 : 1));
     this.st = (econ.slots = econ.slots || {})[m] || (econ.slots[m] = {}); delete this.st.pots; delete this.st.resort; /* meters used to be saved per bet; now they are only for show */ this.sess = { start: m2(wallet), spins: 0 }; this.shownCash = wallet;
   }
@@ -5472,7 +5447,7 @@ class SlotView {
     try { await this.play(res); } catch (e) { console.error(e); }
     this.shownCash = wallet; this.renderCash(); this.onMeters(); this.renderPots();
     Rw.played('slot'); Ach.slot(this.m, res, jpN); Ach.show(); Chal.bump('slot.spin', 1); if (res.hs || (res.fg && res.fg.spins.some(x => x.hs))) Chal.bump('slot.hs', 1); if (res.fg || res.trail || res.match || res.wheel || res.field || res.thunder || res.check || res.herd || (res.build && res.build.length)) Chal.bump('slot.fg', 1);
-    if (xp && !this.dead) { Prog.add(xp, { game: 'slot', machine: this.m, profit: m2(res.win - B), tier: this.band }); xpFloat(Prog.boosted(xp)); }
+    if (xp && !this.dead) { Prog.add(xp, { game: 'slot', machine: this.m, profit: m2(res.win - B), tier: this.band }); xpFloat(Prog.got.xp || xp); }
     this.busy = false; this.el.classList.remove('busy');
     if (this.leaving) return this.leave();
     if (this.auto && !this.dead) setTimeout(() => { if (this.auto && !this.busy && !this.dead) this.spin(); }, (res.win <= 0 ? 350 : res.hs || res.fg || res.trail || res.match || res.wheel || res.herd || res.thunder || res.check || res.field || res.mult >= 15 ? 2600 : 1500) * this.pace); // time to see a win before auto play spins again
@@ -6026,7 +6001,7 @@ class PokerView {
         setTimeout(() => { if (this.hand === H) { this.board.querySelectorAll('.bslot').forEach(s => s.classList.remove('best')); } }, 2500);
         return 200;
       }
-      case 'xp': { Prog.award(e); const a = e.awards && e.awards[this.conn.pid || profile().pid]; if (a) xpFloat(Prog.boosted(a.xp)); return 0; }
+      case 'xp': { Prog.award(e); const a = e.awards && e.awards[this.conn.pid || profile().pid]; if (a) xpFloat(Prog.shown(e.id, a.xp)); return 0; }
       case 'hist': this.hist.unshift(e.rec); this.hist.length = Math.min(this.hist.length, 30); return 0;
       default: return 0;
     }
@@ -6406,7 +6381,7 @@ function openMenu(anchor) {
   const cd = SLOT ? Chal.ensure() : null;
   const items = [['prof', DD_IC.user, 'Profile', 'Level, rewards, unlocks'], ['friends', SM_IC.users, 'Friends', `${Friends.count()} online`], ['chal', DD_IC.target, 'Challenges', cd ? `${cd.d.list.filter(x => x.done).length}/3 today · ${cd.w.list.filter(x => x.done).length}/3 this week` : ''],
     ['ach', SM_IC.trophy, 'Achievements', (n => n ? `${n} reward${n > 1 ? 's' : ''} to claim` : `${Ach.T().pts || 0} points`)(Ach.unclaimed().length)], ['login', SM_IC.flame, 'Daily login', Login.due() ? 'Reward ready' : `${Login.st().streak} day streak`], ['tro', DD_IC.cup, 'Trophy case', `${E.TROPHIES.filter(t => E.howOK(t.how, Cos.own())).length} of ${E.TROPHIES.length}`], ['hist', DD_IC.hist, 'Recent hands', 'Replay your last rounds'],
-    ['climb', SM_IC.mtn, 'The climb', 'Every unlock'], ...(E.PRESTIGE.open ? [['prest', DD_IC.cup, 'Prestige', Prestige.can() ? 'Ready now' : Prog.pr() ? `${prName(Prog.pr())} · ${E.keysLeft(econ.keys, Prog.pr())} keys` : 'Ranks and rewards']] : []), ['rewards', SM_IC.gift, 'Rewards', 'Borders, titles, plates'], ['cash', DD_IC.chip, 'Cashier', 'Chips, cash, allowance'],
+    ['climb', SM_IC.mtn, 'The climb', 'Every unlock'], ...(E.PRESTIGE.open ? [['prest', DD_IC.cup, 'Prestige', Prestige.can() ? 'Ready now' : Prog.coins() ? `${Prog.coins()} perk coin${Prog.coins() === 1 ? '' : 's'} to spend` : Prog.tokens() ? `${Prog.tokens()} unlock token${Prog.tokens() === 1 ? '' : 's'}` : Prog.pr() ? prName(Prog.pr()) : 'Perks, unlocks and ranks']] : []), ['rewards', SM_IC.gift, 'Rewards', 'Borders, titles, plates'], ['cash', DD_IC.chip, 'Cashier', 'Chips, cash, allowance'],
     ['atm', SM_IC.bank, 'Bank', 'Vault and Altitude Card'], ['stats', IC.stats, 'Stats', 'Every game'], ['promos', SM_IC.flame, 'Promotions', 'Lucky hands and bonuses'],
     ['saves', DD_IC.save, 'Saves', 'Switch or edit'], ['opts', IC.set, 'Settings', 'Sound, speed, cards']];
   const m = h('div', 'ddmenu'); m.id = 'ddmenu'; m.setAttribute('role', 'menu');
@@ -6418,7 +6393,7 @@ function openMenu(anchor) {
   document.body.appendChild(m);
   const r = anchor && anchor.getBoundingClientRect(); if (r && innerWidth > 860) { const lz = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lz')) || 1; /* the menu is zoomed on big screens: place it in its own units */ m.style.top = Math.round((r.bottom + 10) / lz) + 'px'; m.style.right = Math.max(10, Math.round((innerWidth - r.right) / lz)) + 'px'; } else if (r && r.top > innerHeight / 2) m.classList.add('fb');
   if (anchor) anchor.classList.add('on'); requestAnimationFrame(() => m.classList.add('in')); frBadges(); achBadges();
-  const go = { chal: () => openChallenges(), login: openLogin, tro: () => { openProfile(1); setTimeout(() => { const t = document.querySelector('#rw-tr'); if (t) t.scrollIntoView({ block: 'start' }); }, 80); }, hist: () => openHistory(), prof: () => openProfile(0), friends: openFriends, ach: () => openAchievements(), climb: openUnlocks, prest: () => openPrestige(), rewards: () => openProfile(1), cash: () => openCashier(0), atm: () => openBank(),
+  const go = { chal: () => openChallenges(), login: openLogin, tro: () => { openProfile(1); setTimeout(() => { const t = document.querySelector('#rw-tr'); if (t) t.scrollIntoView({ block: 'start' }); }, 80); }, hist: () => openHistory(), prof: () => openProfile(0), friends: openFriends, ach: () => openAchievements(), climb: () => openMountain('climb'), prest: () => openMountain(Prestige.can() || Prog.coins() || !Prog.tokens() ? 'tree' : 'keys'), rewards: () => openProfile(1), cash: () => openCashier(0), atm: () => openBank(),
     stats: () => openStats('bj'), promos: () => openModal('Promotions', [{ name: 'Promos', html: promosHTML }]), saves: () => goMenu('title'), opts: () => openOptions(), launch: () => toLauncher(), full: () => toggleFull(), quit: () => quitApp() };
   m.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { const k = b.dataset.dd; closeMenu(); go[k](); });
   m.querySelector('#ddcode').onclick = () => { const c = Friends.code(); try { navigator.clipboard.writeText(c).then(() => toast(`Friend code ${c} copied.`, true), () => toast(`Your friend code: ${c}`, true)); } catch (e) { toast(`Your friend code: ${c}`, true); } };
@@ -6489,7 +6464,7 @@ function renderTitle(L) {
 let climbSeen = -1;
 function drawClimb() {
   const w = $('#lobby .mh-w'), box = w && w.querySelector('.ct'); if (!box || !World.path) return;
-  const lv = Prog.level(), CN = ['Base camp', 'Ridge', 'Summit', 'Peak'], camps = [1, 25, 50, 75].map((l, i) => ({ l, n: CN[i], t: 'Level 1' })).concat([{ l: 100, n: 'The lodge', t: 'Level 100' }]), N = camps.length - 1;
+  const lv = Prog.level(), CN = ['Base camp', 'Ridge', 'Summit', 'Peak'], camps = [1, 25, 50, 75].map((l, i) => ({ l, n: CN[i], t: 'Level 1' })).concat([{ l: 100, n: Perks.has('D6') ? `${esc(curSave().name)}’s lodge` : 'The lodge', t: 'Level 100' }]), N = camps.length - 1;
   let sg = 0; while (sg < N - 1 && lv >= camps[sg + 1].l) sg++; const me = Math.min(1, (sg + (lv - camps[sg].l) / (camps[sg + 1].l - camps[sg].l)) / N);
   const wr = World.el.getBoundingClientRect(), b = box.getBoundingClientRect(), z = b.width / (box.clientWidth || 1), zw = wr.width / (World.el.clientWidth || 1), P = World.path.map(q => [(q[0] * zw + wr.left - b.left) / z, (q[1] * zw + wr.top - b.top) / z]);
   const at = f => { const k = Math.max(0, Math.min(1, f)) * (P.length - 1), i2 = Math.min(P.length - 2, Math.floor(k)), t = k - i2; return [P[i2][0] + (P[i2 + 1][0] - P[i2][0]) * t, P[i2][1] + (P[i2 + 1][1] - P[i2][1]) * t]; }, d = pts => pts.map((q, i2) => (i2 ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('');
@@ -6521,8 +6496,8 @@ function renderHome(L) {
         <div class="mh-rows">${rows.map(([k, n, s2, r]) => `<button class="mh-b" data-home="${k}"${k === 'friends' ? ' data-friends' : ''}>${ic(k)}<span><b>${n}</b><small>${s2}</small></span>${r}</button>`).join('')}</div>
         <div class="mh-tiles">${tiles.map(([k, n, r]) => `<button class="mh-b mh-t" data-home="${k}">${ic(k)}<b>${n}</b>${r}</button>`).join('')}</div></nav>
       <div class="mh-r">
-        <button class="mh-w${Prestige.can() ? ' ready' : ''}" id="llvl" title="${Prestige.can() ? 'You can prestige' : 'Every unlock on the way up'}"${pr ? ` style="--c:${E.prRank(pr).c};--l:${E.prRank(pr).l}"` : ''}><span class="ct"></span>
-          <span class="mw-card${pr ? ' rk' : ''}">${pr ? `<img class="mw-em" src="${prArt('pfp', pr)}" alt="Prestige ${pr}">` : ''}<span class="mw-lv"${pr ? ` style="--m:url(${prArt('rkb', pr)})"` : ''}><small>Level</small><b>${lv}</b></span><span class="mw-i"><span class="mw-h"><b>${(lv * 100).toLocaleString('en-US')} m</b><small>${I.max ? 'You reached the top' : `${(I.need - I.into).toLocaleString('en-US')} XP to go`}</small></span><i class="xpb"><i style="width:${pct}%"></i></i>${Prestige.can() ? `<small class="nx go">Prestige to <b>${esc(prName(pr + 1))}</b></small>` : nx ? `<small class="nx">Next: <b>${unlockName(nx.o)}</b> at level ${nx.l}</small>` : ''}</span></span></button>
+        <button class="mh-w${Prestige.can() ? ' ready' : ''}" id="llvl" title="${Prestige.can() ? 'You can prestige' : 'Your climb, perks, unlocks and ranks'}"${pr ? ` style="--c:${E.prRank(pr).c};--l:${E.prRank(pr).l}"` : ''}><span class="ct"></span>
+          <span class="mw-card${pr ? ' rk' : ''}">${pr ? `<img class="mw-em" src="${prArt('pfp', pr)}" alt="Prestige ${pr}">` : ''}<span class="mw-lv"${pr ? ` style="--m:url(${prArt('rkb', pr)})"` : ''}><small>Level</small><b>${lv}</b></span><span class="mw-i"><span class="mw-h"><b>${(lv * 100).toLocaleString('en-US')} m</b><small>${I.max ? 'You reached the top' : `${(I.need - I.into).toLocaleString('en-US')} XP to go`}</small></span><i class="xpb"><i style="width:${pct}%"></i></i>${Prestige.can() ? `<small class="nx go">Prestige to <b>${esc(prName(pr + 1))}</b></small>` : Prog.coins() || Prog.tokens() ? `<small class="nx go"><b>${[Prog.coins() ? coinsTxt(Prog.coins()) : '', Prog.tokens() ? tokensTxt(Prog.tokens()) : ''].filter(Boolean).join(' and ')}</b> to spend</small>` : nx ? `<small class="nx">Next: <b>${unlockName(nx.o)}</b> at level ${nx.l}</small>` : ''}</span></span></button>
         ${login ? `<button class="mh-daily" id="ldaily"><img src="${ART['mi-rew']}" alt=""><span><b>Day ${Login.next()} reward</b><small>${money(E.loginReward(Login.next(), Prog.level()))}</small></span><em>Claim</em></button>` : ''}
         <div class="mh-side">          <div class="sm-today sm-glass"><h3>Today <button class="linkbtn" id="lpromos">Promotions</button></h3>
             <div class="sm-row"><i class="sm-ri"><img src="${ART['mi-cash']}" alt=""></i><span><b>Allowance</b><small>${day ? `${money(ALLOW())} ready` : `Back in ${waitTxt(allowWait())}`}</small></span>${day ? '<button class="sm-claim" id="lday">Claim</button>' : '<em class="ok">✓</em>'}</div>
@@ -6684,7 +6659,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { floor: id => { const g = gameOf(id); if (MENU !== 'play') goMenu('play'); openDoor(g ? doorOf(g) : id || null); }, doors: () => doors().map(d => [d.k, behind(d.k).map(g => g.id)]), sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openPrestige: t => openPrestige(t), prestigeShow: r => prestigeShow(r), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openUnlocks(), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
+window.__casino = { floor: id => { const g = gameOf(id); if (MENU !== 'play') goMenu('play'); openDoor(g ? doorOf(g) : id || null); }, doors: () => doors().map(d => [d.k, behind(d.k).map(g => g.id)]), sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openMountain: t => openMountain(t), prestigeShow: r => prestigeShow(r), Share, giftRoom: () => giftRoom(), warmLeft: () => warmLeft(), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openMountain('climb'), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { bringBack(es); setEscrow(0); } }
 const floor = { '#slots': 'slot:dragon', '#poker': 'poker' }[location.hash]; if (floor && SLOT) playDoor = behind(doorOf(pieceOf(...floor.split(':')))).length > 1 ? doorOf(pieceOf(...floor.split(':'))) : null; // the launcher's shortcuts to a page of the Play screen

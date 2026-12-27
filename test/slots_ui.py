@@ -36,7 +36,7 @@ async def run(p, name, W, H, touch):
     for m in MACHINES:
         label = f'{name} {m}'
         if await pg.locator('#modal:not(.hidden)').count(): await pg.keyboard.press('Escape')
-        tile = pg.locator(f'[data-play="slot:{m}"]'); await tile.scroll_into_view_if_needed()
+        await pg.evaluate('m=>__casino.floor("slot:"+m)', m); tile = pg.locator(f'[data-play="slot:{m}"]'); await tile.scroll_into_view_if_needed()
         await (tile.tap() if touch else tile.click()); await pg.wait_for_timeout(350)
         await pg.wait_for_timeout(700)
         ok(await pg.evaluate(f"!!(window.__casino.game && window.__casino.game.m === '{m}')"), f'{label}: the machine opens from the lobby')

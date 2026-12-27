@@ -17,7 +17,7 @@ async def player(b, name):
     await pg.goto(URL); await pg.wait_for_function("window.__casino.Net.status === 'online'", timeout=15000); return pg
 async def open_machine(pg, m):
     if await pg.locator('#modal:not(.hidden)').count(): await pg.keyboard.press('Escape')
-    await pg.evaluate(f"document.querySelector('[data-play=\"slot:{m}\"]').click()"); await pg.wait_for_timeout(500)
+    await pg.evaluate("i=>__casino.floor(i)", f'slot:{m}'); await pg.evaluate(f"document.querySelector('[data-play=\"slot:{m}\"]').click()"); await pg.wait_for_timeout(500)
     await pg.wait_for_timeout(500)
 async def spin(pg, force=''):
     await pg.evaluate("""f => { const o = Engine.__spin || (Engine.__spin = Engine.slotSpin); Engine.slotSpin = (...a) => { let r, n = 0; do r = o(...a); while (f === 'major' && !r.hits.some(h => h.j === 'major') && n++ < 3000000); return r; }; }""", force)

@@ -24,7 +24,7 @@ async def rack_ok(pg, label):
 async def sit(pg, game, v, li, shots):
     await pg.click(f'[data-stage="{[0, 2, 5, 7][int(li)]}"]'); await pg.wait_for_timeout(150)
     if shots: await pg.screenshot(path=f'/tmp/ng-setup-{game}.png')
-    await pg.click(f'[data-play="{game + (":" + v if v in ("ez", "crapless") else "")}"]'); await pg.wait_for_timeout(1200)  # every variant is its own game on the floor: one tap and you're sitting
+    await pg.evaluate("i=>__casino.floor(i)", f'{game + (":" + v if v in ("ez", "crapless") else "")}'); await pg.click(f'[data-play="{game + (":" + v if v in ("ez", "crapless") else "")}"]'); await pg.wait_for_timeout(1200)  # every variant is its own game on the floor: one tap and you're sitting
     if await pg.locator('#bc-amt').count(): await pg.fill('#bc-amt', '3000'); await pg.click('#bc-go'); await pg.wait_for_timeout(1300)
     r = await pg.evaluate(f"{G}.r"); ok(r.get('variant') == v, f'{game}/{v}: the table runs the chosen game ({r.get("min")}-{r.get("max")})')
 
@@ -96,7 +96,7 @@ async def main(shots):
         pg = await b.new_page(viewport={'width': 1440, 'height': 900}); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.evaluate("localStorage.clear(); localStorage['altcasino.wallet'] = '40000'; localStorage['altcasino.settings'] = JSON.stringify({speed: 0.25})")
         await pg.reload(); await pg.wait_for_timeout(1200)
-        n = await pg.locator('.ps-tile [data-play]').count(); ok(n == 20, f'the floor shows {n} games')
+        n = await pg.evaluate('__casino.doors().reduce((a, d) => a + d[1].length, 0)'); ok(n == 20, f'the floor shows {n} games')
         if shots: await pg.screenshot(path='/tmp/ng-lobby.png', full_page=True)
         closed = await pg.evaluate('Engine.PROG.closed')
         if 'bac' not in closed:

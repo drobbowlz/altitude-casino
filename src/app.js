@@ -6205,36 +6205,34 @@ function pokerRulesTabs(R) {
 const LOGO = ART.logo ? `<div class="logo r2"><img src="${ART.logo}" alt="">${ART.wordmark ? `<img class="lw" src="${ART.wordmark}" alt="Altitude Casino">` : '<b>Altitude</b>'}</div>` : `<div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#15110d" stroke="#c9a04a" stroke-width="1.4"/><path d="M20 7 31 32h-5.4l-2.1-5.2h-7l-2.1 5.2H9zM18 22.6h4l-2-5.2z" fill="#e3c27a"/></svg><div><b>ALTITUDE</b><small>CASINO</small></div></div>`;
 // The games on the floor (2.1): every table and machine is its own game, so the only thing left to choose is the stakes.
 // id = what the tile plays, k = engine game, v = variant or slot machine, art = the rendered piece gp-<art>, col = the light behind it.
-const CATS = [{ k: 'bj', name: 'Blackjack' }, { k: 'cards', name: 'Cards' }, { k: 'table', name: 'Wheel & dice' }, { k: 'machines', name: 'Slots' }];
 const ALL_GAMES = [
-  { id: 'bj', k: 'bj', v: 'std', cat: 'bj', name: 'Blackjack', line: 'The classic table', art: 'bj', col: '#0f7a4a' },
-  { id: 'bj:free', k: 'bj', v: 'free', cat: 'bj', name: 'Free Bet Blackjack', line: 'Doubles and splits on the house', art: 'free', col: '#0d7fb4' },
-  { id: 'bj:match', k: 'bj', v: 'match', cat: 'bj', name: 'Blackjack Match', line: 'Match a suited Ace-King for 10,000 to 1', art: 'match', col: '#b01834' },
-  { id: 'bj:dx', k: 'bj', v: 'dx', cat: 'bj', name: 'Double Exposure', line: 'See both dealer cards', art: 'dx', col: '#6a2cc8' },
-  { id: 'bj:ddm', k: 'bj', v: 'ddm', cat: 'bj', name: 'Double Down Madness', line: 'One card, then double as often as you like', art: 'ddm', col: '#c8640f' },
-  { id: 'uth', k: 'uth', v: '', cat: 'cards', name: 'Ultimate Hold’em', line: 'Beat the dealer, raise up to 4×', art: 'uth', col: '#1c58d0' },
-  { id: 'poker', k: 'poker', v: '', cat: 'cards', name: 'Texas Hold’em', line: 'Real players and regulars', art: 'poker', col: '#0f8088' },
-  { id: 'djw', k: 'djw', v: '', cat: 'cards', name: 'Deuces & Joker Wild', line: 'Five wild cards, Bad Beat bonus', art: 'djw', col: '#0f7f86' },
-  { id: 'hcf', k: 'hcf', v: '', cat: 'cards', name: 'High Card Flush', line: 'The longest flush wins, raise up to 3×', art: 'hcf', col: '#0f6f6a' },
-  { id: 'pgp', k: 'pgp', v: '', cat: 'cards', name: 'Pai Gow Poker', line: 'Seven cards, two hands, dealer face up', art: 'pgp', col: '#9a2f16' },
-  { id: 'smt', k: 'smt', v: '', cat: 'cards', name: 'Summit Stud', line: 'Climb five camps or cash out', art: 'smt', col: '#2a5fa8' },
-  { id: 'tcp', k: 'tcp', v: 'six', cat: 'cards', name: 'Three Card Poker', line: 'Pair Plus and 6 Card Bonus', art: 'tcp', col: '#6a2cc8' },
-  { id: 'bac', k: 'bac', v: 'pb', cat: 'cards', name: 'Baccarat', line: 'Player, Banker, Dragon Bonus', art: 'bac', col: '#b01834' },
-  { id: 'bac:ez', k: 'bac', v: 'ez', cat: 'cards', name: 'EZ Baccarat', line: 'No commission, Dragon 7, Panda 8', art: 'ez', col: '#0d8060' },
-  { id: 'rou', k: 'rou', v: '', cat: 'table', name: 'Roulette', line: '', art: 'rou', col: '#0f7a4a' },
-  { id: 'bingo', k: 'bingo', v: '', cat: 'cards', name: 'Summit Bingo', line: 'Real paper, and you daub it yourself', art: 'bingo', col: '#1c4fb8' },
-  { id: 'craps', k: 'craps', v: 'std', cat: 'table', name: 'Craps', line: 'Free odds and the Fire Bet', art: 'craps', col: '#b01834' },
-  { id: 'craps:crapless', k: 'craps', v: 'crapless', cat: 'table', name: 'Crapless Craps', line: 'Can’t lose on the first roll', art: 'crapless', col: '#2a50a8' },
-  { id: 'slot:dragon', k: 'slot', v: 'dragon', cat: 'machines', name: 'Jade Dragon Link', line: 'Hold & Spin, dragon free games', art: 'dragon', col: '#0d8a5c' },
-  { id: 'slot:fire', k: 'slot', v: 'fire', cat: 'machines', name: 'Firecracker Festival', line: 'Three pots, Fortune Burst', art: 'fire', col: '#c0280f' },
-  { id: 'slot:goal', k: 'slot', v: 'goal', cat: 'machines', name: 'Turbo Strikers', line: 'A real match for the bonus', art: 'goal', col: '#1c58d0' },
-  { id: 'slot:blow', k: 'slot', v: 'blow', cat: 'machines', name: 'Big Bad Blowdown', line: 'Build houses, then the wolf blows', art: 'blow', col: '#b8502a' },
-  { id: 'slot:plains', k: 'slot', v: 'plains', cat: 'machines', name: 'Thunder Plains', line: 'Stampedes and multiplying wilds', art: 'plains', col: '#c06a28' },
-  { id: 'slot:oil', k: 'slot', v: 'oil', cat: 'machines', name: 'Black Gold Gusher', line: 'Drill the field, every well pays', art: 'oil', col: '#1f7a86' },
-  { id: 'slot:peak', k: 'slot', v: 'peak', cat: 'machines', name: 'Powder Peak Tycoon', line: 'Build a resort, then climb the mountain', art: 'peak', col: '#1a6fc4' },
+  { id: 'bj', k: 'bj', v: 'std', name: 'Blackjack', line: 'The classic table', art: 'bj', col: '#0f7a4a' },
+  { id: 'bj:free', k: 'bj', v: 'free', name: 'Free Bet Blackjack', line: 'Doubles and splits on the house', art: 'free', col: '#0d7fb4' },
+  { id: 'bj:match', k: 'bj', v: 'match', name: 'Blackjack Match', line: 'Match a suited Ace-King for 10,000 to 1', art: 'match', col: '#b01834' },
+  { id: 'bj:dx', k: 'bj', v: 'dx', name: 'Double Exposure', line: 'See both dealer cards', art: 'dx', col: '#6a2cc8' },
+  { id: 'bj:ddm', k: 'bj', v: 'ddm', name: 'Double Down Madness', line: 'One card, then double as often as you like', art: 'ddm', col: '#c8640f' },
+  { id: 'uth', k: 'uth', v: '', name: 'Ultimate Hold’em', line: 'Beat the dealer, raise up to 4×', art: 'uth', col: '#1c58d0' },
+  { id: 'poker', k: 'poker', v: '', name: 'Texas Hold’em', line: 'Real players and regulars', art: 'poker', col: '#0f8088' },
+  { id: 'djw', k: 'djw', v: '', name: 'Deuces & Joker Wild', line: 'Five wild cards, Bad Beat bonus', art: 'djw', col: '#0f7f86' },
+  { id: 'hcf', k: 'hcf', v: '', name: 'High Card Flush', line: 'The longest flush wins, raise up to 3×', art: 'hcf', col: '#0f6f6a' },
+  { id: 'pgp', k: 'pgp', v: '', name: 'Pai Gow Poker', line: 'Seven cards, two hands, dealer face up', art: 'pgp', col: '#9a2f16' },
+  { id: 'smt', k: 'smt', v: '', name: 'Summit Stud', line: 'Climb five camps or cash out', art: 'smt', col: '#2a5fa8' },
+  { id: 'tcp', k: 'tcp', v: 'six', name: 'Three Card Poker', line: 'Pair Plus and 6 Card Bonus', art: 'tcp', col: '#6a2cc8' },
+  { id: 'bac', k: 'bac', v: 'pb', name: 'Baccarat', line: 'Player, Banker, Dragon Bonus', art: 'bac', col: '#b01834' },
+  { id: 'bac:ez', k: 'bac', v: 'ez', name: 'EZ Baccarat', line: 'No commission, Dragon 7, Panda 8', art: 'ez', col: '#0d8060' },
+  { id: 'rou', k: 'rou', v: '', name: 'Roulette', line: '', art: 'rou', col: '#0f7a4a' },
+  { id: 'bingo', k: 'bingo', v: '', name: 'Summit Bingo', line: 'Real paper, and you daub it yourself', art: 'bingo', col: '#1c4fb8' },
+  { id: 'craps', k: 'craps', v: 'std', name: 'Craps', line: 'Free odds and the Fire Bet', art: 'craps', col: '#b01834' },
+  { id: 'craps:crapless', k: 'craps', v: 'crapless', name: 'Crapless Craps', line: 'Can’t lose on the first roll', art: 'crapless', col: '#2a50a8' },
+  { id: 'slot:dragon', k: 'slot', v: 'dragon', name: 'Jade Dragon Link', line: 'Hold & Spin, dragon free games', art: 'dragon', col: '#0d8a5c' },
+  { id: 'slot:fire', k: 'slot', v: 'fire', name: 'Firecracker Festival', line: 'Three pots, Fortune Burst', art: 'fire', col: '#c0280f' },
+  { id: 'slot:goal', k: 'slot', v: 'goal', name: 'Turbo Strikers', line: 'A real match for the bonus', art: 'goal', col: '#1c58d0' },
+  { id: 'slot:blow', k: 'slot', v: 'blow', name: 'Big Bad Blowdown', line: 'Build houses, then the wolf blows', art: 'blow', col: '#b8502a' },
+  { id: 'slot:plains', k: 'slot', v: 'plains', name: 'Thunder Plains', line: 'Stampedes and multiplying wilds', art: 'plains', col: '#c06a28' },
+  { id: 'slot:oil', k: 'slot', v: 'oil', name: 'Black Gold Gusher', line: 'Drill the field, every well pays', art: 'oil', col: '#1f7a86' },
+  { id: 'slot:peak', k: 'slot', v: 'peak', name: 'Powder Peak Tycoon', line: 'Build a resort, then climb the mountain', art: 'peak', col: '#1a6fc4' },
 ];
 const OPEN = g => !E.PROG.closed.includes(g), GAMES_INFO = ALL_GAMES.filter(g => OPEN(g.k) && g.k !== 'bingo'); // games taken off the floor stay in ALL_GAMES
-if (!OPEN('craps')) { GAMES_INFO.find(g => g.k === 'rou').cat = 'cards'; CATS.splice(CATS.findIndex(c => c.k === 'table'), 1); CATS.find(c => c.k === 'cards').name = 'Tables'; } // roulette alone doesn't fill a page
 // Summit Bingo is being tested (Danny, Dec 27): its tile shows only in browsers with the Test tools on. Take the condition out to open it to everyone.
 function showBingo() { const i = GAMES_INFO.findIndex(g => g.k === 'bingo'), G = ALL_GAMES.find(g => g.k === 'bingo'); if (toolsOn && i < 0) GAMES_INFO.splice(GAMES_INFO.findIndex(g => g.k === 'rou') + 1, 0, G); else if (!toolsOn && i >= 0) GAMES_INFO.splice(i, 1); }
 showBingo();
@@ -6470,7 +6468,7 @@ const World = {
   },
 };
 addEventListener('resize', () => { menuZoom(); if (!$('#lobby').classList.contains('hidden')) { World.fit(true); drawClimb(); } });
-function goMenu(m) { MENU = m; closeMenu(); renderLobby(); $('#lobby').scrollTop = 0; Snd.chip(1); }
+function goMenu(m) { if (m === 'play' && MENU !== 'play') playDoor = null; MENU = m; closeMenu(); renderLobby(); $('#lobby').scrollTop = 0; Snd.chip(1); }
 const brandHTML = big => `<div class="sm-brand${big ? ' big' : ''}">${ART.logo ? `<img class="sm-emb" src="${ART.logo}" alt="">` : `<i>${SM_IC.mtn}</i>`}${ART.wordmark ? `<img class="sm-word" src="${ART.wordmark}" alt="Altitude Casino">` : '<span>ALTITUDE</span>'}</div>`;
 const LEGAL = 'For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).';
 const CREDIT = 'Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel, tables and the mountain rendered in-house.';
@@ -6575,7 +6573,7 @@ function renderLobby() {
 // Keyboard in the menu: arrows move, Enter picks, Esc goes back
 addEventListener('keydown', e => {
   if (S.game || $('#lobby').classList.contains('hidden') || !$('#modal').classList.contains('hidden') || $('#ddmenu') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
-  if (e.key === 'Escape' && MENU === 'play') return goMenu('home');
+  if (e.key === 'Escape' && MENU === 'play') return playDoor && settings.mode !== 'join' ? openDoor(null) : goMenu('home');
   if (!/^Arrow/.test(e.key)) return;
   const all = [...document.querySelectorAll('#lobby .tt-go,#lobby .tt-new,#lobby .mh-b,#lobby .mh-last,#lobby .sm-gb,#lobby .mode')].filter(b => b.offsetParent); if (!all.length) return; e.preventDefault();
   const R = b => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, cur = document.activeElement; if (!all.includes(cur)) return all[0].focus();
@@ -6686,10 +6684,10 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openPrestige: t => openPrestige(t), prestigeShow: r => prestigeShow(r), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openUnlocks(), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
+window.__casino = { floor: id => { const g = gameOf(id); if (MENU !== 'play') goMenu('play'); openDoor(g ? doorOf(g) : id || null); }, doors: () => doors().map(d => [d.k, behind(d.k).map(g => g.id)]), sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openPrestige: t => openPrestige(t), prestigeShow: r => prestigeShow(r), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openUnlocks(), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { bringBack(es); setEscrow(0); } }
-const floor = { '#slots': 'slot:dragon', '#poker': 'poker' }[location.hash]; if (floor && SLOT) settings.cat = pieceOf(...floor.split(':')).cat; // the launcher's shortcuts to a page of the Play screen
+const floor = { '#slots': 'slot:dragon', '#poker': 'poker' }[location.hash]; if (floor && SLOT) playDoor = behind(doorOf(pieceOf(...floor.split(':')))).length > 1 ? doorOf(pieceOf(...floor.split(':'))) : null; // the launcher's shortcuts to a page of the Play screen
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash && OPEN(g)) || null;
 if ((start || floor) && SLOT) MENU = 'play'; applyAccess(); showLobby(); if (start && SLOT) playGame(pieceOf(start, start === 'bj' ? 'std' : '').id, { solo: true });
 if (WEB) { Net.online(); homeScreenTip(); } // connect at once: the tables and the slot jackpots live on the server

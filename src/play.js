@@ -74,6 +74,18 @@ const PlayRoom = {
     if (this.i === i) return; this.i = i; const im = h('img'); im.alt = ''; im.src = ART['room-' + E.stageAt(i).look]; el.appendChild(im);
     (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => { if (this.i !== i) return im.remove(); im.classList.add('on'); setTimeout(() => { [...el.children].forEach(x => x !== el.lastChild && x.remove()); }, 800); }); },
 };
+// The floor's five doors (Danny, Dec 27: "a screen that says blackjack, poker, carnival, bingo, and slots, then show the games within"). Carnival is what
+// casinos call their other table games; roulette stands there too. A door with one game behind it takes you straight to that game.
+const DOORS = [
+  { k: 'bj', name: 'Blackjack', line: 'Five ways to play 21', col: '#0f7a4a', art: ['free', 'ddm', 'bj'] },
+  { k: 'poker', name: 'Poker', line: 'Texas Hold’em with real players', col: '#0f8088', art: ['poker'] },
+  { k: 'carn', name: 'Carnival', line: 'Card games against the dealer, and roulette', col: '#6a2cc8', art: ['uth', 'smt', 'rou'] },
+  { k: 'bingo', name: 'Bingo', line: 'Real paper, and you daub it yourself', col: '#1c4fb8', art: ['bingo'] },
+  { k: 'slots', name: 'Slots', line: 'Seven machines, each with its own bonus', col: '#b8502a', art: ['dragon', 'blow', 'peak'] },
+];
+const doorOf = g => g.k === 'bj' || g.k === 'poker' || g.k === 'bingo' ? g.k : g.k === 'slot' ? 'slots' : 'carn', behind = k => GAMES_INFO.filter(g => doorOf(g) === k), doors = () => DOORS.filter(d => behind(d.k).length);
+let playDoor = null; // which door you're behind: null = looking at the doors
+const openDoor = k => { playDoor = k && behind(k).length > 1 ? k : null; renderLobby(); };
 let playAll = null; // the join list: this stage only, or every stage (null = this stage if anything is open there)
 const liveAt = i => (Net.list || []).filter(t => (t.tier | 0) === i).length;
 function railHTML() {
@@ -86,7 +98,7 @@ function railHTML() {
             <span class="ps-kv">${!S.need ? '<span>Open to everyone</span>' : far ? `<span>Needs ${big$(S.need)}</span><em>You have ${have$(w)}</em>` : `<span>To sit down</span><em>${big$(S.need)}</em>`}</span>${far ? `<span class="ps-meter"><i style="width:${Math.max(2, Math.min(100, Math.floor(w / S.need * 100)))}%"></i></span>` : ''}</span></span>
         <small class="mn">${big$(S.min)}${n ? '<u></u>' : ''}</small></button></div>`; }).reverse().join('');
 }
-function headHTML() { const i = Stage.sel(), S = E.stageAt(i), k = settings.cat === 'machines' && settings.mode !== 'join' ? 'slot' : '';
+function headHTML() { const i = Stage.sel(), S = E.stageAt(i), k = playDoor === 'slots' && settings.mode !== 'join' ? 'slot' : '';
   return `<img src="${ART['felt-' + S.look]}" alt="" draggable="false"><div><b>Stage ${S.n}</b><small>${S.name}</small></div><div class="sx"><small class="bt">${k ? 'Spins' : 'Bets'} ${stageBets(i, k)}</small><small class="xm">XP ×${S.mult}</small><small>${!S.need ? 'Open to everyone' : Stage.can(i) ? `${big$(S.need)} to sit down` : `Needs ${big$(S.need)}`}</small></div>`; }
 function needHTML() { // you can look at every stage; the ones you can't afford yet say what they need
   const i = Stage.sel(), S = E.stageAt(i), w = Stage.worth(), hi = Stage.high(), v = econ.savings || 0; if (Stage.can(i)) return '';
@@ -96,33 +108,33 @@ function needHTML() { // you can look at every stage; the ones you can't afford 
 const tileSub = (g, i, short) => g.k === 'bingo' ? `${short ? '' : 'Packs '}${range$(PROG.tiers[i].min * 4, PROG.tiers[i].min * 13)}` : g.k === 'poker' ? `${short ? '' : 'Blinds '}${blinds$(i)}` : stageBets(i, g.k);
 function renderPlay(L) {
   const mode = ['multi', 'join'].includes(settings.mode) ? settings.mode : 'solo', lv = Prog.level(), lay = playLay(), wide = lay === 'L', join = mode === 'join', i = Stage.sel();
-  const cats = wide ? [{ k: 'all', name: 'All games' }, ...CATS] : CATS, cat = cats.some(c => c.k === settings.cat) ? settings.cat : cats[0].k, z = playZoom(), sh = lay === 'P' && innerHeight / z < 780;
+  const z = playZoom(), sh = lay === 'P' && innerHeight / z < 780; if (playDoor && !behind(playDoor).length) playDoor = null; const D = join ? null : DOORS.find(d => d.k === playDoor);
   const nx = Math.min(...GAMES_INFO.map(tileLevel).filter(l => l > lv));
   const tile = g => { const need = tileLevel(g), lk = lv < need, nxt = lk && need === nx;
     return `<article class="ps-tile${lk ? ' lkd' : ''}${nxt ? ' nxt' : ''}" style="--gc:${g.col}"><button class="ps-go" ${lk ? `data-locked="${need}"` : `data-play="${g.id}"`} aria-label="${lk ? `${g.name}, opens at level ${need}` : `Play ${g.name}`}">
       <span class="ps-im"><img src="${ART['gp-' + g.art]}" alt="" draggable="false"></span><span class="ps-tx"><b>${g.name}</b><small data-sub="${lk ? '' : g.id}">${lk ? (nxt ? `Next, at level ${need}` : `Level ${need}`) : tileSub(g, i, sh)}</small><em>${gameLine(g)}</em></span></button>
       <button class="ps-nfo" data-odds="${g.id}" title="Rules and odds" aria-label="How to play ${g.name}">${SM_IC.info}</button></article>`; };
-  const page = k => { const G = GAMES_INFO.filter(g => k === 'all' || g.cat === k), n = G.length, cols = lay === 'P' ? 2 : lay === 'S' ? (n > 5 ? 4 : 5) : k === 'all' ? (n > 20 ? 6 : 5) : n > 8 ? 5 : n === 5 || n === 6 || n === 9 ? 3 : 4;
-    return `<div class="ps-shelf n${n}${k === 'all' ? ' all' : ''}${n > 5 ? ' rowy' : ''}${lay === 'P' && n % 2 ? ' odd' : ''}" style="--cols:${cols}" data-page="${k}">${G.map(tile).join('')}</div>`; };
-  const chipsRow = join ? `<div class="ps-cats" role="group" aria-label="Which tables"><button class="ps-cat" data-all="0">This stage</button><button class="ps-cat" data-all="1">All stages</button></div>` : `<div class="ps-cats" role="tablist">${cats.map(c => `<button role="tab" class="ps-cat${cat === c.k ? ' on' : ''}" data-cat="${c.k}" aria-selected="${cat === c.k}">${c.name}</button>`).join('')}</div>`;
+  const page = d => { const G = behind(d.k), n = G.length, cols = lay === 'P' ? 2 : lay === 'S' ? (n > 5 ? 4 : 5) : n > 8 ? 5 : n === 5 || n === 6 || n === 9 ? 3 : 4;
+    return `<div class="ps-shelf n${n}${n > 5 ? ' rowy' : ''}${lay === 'P' && n % 2 ? ' odd' : ''}" style="--cols:${cols}" data-page="${d.k}">${G.map(tile).join('')}</div>`; };
+  const door = d => { const G = behind(d.k), one = G.length === 1 && G[0], lows = Math.min(...G.map(tileLevel)), lk = lv < lows, open = G.filter(g => lv >= tileLevel(g)).length, what = lk ? `Opens at level ${lows}` : one ? tileSub(one, i, lay !== 'L') : open < G.length ? `${open} of ${G.length} open` : `${G.length} games`;
+    return `<button class="ps-door${lk ? ' lkd' : ''}" style="--gc:${d.col}" ${one ? (lk ? `data-locked="${lows}"` : `data-play="${one.id}"`) : `data-door="${d.k}"`} aria-label="${d.name}: ${what}"><span class="im t${d.art.length}">${d.art.map(a => `<img src="${ART['gp-' + a]}" alt="" draggable="false">`).join('')}</span><span class="tx"><b>${d.name}</b><em>${d.line}</em><small${one && !lk ? ` data-sub="${one.id}"` : ''}>${what}</small></span></button>`; };
+  const chipsRow = join ? `<div class="ps-cats" role="group" aria-label="Which tables"><button class="ps-cat" data-all="0">This stage</button><button class="ps-cat" data-all="1">All stages</button></div>` : '';
   const modes = `<div class="ps-modes" role="tablist">${[['solo', wide || lay === 'P' ? 'Single player' : 'Solo'], ['multi', wide || lay === 'P' ? 'Host online' : 'Host'], ['join', `<i class="ld"></i>${wide || lay === 'P' ? 'Join a table' : 'Join'}`]].map(([m, n]) => `<button class="ps-mode${mode === m ? ' on' : ''}" data-mode="${m}" aria-pressed="${mode === m}">${n}</button>`).join('')}</div>`;
   L.innerHTML = `<div class="lob sum m3 m-play st-${lay}${sh ? ' sh' : ''}" style="--pz:${z.toFixed(4)};--tr:${TIERS[E.stageAt(i).look].trim}">${menuNav(true).replace('<div class="sm-sp"></div>', lay === 'S' ? modes + '<div class="sm-sp"></div>' : '<div class="sm-sp"></div>')}
-    ${wide ? `<div class="mp-top">${modes}${chipsRow}</div>` : lay === 'P' ? modes : ''}
+    ${wide ? `<div class="mp-top">${modes}${chipsRow || `<span class="ps-in">${D ? D.line : ''}</span>`}</div>` : lay === 'P' ? modes : ''}
     <div class="st-main"><nav class="ps-rail" aria-label="Pick your stage">${railHTML()}</nav>
       <div class="ps-side">${wide ? '' : `<div class="ps-hd">${headHTML()}</div>${chipsRow}`}
-        ${join ? onlineHTML() : `<section class="mp-pages${wide ? ' wide' : ''}" id="floor" aria-label="${mode === 'multi' ? 'Host a table' : 'Games'}">${(wide ? [cat] : CATS.map(c => c.k)).map(page).join('')}</section>`}<div id="st-nw">${join ? '' : needHTML()}</div></div></div></div>`;
+        ${join ? onlineHTML() : `<section class="mp-pages${wide ? ' wide' : ''}${D ? '' : ' doors'}" id="floor" aria-label="${D ? D.name : mode === 'multi' ? 'Host a table' : 'Games'}">${D ? page(D) : `<div class="ps-doors n${doors().length}">${doors().map(door).join('')}</div>`}</section>`}<div id="st-nw">${join ? '' : needHTML()}</div></div></div></div>`;
   PlayRoom.set(i);
-  L.querySelector('#lback').onclick = () => goMenu('home');
+  { const bk = L.querySelector('#lback'); if (D) { bk.querySelector('b').textContent = D.name; bk.setAttribute('aria-label', 'Back to all kinds of games'); } bk.onclick = () => { if (D) { Snd.chip(1); openDoor(null); } else goMenu('home'); }; }
   L.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; playAll = null; save(); renderLobby(); });
-  const F = L.querySelector('.mp-pages'), mark = k => { L.querySelectorAll('.ps-cat[data-cat]').forEach(b => { const on = b.dataset.cat === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); }, head = () => { const d = L.querySelector('.ps-hd'); if (d) d.innerHTML = headHTML(); };
-  L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); if (wide) return renderLobby(); mark(settings.cat); head(); F.scrollTo({ left: F.clientWidth * CATS.findIndex(c => c.k === settings.cat), behavior: settings.rm ? 'auto' : 'smooth' }); });
-  if (F && !wide) { F.scrollLeft = F.clientWidth * Math.max(0, CATS.findIndex(c => c.k === cat)); let t = 0; // swiping between pages moves the tab with it
-    F.addEventListener('scroll', () => { const k = (CATS[Math.round(F.scrollLeft / (F.clientWidth || 1))] || CATS[0]).k; mark(k); clearTimeout(t); t = setTimeout(() => { if (settings.cat !== k) { settings.cat = k; save(); head(); } }, 160); }, { passive: true }); }
+  const F = L.querySelector('.mp-pages'), head = () => { const d = L.querySelector('.ps-hd'); if (d) d.innerHTML = headHTML(); };
+  L.querySelectorAll('[data-door]').forEach(b => b.onclick = () => { Snd.chip(1); openDoor(b.dataset.door); });
   const dim = () => { if (F) F.classList.toggle('no', !Stage.can(Stage.sel())); }; dim();
   const wireNeed = () => { const g = L.querySelector('#nd-go'), b = L.querySelector('#nd-bank'); if (g) g.onclick = () => pick(Stage.high()); if (b) b.onclick = () => openBank(); }; wireNeed();
   // another stage: only what changes with it is redrawn, so the games stay put and the signs grow and shrink
   const pick = i2 => { if (i2 === Stage.sel()) return; Stage.pick(i2); playAll = null; Snd.chip(1); L.querySelectorAll('.ps-stg').forEach(b => { const on = +b.dataset.stage === i2; b.closest('.ps-rw').classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    L.querySelector('.m-play').style.setProperty('--tr', TIERS[E.stageAt(i2).look].trim); head(); L.querySelectorAll('[data-sub]').forEach(s => { if (s.dataset.sub) s.textContent = tileSub(gameOf(s.dataset.sub), i2, sh); });
+    L.querySelector('.m-play').style.setProperty('--tr', TIERS[E.stageAt(i2).look].trim); head(); L.querySelectorAll('[data-sub]').forEach(s => { if (s.dataset.sub) s.textContent = tileSub(gameOf(s.dataset.sub), i2, s.closest('.ps-door') ? lay !== 'L' : sh); });
     L.querySelector('#st-nw').innerHTML = join ? '' : needHTML(); wireNeed(); dim(); PlayRoom.set(i2); if (join) renderOnline(); };
   L.querySelectorAll('[data-stage]').forEach(b => b.onclick = () => pick(+b.dataset.stage));
   L.querySelectorAll('[data-play]').forEach(b => b.onclick = () => playGame(b.dataset.play));

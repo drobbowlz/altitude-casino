@@ -27,14 +27,16 @@ async def main():
                 await g.evaluate("l=>{__casino.Prog.set(l);__casino.renderLobby()}", (await g.evaluate("l=>__casino.xpAt(l)", lv))); await g.wait_for_timeout(150)
                 r = await g.evaluate(CHECK.replace('r.height<30&&', 'false&&'), '.ct-c b,.ct-me .av,.mw-card,.mh-daily,.mh-l,.mh-side'); ok(r.isdigit(), f'{name}: the climb at level {lv} ({r})')
             await g.locator('.mh-b.go').click(); await g.wait_for_timeout(2600 if name == '4K' else 1100)
-            n = await g.locator('.ps-tile').count(); cats = await g.eval_on_selector_all('.ps-cat', 'e=>e.map(x=>x.dataset.cat)'); ok(n == 20, f'{name}: twenty games on the floor ({n})')
-            for k in cats: # every page of the floor: whole tiles, nothing cut off
-                await g.locator(f'[data-cat="{k}"]').click(); await g.wait_for_timeout(900)
-                await g.evaluate("async()=>{const e=document.querySelector('.mp-pages');if(!e)return;let a=-1,n=0;for(let i=0;i<60&&n<4;i++){await new Promise(r=>setTimeout(r,60));n=e.scrollLeft===a?n+1:0;a=e.scrollLeft}}") # the swipe has come to rest
-                r = await g.evaluate(CHECK, f'[data-page="{k}"] .ps-tile,.ps-mode,.ps-cat,.ps-stg,.ps-hd,.sm-nav>button,.mp-top .ps-jp'); ok(r.isdigit(), f'{name}: {k} games ({r})')
-                cut = await g.evaluate("k=>[...document.querySelectorAll(`[data-page='${k}'] .ps-tile`)].filter(t=>{const T=t.getBoundingClientRect(),i=t.querySelector('.ps-im').getBoundingClientRect(),x=t.querySelector('.ps-tx').getBoundingClientRect();return x.bottom>T.bottom+1||x.right>T.right+1||i.height<34||t.querySelector('.ps-tx').scrollWidth>t.querySelector('.ps-tx').clientWidth+1}).map(t=>t.innerText)", k); ok(not cut, f'{name}: {k}: every name and picture fits ({cut})')
+            D = await g.evaluate('__casino.doors()'); ok(sum(len(x[1]) for x in D) == 20 and await g.locator('.ps-door').count() == len(D) == 4, f'{name}: four doors, twenty games behind them ({[(x[0], len(x[1])) for x in D]})')
+            CUT = "s=>[...document.querySelectorAll(s)].filter(t=>{const T=t.getBoundingClientRect(),i=t.querySelector('.ps-im,.im').getBoundingClientRect(),x=t.querySelector('.ps-tx,.tx').getBoundingClientRect(),w=[...t.querySelectorAll('.tx b,.tx small')];return x.bottom>T.bottom+1||x.right>T.right+1||i.height<34||x.top<T.top||w.some(e=>e.scrollWidth>e.clientWidth+1)||t.querySelector('.ps-tx,.tx').scrollWidth>t.querySelector('.ps-tx,.tx').clientWidth+1}).map(t=>t.innerText)"
+            r = await g.evaluate(CHECK, '.ps-door,.ps-mode,.ps-stg,.ps-hd,.sm-nav>button'); ok(r.isdigit(), f'{name}: the doors ({r})'); cut = await g.evaluate(CUT, '.ps-door'); ok(not cut, f'{name}: every door shows its name and pictures ({cut})')
+            for k, games in D: # behind every door: whole tiles, nothing cut off; a door with one game goes straight to it
+                if len(games) == 1: ok(await g.locator(f'.ps-door[data-play="{games[0]}"]').count() == 1, f'{name}: {k} is one tap away'); continue
+                await g.locator(f'[data-door="{k}"]').click(); await g.wait_for_timeout(700)
+                r = await g.evaluate(CHECK, '.ps-tile,.ps-mode,.ps-stg,.ps-hd,.sm-nav>button'); ok(r.isdigit() and await g.locator('.ps-tile').count() == len(games), f'{name}: {k} games ({r})'); cut = await g.evaluate(CUT, '.ps-tile'); ok(not cut, f'{name}: {k}: every name and picture fits ({cut})')
+                await g.locator('#lback').click(); await g.wait_for_timeout(300); ok(await g.locator('.ps-door').count() == 4, f'{name}: back from {k} to the doors')
             # every stage: its sign, its room, and what it needs when you can't afford it yet; the picked one stays picked
-            await g.locator(f'[data-cat="{cats[0]}"]').click(); await g.wait_for_timeout(500); bad = []
+            bad = []
             for s in range(9, -1, -1):
                 await g.locator(f'[data-stage="{s}"]').click(); await g.wait_for_timeout(420)
                 r = await g.evaluate("s=>{const c=__casino,can=c.Stage.can(s),need=document.querySelector('.ps-need'),on=[...document.querySelectorAll('.ps-rw.on [data-stage]')].map(x=>+x.dataset.stage),b=need&&need.getBoundingClientRect(),cut=[...document.querySelectorAll('.ps-sign b,.ps-sign small,.ps-kv,.ps-hd b,.ps-hd small,.stg .mn')].filter(e=>e.offsetParent&&e.scrollWidth>e.clientWidth+1).map(e=>e.innerText);return {ok:on.length===1&&on[0]===s&&c.Stage.sel()===s&&can===!need&&(!need||(b.left>=0&&b.right<=innerWidth+1&&b.top>=0&&b.bottom<=innerHeight+1))&&!cut.length,on,can,need:!!need,cut}}", s)
@@ -43,11 +45,11 @@ async def main():
             await g.locator('[data-stage="0"]').click(); await g.wait_for_timeout(300)
             if name in ('phone', 'desktop'):
                 await g.locator('[data-mode="join"]').click(); await g.wait_for_timeout(300); ok(await g.locator('#jcode').is_visible() and await g.locator('.ps-cat[data-all]').count() == 2, f'{name}: join a table shows the join code and the stages')
-                await g.locator('[data-mode="solo"]').click(); await g.locator('[data-play="bj"]').click(); await g.wait_for_timeout(1800)
+                await g.locator('[data-mode="solo"]').click(); await g.locator('[data-door="bj"]').click(); await g.locator('[data-play="bj"]').click(); await g.wait_for_timeout(1800)
                 if await g.locator('[data-x]').count(): await g.locator('[data-x]').first.click()
                 await g.locator('[data-k="lobby"]').first.click(); await g.wait_for_timeout(1800)
-                ok(await g.locator('.ps-tile').count() == 20 and not await g.evaluate('!!__casino.game'), f'{name}: leaving a table returns to the games')
-                await g.locator('#lback').click(); await g.wait_for_timeout(300)
+                ok(await g.locator('.ps-tile').count() == 5 and not await g.evaluate('!!__casino.game'), f'{name}: leaving a table returns to the games you came from')
+                await g.locator('#lback').click(); await g.wait_for_timeout(200); await g.locator('#lback').click(); await g.wait_for_timeout(300)
                 for k, want in (('chal', 'Challenges'), ('prof', 'Your profile'), ('ach', 'Achievements'), ('cash', 'Cashier'), ('bank', ''), ('opts', '')):
                     await g.locator(f'[data-home="{k}"]').click(); await g.wait_for_timeout(200); v = await g.locator('#modal:not(.hidden)').count(); x = await g.locator('#modal').inner_text() if v else ''; ok(v and want.lower() in x.lower(), f'{name}: {k} opens'); await g.keyboard.press('Escape') if v else None; await g.wait_for_timeout(150)
                 await g.locator('.mh-w').click(position={'x': 20, 'y': 20}); await g.wait_for_timeout(300); ok(await g.locator('#modal:not(.hidden), .climbv, #climb').count() >= 1, f'{name}: the climb opens every unlock'); await g.keyboard.press('Escape'); await g.wait_for_timeout(150)

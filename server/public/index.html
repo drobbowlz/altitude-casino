@@ -2604,12 +2604,30 @@ html:not(.touch) .ps-rw:not(.on) .ps-stg:hover .ps-sign::after{box-shadow:inset 
 /* upright with little height (a phone's browser bars): the piece stands beside its name */
 .st-P.sh .ps-stg .stc,.st-P.sh .ps-rw.on .stc{width:30px;height:30px;padding:3px}.st-P.sh .ps-stg .stc i,.st-P.sh .ps-rw.on .stc i{font-size:15px}.st-P.sh .ps-stg .mn{margin-top:3px}.st-P.sh .ps-rail{gap:2px}.st-P.sh .ps-hd{padding:7px 14px}.st-P.sh .ps-hd b{font-size:20px}.st-P.sh .ps-hd small{font-size:14px}.sum.st-P.sh .ps-cats .ps-cat{height:40px}
 .st-P.sh .rowy .ps-go{flex-direction:row;gap:3px;text-align:left;padding:4px 5px 4px 3px}.st-P.sh .rowy .ps-im{height:100%;flex:0 0 39%}.st-P.sh .rowy .ps-tx{flex:1;min-width:0}.st-P.sh .rowy .ps-tx b{font-size:13.5px;margin:0}.st-P.sh .rowy .ps-tx small{font-size:12px;white-space:nowrap;letter-spacing:-.01em}.st-P.sh .rowy .ps-nfo{display:none}
-@media (max-height:720px) and (max-aspect-ratio:1/1){.bgroom .bdsl button small,.bgroom .bdp h3 small{display:none}.bgroom[data-o="P"] .bdsl button{flex-basis:auto;padding:9px 13px}.bgroom[data-o="P"] .bpk{padding:5px 8px}.bgroom[data-o="P"] .bdpl{gap:5px}}
 /* a phone on its side */
 #lobby .lob.sum.st-S{gap:7px;padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}.st-S .ps-side{gap:7px}.sum.st-S .ps-modes{border-radius:13px;padding:3px}.sum.st-S .ps-modes .ps-mode{height:36px;padding:0 13px;font-size:14px;border-radius:10px}.sum.st-S .ps-cats .ps-cat{height:40px;padding:0 13px;font-size:14px}.st-S .sm-nav .mn-me,.st-S .sm-nav #cashier2,.st-S .sm-nav #lfr{display:none}
 .st-S .ps-rail{width:140px;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);gap:4px}.st-S .ps-stg .stc,.st-S .ps-rw.on .stc{width:36px;height:36px;padding:3px;margin:0}.st-S .ps-stg .stc i,.st-S .ps-rw.on .stc i{font-size:17px}
 .st-S .ps-hd{padding:7px 14px}.st-S .ps-hd>div{display:flex;align-items:baseline;gap:10px}.st-S .ps-hd b{font-size:18px}.st-S .ps-hd small{font-size:14px}.st-S .ps-hd .sx{gap:14px}.st-S .ps-tx b{font-size:14px}.st-S .ps-tx small{font-size:12.5px}.st-S .ps-go{padding:4px 4px 7px}.st-S .ps-tile{border-radius:14px}.st-S .ps-nfo{width:28px;height:28px;top:4px;right:4px}.st-S .ps-nfo svg{width:17px;height:17px}
 .st-S .ps-need{padding:14px 18px}.st-S .ps-need h2{font-size:20px;margin:0 0 4px}.st-S .ps-need p{font-size:15px;margin-bottom:10px}.st-S .ps-lt img{width:64px;height:48px}
+/* ---------- the Play screen's five doors (Danny, Dec 27): pick a kind of game, then the game ---------- */
+.mp-pages.doors{overflow:visible}.m-play .ps-doors{flex:1 1 0;min-width:0;min-height:0;display:grid;gap:14px;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
+.ps-door{position:relative;grid-column:span 2;min-width:0;min-height:0;padding:0;border:0;border-radius:22px;overflow:hidden;isolation:isolate;text-align:left;background:radial-gradient(120% 95% at 50% 26%,var(--gc),color-mix(in srgb,var(--gc) 42%,#060b18) 60%,#070d20);box-shadow:0 12px 26px rgba(0,0,0,.36);transition:transform .2s,filter .25s}
+.ps-doors.n5 .ps-door:nth-child(n+4),.ps-doors.n4 .ps-door{grid-column:span 3}
+.ps-door::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),inset 0 1px 0 rgba(255,255,255,.28);transition:box-shadow .2s}
+.ps-door .im{position:absolute;left:4%;right:4%;top:16px;bottom:94px}.ps-door .im img{position:absolute;bottom:0;height:100%;width:100%;left:0;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 12px 10px rgba(0,0,0,.45));transition:transform .35s cubic-bezier(.2,1.3,.4,1)}
+.ps-door .im.t3 img:nth-child(1){left:0;width:56%;height:74%;bottom:12%}.ps-door .im.t3 img:nth-child(2){left:auto;right:0;width:56%;height:74%;bottom:12%}.ps-door .im.t3 img:nth-child(3){left:17%;width:66%;height:94%}
+.ps-doors.n5 .ps-door:nth-child(n+4) .im.t3 img:nth-child(1),.ps-doors.n4 .im.t3 img:nth-child(1){width:44%;height:82%;left:3%;bottom:6%}.ps-doors.n5 .ps-door:nth-child(n+4) .im.t3 img:nth-child(2),.ps-doors.n4 .im.t3 img:nth-child(2){width:44%;height:82%;right:3%;bottom:6%}.ps-doors.n5 .ps-door:nth-child(n+4) .im.t3 img:nth-child(3),.ps-doors.n4 .im.t3 img:nth-child(3){width:46%;left:27%;height:100%}
+.ps-door .tx{position:absolute;left:22px;right:22px;bottom:15px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:end}.ps-door .tx b{font:700 29px/1.05 Outfit;color:#fff;white-space:nowrap;text-shadow:0 2px 8px rgba(0,0,0,.5)}.ps-door .tx em{grid-column:1;font:400 16px/1.3 Outfit;font-style:normal;color:#dbe6fb;text-wrap:balance}.ps-door .tx small{grid-column:2;grid-row:1/3;padding:6px 13px;border-radius:99px;background:rgba(5,10,24,.5);font:600 14.5px/1.2 Outfit;color:#fff;white-space:nowrap}
+.ps-door.lkd{background:linear-gradient(180deg,#17223f,#0a1123)}.ps-door.lkd .im img{filter:grayscale(1) brightness(.5)}.ps-door.lkd .tx b{color:#b3c1dc}.ps-door.lkd .tx small{color:#ffd489}
+.mp-pages.no .ps-door{filter:grayscale(.75) brightness(.42)}html:not(.touch) .mp-pages:not(.no) .ps-door:hover{transform:translateY(-4px)}html:not(.touch) .mp-pages:not(.no) .ps-door:hover::after{box-shadow:inset 0 0 0 2.5px var(--tr)}html:not(.touch) .ps-door:hover .im img{transform:scale(1.04)}.ps-door:active{transform:scale(.985)}
+.mv .ps-door{animation:mhup .5s cubic-bezier(.2,.9,.25,1) backwards}.mv .ps-door:nth-child(2){animation-delay:.05s}.mv .ps-door:nth-child(3){animation-delay:.1s}.mv .ps-door:nth-child(4){animation-delay:.15s}.mv .ps-door:nth-child(5){animation-delay:.2s}
+.ps-in{font:500 17px Outfit;color:#dbe6fb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.st-P .ps-doors{gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}.st-P .ps-doors .ps-door{grid-column:auto!important;border-radius:18px}.st-P .ps-doors.n5 .ps-door:last-child{grid-column:1/-1!important}
+.st-P .ps-door .im{top:8px;bottom:56px;left:3%;right:3%}.st-P .ps-door .tx{left:12px;right:10px;bottom:10px;grid-template-columns:minmax(0,1fr)}.st-P .ps-door .tx b{font-size:19px}.st-P .ps-door .tx em{display:none}.st-P .ps-door .tx small{grid-column:1;grid-row:auto;padding:0;background:none;font:400 13.5px/1.3 Outfit;color:#dbe6fb}.st-P .ps-door.lkd .tx small{color:#ffd489}
+.st-P .ps-doors.n4 .im.t3 img:nth-child(1){width:56%;height:74%;left:0;bottom:12%}.st-P .ps-doors.n4 .im.t3 img:nth-child(2){width:56%;height:74%;right:0;bottom:12%}.st-P .ps-doors.n4 .im.t3 img:nth-child(3){width:66%;left:17%;height:94%}.st-P .ps-doors.n5 .ps-door:nth-child(4) .im img{width:100%;left:0}
+.st-P .ps-doors.n4 .im{bottom:32%;top:8%}.st-S .ps-doors.n4 .im{bottom:28%}.st-P.sh .ps-doors .ps-door .im{bottom:48px;top:8px}.st-P.sh .ps-door .tx b{font-size:17px}.st-P.sh .ps-door .tx{bottom:7px}
+.st-S .ps-doors{gap:8px;grid-template-columns:repeat(5,minmax(0,1fr))}.st-S .ps-doors.n4{grid-template-columns:repeat(4,minmax(0,1fr))}.st-S .ps-doors .ps-door{grid-column:auto!important;border-radius:16px}.st-S .ps-door .im{top:8px;bottom:52px;left:2%;right:2%}.st-S .ps-door .tx{left:10px;right:8px;bottom:8px;grid-template-columns:minmax(0,1fr)}.st-S .ps-door .tx b{font-size:17px}.st-S .ps-door .tx em{display:none}.st-S .ps-door .tx small{grid-column:1;grid-row:auto;padding:0;background:none;font:400 13px/1.3 Outfit;color:#dbe6fb}.st-S .ps-door.lkd .tx small{color:#ffd489}
+.st-S .ps-doors .ps-door .im.t3 img:nth-child(1){width:62%!important;height:60%!important;left:-4%!important;bottom:36%!important}.st-S .ps-doors .ps-door .im.t3 img:nth-child(2){width:62%!important;height:60%!important;right:-4%!important;bottom:36%!important}.st-S .ps-doors .ps-door .im.t3 img:nth-child(3){width:86%!important;height:70%!important;left:7%!important}
 /* hosting: which stage, and who can sit down */
 .hs-s{display:flex;align-items:center;gap:13px;margin:0 0 14px}.hs-s b{display:block;font:700 18px/1.2 Outfit;color:#fff}.hs-s small{display:block;font:400 15px/1.35 Outfit;color:#c9d6ef}.hs-opt{display:flex;gap:10px;margin:0 0 6px}.hs-opt button{flex:1;min-height:62px;border:0;border-radius:15px;padding:10px 14px;text-align:left;color:#fff;background:rgba(190,215,255,.05);box-shadow:inset 0 0 0 1.5px rgba(200,220,255,.26)}.hs-opt button.on{box-shadow:inset 0 0 0 2.5px #ffc56a;background:rgba(255,197,106,.12)}.hs-opt b{display:block;font:700 16.5px Outfit}.hs-opt small{font:400 14px/1.3 Outfit;color:#cfdcf5}
 
@@ -2748,6 +2766,7 @@ html:not(.touch) .ps-rw:not(.on) .ps-stg:hover .ps-sign::after{box-shadow:inset 
 .bgroom[data-o="S"] .bgintro{grid-template-columns:auto auto;column-gap:22px;padding:14px 24px;zoom:1}.bgroom[data-o="S"] .bgintro .bgp{grid-row:1/6;grid-column:1}.bgroom[data-o="S"] .bgintro h2{font-size:28px}.bgroom[data-o="S"] .bgelse{top:10px;right:230px}.bgroom[data-o="S"] .bgnight{zoom:.82}
 .bgroom[data-o="S"] .bgwin .bww{grid-template-columns:auto auto;column-gap:26px;align-content:center}.bgroom[data-o="S"] .bgwin .bgcv{grid-row:1/5;grid-column:1}.bgroom[data-o="S"] .bgwin h2,.bgroom[data-o="S"] .bgwin .bwl{grid-column:2}.bgroom[data-o="S"] .bgwin .bgshout,.bgroom[data-o="S"] .bgwin .btn-g{grid-column:2}.bgroom[data-o="S"] .bgwin h2{font-size:32px}.bgroom[data-o="S"] .bgshout.xl{height:60px;min-width:200px;font-size:28px}
 .bgroom[data-o="S"].desk{grid-template:"bar" 40px "m" minmax(0,1fr) / minmax(0,1fr)}.bgroom[data-o="S"] .bgdesk{top:40px;flex-direction:row}.bgroom[data-o="S"] .bds{flex:0 0 212px;padding:8px 8px 8px 12px;overflow-y:auto;scrollbar-width:none}.bgroom[data-o="S"] .bdsl button{padding:5px 10px}.bgroom[data-o="S"] .bdsl button small{display:none}.bgroom[data-o="S"] .bdsl{gap:2px}.bgroom[data-o="S"] .bgdesk h3{font-size:16px;margin-bottom:5px}.bgroom[data-o="S"] .bdp h3 small{display:inline;margin-left:8px}.bgroom[data-o="S"] .bdp{flex:1;min-width:0;padding:8px 14px 10px}.bgroom[data-o="S"] .bdpl{gap:3px}.bgroom[data-o="S"] .bpk{min-height:0;padding:3px 8px;grid-template-columns:34px minmax(0,1fr) minmax(0,1.3fr) 62px auto}.bgroom[data-o="S"] .bpk .bsw{height:34px}.bgroom[data-o="S"] .bpk .bst button{height:36px}.bgroom[data-o="S"] .bpk b{font-size:16px}.bgroom[data-o="S"] .bpk small{font-size:11.5px}.bgroom[data-o="S"] .bdft{padding-top:4px}.bgroom[data-o="S"] .bdft .btn-g,.bgroom[data-o="S"] .bdft .btn-o{min-height:42px}.bgroom[data-o="S"] .bdft b{font-size:23px}
+@media (max-height:720px) and (max-aspect-ratio:1/1){.bgroom .bdsl button small,.bgroom .bdp h3 small{display:none}.bgroom[data-o="P"] .bdsl button{flex-basis:auto;padding:9px 13px}.bgroom[data-o="P"] .bpk{padding:5px 8px}.bgroom[data-o="P"] .bdpl{gap:5px}}
 .bgpats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px 12px}.bgpats>div{display:grid;justify-items:center;align-content:start;gap:4px;text-align:center}.bgpats b{font:700 17px "Barlow Condensed",sans-serif}.bgpats small{font:500 13px/1.3 "Barlow",sans-serif;color:var(--mute)}
 .bgboard.in{--z:1;margin:4px 0 12px}
 .rm .bgback .blts b,.rm .bgshout.hot{animation:none}
@@ -15844,36 +15863,34 @@ function pokerRulesTabs(R) {
 const LOGO = ART.logo ? `<div class="logo r2"><img src="${ART.logo}" alt="">${ART.wordmark ? `<img class="lw" src="${ART.wordmark}" alt="Altitude Casino">` : '<b>Altitude</b>'}</div>` : `<div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#15110d" stroke="#c9a04a" stroke-width="1.4"/><path d="M20 7 31 32h-5.4l-2.1-5.2h-7l-2.1 5.2H9zM18 22.6h4l-2-5.2z" fill="#e3c27a"/></svg><div><b>ALTITUDE</b><small>CASINO</small></div></div>`;
 // The games on the floor (2.1): every table and machine is its own game, so the only thing left to choose is the stakes.
 // id = what the tile plays, k = engine game, v = variant or slot machine, art = the rendered piece gp-<art>, col = the light behind it.
-const CATS = [{ k: 'bj', name: 'Blackjack' }, { k: 'cards', name: 'Cards' }, { k: 'table', name: 'Wheel & dice' }, { k: 'machines', name: 'Slots' }];
 const ALL_GAMES = [
-  { id: 'bj', k: 'bj', v: 'std', cat: 'bj', name: 'Blackjack', line: 'The classic table', art: 'bj', col: '#0f7a4a' },
-  { id: 'bj:free', k: 'bj', v: 'free', cat: 'bj', name: 'Free Bet Blackjack', line: 'Doubles and splits on the house', art: 'free', col: '#0d7fb4' },
-  { id: 'bj:match', k: 'bj', v: 'match', cat: 'bj', name: 'Blackjack Match', line: 'Match a suited Ace-King for 10,000 to 1', art: 'match', col: '#b01834' },
-  { id: 'bj:dx', k: 'bj', v: 'dx', cat: 'bj', name: 'Double Exposure', line: 'See both dealer cards', art: 'dx', col: '#6a2cc8' },
-  { id: 'bj:ddm', k: 'bj', v: 'ddm', cat: 'bj', name: 'Double Down Madness', line: 'One card, then double as often as you like', art: 'ddm', col: '#c8640f' },
-  { id: 'uth', k: 'uth', v: '', cat: 'cards', name: 'Ultimate Hold’em', line: 'Beat the dealer, raise up to 4×', art: 'uth', col: '#1c58d0' },
-  { id: 'poker', k: 'poker', v: '', cat: 'cards', name: 'Texas Hold’em', line: 'Real players and regulars', art: 'poker', col: '#0f8088' },
-  { id: 'djw', k: 'djw', v: '', cat: 'cards', name: 'Deuces & Joker Wild', line: 'Five wild cards, Bad Beat bonus', art: 'djw', col: '#0f7f86' },
-  { id: 'hcf', k: 'hcf', v: '', cat: 'cards', name: 'High Card Flush', line: 'The longest flush wins, raise up to 3×', art: 'hcf', col: '#0f6f6a' },
-  { id: 'pgp', k: 'pgp', v: '', cat: 'cards', name: 'Pai Gow Poker', line: 'Seven cards, two hands, dealer face up', art: 'pgp', col: '#9a2f16' },
-  { id: 'smt', k: 'smt', v: '', cat: 'cards', name: 'Summit Stud', line: 'Climb five camps or cash out', art: 'smt', col: '#2a5fa8' },
-  { id: 'tcp', k: 'tcp', v: 'six', cat: 'cards', name: 'Three Card Poker', line: 'Pair Plus and 6 Card Bonus', art: 'tcp', col: '#6a2cc8' },
-  { id: 'bac', k: 'bac', v: 'pb', cat: 'cards', name: 'Baccarat', line: 'Player, Banker, Dragon Bonus', art: 'bac', col: '#b01834' },
-  { id: 'bac:ez', k: 'bac', v: 'ez', cat: 'cards', name: 'EZ Baccarat', line: 'No commission, Dragon 7, Panda 8', art: 'ez', col: '#0d8060' },
-  { id: 'rou', k: 'rou', v: '', cat: 'table', name: 'Roulette', line: '', art: 'rou', col: '#0f7a4a' },
-  { id: 'bingo', k: 'bingo', v: '', cat: 'cards', name: 'Summit Bingo', line: 'Real paper, and you daub it yourself', art: 'bingo', col: '#1c4fb8' },
-  { id: 'craps', k: 'craps', v: 'std', cat: 'table', name: 'Craps', line: 'Free odds and the Fire Bet', art: 'craps', col: '#b01834' },
-  { id: 'craps:crapless', k: 'craps', v: 'crapless', cat: 'table', name: 'Crapless Craps', line: 'Can’t lose on the first roll', art: 'crapless', col: '#2a50a8' },
-  { id: 'slot:dragon', k: 'slot', v: 'dragon', cat: 'machines', name: 'Jade Dragon Link', line: 'Hold & Spin, dragon free games', art: 'dragon', col: '#0d8a5c' },
-  { id: 'slot:fire', k: 'slot', v: 'fire', cat: 'machines', name: 'Firecracker Festival', line: 'Three pots, Fortune Burst', art: 'fire', col: '#c0280f' },
-  { id: 'slot:goal', k: 'slot', v: 'goal', cat: 'machines', name: 'Turbo Strikers', line: 'A real match for the bonus', art: 'goal', col: '#1c58d0' },
-  { id: 'slot:blow', k: 'slot', v: 'blow', cat: 'machines', name: 'Big Bad Blowdown', line: 'Build houses, then the wolf blows', art: 'blow', col: '#b8502a' },
-  { id: 'slot:plains', k: 'slot', v: 'plains', cat: 'machines', name: 'Thunder Plains', line: 'Stampedes and multiplying wilds', art: 'plains', col: '#c06a28' },
-  { id: 'slot:oil', k: 'slot', v: 'oil', cat: 'machines', name: 'Black Gold Gusher', line: 'Drill the field, every well pays', art: 'oil', col: '#1f7a86' },
-  { id: 'slot:peak', k: 'slot', v: 'peak', cat: 'machines', name: 'Powder Peak Tycoon', line: 'Build a resort, then climb the mountain', art: 'peak', col: '#1a6fc4' },
+  { id: 'bj', k: 'bj', v: 'std', name: 'Blackjack', line: 'The classic table', art: 'bj', col: '#0f7a4a' },
+  { id: 'bj:free', k: 'bj', v: 'free', name: 'Free Bet Blackjack', line: 'Doubles and splits on the house', art: 'free', col: '#0d7fb4' },
+  { id: 'bj:match', k: 'bj', v: 'match', name: 'Blackjack Match', line: 'Match a suited Ace-King for 10,000 to 1', art: 'match', col: '#b01834' },
+  { id: 'bj:dx', k: 'bj', v: 'dx', name: 'Double Exposure', line: 'See both dealer cards', art: 'dx', col: '#6a2cc8' },
+  { id: 'bj:ddm', k: 'bj', v: 'ddm', name: 'Double Down Madness', line: 'One card, then double as often as you like', art: 'ddm', col: '#c8640f' },
+  { id: 'uth', k: 'uth', v: '', name: 'Ultimate Hold’em', line: 'Beat the dealer, raise up to 4×', art: 'uth', col: '#1c58d0' },
+  { id: 'poker', k: 'poker', v: '', name: 'Texas Hold’em', line: 'Real players and regulars', art: 'poker', col: '#0f8088' },
+  { id: 'djw', k: 'djw', v: '', name: 'Deuces & Joker Wild', line: 'Five wild cards, Bad Beat bonus', art: 'djw', col: '#0f7f86' },
+  { id: 'hcf', k: 'hcf', v: '', name: 'High Card Flush', line: 'The longest flush wins, raise up to 3×', art: 'hcf', col: '#0f6f6a' },
+  { id: 'pgp', k: 'pgp', v: '', name: 'Pai Gow Poker', line: 'Seven cards, two hands, dealer face up', art: 'pgp', col: '#9a2f16' },
+  { id: 'smt', k: 'smt', v: '', name: 'Summit Stud', line: 'Climb five camps or cash out', art: 'smt', col: '#2a5fa8' },
+  { id: 'tcp', k: 'tcp', v: 'six', name: 'Three Card Poker', line: 'Pair Plus and 6 Card Bonus', art: 'tcp', col: '#6a2cc8' },
+  { id: 'bac', k: 'bac', v: 'pb', name: 'Baccarat', line: 'Player, Banker, Dragon Bonus', art: 'bac', col: '#b01834' },
+  { id: 'bac:ez', k: 'bac', v: 'ez', name: 'EZ Baccarat', line: 'No commission, Dragon 7, Panda 8', art: 'ez', col: '#0d8060' },
+  { id: 'rou', k: 'rou', v: '', name: 'Roulette', line: '', art: 'rou', col: '#0f7a4a' },
+  { id: 'bingo', k: 'bingo', v: '', name: 'Summit Bingo', line: 'Real paper, and you daub it yourself', art: 'bingo', col: '#1c4fb8' },
+  { id: 'craps', k: 'craps', v: 'std', name: 'Craps', line: 'Free odds and the Fire Bet', art: 'craps', col: '#b01834' },
+  { id: 'craps:crapless', k: 'craps', v: 'crapless', name: 'Crapless Craps', line: 'Can’t lose on the first roll', art: 'crapless', col: '#2a50a8' },
+  { id: 'slot:dragon', k: 'slot', v: 'dragon', name: 'Jade Dragon Link', line: 'Hold & Spin, dragon free games', art: 'dragon', col: '#0d8a5c' },
+  { id: 'slot:fire', k: 'slot', v: 'fire', name: 'Firecracker Festival', line: 'Three pots, Fortune Burst', art: 'fire', col: '#c0280f' },
+  { id: 'slot:goal', k: 'slot', v: 'goal', name: 'Turbo Strikers', line: 'A real match for the bonus', art: 'goal', col: '#1c58d0' },
+  { id: 'slot:blow', k: 'slot', v: 'blow', name: 'Big Bad Blowdown', line: 'Build houses, then the wolf blows', art: 'blow', col: '#b8502a' },
+  { id: 'slot:plains', k: 'slot', v: 'plains', name: 'Thunder Plains', line: 'Stampedes and multiplying wilds', art: 'plains', col: '#c06a28' },
+  { id: 'slot:oil', k: 'slot', v: 'oil', name: 'Black Gold Gusher', line: 'Drill the field, every well pays', art: 'oil', col: '#1f7a86' },
+  { id: 'slot:peak', k: 'slot', v: 'peak', name: 'Powder Peak Tycoon', line: 'Build a resort, then climb the mountain', art: 'peak', col: '#1a6fc4' },
 ];
 const OPEN = g => !E.PROG.closed.includes(g), GAMES_INFO = ALL_GAMES.filter(g => OPEN(g.k) && g.k !== 'bingo'); // games taken off the floor stay in ALL_GAMES
-if (!OPEN('craps')) { GAMES_INFO.find(g => g.k === 'rou').cat = 'cards'; CATS.splice(CATS.findIndex(c => c.k === 'table'), 1); CATS.find(c => c.k === 'cards').name = 'Tables'; } // roulette alone doesn't fill a page
 // Summit Bingo is being tested (Danny, Dec 27): its tile shows only in browsers with the Test tools on. Take the condition out to open it to everyone.
 function showBingo() { const i = GAMES_INFO.findIndex(g => g.k === 'bingo'), G = ALL_GAMES.find(g => g.k === 'bingo'); if (toolsOn && i < 0) GAMES_INFO.splice(GAMES_INFO.findIndex(g => g.k === 'rou') + 1, 0, G); else if (!toolsOn && i >= 0) GAMES_INFO.splice(i, 1); }
 showBingo();
@@ -16109,7 +16126,7 @@ const World = {
   },
 };
 addEventListener('resize', () => { menuZoom(); if (!$('#lobby').classList.contains('hidden')) { World.fit(true); drawClimb(); } });
-function goMenu(m) { MENU = m; closeMenu(); renderLobby(); $('#lobby').scrollTop = 0; Snd.chip(1); }
+function goMenu(m) { if (m === 'play' && MENU !== 'play') playDoor = null; MENU = m; closeMenu(); renderLobby(); $('#lobby').scrollTop = 0; Snd.chip(1); }
 const brandHTML = big => `<div class="sm-brand${big ? ' big' : ''}">${ART.logo ? `<img class="sm-emb" src="${ART.logo}" alt="">` : `<i>${SM_IC.mtn}</i>`}${ART.wordmark ? `<img class="sm-word" src="${ART.wordmark}" alt="Altitude Casino">` : '<span>ALTITUDE</span>'}</div>`;
 const LEGAL = 'For entertainment and practice. No real money is wagered, and nothing can be won. If gambling stops being fun in real life, the National Problem Gambling Helpline is 1-800-522-4700 (call or text, US).';
 const CREDIT = 'Card faces from Adrian Kennard’s public-domain deck (CC0); chips, wheel, tables and the mountain rendered in-house.';
@@ -16266,6 +16283,18 @@ const PlayRoom = {
     if (this.i === i) return; this.i = i; const im = h('img'); im.alt = ''; im.src = ART['room-' + E.stageAt(i).look]; el.appendChild(im);
     (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => { if (this.i !== i) return im.remove(); im.classList.add('on'); setTimeout(() => { [...el.children].forEach(x => x !== el.lastChild && x.remove()); }, 800); }); },
 };
+// The floor's five doors (Danny, Dec 27: "a screen that says blackjack, poker, carnival, bingo, and slots, then show the games within"). Carnival is what
+// casinos call their other table games; roulette stands there too. A door with one game behind it takes you straight to that game.
+const DOORS = [
+  { k: 'bj', name: 'Blackjack', line: 'Five ways to play 21', col: '#0f7a4a', art: ['free', 'ddm', 'bj'] },
+  { k: 'poker', name: 'Poker', line: 'Texas Hold’em with real players', col: '#0f8088', art: ['poker'] },
+  { k: 'carn', name: 'Carnival', line: 'Card games against the dealer, and roulette', col: '#6a2cc8', art: ['uth', 'smt', 'rou'] },
+  { k: 'bingo', name: 'Bingo', line: 'Real paper, and you daub it yourself', col: '#1c4fb8', art: ['bingo'] },
+  { k: 'slots', name: 'Slots', line: 'Seven machines, each with its own bonus', col: '#b8502a', art: ['dragon', 'blow', 'peak'] },
+];
+const doorOf = g => g.k === 'bj' || g.k === 'poker' || g.k === 'bingo' ? g.k : g.k === 'slot' ? 'slots' : 'carn', behind = k => GAMES_INFO.filter(g => doorOf(g) === k), doors = () => DOORS.filter(d => behind(d.k).length);
+let playDoor = null; // which door you're behind: null = looking at the doors
+const openDoor = k => { playDoor = k && behind(k).length > 1 ? k : null; renderLobby(); };
 let playAll = null; // the join list: this stage only, or every stage (null = this stage if anything is open there)
 const liveAt = i => (Net.list || []).filter(t => (t.tier | 0) === i).length;
 function railHTML() {
@@ -16278,7 +16307,7 @@ function railHTML() {
             <span class="ps-kv">${!S.need ? '<span>Open to everyone</span>' : far ? `<span>Needs ${big$(S.need)}</span><em>You have ${have$(w)}</em>` : `<span>To sit down</span><em>${big$(S.need)}</em>`}</span>${far ? `<span class="ps-meter"><i style="width:${Math.max(2, Math.min(100, Math.floor(w / S.need * 100)))}%"></i></span>` : ''}</span></span>
         <small class="mn">${big$(S.min)}${n ? '<u></u>' : ''}</small></button></div>`; }).reverse().join('');
 }
-function headHTML() { const i = Stage.sel(), S = E.stageAt(i), k = settings.cat === 'machines' && settings.mode !== 'join' ? 'slot' : '';
+function headHTML() { const i = Stage.sel(), S = E.stageAt(i), k = playDoor === 'slots' && settings.mode !== 'join' ? 'slot' : '';
   return `<img src="${ART['felt-' + S.look]}" alt="" draggable="false"><div><b>Stage ${S.n}</b><small>${S.name}</small></div><div class="sx"><small class="bt">${k ? 'Spins' : 'Bets'} ${stageBets(i, k)}</small><small class="xm">XP ×${S.mult}</small><small>${!S.need ? 'Open to everyone' : Stage.can(i) ? `${big$(S.need)} to sit down` : `Needs ${big$(S.need)}`}</small></div>`; }
 function needHTML() { // you can look at every stage; the ones you can't afford yet say what they need
   const i = Stage.sel(), S = E.stageAt(i), w = Stage.worth(), hi = Stage.high(), v = econ.savings || 0; if (Stage.can(i)) return '';
@@ -16288,33 +16317,33 @@ function needHTML() { // you can look at every stage; the ones you can't afford 
 const tileSub = (g, i, short) => g.k === 'bingo' ? `${short ? '' : 'Packs '}${range$(PROG.tiers[i].min * 4, PROG.tiers[i].min * 13)}` : g.k === 'poker' ? `${short ? '' : 'Blinds '}${blinds$(i)}` : stageBets(i, g.k);
 function renderPlay(L) {
   const mode = ['multi', 'join'].includes(settings.mode) ? settings.mode : 'solo', lv = Prog.level(), lay = playLay(), wide = lay === 'L', join = mode === 'join', i = Stage.sel();
-  const cats = wide ? [{ k: 'all', name: 'All games' }, ...CATS] : CATS, cat = cats.some(c => c.k === settings.cat) ? settings.cat : cats[0].k, z = playZoom(), sh = lay === 'P' && innerHeight / z < 780;
+  const z = playZoom(), sh = lay === 'P' && innerHeight / z < 780; if (playDoor && !behind(playDoor).length) playDoor = null; const D = join ? null : DOORS.find(d => d.k === playDoor);
   const nx = Math.min(...GAMES_INFO.map(tileLevel).filter(l => l > lv));
   const tile = g => { const need = tileLevel(g), lk = lv < need, nxt = lk && need === nx;
     return `<article class="ps-tile${lk ? ' lkd' : ''}${nxt ? ' nxt' : ''}" style="--gc:${g.col}"><button class="ps-go" ${lk ? `data-locked="${need}"` : `data-play="${g.id}"`} aria-label="${lk ? `${g.name}, opens at level ${need}` : `Play ${g.name}`}">
       <span class="ps-im"><img src="${ART['gp-' + g.art]}" alt="" draggable="false"></span><span class="ps-tx"><b>${g.name}</b><small data-sub="${lk ? '' : g.id}">${lk ? (nxt ? `Next, at level ${need}` : `Level ${need}`) : tileSub(g, i, sh)}</small><em>${gameLine(g)}</em></span></button>
       <button class="ps-nfo" data-odds="${g.id}" title="Rules and odds" aria-label="How to play ${g.name}">${SM_IC.info}</button></article>`; };
-  const page = k => { const G = GAMES_INFO.filter(g => k === 'all' || g.cat === k), n = G.length, cols = lay === 'P' ? 2 : lay === 'S' ? (n > 5 ? 4 : 5) : k === 'all' ? (n > 20 ? 6 : 5) : n > 8 ? 5 : n === 5 || n === 6 || n === 9 ? 3 : 4;
-    return `<div class="ps-shelf n${n}${k === 'all' ? ' all' : ''}${n > 5 ? ' rowy' : ''}${lay === 'P' && n % 2 ? ' odd' : ''}" style="--cols:${cols}" data-page="${k}">${G.map(tile).join('')}</div>`; };
-  const chipsRow = join ? `<div class="ps-cats" role="group" aria-label="Which tables"><button class="ps-cat" data-all="0">This stage</button><button class="ps-cat" data-all="1">All stages</button></div>` : `<div class="ps-cats" role="tablist">${cats.map(c => `<button role="tab" class="ps-cat${cat === c.k ? ' on' : ''}" data-cat="${c.k}" aria-selected="${cat === c.k}">${c.name}</button>`).join('')}</div>`;
+  const page = d => { const G = behind(d.k), n = G.length, cols = lay === 'P' ? 2 : lay === 'S' ? (n > 5 ? 4 : 5) : n > 8 ? 5 : n === 5 || n === 6 || n === 9 ? 3 : 4;
+    return `<div class="ps-shelf n${n}${n > 5 ? ' rowy' : ''}${lay === 'P' && n % 2 ? ' odd' : ''}" style="--cols:${cols}" data-page="${d.k}">${G.map(tile).join('')}</div>`; };
+  const door = d => { const G = behind(d.k), one = G.length === 1 && G[0], lows = Math.min(...G.map(tileLevel)), lk = lv < lows, open = G.filter(g => lv >= tileLevel(g)).length, what = lk ? `Opens at level ${lows}` : one ? tileSub(one, i, lay !== 'L') : open < G.length ? `${open} of ${G.length} open` : `${G.length} games`;
+    return `<button class="ps-door${lk ? ' lkd' : ''}" style="--gc:${d.col}" ${one ? (lk ? `data-locked="${lows}"` : `data-play="${one.id}"`) : `data-door="${d.k}"`} aria-label="${d.name}: ${what}"><span class="im t${d.art.length}">${d.art.map(a => `<img src="${ART['gp-' + a]}" alt="" draggable="false">`).join('')}</span><span class="tx"><b>${d.name}</b><em>${d.line}</em><small${one && !lk ? ` data-sub="${one.id}"` : ''}>${what}</small></span></button>`; };
+  const chipsRow = join ? `<div class="ps-cats" role="group" aria-label="Which tables"><button class="ps-cat" data-all="0">This stage</button><button class="ps-cat" data-all="1">All stages</button></div>` : '';
   const modes = `<div class="ps-modes" role="tablist">${[['solo', wide || lay === 'P' ? 'Single player' : 'Solo'], ['multi', wide || lay === 'P' ? 'Host online' : 'Host'], ['join', `<i class="ld"></i>${wide || lay === 'P' ? 'Join a table' : 'Join'}`]].map(([m, n]) => `<button class="ps-mode${mode === m ? ' on' : ''}" data-mode="${m}" aria-pressed="${mode === m}">${n}</button>`).join('')}</div>`;
   L.innerHTML = `<div class="lob sum m3 m-play st-${lay}${sh ? ' sh' : ''}" style="--pz:${z.toFixed(4)};--tr:${TIERS[E.stageAt(i).look].trim}">${menuNav(true).replace('<div class="sm-sp"></div>', lay === 'S' ? modes + '<div class="sm-sp"></div>' : '<div class="sm-sp"></div>')}
-    ${wide ? `<div class="mp-top">${modes}${chipsRow}</div>` : lay === 'P' ? modes : ''}
+    ${wide ? `<div class="mp-top">${modes}${chipsRow || `<span class="ps-in">${D ? D.line : ''}</span>`}</div>` : lay === 'P' ? modes : ''}
     <div class="st-main"><nav class="ps-rail" aria-label="Pick your stage">${railHTML()}</nav>
       <div class="ps-side">${wide ? '' : `<div class="ps-hd">${headHTML()}</div>${chipsRow}`}
-        ${join ? onlineHTML() : `<section class="mp-pages${wide ? ' wide' : ''}" id="floor" aria-label="${mode === 'multi' ? 'Host a table' : 'Games'}">${(wide ? [cat] : CATS.map(c => c.k)).map(page).join('')}</section>`}<div id="st-nw">${join ? '' : needHTML()}</div></div></div></div>`;
+        ${join ? onlineHTML() : `<section class="mp-pages${wide ? ' wide' : ''}${D ? '' : ' doors'}" id="floor" aria-label="${D ? D.name : mode === 'multi' ? 'Host a table' : 'Games'}">${D ? page(D) : `<div class="ps-doors n${doors().length}">${doors().map(door).join('')}</div>`}</section>`}<div id="st-nw">${join ? '' : needHTML()}</div></div></div></div>`;
   PlayRoom.set(i);
-  L.querySelector('#lback').onclick = () => goMenu('home');
+  { const bk = L.querySelector('#lback'); if (D) { bk.querySelector('b').textContent = D.name; bk.setAttribute('aria-label', 'Back to all kinds of games'); } bk.onclick = () => { if (D) { Snd.chip(1); openDoor(null); } else goMenu('home'); }; }
   L.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; playAll = null; save(); renderLobby(); });
-  const F = L.querySelector('.mp-pages'), mark = k => { L.querySelectorAll('.ps-cat[data-cat]').forEach(b => { const on = b.dataset.cat === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); }, head = () => { const d = L.querySelector('.ps-hd'); if (d) d.innerHTML = headHTML(); };
-  L.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { settings.cat = b.dataset.cat; save(); if (wide) return renderLobby(); mark(settings.cat); head(); F.scrollTo({ left: F.clientWidth * CATS.findIndex(c => c.k === settings.cat), behavior: settings.rm ? 'auto' : 'smooth' }); });
-  if (F && !wide) { F.scrollLeft = F.clientWidth * Math.max(0, CATS.findIndex(c => c.k === cat)); let t = 0; // swiping between pages moves the tab with it
-    F.addEventListener('scroll', () => { const k = (CATS[Math.round(F.scrollLeft / (F.clientWidth || 1))] || CATS[0]).k; mark(k); clearTimeout(t); t = setTimeout(() => { if (settings.cat !== k) { settings.cat = k; save(); head(); } }, 160); }, { passive: true }); }
+  const F = L.querySelector('.mp-pages'), head = () => { const d = L.querySelector('.ps-hd'); if (d) d.innerHTML = headHTML(); };
+  L.querySelectorAll('[data-door]').forEach(b => b.onclick = () => { Snd.chip(1); openDoor(b.dataset.door); });
   const dim = () => { if (F) F.classList.toggle('no', !Stage.can(Stage.sel())); }; dim();
   const wireNeed = () => { const g = L.querySelector('#nd-go'), b = L.querySelector('#nd-bank'); if (g) g.onclick = () => pick(Stage.high()); if (b) b.onclick = () => openBank(); }; wireNeed();
   // another stage: only what changes with it is redrawn, so the games stay put and the signs grow and shrink
   const pick = i2 => { if (i2 === Stage.sel()) return; Stage.pick(i2); playAll = null; Snd.chip(1); L.querySelectorAll('.ps-stg').forEach(b => { const on = +b.dataset.stage === i2; b.closest('.ps-rw').classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    L.querySelector('.m-play').style.setProperty('--tr', TIERS[E.stageAt(i2).look].trim); head(); L.querySelectorAll('[data-sub]').forEach(s => { if (s.dataset.sub) s.textContent = tileSub(gameOf(s.dataset.sub), i2, sh); });
+    L.querySelector('.m-play').style.setProperty('--tr', TIERS[E.stageAt(i2).look].trim); head(); L.querySelectorAll('[data-sub]').forEach(s => { if (s.dataset.sub) s.textContent = tileSub(gameOf(s.dataset.sub), i2, s.closest('.ps-door') ? lay !== 'L' : sh); });
     L.querySelector('#st-nw').innerHTML = join ? '' : needHTML(); wireNeed(); dim(); PlayRoom.set(i2); if (join) renderOnline(); };
   L.querySelectorAll('[data-stage]').forEach(b => b.onclick = () => pick(+b.dataset.stage));
   L.querySelectorAll('[data-play]').forEach(b => b.onclick = () => playGame(b.dataset.play));
@@ -16403,7 +16432,7 @@ function renderLobby() {
 // Keyboard in the menu: arrows move, Enter picks, Esc goes back
 addEventListener('keydown', e => {
   if (S.game || $('#lobby').classList.contains('hidden') || !$('#modal').classList.contains('hidden') || $('#ddmenu') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
-  if (e.key === 'Escape' && MENU === 'play') return goMenu('home');
+  if (e.key === 'Escape' && MENU === 'play') return playDoor && settings.mode !== 'join' ? openDoor(null) : goMenu('home');
   if (!/^Arrow/.test(e.key)) return;
   const all = [...document.querySelectorAll('#lobby .tt-go,#lobby .tt-new,#lobby .mh-b,#lobby .mh-last,#lobby .sm-gb,#lobby .mode')].filter(b => b.offsetParent); if (!all.length) return; e.preventDefault();
   const R = b => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, cur = document.activeElement; if (!all.includes(cur)) return all[0].focus();
@@ -16514,10 +16543,10 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openPrestige: t => openPrestige(t), prestigeShow: r => prestigeShow(r), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openUnlocks(), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
+window.__casino = { floor: id => { const g = gameOf(id); if (MENU !== 'play') goMenu('play'); openDoor(g ? doorOf(g) : id || null); }, doors: () => doors().map(d => [d.k, behind(d.k).map(g => g.id)]), sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openPrestige: t => openPrestige(t), prestigeShow: r => prestigeShow(r), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openUnlocks(), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 { const es = escrow(); if (es && es.where === 'solo') { bringBack(es); setEscrow(0); } }
-const floor = { '#slots': 'slot:dragon', '#poker': 'poker' }[location.hash]; if (floor && SLOT) settings.cat = pieceOf(...floor.split(':')).cat; // the launcher's shortcuts to a page of the Play screen
+const floor = { '#slots': 'slot:dragon', '#poker': 'poker' }[location.hash]; if (floor && SLOT) playDoor = behind(doorOf(pieceOf(...floor.split(':')))).length > 1 ? doorOf(pieceOf(...floor.split(':'))) : null; // the launcher's shortcuts to a page of the Play screen
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash && OPEN(g)) || null;
 if ((start || floor) && SLOT) MENU = 'play'; applyAccess(); showLobby(); if (start && SLOT) playGame(pieceOf(start, start === 'bj' ? 'std' : '').id, { solo: true });
 if (WEB) { Net.online(); homeScreenTip(); } // connect at once: the tables and the slot jackpots live on the server

@@ -85,7 +85,7 @@ async def main(shots):
                     label = f'{orient} {game}'
                     w0 = await pg.evaluate("(() => { const m = window.__casino.money(); return m.cash + m.chips; })()")
                     await pg.evaluate("window.scrollTo(0, 0)")
-                    btn = pg.locator(f'[data-play="{game}"]'); await btn.scroll_into_view_if_needed(); await btn.tap(); await pg.wait_for_timeout(400)
+                    await pg.evaluate('i=>__casino.floor(i)', game); btn = pg.locator(f'[data-play="{game}"]'); await btn.scroll_into_view_if_needed(); await btn.tap(); await pg.wait_for_timeout(400)
                     await pg.wait_for_timeout(1300)
                     for _ in range(12): # with no chips in the tray the table asks for a buy-in
                         if await pg.locator('#bc-amt').count() or await pg.evaluate(f"!!{G} && {G}.myChips() > 0"): break
@@ -127,7 +127,7 @@ async def main(shots):
             await ctx.add_init_script("if(!localStorage.getItem('altcasino.saves')) { localStorage.setItem('altcasino.wallet','5000'); localStorage.setItem('altcasino.settings', JSON.stringify({speed:0.3, mode:'multi'})); localStorage.setItem('a2hs', 'true'); }")
             pg = await ctx.new_page(); await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(2500)
             for game in ['bj', 'tcp', 'rou']:
-                btn = pg.locator(f'[data-play="{game}"]'); await btn.scroll_into_view_if_needed(); await btn.tap(); await pg.wait_for_timeout(400)
+                await pg.evaluate('i=>__casino.floor(i)', game); btn = pg.locator(f'[data-play="{game}"]'); await btn.scroll_into_view_if_needed(); await btn.tap(); await pg.wait_for_timeout(400)
                 await pg.locator('#hs-go').tap(); await pg.wait_for_timeout(1500)
                 if await pg.locator('#bc-amt').count(): await pg.locator('#bc-amt').fill('400'); await pg.locator('#bc-go').tap(); await pg.wait_for_timeout(1500)
                 ok(await pg.evaluate(f"!!{G} && !{G}.solo"), f'online {game}: a phone hosts a public table')

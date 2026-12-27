@@ -30,7 +30,7 @@ async def main(shots):
         await pg.reload(); await pg.wait_for_timeout(1200)
         for v, sides in [('std', []), ('free', ['p22', 'pog']), ('match', ['bjm', 'mtd']), ('dx', []), ('ddm', ['p22', 'mmm', 'war'])]:
             await pg.click('[data-stage="0"]'); await pg.wait_for_timeout(200)
-            await pg.click(f'[data-play="{"bj" if v == "std" else "bj:" + v}"]'); await pg.wait_for_timeout(1300)
+            await pg.evaluate("i=>__casino.floor(i)", f'{"bj" if v == "std" else "bj:" + v}'); await pg.click(f'[data-play="{"bj" if v == "std" else "bj:" + v}"]'); await pg.wait_for_timeout(1300)
             if await pg.locator('#bc-amt').count(): await pg.fill('#bc-amt', '1500'); await pg.click('#bc-go'); await pg.wait_for_timeout(1200)
             r = await pg.evaluate(f"{G}.r")
             ok(r.get('variant') == v, f'{v}: the table runs the chosen game ({r.get("variant")}, {r.get("min")}-{r.get("max")})')

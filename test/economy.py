@@ -23,7 +23,7 @@ async def main():
         await pg.click('#cashier'); await pg.click('.tab[data-i="2"]'); await pg.click('#rw-day'); await pg.wait_for_timeout(300); await pg.click('[data-x]')
         w = await pg.evaluate(WORTH); ok(w['cash'] == 1250, f"the allowance at level 1 adds $250 ({w})")
         # sit with no chips: the dealer asks for a buy-in at the table
-        await pg.click('[data-stage="0"]'); await pg.wait_for_timeout(120); await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(1500)
+        await pg.click('[data-stage="0"]'); await pg.wait_for_timeout(120); await pg.evaluate("i=>__casino.floor(i)", 'bj'); await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(1500)
         ok(await pg.query_selector('#bc-amt') is not None, 'sitting down with no chips asks how much to buy in for')
         await pg.screenshot(path=f'{SHOTS}/e_buyin.png'); await pg.fill('#bc-amt', '50'); await pg.dispatch_event('#bc-amt', 'input'); await pg.click('#bc-go'); await pg.wait_for_timeout(1200)
         w = await pg.evaluate(WORTH); ok(w['cash'] == 1200 and w['rack'] == 50 and w['table'] == 50, f"bought in for $50 at the table ({w})")
@@ -40,7 +40,7 @@ async def main():
         w = await pg.evaluate(WORTH); ok(w['cash'] == 4000 and w['chips'] == 1000, f"cashier: $1,000 cash became $1,000 in chips ({w})")
         await pg.click('[data-x]'); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{SHOTS}/e_lobby1.png')
         # sit down at solo blackjack with all chips + $200 cash for the dealer to change
-        await pg.click('[data-stage="1"]'); await pg.wait_for_timeout(120); await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(1600)
+        await pg.click('[data-stage="1"]'); await pg.wait_for_timeout(120); await pg.evaluate("i=>__casino.floor(i)", 'bj'); await pg.click('[data-play="bj"]'); await pg.wait_for_timeout(1600)
         ok(await pg.query_selector('#bc-amt') is None, 'sitting down with chips skips the buy-in')
         await pg.evaluate(f"{G}.buyChips(200)"); await pg.wait_for_timeout(1200)
         w = await pg.evaluate(WORTH); ok(w['cash'] == 3800 and w['chips'] == 0 and w['table'] == 1200 and w['rack'] == 1200, f"sat down with $1,200: chips + $200 changed by the dealer ({w})")

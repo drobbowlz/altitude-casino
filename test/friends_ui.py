@@ -40,7 +40,7 @@ async def main():
             ok(await m.query_selector('#frpanel .frw.on') is not None, 'Maya sees Danny online')
             # Danny opens a private table; Maya sees it and joins from her list
             await d.click('.frclose'); await d.wait_for_timeout(300)
-            await d.click('[data-mode="multi"]'); await d.wait_for_timeout(300); await d.click('[data-play="bj"]'); await d.wait_for_timeout(200)
+            await d.click('[data-mode="multi"]'); await d.wait_for_timeout(300); await d.evaluate("i=>__casino.floor(i)", 'bj'); await d.click('[data-play="bj"]'); await d.wait_for_timeout(200)
             pub = await d.query_selector('[data-seg="pub"] [data-v="0"]')
             if pub: await pub.click()
             await d.click('#hs-go'); await d.wait_for_timeout(1300); await d.fill('#bc-amt', '500'); await d.click('#bc-go'); await d.wait_for_timeout(1200)

@@ -43,7 +43,7 @@ async def main():
             d = await player(b, 1440, 900, 'Danny', 5000); m = await player(b, 390, 844, 'Maya', 3000)
             d0, m0 = await d.evaluate(money), await m.evaluate(money)
             # Danny opens a table
-            await d.click('[data-stage="0"]'); await d.wait_for_timeout(200); await d.evaluate("document.querySelector('[data-play=\"poker\"]').click()"); await d.wait_for_timeout(500)
+            await d.click('[data-stage="0"]'); await d.wait_for_timeout(200); await d.evaluate("i=>__casino.floor(i)", 'poker'); await d.evaluate("document.querySelector('[data-play=\"poker\"]').click()"); await d.wait_for_timeout(500)
             await d.evaluate("document.querySelector('.sheet details.adv').open = true"); await d.locator('#pbots').fill('3'); await d.locator('#pbuy').fill('200'); await d.locator('#pgo').click()
             await d.wait_for_function("window.__casino.game && window.__casino.game.game === 'poker'", timeout=15000)
             ok(await d.evaluate("window.__casino.game.myChips()") == 200, 'Danny sits down with a $200 buy-in')

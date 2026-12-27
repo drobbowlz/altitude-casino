@@ -100,7 +100,7 @@ async def main():
         ok(s['content_ready'] and not s['launcher_ready'] and s['installed'] == '1.1.1', f'content-only update installed ({s["state"]})')
         await pg.wait_for_timeout(800)
         await pg.click('[data-go="roulette"]'); await pg.wait_for_timeout(2500)
-        title = await pg.evaluate("document.querySelectorAll('.ps-tile').length")
+        title = await pg.evaluate('__casino.doors().reduce((a, d) => a + d[1].length, 0)')
         ok(await pg.evaluate('window.__APP.version') == '1.1.1' and title >= 20, f"quick launch opens the Play screen on 1.1.1 ({title} games)")
         ok('1.1.0' in version_of(exe), 'exe untouched for content-only update')
 

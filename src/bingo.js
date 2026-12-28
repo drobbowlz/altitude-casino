@@ -124,6 +124,14 @@ function worthFrom(s, packs, x, plan, k, min, spOver) {
   if (x.sp && !spOver && (k < plan.length)) t += x.sp * SPECIAL.sp.p * min; return m2(t);
 }
 
+// Sitting down in the middle of a session: where the next page starts (-1 on the last one), whether Game 8 can still come, and what the rest costs.
+const pageAfter = (s, plan, k) => { const G = sessOf(s).games; for (let j = k + 1; j < plan.length; j++) { const i = plan[j]; if (i === 'dn' || (typeof i === 'number' && !G[i].cont)) return j; } return -1; };
+const canAddDn = (s, plan, k) => hasDn(s) && !plan.includes('dn') && plan.findIndex(i => typeof i === 'number' && sessOf(s).games[i].g === 9) > k;
+function lateCost(s, packs, x, plan, k, min) { // null = there is no page left to sit down at
+  if (pageAfter(s, plan, k) < 0) return null; const at = plan[k], dn = plan.includes('dn'), P = planOf(s, dn || !!(x.dn && canAddDn(s, plan, k)), plan.includes('sp') || !!x.sp), y = Object.assign({}, x); const j = pageAfter(s, P, at == null ? -1 : P.indexOf(at)); if (y.dn && P.indexOf('dn') < j) delete y.dn;
+  return { cost: worthFrom(s, packs, y, P, j, min), x: y, page: typeof P[j] === 'number' ? sessOf(s).games[P[j]].page : 'dn' };
+}
+
 /* ---------- one session ---------- */
 // The strips of one special game: three cards a strip, everybody's strips together, the first full card wins.
 class Race {
@@ -145,12 +153,23 @@ function deal(N, rnd, nums, alt, pos) {
 // hands: [{ id, packs, x, real }], everyone in the room, players first. Every call of step() is one beat: a game begins, a ball comes up, or it's over.
 class BingoGame {
   constructor(o) {
-    this.s = o.sess; this.S = sessOf(o.sess); this.min = o.min; this.rnd = o.rnd || E.getRng(); this.hands = o.hands;
-    this.col = []; this.own = []; this.idx = []; o.hands.forEach((H, h) => { H.from = this.col.length; cardsOf(this.s, H.packs).forEach((c, i) => { this.col.push(c); this.own.push(h); this.idx.push(i); }); H.n = this.col.length - H.from; });
-    const N = this.N = this.col.length; this.nums = new Uint8Array(N * 25); this.alt = this.S.dual ? new Uint8Array(N * 25) : null; this.pos = new Int8Array(N * 76); this.mask = new Int32Array(N); this.done = new Uint8Array(N);
+    this.s = o.sess; this.S = sessOf(o.sess); this.min = o.min; this.rnd = o.rnd || E.getRng(); this.seat(o.hands);
     this.i = -1; this.k = -1; this.phase = 'ready'; this.called = []; this.bag = []; this.balls = 0;
     const real = k => o.hands.some(h => h.real && h.x && h.x[k]); this.plan = planOf(this.s, real('dn'), real('sp')); this.pots = cleanPots(o.pots); this.lucky = o.hands.some(h => h.x && h.x.lb) ? 1 + this.rnd(75) : 0; this.race = null; // a strip nobody holds isn't played
   }
+  seat(hands) { // who holds which cards, for the whole session or until somebody new sits down
+    this.hands = hands; this.col = []; this.own = []; this.idx = []; hands.forEach((H, h) => { H.from = this.col.length; cardsOf(this.s, H.packs).forEach((c, i) => { this.col.push(c); this.own.push(h); this.idx.push(i); }); H.n = this.col.length - H.from; });
+    const N = this.N = this.col.length; this.nums = new Uint8Array(N * 25); this.alt = this.S.dual ? new Uint8Array(N * 25) : null; this.pos = new Int8Array(N * 76); this.mask = new Int32Array(N); this.done = new Uint8Array(N);
+  }
+  // Where the next page starts in the plan: a friend who comes late can sit down there. -1 = this is the last page.
+  nextPage() { return pageAfter(this.s, this.plan, this.k); }
+  // Somebody new sits down, between two pages. A strip nobody real held before puts its game in the plan.
+  reseat(hands) { const real = k => hands.some(h => h.real && h.x && h.x[k]), at = this.plan[this.k]; this.seat(hands); this.plan = planOf(this.s, this.plan.includes('dn') || (real('dn') && canAddDn(this.s, this.plan, this.k)), this.plan.includes('sp') || real('sp')); this.k = at == null ? -1 : this.plan.indexOf(at); if (!this.lucky && hands.some(h => h.real && h.x && h.x.lb)) this.lucky = 1 + this.rnd(75); }
+  // A copy that can be played on by itself, with the same balls to come: this is how the page of somebody who leaves is played out at once
+  // while the others go on. Only good until the page ends.
+  fork() { const g = Object.assign(Object.create(BingoGame.prototype), this, { mask: this.mask.slice(), done: this.done.slice(), called: this.called.slice(), bag: this.bag.slice(), pots: Object.assign({}, this.pots), hands: this.hands.slice() }); if (this.race) g.race = Object.assign(Object.create(Race.prototype), this.race, { mask: this.race.mask.slice() }); return g; }
+  // plays the page that's on to its end; `each` gets what every step brought, while the page still looks the way it did then
+  finishPage(each = x => x) { const end = this.nextPage() < 0 ? this.plan.length : this.nextPage(), evs = []; for (let n = 0; n < 900 && this.phase !== 'over'; n++) { if (this.phase !== 'call' && (this.k + 1 >= end || !this.bag.length)) break; evs.push(...each(this.step())); } return evs; }
   get game() { const i = this.plan[this.k]; return i == null ? null : typeof i === 'number' ? this.S.games[i] : { g: SPECIAL[i].g, page: i === 'dn' ? 'dn' : 6, pat: 'cover', cont: i !== 'dn', wild: false, x: 1, cov: -1, name: SPECIAL[i].name, strip: i }; }
   get isStrip() { return typeof this.plan[this.k] === 'string'; }
   deal() {
@@ -168,7 +187,7 @@ class BingoGame {
   stripsFor(id) { const h = this.hands.findIndex(q => q.id === id); return this.race && h >= 0 ? this.race.cards(h) : []; }
   prizes() { if (this.isStrip) { const D = SPECIAL[this.plan[this.k]]; return { [D.col]: m2(D.prize * this.min) }; } const o = {}; for (const c of new Set(this.col.concat(COLORS.filter(x => this.S.cover[x])))) o[c] = prizeOf(this.s, this.i, c, this.min); return o; }
   // the fewest numbers any card of this player still needs, and which
-  near(id) { const H = this.hands.find(h => h.id === id), g = this.game; if (!H || !g) return null; if (this.isStrip) return { n: this.race ? this.race.near(this.hands.indexOf(H)) : 99 }; let b = { n: 99 }; for (let i = 0; i < H.n; i++) { const c = H.from + i; if (this.done[c]) continue; const a = away(g.pat, this.mask[c]); if (a.n < b.n) b = { n: a.n, card: i, way: a.way }; } return b; }
+  near(id) { const H = this.hands.find(h => h.id === id), g = this.game; if (!H || !g) return null; if (this.isStrip) return { n: this.race ? this.race.near(this.hands.indexOf(H)) : 99 }; let b = { n: 99 }; for (let i = 0; i < H.n; i++) { const c = H.from + i; if (this.done[c]) continue; const a = away(g.pat, this.mask[c]); if (a.n < b.n) b = { n: a.n, card: i, way: a.way, mask: this.mask[c], col: this.col[c] }; } return b; }
   step() {
     if (this.phase === 'over') return [];
     if (this.phase !== 'call') { // the next game: a new page, or the same one playing on
@@ -207,8 +226,15 @@ function crowd(s, left, rnd) {
   return out;
 }
 // ...and the strips: `left` = how many of each are still to be held. Some regulars like a ticket too.
-function crowdX(out, left, rnd) { for (const k of POTS) for (let n = left[k] || 0, i = rnd(out.length), g = 0; n > 0 && g < 4000; i = (i + 1 + rnd(3)) % out.length, g++) { const o = out[i]; o.x = o.x || {}; if ((o.x[k] || 0) >= SPECIAL[k].max) continue; o.x[k] = (o.x[k] || 0) + 1; n--; } return out; }
+function crowdX(out, left, rnd) { for (const k of POTS) if (left[k] > 0) for (let n = left[k], i = rnd(out.length), g = 0; n > 0 && g < 4000; i = (i + 1 + rnd(3)) % out.length, g++) { const o = out[i]; o.x = o.x || {}; if ((o.x[k] || 0) >= SPECIAL[k].max) continue; o.x[k] = (o.x[k] || 0) + 1; n--; } return out; }
 
-const Bingo = { PATTERNS, SESSIONS, PAPER, PAPERS, COLORS, PRIZE, MAX_CARDS, LETTERS, CHANCE, FULL, FREE, BingoGame, Race, has, away, wayOf, pop, letterOf, callOf, sessOf, packP, packPrice, mixOf, prizeP, prizeOf, cleanPacks, cardsOf, costOf, shareOf, valueFrom, payback, crowd, SPECIAL, POTS, POT_MAX, hasDn, luckyPays, cleanX, xCost, xBack, cleanPots, planOf, worthFrom, crowdX };
+// Takes n cards back from the regulars, so somebody new can sit down and the hall still holds the same number. Regulars without paper go home.
+function makeRoom(hall, s, n) {
+  let left = n; for (let i = hall.length - 1; i >= 0 && left > 0; i--) { const h = hall[i]; for (const c of Object.keys(h.packs)) { const z = mixOf(s, c).length; while (left > 0 && h.packs[c] > 0) { h.packs[c]--; if (z > left) h.packs.blue = (h.packs.blue || 0) + (z - left) / 6; left = Math.max(0, left - z); } if (!h.packs[c]) delete h.packs[c]; } }
+  return hall.filter(h => Object.keys(h.packs).length || (h.x && Object.values(h.x).some(Boolean)));
+}
+function takeStrips(hall, k, n) { for (let i = hall.length - 1; i >= 0 && n > 0; i--) { const x = hall[i].x, t = Math.min(n, (x && x[k]) || 0); if (t) { x[k] -= t; n -= t; } } }
+
+const Bingo = { makeRoom, takeStrips, pageAfter, canAddDn, lateCost, PATTERNS, SESSIONS, PAPER, PAPERS, COLORS, PRIZE, MAX_CARDS, LETTERS, CHANCE, FULL, FREE, BingoGame, Race, has, away, wayOf, pop, letterOf, callOf, sessOf, packP, packPrice, mixOf, prizeP, prizeOf, cleanPacks, cardsOf, costOf, shareOf, valueFrom, payback, crowd, SPECIAL, POTS, POT_MAX, hasDn, luckyPays, cleanX, xCost, xBack, cleanPots, planOf, worthFrom, crowdX };
 if (typeof module !== 'undefined' && module.exports) module.exports = Bingo; else G.Bingo = Bingo;
 })(typeof window !== 'undefined' ? window : globalThis);

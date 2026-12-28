@@ -38,7 +38,7 @@ const raw = DESKTOP ? {
   keys() { try { return Object.keys(localStorage).filter(k => k.startsWith(PFX)).map(k => k.slice(PFX.length)); } catch (e) { return []; } },
 };
 // Saves: each save has its own cash, chips, stats and player profile. Settings (sound, speed, table rules) are shared.
-const SCOPED = ['wallet', 'chips', 'econ', 'stats', 'profile', 'escrow', 'chip', 'friends'];
+const SCOPED = ['wallet', 'chips', 'econ', 'stats', 'profile', 'escrow', 'chip', 'friends', 'bgled'];
 let SLOT = null;
 const skey = k => SLOT && SCOPED.includes(k) ? `s.${SLOT}.${k}` : k;
 const store = { get: (k, d) => raw.get(skey(k), d), set: (k, v) => raw.set(skey(k), v), del: k => raw.del(skey(k)) };
@@ -552,17 +552,19 @@ async function openPlayerCard(pid, view) {
   const c = d.card, own = cardOwn(d), cos = Object.assign({}, E.COS_DEFAULT, d.cos || {}), tl = Cos.title(cos), ti = E.cosItem('t', cos.t);
   const trophies = c ? E.TROPHIES.filter(t => E.howOK(t.how, own)) : [], fr = !self && !d.bot && (d.friend || Friends.isFriend(pid));
   const canGift = !self && !d.bot && view && view.openGift && !view.solo && view.seats && view.seats.includes && view.seats.includes(me) && view.seats.includes(pid);
+  const ldr = !self && !d.bot && view && view.P && view.lead && view.lead() && view.P.who.some(q => q.pid === pid);
   const head = `<div class="profcard pcbig bgfx-${cos.g}" style="--bg:${cosBg(cos.g)}"><i class="bgo"></i><div class="pcin">${avatarHTML(d.avatar, 'huge', cos)}<div class="pcw">
     <b class="pcn">${esc(d.name)}</b>${tl ? `<span class="pct ${tCls(ti)}">${esc(tl)}</span>` : ''}<span class="pclv">${lvBadge(d.lvl || 1, '', d.pr)} ${lvText(d.lvl || 1, d.pr)}${d.bot ? ' · Casino regular' : ''}</span>
     <span class="pcplate"><span class="plate demo${cos.n !== 'classic' ? ' np np-' + cos.n : ''}"><span class="avw">${avatarHTML(d.avatar, '', cos)}</span><span class="pnw"><span class="pn">${esc(d.name)}</span>${tl ? `<small class="ptl ${tCls(ti)}">${esc(tl)}</small>` : ''}</span></span></span>
     ${d.code && !d.bot ? `<span class="pccode">Friend code <b>${frFmt(d.code)}</b></span>` : ''}</div></div></div>`;
-  const acts = `<div class="pcacts">${!self && !d.bot && !d.gone ? (fr ? '<span class="ok">✓ Friends</span>' : '<button class="btn-o" id="pc-fr">' + SM_IC.users + ' Add friend</button>') : ''}${canGift ? '<button class="btn-g" id="pc-gift">Send chips</button>' : ''}</div>`;
+  const acts = `<div class="pcacts">${!self && !d.bot && !d.gone ? (fr ? '<span class="ok">✓ Friends</span>' : '<button class="btn-o" id="pc-fr">' + SM_IC.users + ' Add friend</button>') : ''}${canGift ? '<button class="btn-g" id="pc-gift">Send chips</button>' : ''}${ldr ? '<button class="btn-o" id="pc-lead">Make leader</button><button class="btn-o" id="pc-out">Send out</button>' : ''}</div>`;
   const tiles = c ? `<div class="tiles">${tile((c.pts || 0).toLocaleString('en-US'), 'Achievement points')}${tile((c.wins || 0).toLocaleString('en-US'), 'Rounds won')}${tile(money(c.big || 0), 'Biggest win')}${tile(`${c.best || 0} days`, 'Best login streak')}${tile(`${c.dch || 0} · ${c.wch || 0}`, 'Challenges (daily · weekly)')}${tile(c.fav ? GNM(c.fav) : '—', 'Favourite game')}</div>` : `<p class="note">${d.bot ? 'One of the casino’s poker regulars.' : 'This player’s full card isn’t available right now.'}</p>`;
   const pins = c && c.pins && c.pins.length ? `<h4>Pinned achievements</h4><div class="pinrow">${c.pins.map(id => { const a = E.ACH.find(x => x.id === id); return a ? `<span class="pin1"><img src="${ART['ach-' + Ach.medal(a, c.got[id] != null ? c.got[id] : -1)]}" alt=""><b>${esc(a.name)}</b></span>` : ''; }).join('')}</div>` : '';
   const shelf = c ? `<h4>Trophy case <i class="frc">${trophies.length}/${E.TROPHIES.length}</i></h4>${trophies.length ? `<div class="shelf">${trophies.map(t => `<span class="tro r-${rarK(t)}" title="${esc(t.name)}"><img src="${ART['tr-' + t.id]}" alt=""><small>${esc(t.name)}</small></span>`).join('')}</div>` : '<p class="note">No trophies yet.</p>'}` : '';
   const achTab = c ? Object.keys(E.ACH_CATS).map(cat => `<h4>${E.ACH_CATS[cat]}</h4><div class="achmini">${E.ACH.filter(a => a.cat === cat).map(a => { const st = c.got[a.id] != null ? c.got[a.id] : -1; return `<span class="am${st >= 0 ? ' got' : ''}" title="${esc(a.name)}: ${esc(a.desc)}"><img src="${ART['ach-' + Ach.medal(a, st)]}" alt=""><b>${esc(a.name)}</b><small>${st >= 0 ? Ach.stepName(a, st) : 'Not yet'}</small></span>`; }).join('')}</div>`).join('') : '<p class="note">No achievements to show.</p>';
   openModal(esc(d.name), [{ name: 'Profile', html: () => head + acts + tiles + pins + shelf, after: el => {
       const f = el.querySelector('#pc-fr'); if (f) f.onclick = () => { Friends.add({ pid }); f.disabled = true; f.textContent = 'Request sent'; };
+      const lb = el.querySelector('#pc-lead'), ob = el.querySelector('#pc-out'); if (lb) lb.onclick = () => { closeModal(); view.conn.send({ t: 'pty', op: 'lead', pid }); }; if (ob) ob.onclick = () => { if (!ob.dataset.sure) { ob.dataset.sure = 1; ob.textContent = 'Really send them out?'; return; } closeModal(); view.conn.send({ t: 'pty', op: 'kick', pid }); };
       const g = el.querySelector('#pc-gift'); if (g) g.onclick = () => { closeModal(); view.openGift(pid); }; } },
     { name: 'Achievements', html: () => head + achTab }]);
 }
@@ -937,7 +939,7 @@ class TestConn {
   emit(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => { for (const h of this.handlers) h(c); }, 0); }
   open() { const p = profile(); this.pid = p.pid; if (!TEST_LOBBY) TEST_LOBBY = new Host.Lobby(Host.realClock, { checkAdmin: () => true, info: () => ({ version: 'test build', up: Math.round(performance.now() / 1000), mem: 0, node: '' }) }); this.lobby = TEST_LOBBY;
     setTimeout(() => { this.status = 'online'; for (const h of this.handlers) h({ t: '_status', status: 'online' }); this.lobby.hello(Object.assign({ v: PROTOCOL, ...Prog.wire() }, p, { cos: Cos.mine() }), m => { if (!this.closed) this.emit(m); }); }, 30); return this; }
-  send(m) { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => this.lobby && !this.closed && this.lobby.handle(this.pid, c), 0); }
+  send(m) { const c = JSON.parse(JSON.stringify(m)), go = () => { if (this.closed) return; if (this.status !== 'online') return setTimeout(go, 40); this.lobby.handle(this.pid, c); }; setTimeout(go, 0); } // waits for the connection, like the real one
   close() { this.closed = true; this.status = 'offline'; }
 }
 function earnComps(theo, wagered) { const c = Math.max(0, Math.min(wagered * COMP_PER_BET, theo * COMP_CAP)); econ.comps = Math.round((econ.comps + c) * 10000) / 10000; }
@@ -1376,7 +1378,7 @@ function avatarHTML(av, cls = '', cos) { av = av || {}; const A = AVATARS[av.i |
   if (pf) return `<span class="av pfp ${cls}${bd}${/^x\d/.test(cos.p) ? ' rkp' : ''}"><img src="${pf}" alt="" draggable="false">${fr}</span>`; return `<span class="av ${cls}${bd}" style="--a1:${A.a[0]};--a2:${A.a[1]}" title="${A.n}"><svg viewBox="0 0 100 100" aria-hidden="true">${A.s}</svg>${fr}</span>`; }
 const avatarOf = i => ({ i, c: (AVATARS[i] || AVATARS[0]).c });
 function escrow() { return store.get('escrow', null); }
-function setEscrow(amount, where, kind) { store.set('escrow', amount > 0 ? Object.assign({ amount: m2(amount), where, at: Date.now() }, kind ? { kind } : {}) : null); if (DESKTOP) pushSave(true); } // chips at a table are written to disk at once
+function setEscrow(amount, where, kind, more) { store.set('escrow', amount > 0 ? Object.assign({ amount: m2(amount), where, at: Date.now() }, kind ? { kind } : {}, more || {}) : null); if (DESKTOP) pushSave(true); } // chips at a table are written to disk at once
 function creditWallet(n, msg) { if (n > 0) { wallet = m2(wallet + n); econ.bonusIn = m2((econ.bonusIn || 0) + n); save(); // bonusIn: every reward paid in cash (tests subtract it)
   const g = S.game; if (g && g.sess && g.shownCash != null && typeof g.renderCash === 'function') { g.sess.start = m2(g.sess.start + n); g.shownCash = m2(g.shownCash + n); g.renderCash(); } // a bonus during a slot session shows at once, and isn't slot profit
   if (msg) toast(msg, true); } }
@@ -1438,9 +1440,10 @@ const Net = {
       case 'welcome': return this.onWelcome(m, conn);
       case 'tables': this.list = m.list; return renderOnline();
       case 'joined': { const pd = this.pending && this.pending.conn === conn ? this.pending : null; this.pending = null;
-        if (!pd && this.dropping === this.whereOf(conn)) { conn.send({ t: 'leave' }); return; } // a table you already left on your own: let it go
+        if (!pd && !Party.going && this.dropping === this.whereOf(conn)) { conn.send({ t: 'leave' }); return; } // a table you already left on your own: let it go
+        if (m.snap.party && Party.going) this.dropping = null;
         return this.openTable(m.snap, conn, pd); }
-      case 'found': { const o = this.want, at = m.table; this.want = null; if (!o || S.game) return; const no = cantSit(at.game, at.variant, at.tier | 0); if (no) return toast(no.t); return at.game === 'poker' ? pokerBuyIn(at) : this.join(Object.assign({}, o, { found: true })); }
+      case 'found': { const o = this.want, at = m.table; this.want = null; const g = S.game; if (!o || (g && !(g.game === 'bingo' && g.solo && g.desk && at.game === 'bingo'))) return; const no = cantSit(at.game, at.variant, at.tier | 0); if (no) return toast(no.t); return at.game === 'bingo' ? Party.join(at) : at.game === 'poker' ? pokerBuyIn(at) : this.join(Object.assign({}, o, { found: true })); }
       case 'left': return this.onLeft(m, conn);
       case 'kicked': toast(m.msg); return;
       case 'pong': return;
@@ -1460,6 +1463,7 @@ const Net = {
         if (this.pending && (m.re === 'create' || m.re === 'join') && this.pending.conn === conn) {
           addChips(chips, this.pending.set); wallet = m2(wallet + this.pending.cash); setEscrow(0); save(); this.pending = null; if (conn.kind === 'solo') conn.close(); renderLobby();
         }
+        if (Party.going && (m.re === 'create' || m.re === 'join')) Party.done();
         if (m.fatal && mine) return this.leaveLocal(this.view, 'The casino server closed your table (it was probably updated).');
         if (mine) this.view.onError(m); else toast(m.msg);
         if (m.fatal && conn === this.conn) renderOnline();
@@ -1471,12 +1475,14 @@ const Net = {
     const where = this.whereOf(conn), es = escrow(), ab = store.get('abandon', null);
     if (ab === where) { // you left a table on your own while the server was out of reach, and already have those chips back
       store.del('abandon'); if (m.at) this.dropping = where;
-      if (m.refund > 0) m = Object.assign({}, m, { refund: 0 });
+      if (m.refund > 0 || m.due) m = Object.assign({}, m, { refund: 0, due: null });
     }
+    if (m.due) { // a bingo hall that closed while you were gone: what your paper won, and what wasn't played
+      const a = bgCredit(m.due.table, m.due.tot, true); if (es && es.where === where) setEscrow(0); save(); creditRewards(m.due.evs || []); if (a > 0) toast(`Your bingo paper was played out while you were away: ${money(a)} is in your cash.`, true); if (this.view && this.view.conn === conn && !m.at) { const v = this.view; this.view = null; v.destroy(); hideTable(); showLobby(); } if (conn.kind === 'online') { conn.send({ t: 'list' }); Friends.sync(); } return renderOnline(); }
     const gone = this.view && this.view.conn === conn && !m.at && !this.pending; // the server restarted: your table no longer exists
     if (m.refund > 0) { creditChips(m.refund, `${money(m.refund)} in chips from your last table is back in your chip tray.`); if (es && es.where === where) setEscrow(0); }
-    else if (es && es.where === where && !m.at && !this.pending) { creditChips(es.amount, `Your table closed while you were away. ${money(es.amount)} in chips is back in your chip tray.`); setEscrow(0); }
-    if (gone) { const v = this.view; this.view = null; v.destroy(); hideTable(); showLobby(); if (!(es && es.where === where)) toast('Your table closed while the casino server restarted.'); }
+    else if (es && es.where === where && !m.at && !this.pending) { bringBack(es, `Your table closed while you were away. ${money(es.amount)} in chips is back in your chip tray.`); setEscrow(0); }
+    if (gone) { const v = this.view, P = v.P; this.view = null; v.destroy(); hideTable(); showLobby(); if (P) { HallView.carry = { sess: P.sess, packs: v.pick.packs, x: v.pick.x }; HallView.kept = null; toast('The casino server restarted. Opening your party again…', true); Party.open(v.tier, { again: P.code, lead: P.leader === v.me, pub: P.pub }); } else if (!(es && es.where === where)) toast('Your table closed while the casino server restarted.'); }
     if (conn.kind === 'online') { conn.send({ t: 'list' }); if (conn === this.conn) { House.hot(m.hot); HouseNow.onBoost(m.boost, m.now); HouseNow.onShut(m.shut); if (window.__dev && window.__dev.onWelcome) window.__dev.onWelcome(conn); House.report(); Friends.sync(); } }
     renderOnline();
   },
@@ -1487,19 +1493,21 @@ const Net = {
     const conn = view.conn, where = this.whereOf(conn), es = escrow(), amt = es && es.where === where ? es.amount : view.myChips();
     if (conn.kind === 'online') { store.set('abandon', where); this.dropping = where; try { conn.send({ t: 'leave' }); } catch (e) { /* offline */ } }
     if (this.view === view) this.view = null; view.destroy(); hideTable(); setEscrow(0);
+    if (view.game === 'bingo') { wallet = m2(wallet + amt); store.set('bgled', null); save(); if (conn.kind === 'solo') conn.close(); showLobby(); return toast(`${why}${amt > 0 ? ` ${money(amt)} for the paper you didn’t play is back in your cash.` : ''}`, true); }
     creditChips(amt); if (conn.kind === 'solo') conn.close();
     showLobby(); toast(`${why} Your ${money(amt)} in chips is back in your chip tray.`, true);
   },
   onLeft(m, conn) {
     if (this.dropping === this.whereOf(conn) && !(this.view && this.view.conn === conn)) { this.dropping = null; return; } // already paid back when you left on your own
-    if (m.cash != null) { if (m.cash > 0) { wallet = m2(wallet + m.cash); save(); toast(`${m.won > 0 ? `Your page was played out and won ${money(m.won)}. ` : ''}${m.refund > 0 ? `${money(m.refund)} for the pages you didn’t play is back in your cash.` : ''}`, true); } }
+    if (m.tot != null) { const a = bgCredit(m.table, m.tot, true); setEscrow(0); save(); creditRewards(m.evs || []); HallView.kept = null; if (m.kicked) toast(`The party leader sent you out${a > 0 ? `. ${money(a)} is in your cash` : ''}.`); else if (a > 0) toast(`${m.won > 0 ? `Your page was played out and won ${money(m.won)}. ` : ''}${m.refund > 0 ? `${money(m.refund)} for the pages you didn’t play is back in your cash.` : ''}`, true); }
+    else if (m.cash != null) { if (m.cash > 0) { wallet = m2(wallet + m.cash); save(); toast(`${m.won > 0 ? `Your page was played out and won ${money(m.won)}. ` : ''}${m.refund > 0 ? `${money(m.refund)} for the pages you didn’t play is back in your cash.` : ''}`, true); } }
     else creditChips(m.chips, m.chips > 0 ? `You colored up and carried ${money(m.chips)} in chips back to the lobby.` : ''); setEscrow(0); for (const x of m.hits || []) BingoPots.hit(x.k, x.amount);
     if (this.view && this.view.conn === conn) { this.view.destroy(); this.view = null; hideTable(); }
     if (conn.kind === 'solo') conn.close(); else conn.send({ t: 'list' });
     showLobby();
   },
   openTable(snap, conn, pd) {
-    if (this.view) this.view.destroy();
+    if (this.view) { const o = this.view.conn; this.view.destroy(); if (o !== conn && o.kind === 'solo') o.close(); }
     $('#lobby').classList.add('hidden'); closeModal();
     if (snap.table.game === 'poker') { this.view = new PokerView(conn, snap); this.view.mount(); try { history.replaceState(null, '', '#poker'); } catch (e) { /* ignore */ } return; }
     if (snap.table.game === 'bingo') { this.view = new HallView(conn, snap); this.view.mount(); try { history.replaceState(null, '', '#bingo'); } catch (e) { /* ignore */ } return; }
@@ -1531,7 +1539,7 @@ const Net = {
     toast(this.status === 'online' ? 'Opening your table…' : 'Connecting to the casino server…', true);
   },
   join(o) {
-    const c = this.online(); if (o.code && !o.found) { this.want = o; c.send({ t: 'find', code: o.code }); toast('Finding the table…', true); return; } // look at the table first: which game, which stage
+    if (o.game === 'bingo') return Party.join(o); const c = this.online(); if (o.code && !o.found) { this.want = o; c.send({ t: 'find', code: o.code }); toast('Finding the table…', true); return; } // look at the table first: which game, which stage
     this.seat({ set: Object.assign({}, chips), cash: 0 }, c, { t: 'join', code: o.code, id: o.id }); toast('Finding the table…', true);
   },
 };
@@ -5706,6 +5714,7 @@ class SlotView {
 /*PAIGOW*/
 /*SMTSTUD*/
 /*HALL*/
+/*PARTY*/
 /*PRESTIGE*/
 /*COSMIC*/
 /*DRAGON*/
@@ -6328,15 +6337,16 @@ const Friends = {
   myTable() { const v = Net.view; return v && !v.dead && !v.solo && v.conn === Net.conn && v.t ? v.t : null; },
   join(at) {
     if (!at) return; const mt = this.myTable(); if (mt && mt.id === at.id) { closeFriends(); return; }
-    if (S.game) { toast('Leave your table first, then join your friend.'); return; }
+    if (S.game && !(at.game === 'bingo' && S.game.game === 'bingo' && S.game.solo && S.game.desk)) { const t = Date.now(); Net.after = () => { if (Date.now() - t < 900000) this.join(at); }; closeFriends(); frInviteClose(); toast('Finish up here and leave: you’ll go straight to your friend’s table.', true); return; }
     const no = cantSit(at.game, at.variant, at.tier | 0); if (no) { toast(no.t); return; }
     closeFriends(); closeMenu(); frInviteClose();
-    if (at.game === 'poker') return pokerBuyIn(at);
+    if (at.game === 'poker') return pokerBuyIn(at); if (at.game === 'bingo') return Party.join(at);
     Net.join({ code: at.code, name: at.name });
   },
 };
 function frWhere(p) {
   if (!p || !p.on) return 'Offline';
+  if (p.at && p.at.game === 'bingo') return `${p.at.busy ? 'Playing bingo' : 'Picking bingo paper'} · Stage ${(p.at.tier | 0) + 1} · ${p.at.seated} of ${p.at.seats}`;
   if (p.at) return `${p.at.game === 'poker' ? "Texas Hold'em" : GNAME[p.at.game] || p.at.game} · ${esc(p.at.name)} · ${p.at.seated}/${p.at.seats}`;
   return { slots: 'Playing slots', solo: 'At a single-player table', 'poker-lobby': 'In the poker room' }[p.doing] || 'In the menu';
 }
@@ -6353,12 +6363,12 @@ function frToast(f, text, acts) {
 function frInviteClose() { const o = $('#frinv'); if (o) o.remove(); }
 function frInvite(m) {
   frInviteClose(); const t = m.table, f = m.from, el = h('div', 'frinv'); el.id = 'frinv';
-  const no = cantSit(t.game, t.variant, t.tier | 0);
-  el.innerHTML = `<div class="fi-h">${avatarHTML(f.avatar, 'big', f.cos)}<div><small>Table invite</small><b>${esc(f.name)} invited you</b><span>${t.game === 'poker' ? "Texas Hold'em" : GNAME[t.game] || t.game} · ${esc(t.name)} · ${t.seated}/${t.seats} seated</span></div></div>
+  const no = cantSit(t.game, t.variant, t.tier | 0), bg = t.game === 'bingo';
+  el.innerHTML = `<div class="fi-h">${avatarHTML(f.avatar, 'big', f.cos)}<div><small>${bg ? 'Bingo party' : 'Table invite'}</small><b>${esc(f.name)} invited you</b><span>${bg ? `${Bingo.sessOf(t.sess).name} · Stage ${(t.tier | 0) + 1} · ${t.seated} of ${t.seats} here. ${t.busy ? 'They’re playing: you can sit down at the next page.' : 'They’re picking their paper now.'}` : `${t.game === 'poker' ? "Texas Hold'em" : GNAME[t.game] || t.game} · ${esc(t.name)} · ${t.seated}/${t.seats} seated`}</span></div></div>
     ${no ? `<p class="warn">${no.t}</p>` : ''}<div class="row end"><button class="btn-o" data-n>Not now</button><button class="btn-g" data-j ${no ? 'disabled' : ''}>Join</button></div>`;
   document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('in')); Snd.ok && Snd.ok();
   el.querySelector('[data-n]').onclick = frInviteClose; el.querySelector('[data-j]').onclick = () => Friends.join(t);
-  clearTimeout(frInvite.t); frInvite.t = setTimeout(frInviteClose, 30000);
+  clearTimeout(frInvite.t); frInvite.t = setTimeout(frInviteClose, bg ? 60000 : 30000);
 }
 /* the Friends panel: slides in from the right, over the menu or a table */
 function closeFriends() { const p = $('#frpanel'); if (p) { p.classList.remove('in'); setTimeout(() => p.remove(), 250); } }
@@ -6368,7 +6378,7 @@ function openFriends() {
   renderFriends();
 }
 function renderFriends() {
-  frBadges(); const p = $('#frpanel'); if (!p) return;
+  frBadges(); Party.rows(); const p = $('#frpanel'); if (!p) return;
   const d = Friends.data(), live = Friends.live(), mt = Friends.myTable();
   const on = d.list.filter(f => Friends.pres[f.pid] && Friends.pres[f.pid].on).sort((a, b) => a.name.localeCompare(b.name));
   const off = d.list.filter(f => !(Friends.pres[f.pid] && Friends.pres[f.pid].on)).sort((a, b) => a.name.localeCompare(b.name));
@@ -6574,6 +6584,7 @@ function renderLobby() {
   L.querySelector('#cashier').onclick = () => openCashier(0); L.querySelector('#cashier2').onclick = () => openCashier(1);
   L.querySelector('#lme').onclick = () => openProfile(0); L.querySelector('#lmenu').onclick = e => openMenu(e.currentTarget); L.querySelector('#lfr').onclick = () => openFriends(); { const f = L.querySelector('#lfull'); if (f) f.onclick = toggleFull; }
   if (settings.mode && settings.mode !== 'solo' && (DESKTOP || WEB || settings.server)) Net.online(); // someone who plays online is reachable from every menu screen
+  if (Party.want && !S.game) setTimeout(() => Party.arrive(), 0); // you came in through a friend's link
   if (Friends.data().list.length || Friends.reqCount()) Friends.ensure(); frBadges(); achBadges(); Rw.snap(); wireLvlChip();
   setTimeout(() => Ach.show(), 400); addTestBtn();
   { const hi = Stage.high(), was = econ.stTold; if (was == null || hi > was) { econ.stTold = hi; if (was != null && !escrow()) { const s = E.stageAt(hi); setTimeout(() => toast(`You have the money for Stage ${s.n}, ${s.name}.`, true), 900); } } }
@@ -6698,7 +6709,7 @@ addEventListener('keydown', e => { if (S.game) S.game.onKey(e); else if (e.key =
 const flushNow = () => { save(); if (DESKTOP) pushSave(true); };
 addEventListener('pagehide', flushNow); addEventListener('beforeunload', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-window.__casino = { Gifts, Cosmic, HouseNow, cosmicFx: (r, i, b) => cosmicFx(r, i, b), floor: id => { const g = gameOf(id); if (MENU !== 'play') goMenu('play'); openDoor(g ? doorOf(g) : id || null); }, doors: () => doors().map(d => [d.k, behind(d.k).map(g => g.id)]), sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openMountain: t => openMountain(t), prestigeShow: r => prestigeShow(r), Share, giftRoom: () => giftRoom(), warmLeft: () => warmLeft(), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openMountain('climb'), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, pots: BingoPots, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
+window.__casino = { Party, testMate: (c, o) => testMate(c, o), Gifts, Cosmic, HouseNow, cosmicFx: (r, i, b) => cosmicFx(r, i, b), floor: id => { const g = gameOf(id); if (MENU !== 'play') goMenu('play'); openDoor(g ? doorOf(g) : id || null); }, doors: () => doors().map(d => [d.k, behind(d.k).map(g => g.id)]), sit: (id, i = 0) => { Stage.pick(i); MENU = 'play'; return playGame(id, { solo: true }); }, Stage, Prog, Prestige, LevelUp, openMountain: t => openMountain(t), prestigeShow: r => prestigeShow(r), Share, giftRoom: () => giftRoom(), warmLeft: () => warmLeft(), econ: () => econ, rankFx: (r, n, b) => rankFx(r, n, b), openUnlocks: () => openMountain('climb'), openBank: t => openBank(t), openCashier: t => openCashier(t), openProfile: t => openProfile(t), goMenu: m => goMenu(m), PF: { LivingDragon, Festival, PeakFX }, cards: () => Array.from({ length: 52 }, (_, i) => [i, cardSVG(i)]).concat([['back', backSVG('#9c1b22')]]), strikers3d: () => loadStrikers(), renderLobby: () => renderLobby(), xpAt: l => E.xpToReach(l), CW, CH, PokerView, profile, Friends, openFriends, Chal, Login, Rw, Cos, Ach, openChallenges, openLogin, openHistory, openPlayerCard, openProfile, openMenu, openStats, openOptions, winFx, showEmote, milestone, save: () => save(), slots: SlotMeters, pots: BingoPots, fmt: money, S, get game() { return S.game; }, stats: () => stats, Net, Prog, Card, econ: () => econ, money: () => ({ cash: wallet, chips: chipsTotal(chips), tray: Object.assign({}, chips), escrow: escrow(), save: SLOT, promo: econ.promoWon || 0 }), Promos };
 window.__cardSVG = cardSVG;
 if (WEB && /[#&]dev=/.test(location.hash)) devLink(); else setTimeout(() => devLoad(false), 1500);
 // Errors a player's game runs into are told to the server (what and where, nothing about the player), so they can be found and fixed
@@ -6709,6 +6720,6 @@ if (WEB && /[#&]dev=/.test(location.hash)) devLink(); else setTimeout(() => devL
 { const es = escrow(); if (es && es.where === 'solo') { bringBack(es); setEscrow(0); } }
 const floor = { '#slots': 'slot:dragon', '#poker': 'poker' }[location.hash]; if (floor && SLOT) playDoor = behind(doorOf(pieceOf(...floor.split(':')))).length > 1 ? doorOf(pieceOf(...floor.split(':'))) : null; // the launcher's shortcuts to a page of the Play screen
 const start = Object.keys(HASH_OF).find(g => '#' + HASH_OF[g] === location.hash && OPEN(g)) || null;
-if ((start || floor) && SLOT) MENU = 'play'; applyAccess(); showLobby(); if (start && SLOT) playGame(pieceOf(start, start === 'bj' ? 'std' : '').id, { solo: true });
-if (WEB) { Net.online(); homeScreenTip(); } // connect at once: the tables and the slot jackpots live on the server
+if (WEB) Party.look(); if ((start || floor || Party.want) && SLOT) MENU = 'play'; applyAccess(); showLobby(); if (start && SLOT) playGame(pieceOf(start, start === 'bj' ? 'std' : '').id, { solo: true });
+if (WEB) { Net.online(); homeScreenTip(); } Party.arrive(); // connect at once: the tables and the slot jackpots live on the server
 }

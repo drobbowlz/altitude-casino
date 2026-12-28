@@ -41,7 +41,7 @@ function playGame(id, o = {}) {
     if (wallet < lo) { toast(chipsTotal(chips) >= lo ? 'Slots play with cash. Turn some chips back into cash first.' : `The smallest spin here is ${money(lo)}. Claim your allowance or comeback cash first.`); return openCashier(chipsTotal(chips) >= lo ? 1 : 2); }
     closeModal(); return new (slotViewOf(g.v))(g.v, i).mount(); }
   if (g.k === 'poker') return openPoker(1);
-  if (g.k === 'bingo') return openBingo(i);
+  if (g.k === 'bingo') return settings.mode === 'multi' && !o.solo ? openHost(g) : openBingo(i);
   if (Stage.worth() < needFor(g.k, St.min)) { toast(`You need at least ${money(needFor(g.k, St.min))} to play this one. Claim your allowance or comeback cash first.`); return openCashier(2); }
   if (settings.mode === 'multi' && !o.solo) return openHost(g);
   sitDown(g);
@@ -54,12 +54,12 @@ function sitDown(g, host) {
 }
 function openHost(g) {
   let pub = settings.hostPub !== false; const i = Stage.sel(), S = E.stageAt(i);
-  openModal('Host a table', [{ name: 'Host', html: () => `${setHero(g)}<p class="hs-s">${stageCoin(S.look)}<span><b>Stage ${S.n} · ${S.name}</b><small>Bets ${stageBets(i, g.k)}</small></span></p>
+  openModal('Host a table', [{ name: 'Host', html: () => `${setHero(g)}<p class="hs-s">${stageCoin(S.look)}<span><b>Stage ${S.n} · ${S.name}</b><small>${g.k === 'bingo' ? tileSub(g, i) : `Bets ${stageBets(i, g.k)}`}</small></span></p>
       <div class="hs-opt" role="radiogroup" aria-label="Who can join">${[[1, 'Public', 'Anyone who can play this stage can sit down'], [0, 'Private', 'Friends join with your code']].map(([v, b, t]) => `<button type="button" role="radio" aria-checked="${!!v === pub}" class="${!!v === pub ? 'on' : ''}" data-pub="${v}"><b>${b}</b><small>${t}</small></button>`).join('')}</div>
-      <div class="su-foot"><p class="note">Up to five players. You sit down first.</p><button class="btn-g" id="hs-go">Open the table</button></div>`,
+      <div class="su-foot"><p class="note">${g.k === 'bingo' ? 'Up to eight players. You pick your paper together.' : 'Up to five players. You sit down first.'}</p><button class="btn-g" id="hs-go">Open the table</button></div>`,
     after: el => { el.querySelector('#st-how').onclick = () => openHow(g);
       el.querySelectorAll('[data-pub]').forEach(b => b.onclick = () => { pub = b.dataset.pub === '1'; settings.hostPub = pub; save(); Snd.chip(1); el.querySelectorAll('[data-pub]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); });
-      el.querySelector('#hs-go').onclick = () => sitDown(g, { pub }); } }]);
+      el.querySelector('#hs-go').onclick = () => { if (g.k !== 'bingo') return sitDown(g, { pub }); closeModal(); Party.open(i, { pub, win: !pub }); }; } }]);
 }
 
 /* ---------- the screen ---------- */
@@ -158,7 +158,7 @@ function renderOnline() {
   const list = $('#onl-list'); if (!list) return; if (s !== 'online') { list.innerHTML = '<p class="note">Tables that other players have open show up here once you’re connected.</p>'; return; }
   const ts = (Net.list || []).filter(t => all || (t.tier | 0) === i).sort((a, b) => (b.tier | 0) - (a.tier | 0));
   list.innerHTML = ts.length ? ts.map(t => { const k = t.tier | 0, S = E.stageAt(k), g = pieceOf(t.game, t.variant || (t.game === 'bj' ? 'std' : '')), pk = t.game === 'poker', no = cantSit(t.game, t.variant, k), full = pk ? !t.open : t.seated >= t.seats;
-    return `<div class="ps-lt">${stageCoin(S.look)}<img src="${ART['gp-' + g.art]}" alt="" draggable="false"><div class="t"><b>${esc(t.name)}</b><small>${g.name} · ${pk ? `${t.humans} player${t.humans === 1 ? '' : 's'}${t.bots ? ` and ${t.bots} regular${t.bots === 1 ? '' : 's'}` : ''}` : `${t.seated} of ${t.seats} seated`}</small><small>Stage ${S.n} · ${pk ? `Blinds ${blinds$(k)}` : stageBets(k)}</small></div><button class="${no || full ? 'btn-o' : 'btn-g'}" data-join="${esc(t.id)}"${full && !no ? ' disabled' : ''}>${no ? no.s : full ? 'Full' : 'Join'}</button></div>`; }).join('')
+    return `<div class="ps-lt">${stageCoin(S.look)}<img src="${ART['gp-' + g.art]}" alt="" draggable="false"><div class="t"><b>${esc(t.name)}</b><small>${g.name} · ${pk ? `${t.humans} player${t.humans === 1 ? '' : 's'}${t.bots ? ` and ${t.bots} regular${t.bots === 1 ? '' : 's'}` : ''}` : t.game === 'bingo' ? `${t.seated} of ${t.seats} here, ${t.busy ? 'playing' : 'picking paper'}` : `${t.seated} of ${t.seats} seated`}</small><small>Stage ${S.n} · ${pk ? `Blinds ${blinds$(k)}` : t.game === 'bingo' ? Bingo.sessOf(t.sess).name : stageBets(k)}</small></div><button class="${no || full ? 'btn-o' : 'btn-g'}" data-join="${esc(t.id)}"${full && !no ? ' disabled' : ''}>${no ? no.s : full ? 'Full' : 'Join'}</button></div>`; }).join('')
     : `<div class="ps-none"><h3>${all ? 'No tables open right now' : 'No tables open at this stage'}</h3><p>Host one and other players can find it here.</p><button class="btn-g" id="chost">Host a table</button></div>`;
   { const c = list.querySelector('#chost'); if (c) c.onclick = () => { settings.mode = 'multi'; save(); renderLobby(); }; }
   list.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { const t = Net.list.find(x => x.id === b.dataset.join); if (!t) return; const no = cantSit(t.game, t.variant, t.tier | 0); if (no) { Snd.no && Snd.no(); return toast(no.t); }

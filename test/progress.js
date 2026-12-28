@@ -9,16 +9,20 @@ const PROG = E.PROG;
 
 // ---- formula and curve ----
 ok(E.xpFor(0, 0) === 0 && E.xpFor(-50, 3) === 0, 'no XP for a loss or a push');
-ok(E.xpFor(5, 0) === 50 && E.xpFor(35, 0) === 100 && E.xpFor(5000, 4) === 150, 'a win of one table minimum earns 50 XP at Stage 1, 150 at Stage 5; every doubling adds 25');
-ok(PROG.tiers.map(t => t.mult).join() === '1,1.5,2,2.5,3,4,5,6.5,8,10' && PROG.tiers.every((t, i) => Math.abs(E.xpFor(t.min * 3, i) - 75 * t.mult) <= .5), 'the same win in smallest bets is worth ×1 at Stage 1, growing at every stage to ×10 at Stage 10');
-ok(E.xpFor(500, 0) === E.xpFor(1e9, 0), 'XP stops growing at 100 times the minimum');
-ok(E.LEVEL_COST.length === 99 && E.xpToReach(100) === 970940 && E.xpToReach(75) === 366940, 'the level curve is the one the plan was simulated with');
+ok(E.xpFor(5, 0) === 50 && E.xpFor(35, 0) === 100 && E.xpFor(35, 4) === 300, 'a $5 win earns 50 XP at Stage 1, a $35 win 100 there and 300 at Stage 5; every doubling adds 25');
+ok(PROG.tiers.map(t => t.mult).join() === '1,1.5,2,2.5,3,4,5,6.5,8,10' && PROG.tiers.every((t, i) => Math.abs(E.xpFor(15, i) - 75 * t.mult) <= .5), 'the same win is worth ×1 at Stage 1, growing at every stage to ×10 at Stage 10');
+ok(E.LEVEL_COST.length === 99 && E.xpToReach(100) === 2491240 && E.xpToReach(75) === 728240 && E.LEVEL_COST.slice(0, 21).every((x, i) => x <= E.LEVEL_COST_2[i]), 'the level curve is the one the plan was simulated with');
 ok(E.LEVEL_COST.every((x, i) => !i || x >= E.LEVEL_COST[i - 1]), 'no level costs less than the one before');
 ok(E.levelInfo(0).level === 1 && E.levelInfo(359).level === 1 && E.levelInfo(360).level === 2 && E.levelInfo(E.xpToReach(100)).level === 100 && E.levelInfo(1e12).level === 100, 'levels from lifetime XP, capped at 100');
 
 // ---- unlocks ----
 ok(!E.lockOf(1, 'bj', 'std') && E.lockOf(1, 'bj', 'free').level === 9 && E.lockOf(5, 'uth', '').level === 6 && !E.lockOf(6, 'uth', ''), 'games open at their levels');
 { const ls = Object.entries(PROG.games).filter(([k, l]) => l > 1 && !['bac', 'craps'].includes(k)).map(x => x[1]); ok(Math.max(...ls) === 75 && ls.length === 27 && new Set(ls).size === ls.length && E.unlocksAt(1).map(o => o.game).join() === 'bj,bingo' && !E.lockOf(75, 'slot', 'peak'), 'blackjack and bingo from the start, then one unlock at a time, the last at level 75'); }
+// ---- the multiplier is literal: the same win pays exactly the stage's multiplier, at every stage (Danny, Dec 27) ----
+ok([[250, 0, 167], [250, 1, 250], [250, 2, 334], [500, 2, 383], [250, 9, 1668]].every(([p, i, x]) => Math.abs(E.xpFor(p, i) - x) <= 1), `$250 pays 167 on the Main Floor, 250 at Stage 2, 334 at Stage 3 (${[0, 1, 2, 9].map(i => E.xpFor(250, i)).join(', ')})`);
+{ let bad = 0; for (const p of [1, 5, 60, 250, 1000, 75000, 4e6, 9e8]) for (let i = 0; i < 10; i++) { const raw = 25 + 25 * Math.log2(1 + p / 5); if (Math.abs(E.xpFor(p, i) - raw * PROG.tiers[i].mult) > .51) bad++; if (i && E.xpFor(p, i) <= E.xpFor(p, i - 1)) bad++; if (i && E.slotXp(p, i) <= E.slotXp(p, i - 1)) bad++; } ok(!bad, 'whatever the win, a higher stage always pays more for it, by its multiplier'); }
+ok(E.xpFor(1e6, 5) > E.xpFor(1e5, 5) && E.xpFor(0, 3) === 0 && E.xpFor(-50, 3) === 0, 'a bigger win pays more, a loss or a push nothing');
+{ let bad = 0; for (let x = 0; x <= 1000000; x += 997) { const a = E.levelInfo(x, E.LEVEL_COST_2), b = E.levelInfo(E.fromXp2(x)); if (a.level !== b.level || (!a.max && Math.abs(a.into / a.need - b.into / b.need) > .003)) bad++; } ok(!bad, 'a save from before 2.4 keeps its level and its place in it'); }
 ok(E.STAGES === 10 && [0, 1500, 8000, 50000, 250000, 1.5e6, 8e6, 5e7, 4e8, 2.5e9].every((n, i) => E.stageNeed(i) === n && E.canSit(i, n) && (i === 0 || !E.canSit(i, n - 1))), 'ten stages, each asking for its money and nothing else');
 ok([0, 1499, 1500, 9e3, 1.6e6, 1e12].map(E.stageFor).join() === '0,0,1,2,5,9' && E.canSit(1, 1.6e6), 'anyone with the money for Stage 6 can play Stage 2');
 ok(P.PK_TIERS.length === 10 && P.PK_TIERS[9].bb === 2e7 && P.PK_TIERS.every((t, i) => t.min === 40 * t.bb && (i === 0 || t.min <= E.stageNeed(i))), 'ten poker tables; whoever may sit can always pay the smallest buy-in');
@@ -59,11 +63,15 @@ ok(H.LIMITS.bj.length === 10 && H.LIMITS.uth[0][0] === 5 && H.LIMITS.tcp[0][1] =
 { let bad = 0; const C = []; for (let x = 0; x <= 280000; x += 137) { const y = E.fromXp1(x); C.push(y); if (y < C[C.length - 2]) bad++; } ok(!bad && E.fromXp1(0) === 0 && E.levelInfo(E.fromXp1(5000)).level === 14 && E.levelInfo(E.fromXp1(40000)).level === 45 && E.levelInfo(E.fromXp1(270780)).level === 100, 'a save from 2.0.0 keeps its level under the new costs'); }
 
 // ---- the referee's XP awards: profit only, once per round ----
-function solo(game, rules, limitIdx = 0) {
+function solo(game, rules, limitIdx = 0, xv = 2) {
   const L = new H.Lobby(clock, { allowSolo: true }), out = [];
-  L.hello({ lvl: 100, pid: 'tester0001', secret: 's'.repeat(20), name: 'T' }, m => out.push(m));
-  L.handle('tester0001', { t: 'create', game, solo: true, limitIdx, rules: rules || {}, buyIn: 1e6 });
+  L.hello({ lvl: 100, pid: 'tester0001', secret: 's'.repeat(20), name: 'T', xv }, m => out.push(m));
+  L.handle('tester0001', { t: 'create', game, solo: true, limitIdx, rules: rules || {}, buyIn: 1e6, worth: 1e12 });
   return { L, T: [...L.tables.values()][0], out, xp: () => out.filter(m => m.t === 'ev').flatMap(m => m.evs).filter(e => e.t === 'xp') };
+}
+{ // a game that hasn't updated to 2.4 has the old level costs, so the referee pays it by the old rule
+  const one = xv => { const S = solo('rou', {}, 2, xv); for (let i = 0; i < 60 && !S.xp().length; i++) { S.L.handle('tester0001', { t: 'act', a: 'bet', seat: S.T.seats.indexOf('tester0001'), key: 'red', amount: 1000 }); S.L.handle('tester0001', { t: 'act', a: 'deal' }); run(); } return S.xp()[0].awards.tester0001; }, a = one(2), b = one(0);
+  ok(a.profit === 1000 && b.profit === 1000 && a.xp === E.xpFor(1000, 2) && b.xp === E.xpFor2(1000, 2) && a.xp > b.xp, `the referee pays the new rule to updated games and the old one to games that haven't updated ($1,000 at Stage 3: ${a.xp} and ${b.xp} XP)`);
 }
 { // roulette: red and black together never earn XP; one side does when it wins
   const S = solo('rou'), want = E.xpFor(100, 0); let both = 0, one = 0, wins = 0;
@@ -102,7 +110,7 @@ for (const [g, r, b] of [['bj', {}, 25], ['uth', {}, 25], ['tcp', {}, 25], ['djw
 // slots: XP per spin at Normal (a $1 and a $5 bet), from the machine itself
 for (const m of Object.keys(E.SLOT_MACHINES)) for (const b of [1, 5]) {
   let xp = 0, st = {}; const meters = { major: E.SLOT_SEED.major, grand: E.SLOT_SEED.grand };
-  for (let i = 0; i < N * 5; i++) { const r = E.slotSpin(m, b, st, meters); xp += E.xpFor(r.win - b, 0, PROG.slotFactor); }
+  for (let i = 0; i < N * 5; i++) { const r = E.slotSpin(m, b, st, meters); xp += E.slotXp(r.win - b, 0); }
   rows.push(['slot:' + m, b, { perRound: xp / (N * 5), winRate: null }]);
 }
 // rounds an hour at a normal pace: blackjack ~70 hands, baccarat ~80, roulette ~45 spins, craps ~100 rolls, slots ~600 spins on Normal speed

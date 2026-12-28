@@ -1,0 +1,23 @@
+// Hypernova: a star at the moment it goes. Filaments of burning gas stream out of a white-hot heart for ever (two flows faded into each other).
+static float nova_den(v3 p, float t, float *heat) {
+  float r = len(p); if (r > 2.3f) { *heat = 0; return 0; } v3 q = sc(p, 1 / (r + 1e-4f)); v3 qa = turnp(q), qb = turnp(qa); float lob = .6f * vn(add(sc(qa, 1.0f), V(4.3f, 2.1f, 9.7f))) + .4f * vn(add(sc(qb, .9f), V(.7f, 5.2f, 1.1f))), l2 = vn(add(sc(qb, 1.35f), V(1.4f, 8.8f, 3.6f))), R = .80f + 1.55f * lob * lob + .42f * l2; *heat = sat(1 - r / R); // it tears apart unevenly
+  float u = r / R; if (u > 1.03f || u < .12f) return 0; FLOW(t, ph, w) float d = 0;
+  for (int i = 0; i < 2; i++) { v3 s = add(sc(qa, 1.75f + u * .8f), V(i * 7 + .3f, i * 5 + u * 2.4f - ph[i] * 1.25f, 3.2f - u * .8f)); d += w[i] * ridge(sc(s, 1.15f), 6); }
+  float shell = ss(.12f, .62f, u) * ss(1.03f, .80f, u); return powf(ss(.40f, .80f, d), 2.2f) * shell * (.8f + 2.4f * l2 * l2); }
+static px nova(float x, float y, float t, char kind, float pxw) {
+  float port = 0, z = 1.9f, pul = 1 + .035f * sinf(TAU * t * 2); px o; 
+  if (kind == 'b') { float r = sqrtf(x * x + y * y), th = atan2f(y, x), u = (r - .60f) / .38f; o.c = V(0, 0, 0); o.a = 0; if (u < -.1f || u > 1.02f) return o; v3 q = V(cosf(th), sinf(th), 0); FLOW(t, ph, w) float d = 0;
+    for (int i = 0; i < 2; i++) { v3 s = add(sc(q, 3.6f + u * .9f), V(0, i * 7, u * 1.5f - ph[i] * 1.7f)); d += w[i] * ridge(s, 5); } float spk = .5f + .5f * vn(V(q.x * 4.2f, q.y * 4.2f, 3)), R = .42f + .60f * spk; d = ss(.22f, .70f, d) * ss(R, R * .25f, u) * ss(-.09f, .02f, u);
+    v3 c = mix3(V(1.4f, .24f, .52f), V(1.5f, .74f, .24f), sat(1.15f - u * 1.6f)); c = mix3(c, V(1.15f, 1.35f, 1.6f), ss(.42f, .0f, u) * .9f); c = mix3(c, V(.42f, .26f, 1.5f), ss(.45f, .95f, u)); o.c = sc(c, d * 1.5f); float ring = expf(-powf((r - .607f) / .011f, 2)); o.c = mad(o.c, V(1.1f, 1.3f, 1.5f), ring * .8f); o.a = sat(d * .5f); return o; }
+  if (kind == 'p') { port = .70f; z = 1.75f; } else if (kind == 'g') { x -= .98f; z = 2.2f; } else if (kind == 'n') { x -= 2.5f; z = 3.0f; } else if (kind == 's') z = 1.55f;
+  v3 ro = V(0, 0, -4.4f), d = norm(V(x, y, z)); float an = .35f; ro = roty(rotx(ro, an), .5f); d = roty(rotx(d, an), .5f); v3 col = V(0, 0, 0); float tr = 1, b = dot(ro, d), q = b * b - dot(ro, ro) + 4.0f;
+  if (q > 0) { q = sqrtf(q); float a = -b - q, e = -b + q, N = 84, st = (e - a) / N; a += st * hf(h3((int)(x * 9999), (int)(y * 9999), 3)); for (int i = 0; i < N; i++, a += st) { v3 p = mad(ro, d, a); float heat, den = nova_den(p, t, &heat); float r = len(p);
+      col = mad(col, V(.75f, 1.05f, 1.6f), tr * st * .0085f / (r * r * r * 1.5f + .0022f) * pul); if (den > .003f) { v3 c = mix3(V(.34f, .04f, .75f), V(1.25f, .07f, .20f), ss(.02f, .16f, heat)); c = mix3(c, V(1.5f, .40f, .05f), ss(.15f, .36f, heat)); c = mix3(c, V(.10f, .75f, 1.25f), ss(.44f, .72f, heat)); float al = 1 - expf(-den * st * 15.0f); col = mad(col, c, tr * al * (.55f + .5f * heat)); tr *= 1 - al * .80f; } } }
+  if (q != 0 || 1) { v3 nn = norm(V(.25f, 1, -.42f)); float dn = dot(d, nn), h = fabsf(dn) > 1e-3f ? -dot(ro, nn) / dn : -1; if (h > 0) { v3 p = mad(ro, d, h); float r = len(p); FLOW(t, ph, w) for (int i = 0; i < 2; i++) { float R = 1.05f + ph[i] * 1.05f, wd = .014f + .05f * ph[i], k = expf(-powf((r - R) / wd, 2)) + .35f * expf(-fmaxf(0, R - r) * 9) * (r < R); float br = w[i] * (.45f + .9f * vn(sc(p, 5))); col = mad(col, V(.42f, .80f, 1.55f), k * br * (.30f + .7f * tr) * .62f); } } }
+  // four-pointed flare from the heart
+  float fl = expf(-fabsf(y) * 60) * expf(-fabsf(x) * 2.6f) + expf(-fabsf(x) * 60) * expf(-fabsf(y) * 2.6f); if (kind != 'n') col = mad(col, V(.8f, 1.05f, 1.4f), fl * .50f * pul);
+  v3 sd = norm(V(x * (kind == 'n' ? .25f : .5f), y * (kind == 'n' ? .25f : .5f), 1)), sky = stars(norm(add(sd, V(.0f, .3f, 0))), 11, pxw * (kind == 'n' ? .16f : .34f), 1.f); float n = fbm(add(sc(sd, 2.6f), V(2, 9, 4)), 5); sky = mad(sky, V(.34f, .05f, .30f), ss(.48f, .85f, n) * .20f); sky = mad(sky, V(.03f, .10f, .34f), ss(.5f, .85f, fbm(add(sc(sd, 3.4f), V(7, 1, 2)), 4)) * .24f); sky = add(sky, V(.004f, .003f, .010f));
+  float r = sqrtf(x * x + y * y), ath = atan2f(y, x), al = 1 - tr;
+  if (port > 0) { float in = 1 - ss(port - .012f, port + .004f, r), rim = expf(-powf((r - port) / .011f, 2)), glow = expf(-fabsf(r - port) / .045f); col = mad(col, sky, tr * in); col = mad(col, mix3(V(1.5f, .30f, .62f), V(.35f, .85f, 1.7f), .5f + .5f * sinf(ath * 2 - TAU * t)), (rim * .8f + glow * .10f * (1 - in)) * (tr * .8f + .2f)); o.c = col; o.a = fmaxf(in, sat(al)); if (o.a > .97f) o.a = 1; return o; }
+  if (kind == 's') { o.c = col; o.a = sat(al); return o; } o.c = mad(col, sky, tr); o.a = 1; return o;
+}

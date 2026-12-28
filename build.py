@@ -18,8 +18,13 @@ def _artjs(a, k4):
 # Dec 24). Written as http:\\/\\/ the scripts mean exactly the same and there is nothing to rewrite. test/preview.py checks it.
 _ns=lambda js: js.replace('http://www.w3.org', 'http:\\/\\/www.w3.org')
 ART_JS=_ns(_artjs(_art, sorted(_art4k)))
+# The cosmic sets' moving pictures (art/cosmos.py) are big and only shown when somebody at your table wears one: the desktop page carries the
+# stills and gets a loop from the casino's own website when it needs it.
+import re as _re
+_loop=lambda k: bool(_re.match(r'^(pfpa|rkga|rkna|rkra)-d(hole|nova|whale|tess|ufo|arch)$|^cz-', k))
+SITE='https://altitude-casino.onrender.com'
 _sm=_j.dumps(_j.loads((s/'summit.json').read_text()),separators=(',',':'))  # where the trail runs in the menu's mountain pictures
-html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*BINGO*/',(s/'bingo.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',_ns((s/'app.js').read_text()).replace('/*PEAK*/',(s/'peak.js').read_text().replace('/*PEAKPATH*/[]',(s/'peak.json').read_text())).replace('/*STRIKERS*/',(s/'strikers.js').read_text()).replace('/*BLOW*/',(s/'blowdown.js').read_text()).replace('/*PEELCARDS*/',(s/'peel.js').read_text()).replace('/*DJW*/',(s/'djwild.js').read_text()).replace('/*HCF*/',(s/'hcflush.js').read_text()).replace('/*DRAGON*/',(s/'dragon.js').read_text()).replace('/*FESTIVAL*/',(s/'festival.js').read_text()).replace('/*PLAINS*/',(s/'plains.js').read_text()).replace('/*OIL*/',(s/'oil.js').read_text()).replace('/*PAIGOW*/',(s/'paigow.js').read_text()).replace('/*PRESTIGE*/',(s/'prestige.js').read_text().replace('/*TREE*/{}',(s/'tree.json').read_text())).replace('/*PLAY*/',(s/'play.js').read_text()).replace('/*HALL*/',(s/'caller.js').read_text().replace('/*CALLERMAP*/ null',(s/'caller.json').read_text())+(s/'hallfx.js').read_text()+(s/'hall.js').read_text()).replace('/*SMTSTUD*/',(s/'summit-stud.js').read_text()).replace('/*SUMMIT*/{}',_sm)).replace('/*ART*/',ART_JS)
+html=html.replace('/*CSS*/',(s/'style.css').read_text()).replace('/*ENGINE*/',(s/'engine.js').read_text()).replace('/*POKER*/',(s/'poker.js').read_text()).replace('/*BINGO*/',(s/'bingo.js').read_text()).replace('/*HOST*/',(s/'host.js').read_text()).replace('/*APP*/',_ns((s/'app.js').read_text()).replace('/*PEAK*/',(s/'peak.js').read_text().replace('/*PEAKPATH*/[]',(s/'peak.json').read_text())).replace('/*STRIKERS*/',(s/'strikers.js').read_text()).replace('/*BLOW*/',(s/'blowdown.js').read_text()).replace('/*PEELCARDS*/',(s/'peel.js').read_text()).replace('/*DJW*/',(s/'djwild.js').read_text()).replace('/*HCF*/',(s/'hcflush.js').read_text()).replace('/*DRAGON*/',(s/'dragon.js').read_text()).replace('/*FESTIVAL*/',(s/'festival.js').read_text()).replace('/*PLAINS*/',(s/'plains.js').read_text()).replace('/*OIL*/',(s/'oil.js').read_text()).replace('/*PAIGOW*/',(s/'paigow.js').read_text()).replace('/*PRESTIGE*/',(s/'prestige.js').read_text().replace('/*TREE*/{}',(s/'tree.json').read_text())).replace('/*COSMIC*/',(s/'cosmic.js').read_text()).replace('/*PLAY*/',(s/'play.js').read_text()).replace('/*HALL*/',(s/'caller.js').read_text().replace('/*CALLERMAP*/ null',(s/'caller.json').read_text())+(s/'hallfx.js').read_text()+(s/'hall.js').read_text()).replace('/*SMTSTUD*/',(s/'summit-stud.js').read_text()).replace('/*SUMMIT*/{}',_sm)).replace('/*ART*/',ART_JS)
 # Turbo Strikers' live 3D match (src/strikers3d.js with three.js, bundled by esbuild when art/ has its packages; the result is committed).
 # The desktop page and test.html carry it as text, the web page links it; either way it only runs when a match is near.
 _es=pathlib.Path('art/node_modules/.bin/esbuild'); _g=s/'gen'/'strikers3d.min.js'; _g.parent.mkdir(exist_ok=True)
@@ -56,7 +61,8 @@ start=d.index('<link rel="preconnect"'); end=d.index('rel="stylesheet">')+len('r
 # launcher_version starts a new pack with everything.
 import hashlib as _hh
 _v=_j.loads(pathlib.Path('version.json').read_text()); _pj=pathlib.Path('desktop/pack.json'); _pd=pathlib.Path('desktop/launcher/pack'); _pd.mkdir(parents=True, exist_ok=True)
-_now={k:f'{k}.{_hh.sha1(_b.b64decode(v)).hexdigest()[:10]}.webp' for k,v in {**_art, **_art4k}.items()}
+_now={k:f'{k}.{_hh.sha1(_b.b64decode(v)).hexdigest()[:10]}.webp' for k,v in {**_art, **_art4k}.items() if not _loop(k)}
+_far={k:f'{SITE}/art/{k}.{_hh.sha1(_b.b64decode(v)).hexdigest()[:10]}.webp' for k,v in _art.items() if _loop(k)}
 _pk=_j.loads(_pj.read_text()) if _pj.exists() else {}
 if _v.get('min_launcher')==_v['launcher_version'] and _pk.get('launcher')!=_v['launcher_version'] or not _pk:
     _pk={'launcher':_v['launcher_version'],'files':sorted(_now.values())}; _pj.write_text(_j.dumps(_pk,indent=0)+'\n')
@@ -65,7 +71,7 @@ for f in _pd.glob('*'):
     if f.name not in _in.values(): f.unlink()
 for k,f in _in.items():
     if not (_pd/f).exists(): (_pd/f).write_bytes(_b.b64decode({**_art, **_art4k}[k]))
-ART_JSPC=_ns(_artjs({k:v for k,v in {**_art, **_art4k}.items() if k not in _in}, [])).replace('}return o})();','}const p='+_j.dumps(_in,separators=(',',':'))+';for(const k in p)o[k]=new URL("/pack/"+p[k],location.href).href;return o})();',1)
+ART_JSPC=_ns(_artjs({k:v for k,v in {**_art, **_art4k}.items() if k not in _in and k not in _far}, [])).replace('}return o})();','}const p='+_j.dumps(_in,separators=(',',':'))+';Object.assign(o,'+_j.dumps(_far,separators=(',',':'))+');for(const k in p)o[k]=new URL("/pack/"+p[k],location.href).href;return o})();',1)
 assert 'const p=' in ART_JSPC
 d=d.replace(ART_JS, ART_JSPC, 1)
 d=d[:start]+'<link rel="icon" type="image/png" href="/favicon.ico">\n<style>\n'+css+'</style>\n<script>window.__DESKTOP=true;</script>'+d[end:]
@@ -73,7 +79,10 @@ web=html[:start]+'<style>\n'+css+'</style>'+html[end:]  # the web build carries 
 pathlib.Path('dist/index.html').write_text(web)
 print('web page with fonts', len(web)//1024, 'KB')
 # ---- a separate test build (dist/test.html): its own saves, "online" tables run inside the page, test tools on ----
-test=web.replace('<title>Altitude Casino</title>', '<title>Altitude Casino · TEST</title>\n<script>window.__TEST=true;</script>', 1)  # HD pictures only: the file has to open on a phone
+# ---- Danny's dev panel (src/dev): one script the server hands to a browser that shows the developer key; test.html carries it as text
+_dev=(s/'dev'/'tools.js').read_text().replace('/*DEVCSS*/', (s/'dev'/'tools.css').read_text().replace('\\','\\\\').replace('`','\\`')); assert '</script' not in _dev.lower()
+pathlib.Path('server/dev.js').write_text(_dev)
+test=web.replace(S3D_TAG, S3D_TAG+'<script type="text/plain" id="devjs">'+_ns(_dev)+'</script>', 1).replace('<title>Altitude Casino</title>', '<title>Altitude Casino · TEST</title>\n<script>window.__TEST=true;</script>', 1)  # HD pictures only: the file has to open on a phone
 assert '__TEST' in test
 pathlib.Path('dist/test.html').write_text(test)
 d=d.replace('<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">','<meta name="viewport" content="width=device-width, initial-scale=1">')

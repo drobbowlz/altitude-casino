@@ -2436,19 +2436,23 @@ const NO_MAX = 1e12; // a "no max" table: the only limit is the chips you have
 // A player's own limits at a table: the perk High Limit doubles every one of them (the table keeps who has it in `hl`)
 function limR(T, pid) { const k = T.hl && T.hl[pid]; return k > 1 && T.r.max < NO_MAX ? Object.assign({}, T.r, { max: T.r.max * k }) : T.r; }
 function sideRef(r) { return r.max >= NO_MAX ? r.min * 10 : r.max; } // side bets on a no-limit table cap as if its max were 10 minimums
-// XP per level, tuned by simulating careers at the measured pace (280 hands or 850 spins an hour): about 23 hours to level 100 for a
-// player who bets 3% of their money. The costs go with the stages' XP multipliers (x1 to x10): change one and the other has to be tuned again.
-const LEVEL_COST = [360,380,420,450,480,520,550,590,630,680,730,780,820,890,960,1000,1100,1100,1200,1300,1400,1500,1600,1700,1800,1900,2000,2200,2400,2400,2500,2700,2800,2900,3100,3200,3300,3400,3600,3700,3800,4000,4200,4300,4400,4600,4800,5100,5300,5600,5900,6200,6500,6900,7200,7600,8000,8300,8700,9000,9500,10000,11000,11000,12000,12000,13000,13000,14000,14000,15000,15000,16000,16000,17000,17000,18000,18000,18000,18000,19000,19000,20000,20000,21000,22000,23000,24000,26000,27000,28000,29000,29000,30000,31000,32000,32000,33000,33000];
-// 2.0.0 only (Dec 26, for an evening): carries a level over to the costs above (fromXp1)
+// XP per level, tuned by simulating careers at the measured pace (280 hands or 850 spins an hour): about 12 hours of non-stop dealing to level
+// 100 for a player who moves up with their money, half of what it took before 2.4 (Danny: "why it still felt so slow"). Up to level 15 or so
+// the costs are the old ones, so nobody climbs more slowly. They go with the XP rule and the multipliers: change one, tune the other again.
+const LEVEL_COST = [360,380,420,450,480,520,550,590,630,680,730,780,820,890,960,1000,1100,1100,1200,1300,1400,1500,1600,1800,1900,2000,2100,2400,2600,2700,2900,3200,3400,3600,3900,4100,4300,4500,4900,5100,5400,5800,6300,6600,6900,7400,8000,8700,9300,10000,11000,12000,13000,14000,14000,15000,16000,17000,18000,19000,21000,22000,24000,25000,27000,28000,30000,31000,33000,34000,37000,37000,40000,41000,44000,45000,48000,48000,49000,50000,53000,53000,56000,56000,59000,62000,66000,70000,76000,80000,84000,88000,88000,92000,96000,100000,100000,100000,100000];
+// 2.0.1 to 2.3 (Dec 26-27), when a win was counted in the table's own minimum bets: carries a level over (fromXp2)
+const LEVEL_COST_2 = [360,380,420,450,480,520,550,590,630,680,730,780,820,890,960,1000,1100,1100,1200,1300,1400,1500,1600,1700,1800,1900,2000,2200,2400,2400,2500,2700,2800,2900,3100,3200,3300,3400,3600,3700,3800,4000,4200,4300,4400,4600,4800,5100,5300,5600,5900,6200,6500,6900,7200,7600,8000,8300,8700,9000,9500,10000,11000,11000,12000,12000,13000,13000,14000,14000,15000,15000,16000,16000,17000,17000,18000,18000,18000,18000,19000,19000,20000,20000,21000,22000,23000,24000,26000,27000,28000,29000,29000,30000,31000,32000,32000,33000,33000];
+// 2.0.0 only (Dec 26, for an evening): carries a level over (fromXp1)
 const LEVEL_COST_1 = [230,250,270,280,300,320,350,370,400,430,450,470,490,510,550,580,620,650,680,720,770,820,870,920,980,1000,1100,1100,1200,1200,1300,1300,1300,1300,1400,1400,1500,1500,1500,1600,1600,1700,1800,1800,1900,2000,2000,2100,2200,2300,2300,2400,2500,2600,2600,2700,2800,2900,3000,3000,3100,3200,3300,3400,3500,3600,3700,3800,3900,4100,4100,4200,4300,4300,4400,4400,4500,4600,4600,4700,4800,4800,5000,5100,5300,5400,5500,5600,5800,5900,6100,6300,6300,6400,6500,6600,6700,6900,6900];
 // Before the ten stages: only used to carry a player's level over (Prog.toStages).
 const OLD_LEVEL_COST = [250,275,303,333,366,403,443,487,536,589,648,713,784,862,948,1043,1147,1261,1387,1526,1678,1846,2030,2232,2455,2700,2970,3266,3592,3951,4345,4779,5256,5781,6358,6992,7690,8457,9300,10228,11248,12370,13604,14962,16454,18094,19898,21882,24064,26463,29097,31992,35176,38677,42526,46758,51411,56528,62154,68339,75141,82621,90845,99887,109830,120762,132783,146000,160533,176512,194074,213383,234612,257955,283619,311837,342863,376975,414481,455719,501050,550890,605688,665937,732179,805010,885085,973126,1069924,1176351,1293676,1422703,1564599,1720646,1892258,2080985,2288536,2516786,2767802];
 const OLD_GAMES = { 'bj:std': 1, 'slot:dragon': 4, 'bj:free': 5, uth: 6, bac: 7, djw: 7, hcf: 11, 'bj:match': 8, craps: 9, 'slot:fire': 10, 'bj:dx': 11, 'bj:ddm': 12, 'slot:blow': 9, 'slot:goal': 13, 'slot:plains': 16, 'slot:oil': 22, pgp: 15, smt: 19, poker: 14, tcp: 17, rou: 18, 'slot:peak': 20 };
 const PROG = {
-  base: 25, perDouble: 25, cap: 100, // XP = (base + perDouble × log2(1 + profit ÷ the stage's smallest bet, at most cap)) × the stage's multiplier
+  base: 25, perDouble: 25, unit: 5, // XP = (base + perDouble × log2(1 + profit ÷ $5)) × the stage's multiplier. The same win pays the multiplier itself at every
+  // stage (Danny, Dec 27: "make it literal"): $250 is 167 at Stage 1 and 334 at Stage 3. Before, a win was counted in the table's own minimums.
   achXp: 0,                          // achievements pay XP and cash when they're claimed: ACH_REWARD
-  slotFactor: 2.7,                   // a slot spin is a tenth of a table bet, so its XP is lifted until a slot hour earns what a table hour does
-  bingoFactor: 6,                    // a bingo comes once or twice a session, so it pays what about six won hands would: a bingo hour earns what a table hour does
+  slotX: 10, slotFactor: 1.6,        // a slot spin is a tenth of a table bet, so its win counts ten times; the factor makes a slot hour earn what a table hour does
+  bingoFactor: 8,                    // a bingo comes once or twice a session, so it pays what about eight won hands would: a bingo hour earns what a table hour does
   // name, min/max bet, the money you need to sit down, what your XP is multiplied by (Danny, Dec 26: "they need to grow", x10 at Stage 10).
   // A stage decides nothing else: every reward goes by your level (rewardUnit), the credit line by your milestones.
   tiers: [
@@ -2478,9 +2482,12 @@ const canSit = (i, money, perks) => (+money || 0) + 1e-6 >= stageNeed(i, perks);
 const stageFor = (money, perks) => { let i = 0; while (i < STAGES - 1 && canSit(i + 1, money, perks)) i++; return i; };
 // XP for one round's profit at a stage (0 for a loss, a push or a tie).
 function xpFor(profit, tier, factor = 1) {
-  if (!(profit > 0.004)) return 0; const t = stageAt(tier);
-  return Math.max(1, Math.round((PROG.base + PROG.perDouble * Math.log2(1 + Math.min(PROG.cap, profit / t.min))) * t.mult * factor));
+  if (!(profit > 0.004)) return 0;
+  return Math.max(1, Math.round((PROG.base + PROG.perDouble * Math.log2(1 + profit / PROG.unit)) * stageAt(tier).mult * factor));
 }
+const slotXp = (profit, band) => xpFor(profit * PROG.slotX, band, PROG.slotFactor); // one spin
+// What the referee pays a game that hasn't updated to 2.4 yet: its levels still cost what they did (the player's game says which rule it knows, `xv`)
+function xpFor2(profit, tier, factor = 1) { if (!(profit > 0.004)) return 0; const t = stageAt(tier); return Math.max(1, Math.round((25 + 25 * Math.log2(1 + Math.min(100, profit / t.min))) * t.mult * factor)); }
 // Where a lifetime XP total puts you: level, XP into it, XP the level costs.
 function levelInfo(xp, cost = LEVEL_COST) {
   let lv = 1, left = Math.max(0, Math.floor(xp || 0));
@@ -2494,7 +2501,8 @@ function fromOldXp(xp) {
   return { level: o.level, xp: xpToReach(o.level) + into, open: Object.keys(OLD_GAMES).filter(id => OLD_GAMES[id] <= o.level && PROG.games[id] > o.level) };
 }
 // A player from 2.0.0 keeps their level, and how far into it they are, under the new level costs.
-function fromXp1(xp) { const o = levelInfo(xp, LEVEL_COST_1); return xpToReach(o.level) + (o.max ? 0 : Math.floor(o.into / o.need * LEVEL_COST[o.level - 1])); }
+const carryXp = (xp, cost) => { const o = levelInfo(xp, cost); return xpToReach(o.level) + (o.max ? 0 : Math.floor(o.into / o.need * LEVEL_COST[o.level - 1])); };
+const fromXp1 = xp => carryXp(xp, LEVEL_COST_1), fromXp2 = xp => carryXp(xp, LEVEL_COST_2); // and one from before 2.4
 // The Altitude Card at a level: its place in the card list, and the credit line
 const cardAt = lv => { let i = 0; PROG.card.cards.forEach((c, k) => { if ((lv || 1) >= c.level) i = k; }); return i; };
 const creditLine = (lv, perks) => { let v = 0; for (const [l, x] of PROG.card.lines) if ((lv || 1) >= l) v = x; return v * (hasPerk(perks, 'B5') ? 4 : hasPerk(perks, 'B2') ? 2 : 1); };
@@ -2884,6 +2892,24 @@ for (const R of PRESTIGE.ranks) { // each rank's set: how { pr, at } = the prest
   const rar = [1, 2, 3, 3, 4][R.fam], add = (k, name) => COS[k].push({ id: 'x' + R.n, name, r: rar, rk: R.n, how: { pr: R.n, at: PRESTIGE.at[k] } });
   add('p', R.name + ' badge'); add('t', R.title); add('n', R.name); add('b', R.name + ' frame'); add('g', R.name); add('w', R.name + ' burst');
 }
+// The cosmic sets (Dec 27): never earned, only given by hand. how: { gift: '<type>:<id>' }; the server signs every gift, so nobody can put
+// one on by editing their save (Lobby.giftOf). Players don't see them listed until they own one. Art: art/cosmos.py.
+const COSMIC = [
+  { id: 'dhole', name: 'Event Horizon', title: 'Singularity', c: '#ff9a3c', l: '#ffe3b8', d: '#2a0a4a', line: 'Light bends round it' },
+  { id: 'dnova', name: 'Hypernova', title: 'Big Bang', c: '#ff4f9a', l: '#aee9ff', d: '#3a0626', line: 'A star at the moment it goes' },
+  { id: 'dwhale', name: 'Star Leviathan', title: 'Star Leviathan', c: '#4fd8ff', l: '#e8c8ff', d: '#06283f', line: 'A whale with the night sky inside it' },
+  { id: 'dtess', name: 'The Fourth Dimension', title: 'Fourth Dimension', c: '#b48cff', l: '#c9fff4', d: '#1a0b3f', line: 'A cube with one direction too many' },
+  { id: 'dufo', name: 'First Contact', title: 'Not From Here', c: '#3ff0a8', l: '#e3d1ff', d: '#04261b', line: 'They came for your chips' },
+  { id: 'darch', name: 'The Architect', title: 'The Architect', c: '#ffc861', l: '#cfe0ff', d: '#0b1440', line: 'A world in the middle of being drawn' },
+];
+const COSMIC_T = ['p', 'b', 't', 'n', 'g', 'w', 'k', 's'], isCosmic = id => COSMIC.some(x => x.id === id);
+for (const R of COSMIC) { const add = (k, name) => COS[k].push({ id: R.id, name, r: 5, dev: 1, how: { gift: k + ':' + R.id } }); add('p', R.name); add('t', R.title); add('n', R.name); add('b', R.name + ' frame'); add('g', R.name); add('w', R.name); }
+COS.t.push({ id: 'dtx', name: 'A title of your own', r: 5, dev: 1, how: { gift: 't:dtx' } }); // its words travel in the gift itself ('tx:<words>')
+COS.k.push({ id: 'dstar', name: 'Starlight ink', r: 5, dev: 1, how: { gift: 'k:dstar' } }); COS.s.push({ id: 'dufo', name: 'Saucer stamp', r: 5, dev: 1, how: { gift: 's:dufo' } }, { id: 'dplanet', name: 'Ringed planet stamp', r: 5, dev: 1, how: { gift: 's:dplanet' } });
+const cosmicSet = id => ['dufo', 'dwhale', 'dhole'].includes(id) ? ownSet(id).concat('e:' + id) : ownSet(id); // everything in one set
+const ownSet = id => Object.keys(COS).filter(k => COS[k].some(x => x.id === id && x.dev)).map(k => k + ':' + id).concat(id === 'dtess' ? ['k:dstar'] : id === 'darch' ? ['s:dplanet'] : []);
+const GIFT_ALL = Object.keys(COS).flatMap(k => COS[k].filter(x => x.dev && x.id !== 'dtx').map(x => k + ':' + x.id));
+const giftKnown = g => GIFT_ALL.includes(g) || g === 't:dtx' || /^tx:.{1,24}$/.test(g), giftTx = list => { const x = (list || []).find(g => g.startsWith('tx:')); return x ? x.slice(3) : ''; };
 const COS_DEFAULT = { p: 'none', b: 'none', t: 'new', n: 'classic', g: 'summit', w: 'none', k: 'blue', s: 'round' };
 const cosItem = (type, id) => (COS[type] || []).find(x => x.id === id) || null;
 // own = { level, got (achievement id -> step reached), pts }
@@ -2892,9 +2918,10 @@ function cosOwned(it, own) {
 }
 // What a seat may show: known ids only, and nothing above the level the player reports (achievement items are trusted
 // like the level itself until accounts exist). Bots and anyone without a choice get the defaults.
-function cleanCos(c, lvl, pr) {
-  const out = {}, own = { level: lvl || 1, pr: prCount(pr) }; c = c && typeof c === 'object' ? c : {};
-  for (const k of Object.keys(COS)) { const it = cosItem(k, String(c[k] || '')); out[k] = it && !(it.how && (it.how.lvl || it.how.pr) && !howOK(it.how, own)) ? it.id : COS_DEFAULT[k]; }
+function cleanCos(c, lvl, pr, gift) {
+  const out = {}, own = { level: lvl || 1, pr: prCount(pr), gift: gift || [] }; c = c && typeof c === 'object' ? c : {};
+  for (const k of Object.keys(COS)) { const it = cosItem(k, String(c[k] || '')); out[k] = it && !(it.how && (it.how.lvl || it.how.pr || it.how.gift) && !howOK(it.how, own)) ? it.id : COS_DEFAULT[k]; }
+  if (out.t === 'dtx') { out.tx = giftTx(own.gift); if (!out.tx) out.t = COS_DEFAULT.t; }
   return out;
 }
 // The best level rewards for a level (bots dress by their level)
@@ -2913,12 +2940,12 @@ const allowance = (lvl, perks) => tidy(rewardUnit(lvl) * 3 * (hasPerk(perks, 'A2
 const comeback = lvl => tidy(rewardUnit(lvl));
 
 // ---- Rewards 2.0 (Dec 5): rarities, more ways to earn, pictures, win effects, emotes, trophies, challenges, streaks, milestones ----
-// Rarity: 0 Common, 1 Rare, 2 Epic, 3 Legendary (animated), 4 Mythic (animated, the rarest things in the casino).
-const RARITY = [{ k: 'common', name: 'Common' }, { k: 'rare', name: 'Rare' }, { k: 'epic', name: 'Epic' }, { k: 'legendary', name: 'Legendary' }, { k: 'mythic', name: 'Mythic' }];
+// Rarity: 0 Common, 1 Rare, 2 Epic, 3 Legendary (animated), 4 Mythic (animated, the rarest things you can earn), 5 Cosmic (only ever given).
+const RARITY = [{ k: 'common', name: 'Common' }, { k: 'rare', name: 'Rare' }, { k: 'epic', name: 'Epic' }, { k: 'legendary', name: 'Legendary' }, { k: 'mythic', name: 'Mythic' }, { k: 'cosmic', name: 'Cosmic' }];
 // More ways to earn things: { streak } best login streak in days, { dch } / { wch } daily / weekly challenges completed,
 // { big } biggest profit in one round, { wins } winning rounds, { games } different games played.
 function howOK(h, own) {
-  if (!h) return true; own = own || {};
+  if (!h) return true; own = own || {}; if (h.gift) return !!own.gift && own.gift.includes(h.gift);
   if (h.pr) return (own.pr || 0) > h.pr || ((own.pr || 0) === h.pr && (own.level || 1) >= h.at);
   if (h.lvl) return (own.pr || 0) > 0 || (own.level || 1) >= h.lvl; // a prestige keeps everything the first climb opened
   if (h.pts) return (own.pts || 0) >= h.pts;
@@ -2933,7 +2960,9 @@ const EMOTES = [
   { id: 'crown', name: 'Bow down', r: 2, how: { lvl: 25 } }, { id: 'rocket', name: 'Liftoff', r: 2, how: { wch: 3 } }, { id: 'dragon', name: 'Dragon roar', r: 2, how: { lvl: 40 } },
   { id: 'whale', name: 'Whale alert', r: 3, how: { big: 1e6 } }, { id: 'shock', name: 'Shocker', r: 3, how: { wins: 2500 } }, { id: 'jackpot', name: 'Jackpot', r: 3, how: { wch: 20 } }, { id: 'ice', name: 'Ice cold', r: 3, how: { lvl: 75 } },
   { id: 'champ', name: 'Champion', r: 4, how: { wch: 52 } }, { id: 'ggm', name: 'Mythic GG', r: 4, how: { lvl: 100 } },
+  { id: 'dufo', name: 'Beam me up', r: 5, dev: 1, art: 'cz-ufo', how: { gift: 'e:dufo' } }, { id: 'dwhale', name: 'Star whale', r: 5, dev: 1, art: 'cz-whale', how: { gift: 'e:dwhale' } }, { id: 'dhole', name: 'Swallowed whole', r: 5, dev: 1, art: 'cz-hole', how: { gift: 'e:dhole' } },
 ];
+GIFT_ALL.push(...EMOTES.filter(x => x.dev).map(x => 'e:' + x.id));
 const TROPHIES = [
   { id: 'bg56', name: 'The Golden Dauber', r: 3, how: { ach: 'bingo-c56', step: 0 } }, { id: 'bgpots', name: 'Both Pots', r: 4, how: { ach: 'bingo-pots', step: 0 } },
   { id: 's7', name: 'Week Warrior', r: 1, how: { streak: 7 } }, { id: 's30', name: 'Monthly Regular', r: 2, how: { streak: 30 } }, { id: 's100', name: 'Centurion', r: 3, how: { streak: 100 } }, { id: 's365', name: 'A Year at the Summit', r: 4, how: { streak: 365 } },
@@ -2983,7 +3012,7 @@ function chOpen(t, lvl, stage) {
 function chMake(t, slot, kind, lvl, stage) {
   const [tx, rx] = CH_DIFF[kind][slot], k = chLevelK(lvl), st = Math.max(1, (stage | 0) - 1); // a stage below the one you can afford, so a bad night doesn't put it out of reach
   const rare = t.n <= 2; // rare events (a blackjack, Hold & Spin, a natural) grow more slowly than everyday ones
-  let n = t.n * (rare ? Math.pow(tx, .75) : tx) * (t.set ? 1 : rare ? Math.sqrt(k) : k) * (t.xp ? 1 + (Math.max(1, lvl) - 1) / 26 : 1); // XP comes in faster at bigger stages
+  let n = t.n * (rare ? Math.pow(tx, .75) : tx) * (t.set ? 1 : rare ? Math.sqrt(k) : k) * (t.xp ? (1 + (Math.max(1, lvl) - 1) / 26) * (1 + (Math.max(1, lvl) - 1) / 17.5) : 1); // XP comes in faster at bigger stages
   if (t.set) n = Math.min(8, Math.max(2, Math.round(t.n + slot + (kind === 'w' ? 2 : 0))));
   else n = n >= 100 ? Math.round(n / 25) * 25 : Math.max(1, Math.round(n));
   const txt = t.txt.replace(/\{s\}/g, n === 1 ? '' : 's').replace('{n}', n.toLocaleString('en-US')).replace('{st}', st + 1);
@@ -3011,8 +3040,8 @@ const Engine = {
   achFacts, ACH, ACH_CATS, ACH_PTS, achProgress, achPts, ACH_REWARD, achReward,
   allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
   PRESTIGE, PR_MAX, prRank, PERKS, PERK_IDS, BINGO_ALL, hasPerk, cleanPerks, perkOpen, coinsLeft, perkInfo, startCash, needOff, maxMul, xpMul, startLevel, warmWins, sharePay, shareAway, tokenCount, keyList, cleanKeys, keysLeft, levelCash, limR, cardFee,
-  COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, cosForLevel, cosAt,
-  NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, levelInfo, xpToReach, fromOldXp, fromXp1, cardAt, creditLine, rewardUnit, gameId, gameLevel, cleanOpen, lockOf, unlocksAt, STAGES, stageAt, stageNeed, canSit, stageFor, comeback, chCash,
+  COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, COSMIC, COSMIC_T, isCosmic, cosmicSet, GIFT_ALL, giftKnown, giftTx, cosForLevel, cosAt,
+  NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, xpFor2, slotXp, levelInfo, xpToReach, fromOldXp, fromXp1, fromXp2, LEVEL_COST_2, cardAt, creditLine, rewardUnit, gameId, gameLevel, cleanOpen, lockOf, unlocksAt, STAGES, stageAt, stageNeed, canSit, stageFor, comeback, chCash,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, strikersMatch, blowFeature, PEAK_B, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,

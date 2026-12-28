@@ -57,6 +57,7 @@ function cleanRules(game, r) {
   else if (r.trips === 'A' || r.trips === 'B') out.trips = r.trips;
   return out;
 }
+const xpRule = p => p && p.xv >= 2 ? E.xpFor : E.xpFor2; // a game that hasn't updated yet gets the XP its own level costs were made for
 const money = n => Math.round(n * 100) / 100;
 // Chip colors are cosmetic: {denomination: count}. Kept small and sane, never trusted for amounts.
 function cleanChips(c) {
@@ -193,7 +194,7 @@ class Table {
     buyIn = money(+buyIn || 0);
     if (!(buyIn >= 0) || buyIn > MAX_MONEY) return { err: 'Bad buy-in amount.' }; // you may sit with no chips and buy in at the table
     const free = this.freeSeat(); if (free < 0) return { err: 'That table is full.' };
-    const p = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), pr: cleanPr(info.pr), cos: E.cleanCos(info.cos, cleanLvl(info.lvl), cleanPr(info.pr)), chips: buyIn, connected: true, leaving: false, discoAt: 0 };
+    const p = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), pr: cleanPr(info.pr), cos: E.cleanCos(info.cos, cleanLvl(info.lvl), cleanPr(info.pr), info.gift), xv: info.xv | 0, chips: buyIn, connected: true, leaving: false, discoAt: 0 };
     if (E.maxMul(info.perks) > 1) (this.g.hl || (this.g.hl = {}))[pid] = E.maxMul(info.perks); // the perk High Limit: this player's own table limits are doubled
     p.gr = giftRoom(info.gr);
     this.players.set(pid, p); this.seats[free] = pid; this.emptySince = 0;
@@ -558,6 +559,7 @@ class Table {
   worth(g, pid) { let w = (g.banks && g.banks[pid]) || 0; if (this.game === 'craps' && g.layOf) { const L = g.layOf(pid); for (const k in L) w += L[k]; } return w; }
   // Deal a round, maybe after trying it out in private (see the note at the top).
   deal(fn) {
+    if (this.stack) return this.dealStacked(fn);
     const f = this.force, lucky = this.luck || Object.values(this.luckP).some(Boolean);
     if (!f && !lucky) return fn(this.g);
     const real = this.g, keep = E.getRng(), pids = Object.keys(real.banks || {}), tries = f ? 400 : 12;
@@ -575,6 +577,27 @@ class Table {
     if (f && --f.left <= 0) this.force = null; // gave up this round; a forced result is tried for a few rounds
     return fn(real);
   }
+  // The dev panel can lay out the next round card by card: { pid, mine, dealer, board, next } (null = any card). The round is played out on a
+  // copy first, only to learn which card of the deck goes where; then the wanted cards are swapped into those places before the real deal.
+  dealStacked(fn) {
+    const S = this.stack, real = this.g, keep = E.getRng(), seed = keep(2147483647), src = g => g.shoe && Array.isArray(g.shoe.cards) ? g.shoe : g, drawn = [], want = []; this.stack = null;
+    try {
+      const sim = deepClone(real), D = src(sim), draw = D.draw; if (typeof draw !== 'function') return fn(real); D.draw = function () { const c = draw.call(this); drawn.push(c); return c; };
+      E.setRng(seeded(seed)); const evs = fn(sim), first = drawn.length, n0 = evs.length; this.playOut(sim, evs); const seat = this.seats.indexOf(S.pid), at = { mine: [], dealer: [], board: [] }; let k = 0;
+      evs.forEach((e, i) => { if (e.t === 'burn') { k += 1 + (e.n | 0); return; } if (e.card == null || !['card', 'mtn'].includes(e.t)) return; while (k < drawn.length && drawn[k] !== e.card) k++; if (k >= drawn.length) return;
+        const to = e.t === 'mtn' || e.to === 'board' ? 'board' : e.to === 'dealer' || e.spot === -1 || e.to === 'banker' ? 'dealer' : e.to === 'player' || (e.to === 'seat' && e.seat === seat) || (e.to == null && e.spot === seat) ? 'mine' : null; if (to && (i < n0 || to === 'board')) at[to].push(k); k++; });
+      for (const w of ['mine', 'dealer', 'board']) (S[w] || []).forEach((c, i) => { if (c != null && at[w][i] != null) want.push([at[w][i], c]); }); (S.next || []).forEach((c, i) => { if (c != null) want.push([first + i, c]); });
+    } catch (e) { want.length = 0; } finally { E.setRng(keep); }
+    const D = src(real), own = Object.prototype.hasOwnProperty.call(D, 'draw'), draw = D.draw; D.draw = function () { // the first card is about to come: put the wanted ones in place
+      if (own) D.draw = draw; else delete D.draw; const a = Array.isArray(this.cards) ? this.cards : this.deck, b = this.pos, fixed = new Set(); for (const [k, c] of want) { const to = b + k; if (to >= a.length) continue; let j = a[to] === c ? to : -1; for (let i = a.length - 1; i >= b && j < 0; i--) if (a[i] === c && !fixed.has(i)) j = i; if (j < 0) continue; [a[to], a[j]] = [a[j], a[to]]; fixed.add(to); }
+      return this.draw(); };
+    this.rigged = true; E.setRng(seeded(seed)); try { return fn(real); } finally { E.setRng(keep); if (!own) delete D.draw; else D.draw = draw; }
+  }
+  // What is still hidden at this table: the dealer's cards, the next cards, and the board to come (house-banked games only).
+  peek() {
+    const g = this.g, D = g.shoe && Array.isArray(g.shoe.cards) ? g.shoe : g, a = D.cards || D.deck || [], out = { game: this.game, live: this.inRound(), dealer: this.inRound() ? (g.dealer || []).slice() : [], next: this.inRound() || D.cards ? a.slice(D.pos || 0, (D.pos || 0) + 12) : [], board: [] };
+    if (this.inRound() && g.board) try { const sim = deepClone(g); this.playOut(sim, []); out.board = (sim.board || []).slice(); } catch (e) { out.board = g.board.slice(); } return out;
+  }
   forceMet(f, g, net) {
     if (f.kind === 'pocket') return !!g.history && g.history[g.history.length - 1] === f.value;
     if (f.kind === 'total') { const h = g.history && g.history[g.history.length - 1]; return !!h && h.t === f.value; }
@@ -584,8 +607,8 @@ class Table {
   // Finish a round on a private copy, with the coach playing for everyone.
   playOut(g, evs) {
     for (let i = 0; i < 300 && g.state !== 'betting'; i++) {
-      if (this.game === 'bj') { if (g.state === 'insurance') g.insurance({}); else { const L = g.actions(); let a = g.advice(); if (!L[a]) a = L.stand ? 'stand' : 'hit'; g.act(a); } continue; }
-      const acts = g.actions(), adv = g.advice ? g.advice(g.cur) : null; let a = adv && adv.act; if (!a || !acts[a]) a = Object.keys(acts).find(k => acts[k]); if (!a) break; g.act(a);
+      if (this.game === 'bj') { if (g.state === 'insurance') evs.push(...g.insurance({})); else { const L = g.actions(); let a = g.advice(); if (!L[a]) a = L.stand ? 'stand' : 'hit'; evs.push(...g.act(a)); } continue; }
+      const acts = g.actions(), adv = g.advice ? g.advice(g.cur) : null; let a = adv && adv.act; if (!a || !acts[a]) a = Object.keys(acts).find(k => acts[k]); if (!a) break; evs.push(...g.act(a));
     }
   }
   // ---------- XP (1.18): a round counts when a player ends it with more money than they started it with ----------
@@ -598,7 +621,7 @@ class Table {
     for (const pid in nets) {
       if (!this.players.has(pid)) continue;
       let profit = +nets[pid] || 0; if (layNow) profit += (layNow[pid] || 0) - ((this.layBefore || {})[pid] || 0);
-      profit = money(profit); const xp = E.xpFor(profit, tier); if (xp) awards[pid] = { xp, profit };
+      profit = money(profit); const xp = xpRule(this.players.get(pid))(profit, tier); if (xp) awards[pid] = { xp, profit };
     }
     return Object.keys(awards).length ? { t: 'xp', id: `${this.id}:${this.rounds}`, game: this.game, tier, awards } : null;
   }
@@ -629,12 +652,12 @@ class Table {
       for (const e of evs) if (e.t === 'showdown') parts.push(`${nm((g.seats[e.seat] || {}).pid)}: ${(e.hole || []).map(cardTxt).join(' ')}${e.folded ? ' folded' : ''}`);
     }
     const nets = Object.entries(end.nets || {}).map(([p, n]) => `${nm(p)} ${signed$(n)}`).join(', ');
-    this.log.push({ at: this.clock.now(), n: this.rounds, text: parts.join(' · '), nets, rigged: !!(this.luck || Object.values(this.luckP).some(Boolean)) });
+    this.log.push({ at: this.clock.now(), n: this.rounds, text: parts.join(' · '), nets, rigged: !!(this.rigged || this.luck || Object.values(this.luckP).some(Boolean)) }); this.rigged = false;
     if (this.log.length > 60) this.log.shift();
   }
   adminView(n = 40) {
     return { id: this.id, code: this.code, game: this.game, name: this.name, variant: this.rules.variant || '', min: this.rules.min, max: this.rules.max, solo: this.solo, isPublic: this.isPublic,
-      phase: this.phase, rounds: this.rounds, luck: this.luck, luckP: Object.assign({}, this.luckP), force: this.force,
+      phase: this.phase, hold: !!this.hold, stack: !!this.stack, rounds: this.rounds, luck: this.luck, luckP: Object.assign({}, this.luckP), force: this.force,
       players: [...this.players.values()].map(p => ({ pid: p.pid, name: p.name, chips: money(p.chips), connected: p.connected, seats: this.seats.map((s, i) => s === p.pid ? i : -1).filter(i => i >= 0) })),
       log: this.log.slice(-n) };
   }
@@ -656,6 +679,16 @@ class Table {
         p.chips = money(p.chips + d); if (live) { g.banks[pid] = money(g.banks[pid] + d); if (g.bankStart && pid in g.bankStart) g.bankStart[pid] = money(g.bankStart[pid] + d); }
         this.broadcast([{ t: 'player', p: this.playerView(p) }]); return null;
       }
+      case 'stack': { // the next round, card by card
+        if (['rou', 'craps'].includes(this.game)) return 'No cards at this game.'; const cl = a => Array.isArray(a) ? a.slice(0, 12).map(c => Number.isInteger(c) && c >= 0 && c <= 52 ? c : null) : [];
+        const S = { pid: pid || this.seats.find(Boolean), mine: cl(c.mine), dealer: cl(c.dealer), board: cl(c.board), next: cl(c.next) }; this.stack = c.off || ![S.mine, S.dealer, S.board, S.next].some(a => a.some(x => x != null)) ? null : S; return null; }
+      case 'hold': { // stop the clock: nobody is timed until it's let go
+        if (!this.tm0) this.tm0 = Object.assign({}, this.tm); this.hold = !!c.on; Object.assign(this.tm, this.hold ? { betting: 0, insurance: 0, turn: 0 } : this.tm0); if (this.hold && this.timer) { this.clearTimer(); this.broadcast([this.phaseEv(this.phase === 'turn' ? { turn: this.turnInfo() } : undefined)]); } return null; }
+      case 'now': { // deal at once for everyone who has a bet down
+        if (this.inRound()) return 'A hand is under way.'; if (!this.anyPending()) return 'Nobody has a bet down.'; if (this.phase === 'idle') this.phase = 'betting'; this.seats.forEach((q, i) => { if (q && (this.bets[i] || this.sides[i])) this.ready.add(q); }); this.startRound(true); return null; }
+      case 'skip': if (this.phase === 'insurance') this.resolveIns(); else if (this.phase === 'turn') this.timeoutTurn(); else return 'It’s nobody’s turn.'; return null;
+      case 'name': { const nm = cleanText(c.value).slice(0, 32); if (!nm) return 'Type a name.'; this.name = nm; return null; }
+      case 'public': this.isPublic = !!c.on; return null;
       case 'kick': if (!p) return 'No such player at this table.'; this.leave(pid); return null;
       case 'close': for (const q of [...this.players.keys()]) this.leave(q); return null;
       default: return 'Unknown command.';
@@ -751,7 +784,7 @@ class PokerTable {
     if (!(buyIn === 0 || (buyIn >= T.min - 1e-9 && buyIn <= T.max + 1e-9))) return { err: `The buy-in at this table is $${T.min.toLocaleString('en-US')} to $${T.max.toLocaleString('en-US')}.` }; // 0: sit first, buy in at the table
     const free = this.freeSeats(); if (!free.length) return { err: 'That table is full.' };
     const want = info.seat != null && free.includes(info.seat) ? info.seat : free[this.rnd(free.length)];
-    const s = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), pr: cleanPr(info.pr), cos: E.cleanCos(info.cos, cleanLvl(info.lvl), cleanPr(info.pr)), bot: null, stack: ct(buyIn), seat: want, connected: true, sitout: !buyIn, mustPost: this.handN > 0, timeouts: 0, sitHands: 0, pendingRebuy: 0, discoAt: 0 };
+    const s = { pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl: cleanLvl(info.lvl), pr: cleanPr(info.pr), cos: E.cleanCos(info.cos, cleanLvl(info.lvl), cleanPr(info.pr), info.gift), xv: info.xv | 0, bot: null, stack: ct(buyIn), seat: want, connected: true, sitout: !buyIn, mustPost: this.handN > 0, timeouts: 0, sitHands: 0, pendingRebuy: 0, discoAt: 0 };
     this.seats[want] = s; this.players.set(pid, s); this.emptySince = 0;
     this.broadcast([{ t: 'seat', seat: want, p: this.seatView(want) }]);
     if (!this.started) { this.started = true; this.fill(true); } else this.fill(false);
@@ -879,7 +912,7 @@ class PokerTable {
     this.broadcast([{ t: 'hist', rec }]);
     // XP: a hand counts when a player takes more from the pot than they put in. A walk (everyone folds to the big blind) doesn't.
     const potC = H.p.reduce((a, p) => a + (p ? p.total : 0), 0), walk = !H.board.length && potC <= Math.round(H.bb * 1.5) + 1, awards = {}, xtier = this.tierIdx;
-    if (!walk) for (const i of H.order) { const s = this.seats[i]; if (!s || s.bot || s.pid !== H.p[i].id) continue; const profit = dl(H.p[i].stack - H.p[i].start), xp = E.xpFor(profit, xtier); if (xp) awards[s.pid] = { xp, profit }; }
+    if (!walk) for (const i of H.order) { const s = this.seats[i]; if (!s || s.bot || s.pid !== H.p[i].id) continue; const profit = dl(H.p[i].stack - H.p[i].start), xp = xpRule(s)(profit, xtier); if (xp) awards[s.pid] = { xp, profit }; }
     if (Object.keys(awards).length) this.broadcast([{ t: 'xp', id: `${this.id}:h${H.n}`, game: 'poker', tier: xtier, awards }]);
     const wait = PK_T.between + (shows.length ? PK_T.showdown : 0) + (evs.some(e => e.t === 'runout') ? 2500 : 0);
     this.after = this.clock.set(() => { this.after = null; this.tidy(); }, Math.min(wait, PK_T.between + 400));
@@ -952,6 +985,9 @@ class PokerTable {
     const pid = c.pid ? String(c.pid) : null, s = pid ? this.seats.find(x => x && x.pid === pid) : null;
     switch (c.op) {
       case 'chips': { if (!s) return 'No such player at this table.'; const v = ct(+c.value || 0); const to = Math.max(0, c.set ? v : s.stack + v); s.stack = to; if (this.inRound() && this.hand.p[s.seat] && this.hand.p[s.seat].id === s.pid) this.hand.p[s.seat].stack = to; this.broadcast([{ t: 'seat', seat: s.seat, p: this.seatView(s.seat) }]); return null; }
+      case 'bots': { this.botTarget = this.rules.bots = Math.max(0, Math.min(PK.PK_MAX_BOTS, c.value | 0)); if (this.botsSeated() > this.botTarget) { const b = this.seats.filter(x => x && x.bot); for (const x of b.slice(this.botTarget)) this.botLeave(x.seat, 'leave'); } else this.fill(true); return null; }
+      case 'name': { const nm = cleanText(c.value).slice(0, 32); if (!nm) return 'Type a name.'; this.name = nm; return null; }
+      case 'public': this.isPublic = !!c.on; return null;
       case 'kick': if (!s) return 'No such player at this table.'; if (s.bot) this.botLeave(s.seat, 'leave'); else this.leave(s.pid); return null;
       case 'close': for (const q of [...this.players.keys()]) this.leave(q); return null;
       default: return 'Not at poker tables.';
@@ -986,7 +1022,7 @@ class BingoHall {
   join(info) {
     const ex = this.players.get(info.pid); if (ex) { ex.connected = true; return { ok: true, snap: this.snapshot(info.pid) }; }
     if (this.players.size >= 8) return { err: 'That hall is full.' }; const lvl = cleanLvl(info.lvl), pr = cleanPr(info.pr);
-    this.players.set(info.pid, { pid: info.pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl, pr, keys: info.keys || [], cos: E.cleanCos(info.cos, lvl, pr), connected: true, packs: {}, x: {} }); this.emptySince = 0; return { ok: true, snap: this.snapshot(info.pid) };
+    this.players.set(info.pid, { pid: info.pid, name: cleanName(info.name), avatar: cleanAvatar(info.avatar), lvl, pr, keys: info.keys || [], cos: E.cleanCos(info.cos, lvl, pr, info.gift), xv: info.xv | 0, connected: true, packs: {}, x: {} }); this.emptySince = 0; return { ok: true, snap: this.snapshot(info.pid) };
   }
   // Leaving: the page you're on is played out at once and still pays; pages that haven't had a ball yet are refunded.
   leave(pid) {
@@ -1011,7 +1047,7 @@ class BingoHall {
       else if (e.t === 'bingo') {
         const pay = {}, awards = {}, who = id => { const p = this.players.get(id), b = !p && this.hall.find(h => h.id === id); return p ? { name: p.name, avatar: p.avatar, lvl: p.lvl, ink: `${p.cos.k}:${p.cos.s}` } : b ? { name: b.bot.name, avatar: b.bot.avatar, bot: true, ink: botInk(b.id) } : { name: 'A player' }; };
         for (const w of e.wins) if (this.players.has(w.id)) pay[w.id] = money((pay[w.id] || 0) + w.pay + (w.pot || 0)); const luck = {}; if (e.lucky) for (const q of this.humans()) if (q.x && q.x.lb) { luck[q.pid] = e.lucky; pay[q.pid] = money((pay[q.pid] || 0) + e.lucky); }
-        for (const id in pay) { const p = this.players.get(id), profit = money(pay[id] - (this.free ? 0 : e.strip ? (p.x[e.strip] || 0) * BG.SPECIAL[e.strip].p * this.T.min : BG.shareOf(this.sess, p.packs, e.i, this.T.min))), xp = E.xpFor(profit, this.tierIdx, E.PROG.bingoFactor); if (xp) awards[id] = { xp, profit }; }
+        for (const id in pay) { const p = this.players.get(id), profit = money(pay[id] - (this.free ? 0 : e.strip ? (p.x[e.strip] || 0) * BG.SPECIAL[e.strip].p * this.T.min : BG.shareOf(this.sess, p.packs, e.i, this.T.min))), xp = xpRule(p)(profit, this.tierIdx, E.PROG.bingoFactor); if (xp) awards[id] = { xp, profit }; }
         out.push(Object.assign({}, e, { n: e.wins.length, pay, luck, pots: e.strip ? Object.assign({}, this.pots) : undefined, wins: e.wins.slice().sort((a, b) => this.players.has(b.id) - this.players.has(a.id)).slice(0, 30).map(w => Object.assign({}, w, who(w.id))) }));
         this.log.push({ n: this.log.length + 1, at: this.clock.now(), text: `${e.g} ${e.strip ? BG.SPECIAL[e.strip].name : BG.PATTERNS[e.pat].name}, ${e.balls} balls${e.pot ? ', the pot' : ''}`, winners: e.wins.slice(0, 5).map(w => who(w.id).name) }); if (this.log.length > 60) this.log.shift();
         if (Object.keys(awards).length && !this.free) out.push({ t: 'xp', id: `${this.id}:${this.n}:${e.i}`, game: 'bingo', tier: this.tierIdx, awards });
@@ -1070,29 +1106,33 @@ const cleanCode = c => String(c || '').toUpperCase().replace(/[^0-9A-Z]/g, '').s
 const FR_DOING = ['slots', 'solo', 'poker-lobby'];
 const okPid = x => typeof x === 'string' && /^[a-zA-Z0-9_-]{8,64}$/.test(x);
 
+const giftMsg = (pid, l) => pid + '\n' + l.join('\n');
 class Lobby {
   constructor(clock, opts) {
     this.clock = clock; this.opts = opts || {}; this.tables = new Map(); this.byCode = new Map();
     this.conns = new Map(); this.secrets = new Map(); this.refunds = new Map(); this.where = new Map(); this.n = 0;
     this.sl = {}; for (const k of Object.keys(E.SLOT_MACHINES)) this.sl[k] = { major: E.SLOT_SEED.major, grand: E.SLOT_SEED.grand, n: 0 }; this.slWins = []; this.slAt = 0; this.slT = null; // slot machine meters and recent big wins
     this.bp = {}; for (const k of BG.POTS) this.bp[k] = { v: BG.SPECIAL[k].seed, n: 0 }; this.bpWins = []; this.bpAt = 0; this.bpT = null; // the bingo hall's two pots, in minimums, and who won them last
-    this.reps = new Map(); this.adminFails = 0; this.hot = null; this.frReq = new Map(); /* friend requests waiting, per player (kept in memory only) */ // players' reports to the developer console; today's hot number override
+    this.reps = new Map(); this.adminFails = 0; this.hot = null; this.boost = null; this.shut = []; this.banned = new Set(); this.muted = new Set(); this.oops = []; /* what the dev panel can set: extra XP, closed games, who's out, who's quiet; and errors players' games ran into */ this.frReq = new Map(); /* friend requests waiting, per player (kept in memory only) */ // players' reports to the developer console; today's hot number override
   }
   code() { let c; do { c = ''; for (let i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]; } while (this.byCode.has(c)); return c; }
   hello(m, send) {
     const pid = String(m.pid || '').slice(0, 64), secret = String(m.secret || '').slice(0, 128);
     if (!/^[a-zA-Z0-9_-]{8,64}$/.test(pid) || secret.length < 16) return { err: 'Bad identity.' };
     const known = this.secrets.get(pid);
-    if (known && known !== secret) return { err: 'That player id belongs to someone else.' };
+    if (known && known !== secret) return { err: 'That player id belongs to someone else.' }; if (this.banned.has(pid)) return { err: 'The casino isn’t open to you right now.' };
     this.secrets.set(pid, secret);
     const prev = this.conns.get(pid); if (prev && prev.send !== send) prev.send({ t: 'kicked', msg: 'You connected from another window.' });
-    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl), pr: cleanPr(m.pr), perks: E.cleanPerks(m.perks, cleanPr(m.pr)), gr: giftRoom(m.gr), keys: E.cleanKeys(m.keys, cleanPr(m.pr), E.cleanPerks(m.perks, cleanPr(m.pr))).concat(E.cleanOpen(m.open)), cos: E.cleanCos(m.cos, cleanLvl(m.lvl), cleanPr(m.pr)), card: cleanCard(m.card), friends: prev ? prev.friends : null, doing: null });
+    this.conns.set(pid, { send, name: cleanName(m.name), avatar: cleanAvatar(m.avatar), lvl: cleanLvl(m.lvl), pr: cleanPr(m.pr), perks: E.cleanPerks(m.perks, cleanPr(m.pr)), gr: giftRoom(m.gr), keys: E.cleanKeys(m.keys, cleanPr(m.pr), E.cleanPerks(m.perks, cleanPr(m.pr))).concat(E.cleanOpen(m.open)), gift: this.giftOf(pid, m.gift), cos: E.cleanCos(m.cos, cleanLvl(m.lvl), cleanPr(m.pr), this.giftOf(pid, m.gift)), card: cleanCard(m.card), xv: m.xv | 0, friends: prev ? prev.friends : null, doing: null });
     const refund = this.refunds.get(pid) || 0; this.refunds.delete(pid);
     const tid = this.where.get(pid); const t = tid && this.tables.get(tid);
-    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, hot: this.hot }); send(this.slView()); send(this.bpView());
-    if (t) { const r = t.join({ pid }, 0); if (r.ok) send({ t: 'joined', snap: r.snap }); }
+    send({ t: 'welcome', pid, now: this.clock.now(), refund: money(refund), at: t ? t.id : null, hot: this.hot, boost: this.boostNow(), shut: this.shut }); send(this.slView()); send(this.bpView());
+    if (t) { const q = t.players.get(pid); if (q) q.xv = m.xv | 0; const r = t.join({ pid }, 0); if (r.ok) send({ t: 'joined', snap: r.snap }); }
     return { ok: true, pid };
   }
+  // Cosmic cosmetics are only ever given, and every gift is signed by the server for one player ({ l: what, s: signature }); a list that
+  // doesn't match its signature counts for nothing. Tables inside the page (solo, the test build) have nobody to fool and take it as it is.
+  giftOf(pid, g) { const l = g && Array.isArray(g.l) ? g.l.filter(x => typeof x === 'string' && x.length <= 40).slice(0, 90) : []; if (!l.length || (this.opts.checkGift && !this.opts.checkGift(giftMsg(pid, l), String(g.s || '')))) return []; return l.filter(E.giftKnown); }
   send(pid, msg) { const c = this.conns.get(pid); if (c) try { c.send(msg); } catch (e) { /* closed */ } }
   disconnect(pid, send) {
     const c = this.conns.get(pid); if (!c || (send && c.send !== send)) return;
@@ -1128,19 +1168,21 @@ class Lobby {
         return;
       }
       case 'adminAuth': {
-        if (!this.opts.checkAdmin || this.adminFails > 20) return reply({ t: 'adminAuth', ok: false });
-        const ok = !!this.opts.checkAdmin(String(m.key || '')); if (!ok) this.adminFails++; else c.admin = true;
-        return reply({ t: 'adminAuth', ok });
+        if (!this.opts.checkAdmin || c.badKey > 4 || this.adminFails > 500) return reply({ t: 'adminAuth', ok: false });
+        const key = String(m.key || ''), ok = !!this.opts.checkAdmin(key); if (!ok) { this.adminFails++; c.badKey = (c.badKey || 0) + 1; } else { c.admin = true; c.sign = this.opts.signGift ? this.opts.signGift(key) : () => ''; }
+        return reply({ t: 'adminAuth', ok, gifts: ok && !!c.sign });
       }
       case 'adm': if (!c.admin) return err('Not allowed.'); return reply(Object.assign({ t: 'adm', re: m.op }, this.adminCmd(pid, m)));
-      case 'profile': { c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); if (m.lvl != null) c.lvl = cleanLvl(m.lvl); if (m.pr != null) { c.pr = cleanPr(m.pr); c.perks = E.cleanPerks(m.perks, c.pr); c.gr = giftRoom(m.gr); c.keys = E.cleanKeys(m.keys, c.pr, c.perks).concat(E.cleanOpen(m.open)); } if (m.cos) c.cos = E.cleanCos(m.cos, c.lvl, c.pr); if (m.card) c.card = cleanCard(m.card);
+      case 'oops': { // a player's game ran into an error: keep the last ones for Danny (what and where, nothing about the player)
+        if ((c.oopsN = (c.oopsN || 0) + 1) > 20) return; return this.addOops(m.msg, m.at, m.v); }
+      case 'profile': { c.name = cleanName(m.name); c.avatar = cleanAvatar(m.avatar); if (m.lvl != null) c.lvl = cleanLvl(m.lvl); if (m.pr != null) { c.pr = cleanPr(m.pr); c.perks = E.cleanPerks(m.perks, c.pr); c.gr = giftRoom(m.gr); c.keys = E.cleanKeys(m.keys, c.pr, c.perks).concat(E.cleanOpen(m.open)); } if (m.gift) c.gift = this.giftOf(pid, m.gift); if (m.cos) c.cos = E.cleanCos(m.cos, c.lvl, c.pr, c.gift); if (m.card) c.card = cleanCard(m.card);
         const p = cur && cur.players.get(pid); if (p && p.gr != null && c.gr != null) p.gr = c.gr;
         const cosNew = p && m.cos && JSON.stringify(p.cos) !== JSON.stringify(c.cos);
         if (p && ((m.lvl != null && p.lvl !== c.lvl) || (p.pr || 0) !== (c.pr || 0) || cosNew)) { p.lvl = c.lvl; p.pr = c.pr || 0; if (m.cos) p.cos = c.cos; cur.broadcast(cur.game === 'poker' ? [{ t: 'seat', seat: p.seat, p: cur.seatView(p.seat) }] : [{ t: 'player', p: cur.playerView(p) }]); }
         this.frPush(pid); return; }
       case 'fr': return this.frMsg(pid, c, m);
       case 'emote': { // a reaction over your name plate, seen by everyone at your table
-        const it = E.EMOTES.find(x => x.id === m.e), now = this.clock.now(); if (!it || !cur || (it.how && it.how.lvl > c.lvl && !c.pr)) return;
+        const it = E.EMOTES.find(x => x.id === m.e), now = this.clock.now(); if (!it || !cur || (it.how && it.how.lvl > c.lvl && !c.pr) || (it.dev && !(c.gift || []).includes(it.how.gift))) return;
         if (c.emoteAt != null && now - c.emoteAt < 1200) return; c.emoteAt = now;
         const to = cur.game === 'poker' ? cur.humans().filter(x => x.connected).map(x => x.pid) : [...cur.players.values()].filter(x => x.connected).map(x => x.pid);
         for (const q of to) this.send(q, { t: 'emote', pid, e: it.id }); return; }
@@ -1159,7 +1201,7 @@ class Lobby {
         if (m.t === 'create') {
           if (m.game === 'poker' && m.solo) return err('Poker tables are online: connect to the casino to play.');
           if (m.game === 'bingo' && !(m.solo && this.opts.allowSolo)) return err('Bingo with other players isn’t open yet.');
-          if (E.PROG.closed.includes(m.game)) return err('That game is closed for now.');
+          if (E.PROG.closed.includes(m.game) || this.shut.includes(m.game)) return err('That game is closed for now.');
           const no = seatErr(c, m.game, m.rules && m.rules.variant, m.limitIdx | 0, m); if (no) return err(no);
           t = this.makeTable({ game: m.game, name: m.name, isPublic: !!m.isPublic, limitIdx: m.limitIdx | 0, rules: m.rules, solo: !!(this.opts.allowSolo && m.solo) });
           if (!t) return err('The casino is full right now. Try again soon.');
@@ -1169,7 +1211,7 @@ class Lobby {
           if (!t || t.solo || (!t.isPublic && !m.code)) return err(m.code ? 'No table has that code.' : 'That table has closed.');
           const no = t.players.has(pid) ? null : seatErr(c, t.game, t.rules && t.rules.variant, t.game === 'poker' ? t.tierIdx : t.limitIdx, m); if (no) return err(no);
         }
-        const r = t.join({ pid, name: c.name, avatar: c.avatar, lvl: c.lvl, pr: c.pr, perks: c.perks, gr: c.gr, keys: c.keys, cos: c.cos, seat: m.seat == null ? null : m.seat | 0 }, m.buyIn);
+        const r = t.join({ pid, name: c.name, avatar: c.avatar, lvl: c.lvl, pr: c.pr, perks: c.perks, gr: c.gr, keys: c.keys, cos: c.cos, gift: c.gift, xv: c.xv, seat: m.seat == null ? null : m.seat | 0 }, m.buyIn);
         if (r.err) { if (!t.players.size && m.t === 'create') this.drop(t); return err(r.err); }
         this.where.set(pid, t.id); this.frPush(pid); return reply({ t: 'joined', snap: r.snap });
       }
@@ -1180,7 +1222,7 @@ class Lobby {
       }
       case 'chat': {
         if (!cur) return;
-        const text = cleanText(m.text); if (!text) return;
+        const text = cleanText(m.text); if (!text) return; if (this.muted.has(pid)) return err('You can’t chat right now.');
         const msg = { t: 'chat', pid, name: c.name, text, at: this.clock.now() };
         cur.chat.push(msg); if (cur.chat.length > 60) cur.chat.shift();
         for (const p of cur.players.values()) if (p.connected) this.send(p.pid, msg);
@@ -1254,25 +1296,47 @@ class Lobby {
       default: return err('Unknown friends message.');
     }
   }
-  // ---------- the developer console ----------
-  adminState() {
-    const now = this.clock.now(), players = [];
-    for (const [pid, c] of this.conns) { if (c.admin) continue; const r = this.reps.get(pid) || {}, t = this.tables.get(this.where.get(pid)); players.push(Object.assign({ pid, name: c.name, table: t ? t.id : null, tableName: t ? t.name : null }, r, { solo: undefined, soloTable: r.solo ? r.solo.id : null })); }
+  // ---------- the developer console and the dev panel ----------
+  boostNow() { return this.boost && this.boost.until > this.clock.now() ? this.boost : (this.boost = null); }
+  addOops(msg, at, v) { msg = cleanText(msg).slice(0, 200); if (!msg) return; const w = cleanText(at).slice(0, 120), o = this.oops.find(x => x.msg === msg && x.v === v); if (o) { o.n++; o.last = this.clock.now(); return; } this.oops.unshift({ msg, at: w, v: cleanText(v).slice(0, 12), n: 1, last: this.clock.now() }); this.oops.length = Math.min(this.oops.length, 40); }
+  adminState(me, lite) {
+    const now = this.clock.now(), players = [], N = lite ? 12 : 40;
+    for (const [pid, c] of this.conns) { if (/^devconsole/.test(pid)) continue; const r = this.reps.get(pid) || {}, t = this.tables.get(this.where.get(pid)); players.push(Object.assign({ pid, name: c.name, table: t ? t.id : null, tableName: t ? t.name : null }, r, { solo: undefined, soloTable: r.solo ? r.solo.id : null, avatar: c.avatar, lvl: c.lvl, pr: c.pr || 0, cos: c.cos, gift: c.gift || [], me: pid === me, code: friendCode(pid), muted: this.muted.has(pid) })); }
     const solo = []; for (const [pid, r] of this.reps) if (r.solo && this.conns.has(pid) && now - r.at < 20000) solo.push(Object.assign({}, r.solo, { owner: pid, ownerName: (this.conns.get(pid) || {}).name, solo: true, reported: r.at }));
-    return { now, tables: [...this.tables.values()].filter(t => !t.solo).map(t => t.adminView()), solo, players, hot: this.hot, slots: this.sl };
+    return { now, tables: [...this.tables.values()].filter(t => !t.solo).map(t => t.adminView(N)), solo, players, hot: this.hot, slots: this.sl, pots: this.bp, boost: this.boostNow(), shut: this.shut, banned: this.banned.size, oops: this.oops, info: this.opts.info ? this.opts.info() : null };
   }
-  // A developer command. Online tables are changed here; a solo table (and money in a player's own game) is changed by
+  everyone() { return [...this.conns.keys()].filter(p => !/^devconsole/.test(p)); }
+  // Who a command is for: one player, everyone at a table, or everyone online
+  adminWho(m) { if (m.pid === '*') return this.everyone(); if (m.pid) return this.conns.has(String(m.pid)) ? [String(m.pid)] : []; const t = this.tables.get(m.at); return t ? [...t.players.keys()].filter(p => this.conns.has(p)) : []; }
+  // A developer command. Online tables are changed here; a solo table (and money, level and cosmetics in a player's own game) is changed by
   // that player's game, so the command is passed on to it.
   adminCmd(admin, m) {
     const op = String(m.op || ''), relay = (pid, cmd) => { if (!this.conns.has(pid)) return { err: 'That player is not connected.' }; this.send(pid, Object.assign({ t: 'admin' }, cmd)); return { ok: true }; };
+    const all = msg => { for (const pid of this.conns.keys()) this.send(pid, msg); }, many = cmd => { const to = this.adminWho(m); if (!to.length) return { err: 'That player is not connected.' }; for (const p of to) this.send(p, Object.assign({ t: 'admin' }, cmd)); return { ok: true, n: to.length }; };
     switch (op) {
-      case 'state': return { state: this.adminState() };
-      case 'hot': { const n = m.value == null || m.value === '' ? null : Math.max(0, Math.min(37, m.value | 0)); this.hot = n == null ? null : { n, day: new Date(this.clock.now()).toISOString().slice(0, 10) }; for (const pid of this.conns.keys()) this.send(pid, { t: 'hot', hot: this.hot }); return { ok: true }; }
-      case 'notice': { const text = cleanText(m.text).slice(0, 200); if (!text) return { err: 'Write a message.' }; const to = m.pid ? [String(m.pid)] : m.table ? [...((this.tables.get(m.table) || {}).players || new Map()).keys()] : [...this.conns.keys()]; for (const pid of to) this.send(pid, { t: 'notice', text }); return { ok: true }; }
-      case 'cash': case 'debt': case 'savings': return relay(String(m.pid), { op, value: +m.value || 0, set: !!m.set });
+      case 'state': return { state: this.adminState(admin, m.lite) };
+      case 'hot': { const n = m.value == null || m.value === '' ? null : Math.max(0, Math.min(37, m.value | 0)); this.hot = n == null ? null : { n, day: new Date(this.clock.now()).toISOString().slice(0, 10) }; all({ t: 'hot', hot: this.hot }); return { ok: true }; }
+      case 'notice': { const text = cleanText(m.text).slice(0, 200); if (!text) return { err: 'Write a message.' }; const to = m.pid && m.pid !== '*' ? [String(m.pid)] : m.table ? [...((this.tables.get(m.table) || {}).players || new Map()).keys()] : [...this.conns.keys()]; for (const pid of to) this.send(pid, { t: 'notice', text }); return { ok: true }; }
+      case 'cash': case 'debt': case 'savings': case 'lvl': case 'xp': case 'pr': return many({ op, value: +m.value || 0, set: !!m.set, say: !!m.say });
+      case 'open': case 'reload': return many({ op });
+      case 'fx': { const id = String(m.id || ''); if (!E.cosItem('w', id)) return { err: 'No such effect.' }; const over = m.over ? String(m.over) : null; return many({ op, id, over }); }
+      case 'gift': { // cosmic cosmetics: signed for each player who gets them
+        const by = this.conns.get(admin), ids = (Array.isArray(m.ids) ? m.ids : []).filter(x => typeof x === 'string' && E.giftKnown(x) && !x.startsWith('tx:')).slice(0, 60), tx = m.tx ? cleanText(m.tx).slice(0, 24) : ''; if (!by.sign) return { err: 'This key can’t give cosmetics.' }; if (tx && !m.take) ids.push('t:dtx', 'tx:' + tx); if (!ids.length) return { err: 'Pick something to give.' };
+        const to = this.adminWho(m); if (!to.length) return { err: 'That player is not connected.' };
+        for (const p of to) { const c = this.conns.get(p), had = c.gift || []; let l = m.take ? had.filter(x => !ids.includes(x) && !(ids.includes('t:dtx') && x.startsWith('tx:'))) : had.filter(x => !(tx && x.startsWith('tx:'))); if (!m.take) l = [...new Set(l.concat(ids))]; c.gift = l;
+          this.send(p, { t: 'admin', op: 'gift', g: { l, s: l.length ? by.sign(giftMsg(p, l)) : '' }, fresh: m.take ? [] : ids.filter(x => !x.startsWith('tx:') && (tx ? true : !had.includes(x))), wear: !!m.wear, quiet: !!m.quiet, take: !!m.take }); }
+        return { ok: true, n: to.length }; }
+      case 'mute': { const p = String(m.pid || ''); if (m.on) this.muted.add(p); else this.muted.delete(p); return { ok: true }; }
+      case 'out': { const p = String(m.pid || ''), c = this.conns.get(p); if (!c) return { err: 'That player is not connected.' }; if (p === admin) return { err: 'That’s you.' }; if (m.ban) this.banned.add(p); const t = this.tables.get(this.where.get(p)); if (t) t.leave(p); c.send({ t: 'error', fatal: true, msg: m.ban ? 'The casino isn’t open to you right now.' : 'You were sent out of the casino. You can come back in when you like.' }); this.disconnect(p); return { ok: true }; }
+      case 'unban': this.banned.clear(); return { ok: true };
+      case 'boost': { const x = Math.max(1, Math.min(10, +m.x || 1)), min = Math.max(0, Math.min(1440, +m.min || 0)); this.boost = x > 1 && min ? { x, until: this.clock.now() + min * 60000 } : null; all({ t: 'boost', boost: this.boost, now: this.clock.now() }); return { ok: true }; }
+      case 'shut': { const g = String(m.game || ''); if (!(g in E.PROG.games)) return { err: 'No such game.' }; this.shut = this.shut.filter(x => x !== g); if (m.on) this.shut.push(g); all({ t: 'shut', list: this.shut }); return { ok: true }; }
+      case 'meter': { const mt = this.sl[String(m.m)]; if (!mt) return { err: 'No such machine.' }; const cap = { major: 5e4, grand: 5e5 }; for (const j of ['major', 'grand']) if (m[j] != null && isFinite(+m[j])) mt[j] = Math.max(E.SLOT_SEED[j], Math.min(cap[j], +m[j])); mt.n++; this.slOut(true); return { ok: true }; }
+      case 'pot': { const P = this.bp[String(m.k)]; if (!P) return { err: 'No such pot.' }; P.v = Math.max(BG.SPECIAL[m.k].seed, Math.min(BG.POT_MAX, +m.value || 0)); P.n++; this.bpOut(true); return { ok: true }; }
+      case 'oops': this.oops = []; return { ok: true };
       case 'table': {
         if (m.solo) return relay(String(m.owner), { op: 'table', cmd: m.cmd });
-        const t = this.tables.get(m.table); if (!t) return { err: 'That table has closed.' };
+        const t = this.tables.get(m.table); if (!t) return { err: 'That table has closed.' }; if (m.cmd && m.cmd.op === 'peek') return t.peek ? { ok: true, peek: t.peek() } : { err: 'Players’ cards at poker stay hidden, even from here.' };
         const e = t.adminCmd(m.cmd || {}); return e ? { err: e } : { ok: true };
       }
       default: return { err: 'Unknown command.' };

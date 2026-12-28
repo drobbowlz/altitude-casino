@@ -589,7 +589,7 @@ class Table {
       for (const w of ['mine', 'dealer', 'board']) (S[w] || []).forEach((c, i) => { if (c != null && at[w][i] != null) want.push([at[w][i], c]); }); (S.next || []).forEach((c, i) => { if (c != null) want.push([first + i, c]); });
     } catch (e) { want.length = 0; } finally { E.setRng(keep); }
     const D = src(real), own = Object.prototype.hasOwnProperty.call(D, 'draw'), draw = D.draw; D.draw = function () { // the first card is about to come: put the wanted ones in place
-      if (own) D.draw = draw; else delete D.draw; const a = Array.isArray(this.cards) ? this.cards : this.deck, b = this.pos, fixed = new Set(); for (const [k, c] of want) { const to = b + k; if (to >= a.length) continue; let j = a[to] === c ? to : -1; for (let i = a.length - 1; i >= b && j < 0; i--) if (a[i] === c && !fixed.has(i)) j = i; if (j < 0) continue; [a[to], a[j]] = [a[j], a[to]]; fixed.add(to); }
+      if (own) D.draw = draw; else delete D.draw; const a = Array.isArray(this.cards) ? this.cards : this.deck, b = this.pos, fixed = new Set(); for (const [k, c] of want) { const to = b + k; if (to >= a.length) continue; let j = a[to] === c ? to : -1; for (let i = a.length - 1; i >= b && j < 0; i--) if (a[i] === c && !fixed.has(i)) j = i; for (let i = 0; i < b && j < 0; i++) if (a[i] === c) j = i; /* none left in the shoe: one from the discards */ if (j < 0) continue; [a[to], a[j]] = [a[j], a[to]]; fixed.add(to); }
       return this.draw(); };
     this.rigged = true; E.setRng(seeded(seed)); try { return fn(real); } finally { E.setRng(keep); if (!own) delete D.draw; else D.draw = draw; }
   }

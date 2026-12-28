@@ -8,7 +8,7 @@ from PIL import Image
 root=pathlib.Path(__file__).resolve().parent.parent; out=root/'src/img'; src=root/'art/cosmos'
 SETS=['hole','nova','whale','tess','ufo','arch']; FR=40; MS=80
 # kind: still (name, w, h, aa, quality), loop (name, w, h, aa, quality)
-K={'p':(('pfp',320,320,4,90),('pfpa',208,208,3,62)),'g':(('rkg',1100,480,3,84),('rkga',640,280,2,50)),'n':(('rkn',560,130,4,86),('rkna',400,93,3,58)),'b':(('rkr',256,256,4,90),('rkra',200,200,3,60)),'s':(None,('cz',420,262,3,60))}
+K={'p':(('pfp',320,320,4,90),('pfpa',208,208,3,62)),'g':(('rkg',1100,480,3,84),('rkga',760,332,2,70)),'n':(('rkn',560,130,4,86),('rkna',400,93,3,58)),'b':(('rkr',256,256,4,90),('rkra',200,200,3,60)),'s':(None,('cz',420,262,3,60))}
 STILL={'hole':0,'nova':5,'whale':0,'tess':3,'ufo':12,'arch':38}  # the best-looking moment of each loop
 args=[a for a in sys.argv[1:] if not a.startswith('--')]; only=next((a.split('=')[1].split(',') for a in sys.argv if a.startswith('--only=')),list(K)); stills='--stills' in sys.argv
 tmp=pathlib.Path(tempfile.mkdtemp()); exe=tmp/'cosmos'; subprocess.run(['gcc','-Ofast','-march=native','-o',str(exe),str(src/'main.c'),'-lm','-lpthread'],check=True)

@@ -5,8 +5,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 
 // --- the catalogue
 const ids = new Set(); let dup = false, badR = false, badHow = false;
-for (const k in E.COS) for (const it of E.COS[k]) { if (ids.has(k + it.id)) dup = true; ids.add(k + it.id); if (!(it.r >= 0 && it.r <= 4)) badR = true; if (it.how && it.how.ach && !E.ACH.find(a => a.id === it.how.ach)) badHow = true; }
-for (const it of E.EMOTES.concat(E.TROPHIES)) { if (!(it.r >= 0 && it.r <= 4)) badR = true; if (it.how && it.how.ach && !E.ACH.find(a => a.id === it.how.ach)) badHow = true; }
+for (const k in E.COS) for (const it of E.COS[k]) { if (ids.has(k + it.id)) dup = true; ids.add(k + it.id); if (!(it.r >= 0 && it.r <= (it.dev ? 5 : 4)) || (it.dev && (it.r !== 5 || !it.how.gift))) badR = true; if (it.how && it.how.ach && !E.ACH.find(a => a.id === it.how.ach)) badHow = true; }
+for (const it of E.EMOTES.concat(E.TROPHIES)) { if (!(it.r >= 0 && it.r <= (it.dev ? 5 : 4)) || (it.dev && (it.r !== 5 || !it.how.gift))) badR = true; if (it.how && it.how.ach && !E.ACH.find(a => a.id === it.how.ach)) badHow = true; }
 ok(!dup && !badR && !badHow, `cosmetics catalogue: ${ids.size} items, ${E.EMOTES.length} emotes, ${E.TROPHIES.length} trophies, every rarity and achievement link valid`);
 ok(Object.keys(E.COS).every(k => E.COS[k].some(it => !it.how)), 'every cosmetic type has a free default');
 ok(E.howOK({ streak: 7 }, { streak: 7 }) && !E.howOK({ streak: 7 }, { streak: 6 }) && E.howOK({ big: 1e6 }, { big: 2e6 }) && !E.howOK({ wch: 3 }, {}), 'new ways to earn (streak, big win, weekly challenges) check correctly');

@@ -1340,7 +1340,7 @@ class Lobby {
         let t;
         if (m.t === 'create') {
           if (m.game === 'poker' && m.solo) return err('Poker tables are online: connect to the casino to play.');
-          if (m.game === 'bingo' && !(m.solo && this.opts.allowSolo) && !m.pv) return err('Refresh the page to play bingo with friends.');
+          if (m.game === 'bingo' && !(m.solo && this.opts.allowSolo) && !m.pv) return err('Your game needs an update to play bingo with friends. Refresh the page, or restart the app.');
           if (E.PROG.closed.includes(m.game) || this.shut.includes(m.game)) return err('That game is closed for now.');
           const no = seatErr(c, m.game, m.rules && m.rules.variant, m.limitIdx | 0, m); if (no) return err(no);
           const again = m.game === 'bingo' && !m.solo && /^[A-HJ-NP-Z2-9]{6}$/.test(String(m.again || '')) ? m.again : null; t = again && this.tables.get(this.byCode.get(again)); if (t && (!t.party || t.tierIdx !== (m.limitIdx | 0))) return err('That party has closed.'); // the server restarted: the first of a party to come back opens it again under the same code, the others walk in
@@ -1349,7 +1349,7 @@ class Lobby {
         } else {
           const id = m.code ? this.byCode.get(String(m.code).toUpperCase().replace(/[^A-Z0-9]/g, '')) : m.id;
           t = this.tables.get(id);
-          if (!t || t.solo || (!t.isPublic && !m.code)) return err(m.code ? 'No table has that code.' : 'That table has closed.'); if (t.party && !m.pv) return err('Refresh the page to play bingo with friends.');
+          if (!t || t.solo || (!t.isPublic && !m.code)) return err(m.code ? 'No table has that code.' : 'That table has closed.'); if (t.party && !m.pv) return err('Your game needs an update to play bingo with friends. Refresh the page, or restart the app.');
           const no = t.players.has(pid) ? null : seatErr(c, t.game, t.rules && t.rules.variant, t.game === 'poker' ? t.tierIdx : t.limitIdx, m); if (no) return err(no);
         }
         const r = t.join({ pid, name: c.name, avatar: c.avatar, lvl: c.lvl, pr: c.pr, perks: c.perks, gr: c.gr, keys: c.keys, cos: c.cos, gift: c.gift, xv: c.xv, worth: m.worth, seat: m.seat == null ? null : m.seat | 0 }, m.buyIn);

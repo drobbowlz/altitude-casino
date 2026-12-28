@@ -2436,10 +2436,13 @@ const NO_MAX = 1e12; // a "no max" table: the only limit is the chips you have
 // A player's own limits at a table: the perk High Limit doubles every one of them (the table keeps who has it in `hl`)
 function limR(T, pid) { const k = T.hl && T.hl[pid]; return k > 1 && T.r.max < NO_MAX ? Object.assign({}, T.r, { max: T.r.max * k }) : T.r; }
 function sideRef(r) { return r.max >= NO_MAX ? r.min * 10 : r.max; } // side bets on a no-limit table cap as if its max were 10 minimums
-// XP per level, tuned by simulating careers at the measured pace (280 hands or 850 spins an hour): about 12 hours of non-stop dealing to level
-// 100 for a player who moves up with their money, half of what it took before 2.4 (Danny: "why it still felt so slow"). Up to level 15 or so
-// the costs are the old ones, so nobody climbs more slowly. They go with the XP rule and the multipliers: change one, tune the other again.
-const LEVEL_COST = [360,380,420,450,480,520,550,590,630,680,730,780,820,890,960,1000,1100,1100,1200,1300,1400,1500,1600,1800,1900,2000,2100,2400,2600,2700,2900,3200,3400,3600,3900,4100,4300,4500,4900,5100,5400,5800,6300,6600,6900,7400,8000,8700,9300,10000,11000,12000,13000,14000,14000,15000,16000,17000,18000,19000,21000,22000,24000,25000,27000,28000,30000,31000,33000,34000,37000,37000,40000,41000,44000,45000,48000,48000,49000,50000,53000,53000,56000,56000,59000,62000,66000,70000,76000,80000,84000,88000,88000,92000,96000,100000,100000,100000,100000];
+// XP per level. Up to level 20 as in 2.4; from there each step grows more gently (Danny, Dec 28: "it takes way too much per level… the
+// compounding needs to be lowered a bit"): about 12 minutes for level 70 at a relaxed pace at Stage 5, which was 30. The 2.4 costs were tuned on
+// careers that move up a stage the moment they can and deal non-stop (280 hands an hour); people do neither, so look at minutes per level for
+// somebody who stays at Stage 3 to 6 and plays 170 hands an hour too. The costs go with the XP rule and the multipliers: change one, tune the other.
+const LEVEL_COST = [360,380,420,450,480,520,550,590,630,680,730,780,820,890,960,1000,1100,1100,1200,1300,1400,1500,1600,1700,1800,1900,2000,2100,2200,2300,2500,2600,2700,2900,3000,3200,3400,3500,3700,3900,4100,4300,4500,4700,4900,5200,5400,5600,5900,6200,6400,6700,7000,7300,7600,7900,8200,8600,8900,9300,9700,10000,10500,11000,11500,11500,12000,12500,13000,13500,14000,14500,15000,15500,16000,16500,17000,17500,18000,18500,19000,19500,20000,20500,21000,21500,22000,22500,23500,24000,24500,25000,26000,26500,27000,28000,28500,29000,30000];
+// 2.4 and 2.5 (Dec 27): carries a level over (fromXp3)
+const LEVEL_COST_3 = [360,380,420,450,480,520,550,590,630,680,730,780,820,890,960,1000,1100,1100,1200,1300,1400,1500,1600,1800,1900,2000,2100,2400,2600,2700,2900,3200,3400,3600,3900,4100,4300,4500,4900,5100,5400,5800,6300,6600,6900,7400,8000,8700,9300,10000,11000,12000,13000,14000,14000,15000,16000,17000,18000,19000,21000,22000,24000,25000,27000,28000,30000,31000,33000,34000,37000,37000,40000,41000,44000,45000,48000,48000,49000,50000,53000,53000,56000,56000,59000,62000,66000,70000,76000,80000,84000,88000,88000,92000,96000,100000,100000,100000,100000];
 // 2.0.1 to 2.3 (Dec 26-27), when a win was counted in the table's own minimum bets: carries a level over (fromXp2)
 const LEVEL_COST_2 = [360,380,420,450,480,520,550,590,630,680,730,780,820,890,960,1000,1100,1100,1200,1300,1400,1500,1600,1700,1800,1900,2000,2200,2400,2400,2500,2700,2800,2900,3100,3200,3300,3400,3600,3700,3800,4000,4200,4300,4400,4600,4800,5100,5300,5600,5900,6200,6500,6900,7200,7600,8000,8300,8700,9000,9500,10000,11000,11000,12000,12000,13000,13000,14000,14000,15000,15000,16000,16000,17000,17000,18000,18000,18000,18000,19000,19000,20000,20000,21000,22000,23000,24000,26000,27000,28000,29000,29000,30000,31000,32000,32000,33000,33000];
 // 2.0.0 only (Dec 26, for an evening): carries a level over (fromXp1)
@@ -2502,7 +2505,7 @@ function fromOldXp(xp) {
 }
 // A player from 2.0.0 keeps their level, and how far into it they are, under the new level costs.
 const carryXp = (xp, cost) => { const o = levelInfo(xp, cost); return xpToReach(o.level) + (o.max ? 0 : Math.floor(o.into / o.need * LEVEL_COST[o.level - 1])); };
-const fromXp1 = xp => carryXp(xp, LEVEL_COST_1), fromXp2 = xp => carryXp(xp, LEVEL_COST_2); // and one from before 2.4
+const fromXp1 = xp => carryXp(xp, LEVEL_COST_1), fromXp2 = xp => carryXp(xp, LEVEL_COST_2), fromXp3 = xp => carryXp(xp, LEVEL_COST_3); // from 2.0.0, before 2.4 and before 2.6
 // The Altitude Card at a level: its place in the card list, and the credit line
 const cardAt = lv => { let i = 0; PROG.card.cards.forEach((c, k) => { if ((lv || 1) >= c.level) i = k; }); return i; };
 const creditLine = (lv, perks) => { let v = 0; for (const [l, x] of PROG.card.lines) if ((lv || 1) >= l) v = x; return v * (hasPerk(perks, 'B5') ? 4 : hasPerk(perks, 'B2') ? 2 : 1); };
@@ -3041,7 +3044,7 @@ const Engine = {
   allowance, RARITY, howOK, EMOTES, TROPHIES, LOGIN_DAYS, loginReward, MILESTONES, milestoneCash, CH_T, challengesFor, challengeSwap, chSweep, chLevelK, tidy,
   PRESTIGE, PR_MAX, prRank, PERKS, PERK_IDS, BINGO_ALL, hasPerk, cleanPerks, perkOpen, coinsLeft, perkInfo, startCash, needOff, maxMul, xpMul, startLevel, warmWins, sharePay, shareAway, tokenCount, keyList, cleanKeys, keysLeft, levelCash, limR, cardFee,
   COS, COS_TYPES, COS_DEFAULT, cosItem, cosOwned, cleanCos, COSMIC, COSMIC_T, isCosmic, cosmicSet, GIFT_ALL, giftKnown, giftTx, cosForLevel, cosAt,
-  NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, xpFor2, slotXp, levelInfo, xpToReach, fromOldXp, fromXp1, fromXp2, LEVEL_COST_2, cardAt, creditLine, rewardUnit, gameId, gameLevel, cleanOpen, lockOf, unlocksAt, STAGES, stageAt, stageNeed, canSit, stageFor, comeback, chCash,
+  NO_MAX, sideRef, LEVEL_COST, LEVEL_MAX, PROG, tierIdxOf, xpFor, xpFor2, slotXp, levelInfo, xpToReach, fromOldXp, fromXp1, fromXp2, fromXp3, LEVEL_COST_2, LEVEL_COST_3, cardAt, creditLine, rewardUnit, gameId, gameLevel, cleanOpen, lockOf, unlocksAt, STAGES, stageAt, stageNeed, canSit, stageFor, comeback, chCash,
   SLOT_BETS, SLOT_RTP, SLOT_FIXED, SLOT_SEED, SLOT_GROW, SLOT_JPS, SLOT_MACHINES, SL_VALUES, slotReels, slotWays, slotHS, slotSpin, peakTrail, strikersMatch, blowFeature, PEAK_B, slotLineRtp,
   RANKS, SUITS, rankOf, suitOf, cardStr, RANK_NAME, RANK_PLURAL, shuffle, setRng, getRng, Shoe,
   bjVal, bjTotal, isBJ, bjStrategy, ACTION_OF, bjHouseEdge, dealerOutcomes, Blackjack, BJ_DEFAULT,

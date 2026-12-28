@@ -50,7 +50,7 @@ let saves = raw.get('saves', null);
     const id = 'a' + Date.now().toString(36), p = raw.get('profile', null) || {};
     saves.list.push({ id, name: p.name || 'Player', avatar: p.avatar || { c: 0, i: 8 }, created: Date.now(), migrated: true });
     for (const k of SCOPED) { const v = raw.get(k, undefined); if (v !== undefined) { raw.set(`s.${id}.${k}`, v); raw.del(k); } }
-    const sx = raw.get('xp', undefined); raw.del('xp'); if (sx !== undefined || !raw.get(`s.${id}.stats`, null)) raw.set(`s.${id}.econ`, Object.assign(raw.get(`s.${id}.econ`, {}) || {}, { season: 118, stg: 1, lc: 3, welcomed: true, xp: sx !== undefined ? +sx || 0 : E.xpToReach(E.LEVEL_MAX) }));
+    const sx = raw.get('xp', undefined); raw.del('xp'); if (sx !== undefined || !raw.get(`s.${id}.stats`, null)) raw.set(`s.${id}.econ`, Object.assign(raw.get(`s.${id}.econ`, {}) || {}, { season: 118, stg: 1, lc: 4, welcomed: true, xp: sx !== undefined ? +sx || 0 : E.xpToReach(E.LEVEL_MAX) }));
     saves.active = SLOT = id;
   }
   raw.set('saves', saves);
@@ -161,18 +161,18 @@ function loadSlot() {
   wallet = store.get('wallet', START_CASH); chips = cleanChips(store.get('chips', {}));
   if (econ.v < 2) { econ.v = 2; econ.migrated = true; } // before 1.3 the wallet held chips; it now counts as cash
   if (SLOT && econ.season !== 118) { // 1.18: every save starts over at level 1 with the starting cash (name, avatar and settings stay)
-    econ = { v: 2, season: 118, stg: 1, lc: 3, comps: 0, lastDaily: 0, lastComeback: 0, debt: 0, savings: 0, xp: 0, bank: [], card: {}, fresh: true };
+    econ = { v: 2, season: 118, stg: 1, lc: 4, comps: 0, lastDaily: 0, lastComeback: 0, debt: 0, savings: 0, xp: 0, bank: [], card: {}, fresh: true };
     wallet = START_CASH; chips = {}; store.set('stats', freshStats()); store.del('escrow'); raw.del('abandon'); store.set('wallet', wallet); store.set('chips', {}); store.set('econ', econ);
     if (econ.slots) delete econ.slots;
   }
   if (econ.debt == null && SLOT) econ.debt = 0; // 1.18: nothing is owed until you use the Altitude Card
   if (SLOT && !econ.stg) { // 2.9, the ten stages: players keep their money, their level and every game they had open; stages only ask for money
     if (econ.xp) { const o = E.fromOldXp(econ.xp); econ.xpLife = (econ.xpLife || 0) + Math.max(0, econ.xp - o.xp); econ.xp = o.xp; econ.open = o.open; econ.stgNew = true; }
-    econ.stg = 1; econ.lc = 3; if (econ.ch) econ.ch.d = econ.ch.w = null;
+    econ.stg = 1; econ.lc = 4; if (econ.ch) econ.ch.d = econ.ch.w = null;
     delete settings.slotBand; delete settings.slotBet; delete settings.pk; store.set('econ', econ);
   }
-  if (SLOT && econ.lc !== 3) { // 2.4: the same win pays each stage's multiplier in full, and levels cost what fits that; everyone keeps their level and their place in it
-    const x = econ.xp || 0, carry = econ.lc === 2 ? E.fromXp2 : E.fromXp1; econ.xp = carry(x); econ.xpLife = (econ.xpLife || 0) + x - econ.xp; if (econ.xpBase) econ.xpBase = carry(econ.xpBase); econ.lc = 3; store.set('econ', econ);
+  if (SLOT && econ.lc !== 4) { // the level costs changed (2.4, 2.6): everyone keeps their level and their place in it
+    const x = econ.xp || 0, carry = econ.lc === 3 ? E.fromXp3 : econ.lc === 2 ? E.fromXp2 : E.fromXp1; econ.xp = carry(x); econ.xpLife = (econ.xpLife || 0) + x - econ.xp; if (econ.xpBase) econ.xpBase = carry(econ.xpBase); econ.lc = 4; store.set('econ', econ);
   }
   const s = store.get('stats', null), f = freshStats();
   stats = !s ? f : { bj: Object.assign(f.bj, s.bj), uth: Object.assign(f.uth, s.uth), rou: Object.assign(f.rou, s.rou), bac: Object.assign(f.bac, s.bac), tcp: Object.assign(f.tcp, s.tcp), djw: Object.assign(f.djw, s.djw), hcf: Object.assign(f.hcf, s.hcf), pgp: Object.assign(f.pgp, s.pgp), smt: Object.assign(f.smt, s.smt), craps: Object.assign(f.craps, s.craps), slots: s.slots, poker: s.poker, history: s.history || [] };
